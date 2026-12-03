@@ -180,8 +180,8 @@ public final class PlotIrrigationAssessment {
         if (netRecommendedDepth <= 0.0) {
 
             warnings.add(
-                    "No additional net irrigation depth is required "
-                    + "to return depletion to the selected RAW threshold."
+                    "No additional net irrigation is required. "
++ "The modeled root-zone depletion is below the irrigation trigger."
             );
 
             return new Result(
