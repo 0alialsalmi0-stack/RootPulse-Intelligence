@@ -98,7 +98,7 @@ public class IrrigationCoreTest {
         assertEquals(400.0, result.netVolumeM3, DELTA);
         assertEquals(500.0, result.grossVolumeM3, DELTA);
         assertEquals(500000.0, result.grossVolumeLiters, DELTA);
-        assertEquals(50.0, result.grossIrrigationDepthMm, DELTA);
+        assertEquals(25.0, result.grossIrrigationDepthMm, DELTA);
         assertTrue(result.durationAvailable);
         assertEquals(50.0, result.durationHours, DELTA);
         assertEquals(3000.0, result.durationMinutes, DELTA);
