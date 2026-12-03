@@ -1,3 +1,4 @@
+
 package com.rootpulse.intelligence.science;
 
 import com.rootpulse.intelligence.models.DataProvenance;
@@ -6,6 +7,7 @@ import com.rootpulse.intelligence.models.SoilProfile;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,8 @@ public final class PlotRecommendationService {
 
     public static final String ET0 = "ET0";
     public static final String PLOT_AREA = "PLOT.AREA_HA";
+    public static final String DAY_AFTER_PLANTING =
+            "CROP.DAY_AFTER_PLANTING";
     public static final String PREVIOUS_DEPLETION =
             "WATER.PREVIOUS_DEPLETION_MM";
     public static final String EFFECTIVE_RAINFALL =
@@ -56,7 +60,7 @@ public final class PlotRecommendationService {
             }
 
             this.plotId = plotId.trim();
-            this.records = java.util.Collections.unmodifiableList(copy);
+            this.records = Collections.unmodifiableList(copy);
         }
 
         public String getPlotId() {
@@ -81,29 +85,32 @@ public final class PlotRecommendationService {
         Map<String, Double> expectedValues =
                 expectedOperationalValues(input);
 
-        List<DataProvenance> records = new ArrayList<>();
+        List<DataProvenance> provenanceRecords = new ArrayList<>();
 
-        records.addAll(input.crop.getAllProvenanceRecords());
+        provenanceRecords.addAll(
+                input.crop.getAllProvenanceRecords()
+        );
 
         for (PlotEvidenceRecord record : evidence.getRecords()) {
             String code = record.getVariableCode();
             Double expected = expectedValues.get(code);
 
-            if (expected != null && record.getNumericValue() != null
-                    && !valuesMatch(
-                            expected,
-                            record.getNumericValue()
-                    )) {
-                throw new IllegalArgumentException(
-                        "Evidence value differs from calculation input: "
-                                + code
-                );
+            if (expected != null) {
+                Double actual = record.getNumericValue();
+
+                if (actual == null
+                        || !valuesMatch(expected, actual)) {
+                    throw new IllegalArgumentException(
+                            "Evidence value differs from calculation input: "
+                                    + code
+                    );
+                }
             }
 
-            records.add(record.getProvenance());
+            provenanceRecords.add(record.getProvenance());
         }
 
-        records.add(createSoilEvidence(
+        provenanceRecords.add(createSoilEvidence(
                 "SOIL.FIELD_CAPACITY",
                 input.soil.getFieldCapacity(),
                 input.soil.getFieldCapacityQuality(),
@@ -111,7 +118,7 @@ public final class PlotRecommendationService {
                 "m3/m3"
         ));
 
-        records.add(createSoilEvidence(
+        provenanceRecords.add(createSoilEvidence(
                 "SOIL.WILTING_POINT",
                 input.soil.getWiltingPoint(),
                 input.soil.getWiltingPointQuality(),
@@ -119,7 +126,7 @@ public final class PlotRecommendationService {
                 "m3/m3"
         ));
 
-        records.add(createIrrigationEvidence(
+        provenanceRecords.add(createIrrigationEvidence(
                 "IRRIGATION.EFFICIENCY",
                 input.irrigation.getApplicationEfficiency(),
                 input.irrigation.getEfficiencyQuality(),
@@ -127,7 +134,7 @@ public final class PlotRecommendationService {
                 "fraction"
         ));
 
-        records.add(createSoilEvidence(
+        provenanceRecords.add(createSoilEvidence(
                 "SOIL.INFILTRATION_RATE",
                 input.soil.getInfiltrationRateMmPerHour(),
                 input.soil.getInfiltrationQuality(),
@@ -135,7 +142,7 @@ public final class PlotRecommendationService {
                 "mm/hour"
         ));
 
-        records.add(createSoilEvidence(
+        provenanceRecords.add(createSoilEvidence(
                 "SOIL.BULK_DENSITY",
                 input.soil.getBulkDensityGPerCm3(),
                 input.soil.getBulkDensityQuality(),
@@ -143,7 +150,7 @@ public final class PlotRecommendationService {
                 "g/cm3"
         ));
 
-        records.add(createIrrigationEvidence(
+        provenanceRecords.add(createIrrigationEvidence(
                 "IRRIGATION.FLOW_RATE",
                 input.irrigation.getTotalFlowRateM3PerHour(),
                 input.irrigation.getFlowRateQuality(),
@@ -157,6 +164,7 @@ public final class PlotRecommendationService {
         List<String> critical = new ArrayList<>(Arrays.asList(
                 ET0,
                 PLOT_AREA,
+                DAY_AFTER_PLANTING,
                 PREVIOUS_DEPLETION,
                 EFFECTIVE_RAINFALL,
                 NET_IRRIGATION_APPLIED,
@@ -184,7 +192,7 @@ public final class PlotRecommendationService {
                 RecommendationQuality.assess(
                         critical,
                         supporting,
-                        records
+                        provenanceRecords
                 );
 
         return ValidatedCropPlotRecommendation.evaluate(
@@ -205,31 +213,44 @@ public final class PlotRecommendationService {
             );
         }
 
-        if (!input.soil.getPlotId().equals(
-                input.irrigation.getPlotId())) {
+        if (input.soil.getPlotId() == null
+                || !input.soil.getPlotId().equals(
+                        input.irrigation.getPlotId())) {
             throw new IllegalArgumentException(
                     "Soil and irrigation profiles belong to different plots."
             );
         }
 
+        if (input.dayAfterPlanting < 1
+                || input.dayAfterPlanting
+                > input.crop.getTotalSeasonDays()) {
+            throw new IllegalArgumentException(
+                    "Crop age is outside the registered crop season."
+            );
+        }
+
         requireNonNegative(input.et0MmPerDay, "ET0");
+
         requireNonNegative(
                 input.previousDepletionMm,
                 "Previous depletion"
         );
+
         requireNonNegative(
                 input.effectiveRainfallMm,
                 "Effective rainfall"
         );
+
         requireNonNegative(
                 input.netIrrigationAppliedMm,
                 "Net irrigation applied"
         );
 
         if (!finite(input.fieldAreaHectares)
-                || input.fieldAreaHectares <= 0.0) {
+                || input.fieldAreaHectares <= 0.0
+                || input.fieldAreaHectares > 100000.0) {
             throw new IllegalArgumentException(
-                    "Plot area must be greater than zero."
+                    "Plot area must be positive and within supported limits."
             );
         }
     }
@@ -269,8 +290,18 @@ public final class PlotRecommendationService {
 
         values.put(ET0, input.et0MmPerDay);
         values.put(PLOT_AREA, input.fieldAreaHectares);
-        values.put(PREVIOUS_DEPLETION, input.previousDepletionMm);
-        values.put(EFFECTIVE_RAINFALL, input.effectiveRainfallMm);
+        values.put(
+                DAY_AFTER_PLANTING,
+                (double) input.dayAfterPlanting
+        );
+        values.put(
+                PREVIOUS_DEPLETION,
+                input.previousDepletionMm
+        );
+        values.put(
+                EFFECTIVE_RAINFALL,
+                input.effectiveRainfallMm
+        );
         values.put(
                 NET_IRRIGATION_APPLIED,
                 input.netIrrigationAppliedMm
