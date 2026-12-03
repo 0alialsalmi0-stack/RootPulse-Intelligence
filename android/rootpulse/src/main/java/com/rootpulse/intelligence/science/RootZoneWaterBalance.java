@@ -4,15 +4,16 @@ package com.rootpulse.intelligence.science;
 /**
  * Daily root-zone soil water balance.
  *
- * All water depths are expressed in millimeters.
- * Root depth is expressed in meters.
- * Soil water contents are volumetric fractions (m3/m3).
+ * Water depths: mm
+ * Root depth: m
+ * Soil water contents: m3/m3
  *
- * This model assumes effective rainfall and net irrigation
- * are the amounts entering the modeled root zone.
- *
- * Capillary rise, runoff and detailed drainage dynamics
- * are not modeled in this version.
+ * Assumptions:
+ * - Effective rainfall and net irrigation enter the root zone.
+ * - Crop ET is the daily water loss.
+ * - Capillary rise and detailed drainage/runoff are not modeled.
+ * - When irrigation is triggered, the default refill target is
+ *   field capacity.
  */
 public final class RootZoneWaterBalance {
 
@@ -20,7 +21,6 @@ public final class RootZoneWaterBalance {
     }
 
     public static final class Input {
-
         public final double fieldCapacity;
         public final double wiltingPoint;
         public final double rootDepthMeters;
@@ -53,7 +53,6 @@ public final class RootZoneWaterBalance {
     }
 
     public static final class Result {
-
         public final double totalAvailableWaterMm;
         public final double readilyAvailableWaterMm;
         public final double previousDepletionMm;
@@ -92,53 +91,47 @@ public final class RootZoneWaterBalance {
     }
 
     /**
-     * Calculate the daily root-zone water balance.
+     * Calculates the daily root-zone water balance.
      */
     public static Result calculate(Input input) {
-
         validate(input);
 
-        // Total available water in the root zone:
-        // TAW = 1000 * (FC - WP) * root depth
         double taw = 1000.0
                 * (input.fieldCapacity - input.wiltingPoint)
                 * input.rootDepthMeters;
 
-        // Readily available water:
-        // RAW = p * TAW
         double raw = input.depletionFraction * taw;
 
-        // Water depletion before daily water inputs.
         double unboundedDepletion =
                 input.previousDepletionMm
                 + input.cropEvapotranspirationMm
                 - input.effectiveRainfallMm
                 - input.netIrrigationMm;
 
-        // Water exceeding field capacity is reported separately.
         double excessWater = Math.max(
                 0.0,
                 -unboundedDepletion
         );
 
-        // Depletion cannot be negative or exceed TAW.
         double newDepletion = clamp(
                 unboundedDepletion,
                 0.0,
                 taw
         );
 
-        // Available water remaining in the root zone.
         double remainingWater = taw - newDepletion;
 
-        // Irrigation is triggered when depletion reaches RAW.
-        boolean irrigationRequired =
-                newDepletion >= raw;
+        boolean irrigationRequired = newDepletion >= raw;
 
-        // Net water needed to return depletion to RAW.
-        // This is a target deficit, not gross irrigation volume.
+        /*
+         * Irrigation trigger: depletion reaches RAW.
+         * Refill target: field capacity.
+         *
+         * Therefore the net refill depth is the current
+         * depletion, not only the amount exceeding RAW.
+         */
         double refill = irrigationRequired
-                ? Math.max(0.0, newDepletion - raw)
+                ? newDepletion
                 : 0.0;
 
         return new Result(
@@ -155,7 +148,6 @@ public final class RootZoneWaterBalance {
     }
 
     private static void validate(Input input) {
-
         if (input == null) {
             throw new IllegalArgumentException(
                     "Water balance input is required."
@@ -174,9 +166,9 @@ public final class RootZoneWaterBalance {
 
         if (!finite(input.rootDepthMeters)
                 || input.rootDepthMeters <= 0.0
-                || input.rootDepthMeters > 5.0) {
+                || input.rootDepthMeters > 10.0) {
             throw new IllegalArgumentException(
-                    "Root depth must be between 0 and 5 meters."
+                    "Root depth must be greater than 0 and at most 10 meters."
             );
         }
 
@@ -232,10 +224,7 @@ public final class RootZoneWaterBalance {
             double minimum,
             double maximum
     ) {
-        return Math.max(
-                minimum,
-                Math.min(maximum, value)
-        );
+        return Math.max(minimum, Math.min(maximum, value));
     }
 
     private static boolean finite(double value) {
