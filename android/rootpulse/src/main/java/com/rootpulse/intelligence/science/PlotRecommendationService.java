@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class PlotRecommendationService {
 
@@ -26,6 +28,18 @@ public final class PlotRecommendationService {
             "WATER.NET_IRRIGATION_APPLIED_MM";
 
     private static final double VALUE_TOLERANCE = 1.0e-9;
+
+    private static final Set<String> OPERATIONAL_CODES =
+            Collections.unmodifiableSet(
+                    new HashSet<>(Arrays.asList(
+                            ET0,
+                            PLOT_AREA,
+                            DAY_AFTER_PLANTING,
+                            PREVIOUS_DEPLETION,
+                            EFFECTIVE_RAINFALL,
+                            NET_IRRIGATION_APPLIED
+                    ))
+            );
 
     public static final class PlotEvidenceBundle {
 
@@ -93,20 +107,20 @@ public final class PlotRecommendationService {
 
         for (PlotEvidenceRecord record : evidence.getRecords()) {
             String code = record.getVariableCode();
+
             Double expected = expectedValues.get(code);
+            Double actual = record.getNumericValue();
 
-            if (expected != null) {
-                Double actual = record.getNumericValue();
-
-                if (actual == null
-                        || !valuesMatch(expected, actual)) {
-                    throw new IllegalArgumentException(
-                            "Evidence value differs from calculation input: "
-                                    + code
-                    );
-                }
+            if (actual != null
+                    && !valuesMatch(expected, actual)) {
+                throw new IllegalArgumentException(
+                        "Evidence value differs from calculation input: "
+                                + code
+                );
             }
 
+            // Missing evidence is deliberately retained.
+            // RecommendationQuality will classify it as missing.
             provenanceRecords.add(record.getProvenance());
         }
 
@@ -273,11 +287,27 @@ public final class PlotRecommendationService {
             );
         }
 
+        Set<String> seenCodes = new HashSet<>();
+
         for (PlotEvidenceRecord record : evidence.getRecords()) {
             if (!plotId.equals(record.getPlotId())) {
                 throw new IllegalArgumentException(
                         "Evidence record belongs to another plot: "
                                 + record.getVariableCode()
+                );
+            }
+
+            String code = record.getVariableCode();
+
+            if (code == null || !OPERATIONAL_CODES.contains(code)) {
+                throw new IllegalArgumentException(
+                        "Unsupported operational evidence code: " + code
+                );
+            }
+
+            if (!seenCodes.add(code)) {
+                throw new IllegalArgumentException(
+                        "Duplicate operational evidence code: " + code
                 );
             }
         }
