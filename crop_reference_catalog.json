@@ -1,0 +1,540 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "ROOTPULSE_FAO56_REFERENCE_2026",
+  "region": "Hadramout, Yemen",
+  "status": "REFERENCE_ONLY_NOT_LOCALLY_CALIBRATED",
+  "operational_use_allowed": false,
+  "method": {
+    "etc": "ETc = Kc * ET0",
+    "taw_mm": "TAW = 1000 * (thetaFC - thetaWP) * Zr",
+    "raw_mm": "RAW = p * TAW",
+    "p_adjustment": "p = clamp(p_table22 + 0.04 * (5 - ETc_mm_day), 0.1, 0.8)",
+    "kc_climate_adjustment": "Kc_stage = Kc_table + [0.04 * (u2 - 2) - 0.004 * (RHmin - 45)] * (h / 3)^0.3",
+    "standard_climate": {
+      "RHmin_percent": 45,
+      "u2_m_s": 2
+    },
+    "stage_duration_policy": "No universal stage durations are assigned. Use cultivar-specific field phenology and locally observed planting dates.",
+    "kc_ini_policy": "Kc_ini is approximate and depends strongly on wetting interval, wetted fraction, irrigation method and rainfall."
+  },
+  "sources": [
+    {
+      "id": "FAO56_TABLE12",
+      "citation": "Allen et al. (1998), FAO Irrigation and Drainage Paper 56, Table 12",
+      "url": "https://www.wcc.nrcs.usda.gov/ftpref/wntsc/waterMgt/irrigation/fao56.pdf",
+      "scope": "Kc_ini, Kc_mid, Kc_end and crop height under standardized sub-humid conditions."
+    },
+    {
+      "id": "FAO56_TABLE22",
+      "citation": "Allen et al. (1998), FAO Irrigation and Drainage Paper 56, Table 22",
+      "url": "https://www.wcc.nrcs.usda.gov/ftpref/wntsc/waterMgt/irrigation/fao56.pdf",
+      "scope": "Maximum effective rooting depth and depletion fraction p at ETc approximately 5 mm/day."
+    },
+    {
+      "id": "FAO_DATE_PALM",
+      "citation": "FAO, Date Palm Irrigation, Chapter VII",
+      "url": "https://www.fao.org/4/Y4360E/y4360e0b.htm",
+      "scope": "Date-palm root distribution and a location-specific Namibia example; not a Hadramout default."
+    }
+  ],
+  "crops": [
+    {
+      "code": "MAIZE_GRAIN",
+      "name_ar": "الذرة الشامية",
+      "name_en": "Maize, field grain",
+      "kc_ini": {
+        "value": 0.3,
+        "kind": "cereal_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.2,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "values": [
+          0.35,
+          0.6
+        ],
+        "kind": "harvest_condition_dependent",
+        "labels": [
+          "dry grain after field drying",
+          "high grain moisture harvest"
+        ]
+      },
+      "root_depth_m": {
+        "min": 1.0,
+        "max": 1.7
+      },
+      "p_at_etc_5": 0.55,
+      "crop_height_m": 2.0,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "FAO-56 includes a worked Kc_mid adjustment example for Mocha, Yemen (1.30 using local wind and RHmin). It is not a Hadramout calibration."
+    },
+    {
+      "code": "SORGHUM_GRAIN",
+      "name_ar": "الذرة الرفيعة",
+      "name_en": "Sorghum, grain",
+      "kc_ini": {
+        "value": 0.3,
+        "kind": "cereal_group_approximation"
+      },
+      "kc_mid": {
+        "range": [
+          1.0,
+          1.1
+        ],
+        "kind": "published_range"
+      },
+      "kc_end": {
+        "value": 0.55,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 1.0,
+        "max": 2.0
+      },
+      "p_at_etc_5": 0.55,
+      "crop_height_m": {
+        "min": 1.0,
+        "max": 2.0
+      },
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Do not substitute sweet-sorghum values for grain sorghum."
+    },
+    {
+      "code": "WHEAT_SPRING",
+      "name_ar": "القمح",
+      "name_en": "Spring wheat",
+      "kc_ini": {
+        "value": 0.3,
+        "kind": "cereal_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.15,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "range": [
+          0.25,
+          0.4
+        ],
+        "kind": "published_range"
+      },
+      "root_depth_m": {
+        "min": 1.0,
+        "max": 1.5
+      },
+      "p_at_etc_5": 0.55,
+      "crop_height_m": 1.0,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Spring-wheat reference; verify cultivar and season type."
+    },
+    {
+      "code": "SESAME",
+      "name_ar": "السمسم",
+      "name_en": "Sesame",
+      "kc_ini": {
+        "value": 0.35,
+        "kind": "oil_crop_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.1,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.25,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 1.0,
+        "max": 1.5
+      },
+      "p_at_etc_5": 0.6,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Kc_ini is inherited from the oil-crop group."
+    },
+    {
+      "code": "ALFALFA_HAY_AVERAGE",
+      "name_ar": "البرسيم الحجازي",
+      "name_en": "Alfalfa hay, averaged cutting effects",
+      "kc_ini": {
+        "value": 0.4,
+        "kind": "published_standard"
+      },
+      "kc_mid": {
+        "value": 0.95,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.9,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 1.0,
+        "max": 2.0
+      },
+      "p_at_etc_5": 0.55,
+      "crop_height_m": 0.7,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Averaged cutting-effects curve only; individual cutting-period coefficients differ."
+    },
+    {
+      "code": "POTATO",
+      "name_ar": "البطاطس",
+      "name_en": "Potato",
+      "kc_ini": {
+        "value": 0.5,
+        "kind": "root_tuber_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.15,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.75,
+        "kind": "published_standard",
+        "alternative": {
+          "value": 0.4,
+          "condition": "long-season potato with vine kill"
+        }
+      },
+      "root_depth_m": {
+        "min": 0.4,
+        "max": 0.6
+      },
+      "p_at_etc_5": 0.35,
+      "crop_height_m": 0.6,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Choose Kc_end according to crop duration and vine-kill/harvest practice."
+    },
+    {
+      "code": "TOMATO",
+      "name_ar": "الطماطم",
+      "name_en": "Tomato",
+      "kc_ini": {
+        "value": 0.6,
+        "kind": "solanaceae_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.15,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "kind": "published_range"
+      },
+      "root_depth_m": {
+        "min": 0.7,
+        "max": 1.5
+      },
+      "p_at_etc_5": 0.4,
+      "crop_height_m": 0.6,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Staked/tall tomato systems may require different Kc and crop height."
+    },
+    {
+      "code": "ONION_DRY",
+      "name_ar": "البصل الجاف",
+      "name_en": "Onion, dry bulb",
+      "kc_ini": {
+        "value": 0.7,
+        "kind": "small_vegetable_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.05,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.75,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 0.3,
+        "max": 0.6
+      },
+      "p_at_etc_5": 0.3,
+      "crop_height_m": 0.4,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Not interchangeable with green onion or seed onion."
+    },
+    {
+      "code": "GARLIC",
+      "name_ar": "الثوم",
+      "name_en": "Garlic",
+      "kc_ini": {
+        "value": 0.7,
+        "kind": "small_vegetable_group_approximation"
+      },
+      "kc_mid": {
+        "value": 1.0,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.7,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 0.3,
+        "max": 0.5
+      },
+      "p_at_etc_5": 0.3,
+      "crop_height_m": 0.3,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Kc_ini is inherited from the small-vegetable group."
+    },
+    {
+      "code": "RADISH",
+      "name_ar": "الفجل",
+      "name_en": "Radish",
+      "kc_ini": {
+        "value": 0.7,
+        "kind": "small_vegetable_group_approximation"
+      },
+      "kc_mid": {
+        "value": 0.9,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.85,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 0.3,
+        "max": 0.5
+      },
+      "p_at_etc_5": 0.3,
+      "crop_height_m": 0.3,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Kc_ini is inherited from the small-vegetable group."
+    },
+    {
+      "code": "WATERMELON",
+      "name_ar": "البطيخ",
+      "name_en": "Watermelon",
+      "kc_ini": {
+        "value": 0.4,
+        "kind": "published_standard"
+      },
+      "kc_mid": {
+        "value": 1.0,
+        "kind": "published_standard"
+      },
+      "kc_end": {
+        "value": 0.75,
+        "kind": "published_standard"
+      },
+      "root_depth_m": {
+        "min": 0.8,
+        "max": 1.5
+      },
+      "p_at_etc_5": 0.4,
+      "crop_height_m": 0.4,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE12",
+        "FAO56_TABLE22"
+      ],
+      "notes": "Verify local cultivar and planting season."
+    },
+    {
+      "code": "DATE_PALM",
+      "name_ar": "نخيل التمر",
+      "name_en": "Date palm",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": {
+        "min": 1.5,
+        "max": 2.5
+      },
+      "p_at_etc_5": 0.5,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [
+        "FAO56_TABLE22",
+        "FAO_DATE_PALM"
+      ],
+      "notes": "Kc is deliberately unset: the separate FAO date-palm Kc example is location-specific (Naute, Namibia) and is not adopted as a Hadramout default."
+    },
+    {
+      "code": "COCONUT",
+      "name_ar": "الكازب / جوز الهند",
+      "name_en": "Coconut",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires a traceable coconut-specific source or local field calibration."
+    },
+    {
+      "code": "MANGO",
+      "name_ar": "المانجو",
+      "name_en": "Mango",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires a mango-specific source and canopy/ground-cover description."
+    },
+    {
+      "code": "PAPAYA",
+      "name_ar": "البابايا",
+      "name_en": "Papaya",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires a traceable papaya-specific source."
+    },
+    {
+      "code": "LEMON",
+      "name_ar": "الليمون",
+      "name_en": "Lemon",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Generic citrus coefficients depend on canopy cover and orchard-floor conditions; no lemon-specific value inferred."
+    },
+    {
+      "code": "POMEGRANATE",
+      "name_ar": "الرمان",
+      "name_en": "Pomegranate",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires a crop-specific source or local measurements."
+    },
+    {
+      "code": "GUAVA",
+      "name_ar": "الجوافة",
+      "name_en": "Guava",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires a crop-specific source or local measurements."
+    },
+    {
+      "code": "SIDR",
+      "name_ar": "السدر",
+      "name_en": "Sidr",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires botanical species confirmation, phenology and local water-use evidence."
+    },
+    {
+      "code": "SAMAR",
+      "name_ar": "السمر",
+      "name_en": "Samar",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires botanical species confirmation, phenology and local water-use evidence."
+    },
+    {
+      "code": "QARADH",
+      "name_ar": "القرظ",
+      "name_en": "Qaradh",
+      "kc_ini": null,
+      "kc_mid": null,
+      "kc_end": null,
+      "root_depth_m": null,
+      "p_at_etc_5": null,
+      "crop_height_m": null,
+      "stage_durations_days": null,
+      "sources": [],
+      "notes": "Requires botanical species confirmation, phenology and local water-use evidence."
+    }
+  ],
+  "validation_rules": [
+    "Never replace null with zero, a midpoint or an undocumented default.",
+    "Never collapse a published range without recording the selection rule.",
+    "Keep group approximations labelled as group approximations.",
+    "Correct Kc_mid and Kc_end for local RHmin, wind speed and crop height when the FAO-56 equations apply.",
+    "Adjust p for actual ETc using the documented FAO-56 equation and limits.",
+    "Select root depth for crop stage and soil restrictions; do not assume maximum depth for irrigation scheduling.",
+    "Obtain stage durations from local phenology or a locally verified crop calendar.",
+    "This catalog alone does not authorize quantitative irrigation recommendations."
+  ]
+}
