@@ -1,25 +1,15 @@
-
 package com.rootpulse.intelligence.science;
 
-import com.rootpulse.intelligence.models.CropProfile;
 import com.rootpulse.intelligence.models.DataProvenance;
 import com.rootpulse.intelligence.models.IrrigationProfile;
 import com.rootpulse.intelligence.models.SoilProfile;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * Unified evidence and plot validation layer.
- *
- * Builds the evidence report from the actual calculation input.
- * No external RecommendationQuality.Result can be injected.
- *
- * Evidence quality does not establish local calibration.
- */
 public final class PlotRecommendationService {
 
     public static final String ET0 = "ET0";
@@ -31,14 +21,16 @@ public final class PlotRecommendationService {
     public static final String NET_IRRIGATION_APPLIED =
             "WATER.NET_IRRIGATION_APPLIED_MM";
 
+    private static final double VALUE_TOLERANCE = 1.0e-9;
+
     public static final class PlotEvidenceBundle {
 
         private final String plotId;
-        private final List<DataProvenance> records;
+        private final List<PlotEvidenceRecord> records;
 
         public PlotEvidenceBundle(
                 String plotId,
-                Collection<DataProvenance> records
+                List<PlotEvidenceRecord> records
         ) {
             if (plotId == null || plotId.trim().isEmpty()) {
                 throw new IllegalArgumentException(
@@ -48,21 +40,30 @@ public final class PlotRecommendationService {
 
             if (records == null) {
                 throw new IllegalArgumentException(
-                        "Operational evidence records are required."
+                        "Evidence records are required."
                 );
             }
 
+            List<PlotEvidenceRecord> copy = new ArrayList<>();
+
+            for (PlotEvidenceRecord record : records) {
+                if (record == null) {
+                    throw new IllegalArgumentException(
+                            "Evidence record cannot be null."
+                    );
+                }
+                copy.add(record);
+            }
+
             this.plotId = plotId.trim();
-            this.records = Collections.unmodifiableList(
-                    new ArrayList<>(records)
-            );
+            this.records = java.util.Collections.unmodifiableList(copy);
         }
 
         public String getPlotId() {
             return plotId;
         }
 
-        public List<DataProvenance> getRecords() {
+        public List<PlotEvidenceRecord> getRecords() {
             return records;
         }
     }
@@ -70,30 +71,37 @@ public final class PlotRecommendationService {
     private PlotRecommendationService() {
     }
 
-    /**
-     * Evaluates the exact plot input and its associated evidence.
-     *
-     * Required operational evidence:
-     * ET0
-     * PLOT.AREA_HA
-     * WATER.PREVIOUS_DEPLETION_MM
-     * WATER.EFFECTIVE_RAINFALL_MM
-     * WATER.NET_IRRIGATION_APPLIED_MM
-     */
     public static ValidatedCropPlotRecommendation.Result evaluate(
             CropPlotIrrigationEngine.Input input,
             PlotEvidenceBundle evidence
     ) {
         validateInput(input);
-        validateEvidenceScope(input, evidence);
+        validatePlotScope(input, evidence);
+
+        Map<String, Double> expectedValues =
+                expectedOperationalValues(input);
 
         List<DataProvenance> records = new ArrayList<>();
 
-        records.addAll(
-                input.crop.getAllProvenanceRecords()
-        );
+        records.addAll(input.crop.getAllProvenanceRecords());
 
-        records.addAll(evidence.getRecords());
+        for (PlotEvidenceRecord record : evidence.getRecords()) {
+            String code = record.getVariableCode();
+            Double expected = expectedValues.get(code);
+
+            if (expected != null && record.getNumericValue() != null
+                    && !valuesMatch(
+                            expected,
+                            record.getNumericValue()
+                    )) {
+                throw new IllegalArgumentException(
+                        "Evidence value differs from calculation input: "
+                                + code
+                );
+            }
+
+            records.add(record.getProvenance());
+        }
 
         records.add(createSoilEvidence(
                 "SOIL.FIELD_CAPACITY",
@@ -119,41 +127,6 @@ public final class PlotRecommendationService {
                 "fraction"
         ));
 
-        List<String> critical = new ArrayList<>(
-                Arrays.asList(
-                        ET0,
-                        PLOT_AREA,
-                        PREVIOUS_DEPLETION,
-                        EFFECTIVE_RAINFALL,
-                        NET_IRRIGATION_APPLIED,
-                        "SOIL.FIELD_CAPACITY",
-                        "SOIL.WILTING_POINT",
-                        "IRRIGATION.EFFICIENCY"
-                )
-        );
-
-        String cropPrefix = "CROP."
-                + input.crop.getCropCode()
-                + ".";
-
-        critical.addAll(Arrays.asList(
-                cropPrefix + "KC_INITIAL",
-                cropPrefix + "KC_MID",
-                cropPrefix + "KC_END",
-                cropPrefix + "INITIAL_DAYS",
-                cropPrefix + "DEVELOPMENT_DAYS",
-                cropPrefix + "MID_SEASON_DAYS",
-                cropPrefix + "LATE_SEASON_DAYS",
-                cropPrefix + "ROOT_DEPTH",
-                cropPrefix + "DEPLETION_FRACTION"
-        ));
-
-        List<String> supporting = Arrays.asList(
-                "SOIL.INFILTRATION_RATE",
-                "SOIL.BULK_DENSITY",
-                "IRRIGATION.FLOW_RATE"
-        );
-
         records.add(createSoilEvidence(
                 "SOIL.INFILTRATION_RATE",
                 input.soil.getInfiltrationRateMmPerHour(),
@@ -178,6 +151,35 @@ public final class PlotRecommendationService {
                 "m3/hour"
         ));
 
+        String cropPrefix =
+                "CROP." + input.crop.getCropCode() + ".";
+
+        List<String> critical = new ArrayList<>(Arrays.asList(
+                ET0,
+                PLOT_AREA,
+                PREVIOUS_DEPLETION,
+                EFFECTIVE_RAINFALL,
+                NET_IRRIGATION_APPLIED,
+                "SOIL.FIELD_CAPACITY",
+                "SOIL.WILTING_POINT",
+                "IRRIGATION.EFFICIENCY",
+                cropPrefix + "KC_INITIAL",
+                cropPrefix + "KC_MID",
+                cropPrefix + "KC_END",
+                cropPrefix + "INITIAL_DAYS",
+                cropPrefix + "DEVELOPMENT_DAYS",
+                cropPrefix + "MID_SEASON_DAYS",
+                cropPrefix + "LATE_SEASON_DAYS",
+                cropPrefix + "ROOT_DEPTH",
+                cropPrefix + "DEPLETION_FRACTION"
+        ));
+
+        List<String> supporting = Arrays.asList(
+                "SOIL.INFILTRATION_RATE",
+                "SOIL.BULK_DENSITY",
+                "IRRIGATION.FLOW_RATE"
+        );
+
         RecommendationQuality.Result quality =
                 RecommendationQuality.assess(
                         critical,
@@ -194,17 +196,12 @@ public final class PlotRecommendationService {
     private static void validateInput(
             CropPlotIrrigationEngine.Input input
     ) {
-        if (input == null) {
-            throw new IllegalArgumentException(
-                    "Crop irrigation input is required."
-            );
-        }
-
-        if (input.crop == null
+        if (input == null
+                || input.crop == null
                 || input.soil == null
                 || input.irrigation == null) {
             throw new IllegalArgumentException(
-                    "Crop, soil and irrigation profiles are required."
+                    "Crop, soil and irrigation input are required."
             );
         }
 
@@ -214,9 +211,30 @@ public final class PlotRecommendationService {
                     "Soil and irrigation profiles belong to different plots."
             );
         }
+
+        requireNonNegative(input.et0MmPerDay, "ET0");
+        requireNonNegative(
+                input.previousDepletionMm,
+                "Previous depletion"
+        );
+        requireNonNegative(
+                input.effectiveRainfallMm,
+                "Effective rainfall"
+        );
+        requireNonNegative(
+                input.netIrrigationAppliedMm,
+                "Net irrigation applied"
+        );
+
+        if (!finite(input.fieldAreaHectares)
+                || input.fieldAreaHectares <= 0.0) {
+            throw new IllegalArgumentException(
+                    "Plot area must be greater than zero."
+            );
+        }
     }
 
-    private static void validateEvidenceScope(
+    private static void validatePlotScope(
             CropPlotIrrigationEngine.Input input,
             PlotEvidenceBundle evidence
     ) {
@@ -226,12 +244,52 @@ public final class PlotRecommendationService {
             );
         }
 
-        if (!input.soil.getPlotId().equals(
-                evidence.getPlotId())) {
+        String plotId = input.soil.getPlotId();
+
+        if (!plotId.equals(evidence.getPlotId())) {
             throw new IllegalArgumentException(
-                    "Evidence bundle does not belong to the calculation plot."
+                    "Evidence bundle belongs to another plot."
             );
         }
+
+        for (PlotEvidenceRecord record : evidence.getRecords()) {
+            if (!plotId.equals(record.getPlotId())) {
+                throw new IllegalArgumentException(
+                        "Evidence record belongs to another plot: "
+                                + record.getVariableCode()
+                );
+            }
+        }
+    }
+
+    private static Map<String, Double> expectedOperationalValues(
+            CropPlotIrrigationEngine.Input input
+    ) {
+        Map<String, Double> values = new HashMap<>();
+
+        values.put(ET0, input.et0MmPerDay);
+        values.put(PLOT_AREA, input.fieldAreaHectares);
+        values.put(PREVIOUS_DEPLETION, input.previousDepletionMm);
+        values.put(EFFECTIVE_RAINFALL, input.effectiveRainfallMm);
+        values.put(
+                NET_IRRIGATION_APPLIED,
+                input.netIrrigationAppliedMm
+        );
+
+        return values;
+    }
+
+    private static boolean valuesMatch(
+            double expected,
+            double actual
+    ) {
+        double scale = Math.max(
+                1.0,
+                Math.max(Math.abs(expected), Math.abs(actual))
+        );
+
+        return Math.abs(expected - actual)
+                <= VALUE_TOLERANCE * scale;
     }
 
     private static DataProvenance createSoilEvidence(
@@ -241,12 +299,6 @@ public final class PlotRecommendationService {
             String source,
             String units
     ) {
-        if (quality == null) {
-            throw new IllegalArgumentException(
-                    "Soil parameter quality is required: " + code
-            );
-        }
-
         return createEvidence(
                 code,
                 value != null,
@@ -263,12 +315,6 @@ public final class PlotRecommendationService {
             String source,
             String units
     ) {
-        if (quality == null) {
-            throw new IllegalArgumentException(
-                    "Irrigation parameter quality is required: " + code
-            );
-        }
-
         boolean available = value != null;
 
         if ("IRRIGATION.FLOW_RATE".equals(code)) {
@@ -303,7 +349,7 @@ public final class PlotRecommendationService {
                     null,
                     null,
                     units,
-                    "Parameter unavailable."
+                    "Parameter is unavailable."
             );
         }
 
@@ -314,30 +360,26 @@ public final class PlotRecommendationService {
             case "FIELD_MEASURED":
                 sourceType =
                         DataProvenance.SourceType.FIELD_MEASUREMENT;
-                status =
-                        DataProvenance.QualityStatus.QUALITY_CONTROLLED;
+                status = DataProvenance.QualityStatus.PRELIMINARY;
                 break;
 
             case "LABORATORY_MEASURED":
                 sourceType =
                         DataProvenance.SourceType.LABORATORY_MEASUREMENT;
-                status =
-                        DataProvenance.QualityStatus.QUALITY_CONTROLLED;
+                status = DataProvenance.QualityStatus.PRELIMINARY;
                 break;
 
             case "PUBLISHED_REFERENCE":
                 sourceType =
                         DataProvenance.SourceType
                                 .PUBLISHED_SCIENTIFIC_REFERENCE;
-                status =
-                        DataProvenance.QualityStatus.QUALITY_CONTROLLED;
+                status = DataProvenance.QualityStatus.PRELIMINARY;
                 break;
 
             case "ENGINEERING_ESTIMATE":
                 sourceType =
                         DataProvenance.SourceType.MODEL_DERIVED;
-                status =
-                        DataProvenance.QualityStatus.ESTIMATED;
+                status = DataProvenance.QualityStatus.ESTIMATED;
                 break;
 
             case "UNKNOWN":
@@ -371,7 +413,23 @@ public final class PlotRecommendationService {
                 null,
                 null,
                 units,
-                "Evidence generated from the supplied plot profile."
+                "Evidence quality does not establish local calibration."
         );
+    }
+
+    private static void requireNonNegative(
+            double value,
+            String label
+    ) {
+        if (!finite(value) || value < 0.0) {
+            throw new IllegalArgumentException(
+                    label + " must be finite and non-negative."
+            );
+        }
+    }
+
+    private static boolean finite(double value) {
+        return !Double.isNaN(value)
+                && !Double.isInfinite(value);
     }
 }
