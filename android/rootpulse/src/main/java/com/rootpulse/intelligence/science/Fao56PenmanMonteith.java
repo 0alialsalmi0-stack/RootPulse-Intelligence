@@ -12,6 +12,10 @@ package com.rootpulse.intelligence.science;
  * Elevation: meters
  * Latitude: decimal degrees
  * Output ET0: mm/day
+ *
+ * Humidity pathways:
+ * 1. RHmax and RHmin: preferred when available.
+ * 2. RHmean: supported fallback method.
  */
 public final class Fao56PenmanMonteith {
 
@@ -23,15 +27,23 @@ public final class Fao56PenmanMonteith {
     }
 
     public static final class Input {
+
         public final int dayOfYear;
         public final double latitudeDegrees;
         public final double elevationMeters;
         public final double minimumTemperatureC;
         public final double maximumTemperatureC;
+
         public final double relativeHumidityMeanPercent;
+        public final Double relativeHumidityMaximumPercent;
+        public final Double relativeHumidityMinimumPercent;
+
         public final double windSpeedAt2m;
         public final double solarRadiation;
 
+        /**
+         * Backward-compatible constructor using mean RH.
+         */
         public Input(
                 int dayOfYear,
                 double latitudeDegrees,
@@ -42,6 +54,60 @@ public final class Fao56PenmanMonteith {
                 double windSpeedAt2m,
                 double solarRadiation
         ) {
+            this(
+                    dayOfYear,
+                    latitudeDegrees,
+                    elevationMeters,
+                    minimumTemperatureC,
+                    maximumTemperatureC,
+                    relativeHumidityMeanPercent,
+                    null,
+                    null,
+                    windSpeedAt2m,
+                    solarRadiation
+            );
+        }
+
+        /**
+         * Preferred constructor using maximum and minimum RH.
+         */
+        public Input(
+                int dayOfYear,
+                double latitudeDegrees,
+                double elevationMeters,
+                double minimumTemperatureC,
+                double maximumTemperatureC,
+                double relativeHumidityMaximumPercent,
+                double relativeHumidityMinimumPercent,
+                double windSpeedAt2m,
+                double solarRadiation
+        ) {
+            this(
+                    dayOfYear,
+                    latitudeDegrees,
+                    elevationMeters,
+                    minimumTemperatureC,
+                    maximumTemperatureC,
+                    Double.NaN,
+                    relativeHumidityMaximumPercent,
+                    relativeHumidityMinimumPercent,
+                    windSpeedAt2m,
+                    solarRadiation
+            );
+        }
+
+        private Input(
+                int dayOfYear,
+                double latitudeDegrees,
+                double elevationMeters,
+                double minimumTemperatureC,
+                double maximumTemperatureC,
+                double relativeHumidityMeanPercent,
+                Double relativeHumidityMaximumPercent,
+                Double relativeHumidityMinimumPercent,
+                double windSpeedAt2m,
+                double solarRadiation
+        ) {
             this.dayOfYear = dayOfYear;
             this.latitudeDegrees = latitudeDegrees;
             this.elevationMeters = elevationMeters;
@@ -49,12 +115,17 @@ public final class Fao56PenmanMonteith {
             this.maximumTemperatureC = maximumTemperatureC;
             this.relativeHumidityMeanPercent =
                     relativeHumidityMeanPercent;
+            this.relativeHumidityMaximumPercent =
+                    relativeHumidityMaximumPercent;
+            this.relativeHumidityMinimumPercent =
+                    relativeHumidityMinimumPercent;
             this.windSpeedAt2m = windSpeedAt2m;
             this.solarRadiation = solarRadiation;
         }
     }
 
     public static final class Result {
+
         public final double et0MmPerDay;
         public final double netRadiation;
         public final double extraterrestrialRadiation;
@@ -89,22 +160,45 @@ public final class Fao56PenmanMonteith {
         double tMax = input.maximumTemperatureC;
         double tMean = (tMin + tMax) / 2.0;
 
-        double rh = input.relativeHumidityMeanPercent / 100.0;
         double u2 = input.windSpeedAt2m;
         double rs = input.solarRadiation;
         double elevation = input.elevationMeters;
 
-        // Saturation vapor pressure at minimum and maximum temperature.
         double esMin = saturationVaporPressure(tMin);
         double esMax = saturationVaporPressure(tMax);
-
         double es = (esMin + esMax) / 2.0;
 
-        // Approximation using mean relative humidity.
-        // Prefer measured RHmax and RHmin when available in a future version.
-        double ea = rh * es;
+        /*
+         * FAO-56:
+         * Prefer RHmax/RHmin when available.
+         * Otherwise use the documented RHmean approximation.
+         */
+        double ea;
 
-        double vpd = Math.max(0.0, es - ea);
+        if (input.relativeHumidityMaximumPercent != null) {
+            double rhMax =
+                    input.relativeHumidityMaximumPercent / 100.0;
+            double rhMin =
+                    input.relativeHumidityMinimumPercent / 100.0;
+
+            ea = (
+                    esMin * rhMax
+                    + esMax * rhMin
+            ) / 2.0;
+
+        } else {
+            double rh =
+                    input.relativeHumidityMeanPercent / 100.0;
+            ea = rh * es;
+        }
+
+        if (!finite(ea) || ea < 0.0 || ea > es + 1.0e-9) {
+            throw new IllegalArgumentException(
+                    "Calculated actual vapor pressure is invalid."
+            );
+        }
+
+        double vpd = es - ea;
 
         // Atmospheric pressure (kPa).
         double pressure = 101.3 * Math.pow(
@@ -116,11 +210,14 @@ public final class Fao56PenmanMonteith {
         double gamma = 0.000665 * pressure;
 
         // Slope of saturation vapor pressure curve.
-        double delta = 4098.0 * saturationVaporPressure(tMean)
+        double delta = 4098.0
+                * saturationVaporPressure(tMean)
                 / Math.pow(tMean + 237.3, 2.0);
 
         // Extraterrestrial radiation.
-        double latitude = Math.toRadians(input.latitudeDegrees);
+        double latitude = Math.toRadians(
+                input.latitudeDegrees
+        );
 
         double inverseDistance = 1.0
                 + 0.033 * Math.cos(
@@ -141,7 +238,8 @@ public final class Fao56PenmanMonteith {
                 * SOLAR_CONSTANT
                 * inverseDistance
                 * (
-                    sunsetAngle * Math.sin(latitude)
+                    sunsetAngle
+                    * Math.sin(latitude)
                     * Math.sin(solarDeclination)
                     +
                     Math.cos(latitude)
@@ -154,7 +252,7 @@ public final class Fao56PenmanMonteith {
         // Clear-sky solar radiation.
         double rso = (0.75 + 2.0e-5 * elevation) * ra;
 
-        if (rso <= 0.0) {
+        if (!finite(rso) || rso <= 0.0) {
             throw new IllegalArgumentException(
                     "Unable to calculate clear-sky radiation."
             );
@@ -164,7 +262,11 @@ public final class Fao56PenmanMonteith {
         double rns = (1.0 - ALBEDO) * rs;
 
         // Cloudiness correction factor.
-        double radiationRatio = clamp(rs / rso, 0.0, 1.0);
+        double radiationRatio = clamp(
+                rs / rso,
+                0.0,
+                1.0
+        );
 
         double cloudinessFactor = clamp(
                 1.35 * radiationRatio - 0.35,
@@ -190,7 +292,6 @@ public final class Fao56PenmanMonteith {
                 * vaporFactor
                 * cloudinessFactor;
 
-        // Net radiation.
         double rn = rns - rnl;
 
         // FAO-56 daily Penman-Monteith equation.
@@ -206,7 +307,7 @@ public final class Fao56PenmanMonteith {
         double denominator =
                 delta + gamma * (1.0 + 0.34 * u2);
 
-        if (denominator <= 0.0) {
+        if (!finite(denominator) || denominator <= 0.0) {
             throw new IllegalArgumentException(
                     "Invalid Penman-Monteith denominator."
             );
@@ -215,6 +316,12 @@ public final class Fao56PenmanMonteith {
         double et0 = (
                 radiationTerm + aerodynamicTerm
         ) / denominator;
+
+        if (!finite(et0)) {
+            throw new IllegalArgumentException(
+                    "Penman-Monteith result is not finite."
+            );
+        }
 
         // Reference evapotranspiration cannot be negative.
         et0 = Math.max(0.0, et0);
@@ -287,11 +394,41 @@ public final class Fao56PenmanMonteith {
             );
         }
 
-        if (!finite(input.relativeHumidityMeanPercent)
+        boolean hasMaximumHumidity =
+                input.relativeHumidityMaximumPercent != null;
+
+        boolean hasMinimumHumidity =
+                input.relativeHumidityMinimumPercent != null;
+
+        if (hasMaximumHumidity != hasMinimumHumidity) {
+            throw new IllegalArgumentException(
+                    "Both maximum and minimum humidity are required."
+            );
+        }
+
+        if (hasMaximumHumidity) {
+
+            double rhMax =
+                    input.relativeHumidityMaximumPercent;
+            double rhMin =
+                    input.relativeHumidityMinimumPercent;
+
+            if (!finite(rhMax)
+                    || !finite(rhMin)
+                    || rhMin < 0.0
+                    || rhMax > 100.0
+                    || rhMax < rhMin) {
+                throw new IllegalArgumentException(
+                        "Invalid maximum or minimum relative humidity."
+                );
+            }
+
+        } else if (!finite(input.relativeHumidityMeanPercent)
                 || input.relativeHumidityMeanPercent < 0.0
                 || input.relativeHumidityMeanPercent > 100.0) {
+
             throw new IllegalArgumentException(
-                    "Relative humidity must be between 0 and 100."
+                    "Mean relative humidity must be between 0 and 100."
             );
         }
 
