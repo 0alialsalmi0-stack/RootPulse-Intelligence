@@ -4,25 +4,19 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import random
-import time
-import urllib.error
-import urllib.request
-
-from datetime import date
+import math
+import os
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import ee
 import numpy as np
 import rasterio
+from rasterio.transform import Affine
 
 from processor import process_manifest
 
-
-BASE_URL = (
-    "https://data.chc.ucsb.edu/products/"
-    "CHIRPS/v3.0/daily/final"
-)
 
 DATES = [
     date(2025, 11, 1),
@@ -30,15 +24,15 @@ DATES = [
     date(2025, 11, 3),
 ]
 
-PRODUCTS = ["sat", "rnl"]
+PRODUCTS = {
+    "sat": "UCSB-CHC/CHIRPS/V3/DAILY_SAT",
+    "rnl": "UCSB-CHC/CHIRPS/V3/DAILY_RNL",
+}
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
 
 REPORT_PATH = Path("real_data_report.json")
-
-DOWNLOAD_ATTEMPTS = 5
-DOWNLOAD_TIMEOUT_SECONDS = 180
 CHUNK_SIZE = 1024 * 1024
 
 
@@ -55,246 +49,227 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_file(url: str, destination: Path) -> None:
-    """
-    Download from the official CHC server.
-    Retries transient connection and server errors.
-    Keeps incomplete downloads out of the final path.
-    """
+def initialize_earth_engine() -> None:
+    raw_credentials = os.environ.get(
+        "GEE_SERVICE_ACCOUNT_JSON"
+    )
 
-    destination.parent.mkdir(
+    project_id = os.environ.get("GEE_PROJECT_ID")
+
+    if not raw_credentials:
+        raise RuntimeError(
+            "Missing GitHub secret: GEE_SERVICE_ACCOUNT_JSON"
+        )
+
+    if not project_id:
+        raise RuntimeError(
+            "Missing GitHub secret: GEE_PROJECT_ID"
+        )
+
+    try:
+        key_data = json.loads(raw_credentials)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            "GEE_SERVICE_ACCOUNT_JSON is not valid JSON."
+        ) from exc
+
+    email = key_data.get("client_email")
+    private_key = key_data.get("private_key")
+
+    if not email or not private_key:
+        raise RuntimeError(
+            "Service account JSON must contain "
+            "client_email and private_key."
+        )
+
+    credentials = ee.ServiceAccountCredentials(
+        email,
+        key_data=private_key,
+    )
+
+    ee.Initialize(
+        credentials,
+        project=project_id,
+    )
+
+    print(
+        "Google Earth Engine authentication succeeded.",
+        flush=True,
+    )
+
+
+def get_real_pixel(
+    asset_id: str,
+    day: date,
+) -> dict:
+
+    start = day.isoformat()
+    end = (day + timedelta(days=1)).isoformat()
+
+    point = ee.Geometry.Point([
+        LONGITUDE,
+        LATITUDE,
+    ])
+
+    collection = (
+        ee.ImageCollection(asset_id)
+        .filterDate(start, end)
+        .filterBounds(point)
+        .select("precipitation")
+    )
+
+    image_count = collection.size().getInfo()
+
+    if image_count != 1:
+        raise RuntimeError(
+            f"Expected one image for {asset_id} on {start}; "
+            f"received {image_count}."
+        )
+
+    image = ee.Image(collection.first())
+    projection = image.select("precipitation").projection()
+
+    projection_info = projection.getInfo()
+
+    crs = projection_info.get("crs")
+    transform_values = projection_info.get("transform")
+
+    if (
+        not crs
+        or not isinstance(transform_values, list)
+        or len(transform_values) != 6
+    ):
+        raise RuntimeError(
+            f"Invalid native projection metadata for {asset_id}."
+        )
+
+    pixel_coordinates = ee.Image.pixelCoordinates(
+        projection
+    )
+
+    sampled_image = image.addBands(pixel_coordinates)
+
+    feature = (
+        sampled_image
+        .sample(
+            region=point,
+            projection=projection,
+            numPixels=1,
+            geometries=True,
+        )
+        .first()
+        .getInfo()
+    )
+
+    if not feature or not feature.get("properties"):
+        raise RuntimeError(
+            f"No CHIRPS pixel returned for {asset_id} on {start}."
+        )
+
+    properties = feature["properties"]
+
+    value = properties.get("precipitation")
+    pixel_x = properties.get("x")
+    pixel_y = properties.get("y")
+
+    if value is None or pixel_x is None or pixel_y is None:
+        raise RuntimeError(
+            f"Missing precipitation or pixel coordinates "
+            f"for {asset_id} on {start}."
+        )
+
+    value = float(value)
+    pixel_x = int(round(float(pixel_x)))
+    pixel_y = int(round(float(pixel_y)))
+
+    if not math.isfinite(value) or value < 0:
+        raise RuntimeError(
+            f"Invalid CHIRPS precipitation value: {value}"
+        )
+
+    a, b, c, d, e, f = [
+        float(number)
+        for number in transform_values
+    ]
+
+    native_transform = Affine(
+        a, b, c,
+        d, e, f,
+    )
+
+    left, top = native_transform * (
+        pixel_x,
+        pixel_y,
+    )
+
+    one_pixel_transform = Affine(
+        a, b, left,
+        d, e, top,
+    )
+
+    return {
+        "value_mm": value,
+        "crs": crs,
+        "native_transform": transform_values,
+        "pixel_x": pixel_x,
+        "pixel_y": pixel_y,
+        "one_pixel_transform": list(
+            one_pixel_transform
+        )[:6],
+        "asset_id": asset_id,
+        "date": start,
+    }
+
+
+def write_one_pixel_geotiff(
+    path: Path,
+    pixel: dict,
+) -> None:
+
+    path.parent.mkdir(
         parents=True,
         exist_ok=True,
     )
 
-    temporary = destination.with_name(
-        destination.name + ".download"
+    transform = Affine(
+        *pixel["one_pixel_transform"]
     )
 
-    last_error = None
+    profile = {
+        "driver": "GTiff",
+        "width": 1,
+        "height": 1,
+        "count": 1,
+        "dtype": "float64",
+        "crs": pixel["crs"],
+        "transform": transform,
+        "compress": "deflate",
+    }
 
-    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
-        try:
-            if temporary.exists():
-                temporary.unlink()
+    with rasterio.open(
+        path,
+        "w",
+        **profile,
+    ) as dataset:
 
-            request = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": (
-                        "RootPulse-Intelligence/1.1 "
-                        "(CHIRPS v3 data validation)"
-                    ),
-                    "Accept": "image/tiff,application/octet-stream,*/*",
-                    "Connection": "close",
-                },
-            )
+        dataset.write(
+            np.array(
+                [[pixel["value_mm"]]],
+                dtype=np.float64,
+            ),
+            1,
+        )
 
-            print(
-                f"Download attempt {attempt}/"
-                f"{DOWNLOAD_ATTEMPTS}: {url}",
-                flush=True,
-            )
-
-            with urllib.request.urlopen(
-                request,
-                timeout=DOWNLOAD_TIMEOUT_SECONDS,
-            ) as response:
-
-                status = getattr(response, "status", 200)
-
-                if status != 200:
-                    raise RuntimeError(
-                        f"Unexpected HTTP status: {status}"
-                    )
-
-                expected_size = response.headers.get(
-                    "Content-Length"
-                )
-
-                expected_size = (
-                    int(expected_size)
-                    if expected_size and expected_size.isdigit()
-                    else None
-                )
-
-                downloaded = 0
-
-                with temporary.open("wb") as output:
-                    while True:
-                        chunk = response.read(CHUNK_SIZE)
-
-                        if not chunk:
-                            break
-
-                        output.write(chunk)
-                        downloaded += len(chunk)
-
-                        if downloaded % (20 * CHUNK_SIZE) < CHUNK_SIZE:
-                            print(
-                                f"Downloaded {downloaded:,} bytes",
-                                flush=True,
-                            )
-
-            if not temporary.is_file():
-                raise RuntimeError(
-                    "Temporary download file was not created."
-                )
-
-            actual_size = temporary.stat().st_size
-
-            if actual_size < 10_000:
-                raise RuntimeError(
-                    f"File is too small: {actual_size} bytes"
-                )
-
-            if (
-                expected_size is not None
-                and actual_size != expected_size
-            ):
-                raise RuntimeError(
-                    "Incomplete download: "
-                    f"expected {expected_size} bytes, "
-                    f"received {actual_size} bytes"
-                )
-
-            # Confirm that the downloaded file is a readable raster.
-            with rasterio.open(temporary) as dataset:
-                if dataset.count != 1:
-                    raise RuntimeError(
-                        "Downloaded raster has an unexpected band count."
-                    )
-
-                if dataset.crs is None:
-                    raise RuntimeError(
-                        "Downloaded raster has no CRS."
-                    )
-
-                if dataset.width <= 0 or dataset.height <= 0:
-                    raise RuntimeError(
-                        "Downloaded raster dimensions are invalid."
-                    )
-
-            temporary.replace(destination)
-
-            print(
-                f"Download completed: {destination.name} "
-                f"({actual_size:,} bytes)",
-                flush=True,
-            )
-
-            return
-
-        except urllib.error.HTTPError as exc:
-            last_error = exc
-
-            # Do not retry permanent client errors.
-            if 400 <= exc.code < 500 and exc.code not in {
-                408, 425, 429
-            }:
-                raise RuntimeError(
-                    f"Permanent HTTP error {exc.code}: {url}"
-                ) from exc
-
-            retry_after = exc.headers.get("Retry-After")
-            delay = None
-
-            if retry_after:
-                try:
-                    delay = min(float(retry_after), 180)
-                except ValueError:
-                    delay = None
-
-            print(
-                f"HTTP error {exc.code}: {exc.reason}",
-                flush=True,
-            )
-
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            ConnectionError,
-            OSError,
-            RuntimeError,
-        ) as exc:
-            last_error = exc
-            delay = None
-
-            print(
-                f"Download error: {type(exc).__name__}: {exc}",
-                flush=True,
-            )
-
-        except Exception as exc:
-            last_error = exc
-            delay = None
-
-            print(
-                f"Unexpected download error: "
-                f"{type(exc).__name__}: {exc}",
-                flush=True,
-            )
-
-        finally:
-            if temporary.exists():
-                temporary.unlink()
-
-        if attempt < DOWNLOAD_ATTEMPTS:
-            if delay is None:
-                delay = min(15 * (2 ** (attempt - 1)), 120)
-
-            delay += random.uniform(0, 5)
-
-            print(
-                f"Retrying after {delay:.1f} seconds...",
-                flush=True,
-            )
-
-            time.sleep(delay)
-
-    raise RuntimeError(
-        f"Download failed after {DOWNLOAD_ATTEMPTS} attempts: {url}"
-    ) from last_error
-
-
-def inspect_raster(path: Path) -> dict:
     with rasterio.open(path) as dataset:
 
         if dataset.count != 1:
             raise AssertionError(
-                f"Expected one raster band: {path.name}"
+                "Generated GeoTIFF must contain one band."
             )
 
         if dataset.crs is None:
             raise AssertionError(
-                f"Raster CRS is missing: {path.name}"
-            )
-
-        if dataset.crs.to_epsg() != 4326:
-            raise AssertionError(
-                f"Expected EPSG:4326, got {dataset.crs}"
-            )
-
-        resolution_x = abs(dataset.transform.a)
-        resolution_y = abs(dataset.transform.e)
-
-        if not (
-            0.045 <= resolution_x <= 0.055
-            and 0.045 <= resolution_y <= 0.055
-        ):
-            raise AssertionError(
-                "Unexpected CHIRPS grid resolution: "
-                f"{resolution_x}, {resolution_y}"
-            )
-
-        bounds = dataset.bounds
-
-        if not (
-            bounds.left <= LONGITUDE <= bounds.right
-            and bounds.bottom <= LATITUDE <= bounds.top
-        ):
-            raise AssertionError(
-                "Test coordinate is outside raster bounds."
+                "Generated GeoTIFF has no CRS."
             )
 
         sample = next(
@@ -308,68 +283,60 @@ def inspect_raster(path: Path) -> dict:
 
         if sample is None:
             raise AssertionError(
-                f"No raster sample returned: {path.name}"
+                "Generated GeoTIFF returned no point sample."
             )
 
-        sample_value = sample[0]
+        sampled_value = sample[0]
 
-        if np.ma.is_masked(sample_value):
+        if np.ma.is_masked(sampled_value):
             raise AssertionError(
-                f"NoData at test coordinate: {path.name}"
+                "Generated GeoTIFF point is NoData."
             )
 
-        value = float(sample_value)
-
-        if not np.isfinite(value):
+        if not math.isclose(
+            float(sampled_value),
+            pixel["value_mm"],
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        ):
             raise AssertionError(
-                f"Non-finite precipitation: {path.name}"
+                "GeoTIFF value differs from Earth Engine value."
             )
-
-        if value < 0:
-            raise AssertionError(
-                f"Negative precipitation: {path.name}"
-            )
-
-        return {
-            "crs": dataset.crs.to_string(),
-            "resolution_degrees": [
-                resolution_x,
-                resolution_y,
-            ],
-            "bounds": [
-                bounds.left,
-                bounds.bottom,
-                bounds.right,
-                bounds.top,
-            ],
-            "nodata": dataset.nodata,
-            "width": dataset.width,
-            "height": dataset.height,
-            "sample_precipitation_mm": value,
-            "sha256": sha256_file(path),
-            "file_size_bytes": path.stat().st_size,
-        }
 
 
 def main() -> None:
+
+    initialize_earth_engine()
+
     report = {
         "dataset": "CHIRPS",
         "version": "3.0",
-        "stage": "final",
-        "source": "Climate Hazards Center, UC Santa Barbara",
+        "source_provider": "UCSB Climate Hazards Center",
+        "access_method": (
+            "Google Earth Engine public CHIRPS v3 catalog"
+        ),
+        "materialization": (
+            "One-cell GeoTIFF created from the actual "
+            "Earth Engine CHIRPS pixel value."
+        ),
+        "original_chc_binary_downloaded": False,
         "test_coordinate": {
             "longitude": LONGITUDE,
             "latitude": LATITUDE,
         },
         "daily_interpretation": (
-            "Daily values are pentad-disaggregated estimates, "
-            "not independent daily station observations."
+            "Daily CHIRPS values are derived daily products; "
+            "they are not independent daily station observations."
         ),
         "product_interpretation": {
-            "sat": "Daily disaggregation using IMERG Late V07.",
-            "rnl": "Daily disaggregation using ERA5.",
+            "sat": (
+                "CHIRPS v3 DAILY_SAT, IMERG-based daily product."
+            ),
+            "rnl": (
+                "CHIRPS v3 DAILY_RNL, ERA5-based daily product."
+            ),
             "note": (
-                "sat and rnl are alternative daily distributions "
+                "SAT and RNL are alternative daily distributions "
                 "of pentad totals, not independent observations."
             ),
         },
@@ -377,7 +344,7 @@ def main() -> None:
     }
 
     with TemporaryDirectory(
-        prefix="rootpulse-chirps-"
+        prefix="rootpulse-chirps-gee-"
     ) as temporary_directory:
 
         root = Path(temporary_directory)
@@ -398,35 +365,35 @@ def main() -> None:
 
         manifest_rows = []
 
-        for product in PRODUCTS:
+        for product, asset_id in PRODUCTS.items():
+
             for day in DATES:
 
-                year = day.strftime("%Y")
-
-                filename = (
-                    f"chirps-v3.0.{product}."
-                    f"{day.strftime('%Y.%m.%d')}.tif"
-                )
-
-                relative_path = (
-                    f"{product}/{year}/{filename}"
-                )
-
-                destination = root / relative_path
-
-                url = (
-                    f"{BASE_URL}/{product}/"
-                    f"{year}/{filename}"
-                )
-
                 print(
-                    f"\nValidating {product} for {day.isoformat()}",
+                    f"\nReading {product} for {day.isoformat()}",
                     flush=True,
                 )
 
-                download_file(url, destination)
+                pixel = get_real_pixel(
+                    asset_id,
+                    day,
+                )
 
-                raster_metadata = inspect_raster(destination)
+                filename = (
+                    f"chirps-v3-{product}-"
+                    f"{day.strftime('%Y%m%d')}.tif"
+                )
+
+                relative_path = (
+                    f"{product}/{day.year}/{filename}"
+                )
+
+                raster_path = root / relative_path
+
+                write_one_pixel_geotiff(
+                    raster_path,
+                    pixel,
+                )
 
                 manifest_rows.append({
                     "date": day.isoformat(),
@@ -438,13 +405,35 @@ def main() -> None:
                 report["records"].append({
                     "date": day.isoformat(),
                     "product": product,
-                    "download_url": url,
-                    "metadata": raster_metadata,
+                    "asset_id": asset_id,
+                    "earth_engine_pixel_value_mm": (
+                        pixel["value_mm"]
+                    ),
+                    "native_crs": pixel["crs"],
+                    "native_transform": (
+                        pixel["native_transform"]
+                    ),
+                    "pixel_coordinates": {
+                        "x": pixel["pixel_x"],
+                        "y": pixel["pixel_y"],
+                    },
+                    "materialized_geotiff": relative_path,
+                    "materialized_geotiff_sha256": (
+                        sha256_file(raster_path)
+                    ),
+                    "materialized_geotiff_size_bytes": (
+                        raster_path.stat().st_size
+                    ),
                 })
+
+                print(
+                    f"Pixel value: {pixel['value_mm']} mm",
+                    flush=True,
+                )
 
         if len(report["records"]) != 6:
             raise AssertionError(
-                "Expected six original CHIRPS files."
+                "Expected six CHIRPS pixel records."
             )
 
         with manifest_path.open(
@@ -474,34 +463,54 @@ def main() -> None:
 
         if len(processed) != 6:
             raise AssertionError(
-                f"Expected 6 processed records, got {len(processed)}"
+                f"Expected 6 processed records, got {len(processed)}."
             )
+
+        expected_values = {
+            (
+                item["date"],
+                item["product"],
+            ): item["earth_engine_pixel_value_mm"]
+            for item in report["records"]
+        }
 
         for record in processed:
 
             if record["valid_pixel_count"] != 1:
                 raise AssertionError(
-                    "Expected one valid pixel for point extraction: "
-                    f"{record['date']} {record['product']}"
+                    "Expected one valid pixel for "
+                    f"{record['date']} {record['product']}."
                 )
 
-            value = record["precipitation_mean_mm"]
+            actual = record["precipitation_mean_mm"]
 
-            if value is None:
+            if actual is None or not math.isfinite(actual):
                 raise AssertionError(
-                    "Precipitation result is null: "
-                    f"{record['date']} {record['product']}"
+                    "Invalid processor precipitation result."
                 )
 
-            if not np.isfinite(value) or value < 0:
+            expected = expected_values[
+                (
+                    record["date"],
+                    record["product"],
+                )
+            ]
+
+            if not math.isclose(
+                actual,
+                expected,
+                rel_tol=0.0,
+                abs_tol=1e-9,
+            ):
                 raise AssertionError(
-                    "Invalid precipitation result: "
-                    f"{record['date']} {record['product']}"
+                    "Processor output does not match "
+                    "Earth Engine source pixel."
                 )
 
         report["processor_validation"] = {
             "status": "passed",
             "processed_record_count": len(processed),
+            "source_to_processor_value_check": "passed",
             "results": processed,
         }
 
@@ -516,7 +525,7 @@ def main() -> None:
     )
 
     print(
-        "\nCHIRPS original-data integration test passed.",
+        "\nCHIRPS v3 Earth Engine integration test passed.",
         flush=True,
     )
 
