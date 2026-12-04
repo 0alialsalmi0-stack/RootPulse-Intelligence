@@ -1,0 +1,258 @@
+
+from datetime import date
+
+import pytest
+import requests
+
+from climateserv_client import (
+    ClimateServClient,
+    ClimateServConfig,
+    ClimateServError
+)
+from open_meteo_rainfall import (
+    OpenMeteoError,
+    fetch_daily_rainfall
+)
+
+
+class FakeResponse:
+    def __init__(self, payload, status_code=200):
+        self.payload = payload
+        self.status_code = status_code
+        self.text = ""
+
+    def json(self):
+        return self.payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(
+                f"HTTP {self.status_code}"
+            )
+
+
+class FakeClimateSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def post(self, url, data, **kwargs):
+        self.calls.append(("POST", url, data))
+        return self.responses.pop(0)
+
+    def get(self, url, params, **kwargs):
+        self.calls.append(("GET", url, params))
+        return self.responses.pop(0)
+
+
+class FakeOpenMeteoSession:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def get(self, url, params, **kwargs):
+        self.calls.append((url, params))
+        return self.response
+
+
+def make_climateserv_client(responses):
+    session = FakeClimateSession(responses)
+
+    config = ClimateServConfig(
+        max_wait_seconds=10,
+        poll_seconds=0
+    )
+
+    clock_values = iter([0, 0, 0, 0, 0, 0])
+
+    client = ClimateServClient(
+        config=config,
+        session=session,
+        sleep=lambda _: None,
+        clock=lambda: next(clock_values)
+    )
+
+    return client, session
+
+
+def test_climateserv_parses_daily_chirps_series_and_nodata():
+    client, session = make_climateserv_client([
+        FakeResponse([
+            "7e917e63-600d-4a1e-a069-ab8f73c9fcaf"
+        ]),
+        FakeResponse([100.0]),
+        FakeResponse({
+            "data": [
+                {
+                    "date": "1/11/2025",
+                    "value": {"avg": 0.0}
+                },
+                {
+                    "date": "2/11/2025",
+                    "value": {"avg": 1.25}
+                },
+                {
+                    "date": "3/11/2025",
+                    "value": {"avg": -9999}
+                }
+            ]
+        })
+    ])
+
+    result = client.fetch_daily_point(
+        49.124,
+        14.543,
+        date(2025, 11, 1),
+        date(2025, 11, 3)
+    )
+
+    assert result["provider"] == "ClimateSERV / SERVIR"
+    assert result["datatype"] == 0
+    assert result["records"][0]["precipitation_mm"] == 0.0
+    assert result["records"][1]["precipitation_mm"] == pytest.approx(1.25)
+    assert result["records"][2]["precipitation_mm"] is None
+    assert len(session.calls) == 3
+    assert session.calls[0][0] == "POST"
+
+
+def test_climateserv_rejects_missing_dates():
+    client, _ = make_climateserv_client([
+        FakeResponse([
+            "7e917e63-600d-4a1e-a069-ab8f73c9fcaf"
+        ]),
+        FakeResponse([100.0]),
+        FakeResponse({
+            "data": [
+                {
+                    "date": "1/11/2025",
+                    "value": {"avg": 0.0}
+                }
+            ]
+        })
+    ])
+
+    with pytest.raises(
+        ClimateServError,
+        match="omitted requested dates"
+    ):
+        client.fetch_daily_point(
+            49.124,
+            14.543,
+            date(2025, 11, 1),
+            date(2025, 11, 2)
+        )
+
+
+def test_climateserv_rejects_negative_precipitation():
+    client, _ = make_climateserv_client([
+        FakeResponse([
+            "7e917e63-600d-4a1e-a069-ab8f73c9fcaf"
+        ]),
+        FakeResponse([100.0]),
+        FakeResponse({
+            "data": [
+                {
+                    "date": "1/11/2025",
+                    "value": {"avg": -1.0}
+                }
+            ]
+        })
+    ])
+
+    with pytest.raises(
+        ClimateServError,
+        match="Negative precipitation"
+    ):
+        client.fetch_daily_point(
+            49.124,
+            14.543,
+            date(2025, 11, 1),
+            date(2025, 11, 1)
+        )
+
+
+def test_climateserv_rejects_invalid_coordinates_before_network_call():
+    client, session = make_climateserv_client([])
+
+    with pytest.raises(ValueError, match="WGS84"):
+        client.fetch_daily_point(
+            220.0,
+            14.543,
+            date(2025, 11, 1),
+            date(2025, 11, 1)
+        )
+
+    assert session.calls == []
+
+
+def test_climateserv_rejects_invalid_job_id():
+    client, _ = make_climateserv_client([
+        FakeResponse(["not-a-uuid"])
+    ])
+
+    with pytest.raises(
+        ClimateServError,
+        match="Invalid ClimateSERV job ID"
+    ):
+        client.fetch_daily_point(
+            49.124,
+            14.543,
+            date(2025, 11, 1),
+            date(2025, 11, 1)
+        )
+
+
+def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
+    session = FakeOpenMeteoSession(
+        FakeResponse({
+            "latitude": 14.5,
+            "longitude": 49.1,
+            "timezone": "GMT",
+            "daily": {
+                "time": [
+                    "2025-11-01",
+                    "2025-11-02"
+                ],
+                "precipitation_sum": [
+                    0.0,
+                    2.4
+                ]
+            }
+        })
+    )
+
+    result = fetch_daily_rainfall(
+        49.124,
+        14.543,
+        date(2025, 11, 1),
+        date(2025, 11, 2),
+        session
+    )
+
+    assert result["provider"] == "Open-Meteo"
+    assert "not CHIRPS" in result["provenance_note"]
+    assert result["records"][1]["precipitation_mm"] == pytest.approx(2.4)
+    assert session.calls[0][1]["timezone"] == "UTC"
+
+
+def test_open_meteo_rejects_inconsistent_arrays():
+    session = FakeOpenMeteoSession(
+        FakeResponse({
+            "daily": {
+                "time": ["2025-11-01"],
+                "precipitation_sum": []
+            }
+        })
+    )
+
+    with pytest.raises(
+        OpenMeteoError,
+        match="inconsistent"
+    ):
+        fetch_daily_rainfall(
+            49.124,
+            14.543,
+            date(2025, 11, 1),
+            date(2025, 11, 1),
+            session
+        )
