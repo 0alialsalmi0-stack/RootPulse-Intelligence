@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import rasterio
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
@@ -23,9 +24,11 @@ class ChirpsProcessingError(Exception):
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
+
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
+
     return digest.hexdigest()
 
 
@@ -34,36 +37,54 @@ def safe_raster_path(root: Path, relative_path: str) -> Path:
     candidate = (root / relative_path).resolve()
 
     if candidate != root and root not in candidate.parents:
-        raise ChirpsProcessingError("Raster path escapes data directory.")
+        raise ChirpsProcessingError(
+            "Raster path escapes data directory."
+        )
 
     if not candidate.is_file():
-        raise ChirpsProcessingError(f"Raster not found: {relative_path}")
+        raise ChirpsProcessingError(
+            f"Raster not found: {relative_path}"
+        )
 
     return candidate
 
 
 def load_geometry(path: Path) -> dict[str, Any]:
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(
+            path.read_text(encoding="utf-8")
+        )
     except (OSError, json.JSONDecodeError) as exc:
-        raise ChirpsProcessingError("Invalid GeoJSON file.") from exc
+        raise ChirpsProcessingError(
+            "Invalid GeoJSON file."
+        ) from exc
 
     if document.get("type") == "Feature":
         geometry = document.get("geometry")
+
     elif document.get("type") == "FeatureCollection":
         features = document.get("features", [])
+
         if len(features) != 1:
             raise ChirpsProcessingError(
                 "FeatureCollection must contain exactly one feature."
             )
+
         geometry = features[0].get("geometry")
+
     else:
         geometry = document
 
     if not isinstance(geometry, dict):
-        raise ChirpsProcessingError("Geometry is missing.")
+        raise ChirpsProcessingError(
+            "Geometry is missing."
+        )
 
-    if geometry.get("type") not in {"Point", "Polygon", "MultiPolygon"}:
+    if geometry.get("type") not in {
+        "Point",
+        "Polygon",
+        "MultiPolygon",
+    }:
         raise ChirpsProcessingError(
             "Supported geometries: Point, Polygon, MultiPolygon."
         )
@@ -71,7 +92,9 @@ def load_geometry(path: Path) -> dict[str, Any]:
     try:
         parsed = shape(geometry)
     except Exception as exc:
-        raise ChirpsProcessingError("Invalid geometry.") from exc
+        raise ChirpsProcessingError(
+            "Invalid geometry."
+        ) from exc
 
     if parsed.is_empty or not parsed.is_valid:
         raise ChirpsProcessingError(
@@ -80,7 +103,12 @@ def load_geometry(path: Path) -> dict[str, Any]:
 
     min_x, min_y, max_x, max_y = parsed.bounds
 
-    if min_x < -180 or max_x > 180 or min_y < -90 or max_y > 90:
+    if (
+        min_x < -180
+        or max_x > 180
+        or min_y < -90
+        or max_y > 90
+    ):
         raise ChirpsProcessingError(
             "GeoJSON coordinates must use WGS84 longitude/latitude."
         )
@@ -97,15 +125,22 @@ def validate_manifest_row(row: dict[str, str]) -> None:
         ) from exc
 
     if row.get("product") not in {"sat", "rnl"}:
-        raise ChirpsProcessingError("Product must be sat or rnl.")
+        raise ChirpsProcessingError(
+            "Product must be sat or rnl."
+        )
 
-    if row.get("stage") not in {"preliminary", "final"}:
+    if row.get("stage") not in {
+        "preliminary",
+        "final",
+    }:
         raise ChirpsProcessingError(
             "Stage must be preliminary or final."
         )
 
     if not row.get("raster_path"):
-        raise ChirpsProcessingError("raster_path is required.")
+        raise ChirpsProcessingError(
+            "raster_path is required."
+        )
 
 
 def extract_raster(
@@ -115,11 +150,16 @@ def extract_raster(
 
     try:
         with rasterio.open(raster_path) as dataset:
+
             if dataset.count < 1:
-                raise ChirpsProcessingError("Raster has no bands.")
+                raise ChirpsProcessingError(
+                    "Raster has no bands."
+                )
 
             if dataset.crs is None:
-                raise ChirpsProcessingError("Raster CRS is missing.")
+                raise ChirpsProcessingError(
+                    "Raster CRS is missing."
+                )
 
             raster_geometry = transform_geom(
                 "EPSG:4326",
@@ -131,7 +171,9 @@ def extract_raster(
             geometry_type = geometry_wgs84["type"]
 
             if geometry_type == "Point":
+
                 coordinates = raster_geometry["coordinates"]
+
                 sample = next(
                     dataset.sample(
                         [coordinates],
@@ -144,34 +186,56 @@ def extract_raster(
                 pixel_count = 1
                 values = []
 
-                if sample is not None and not bool(sample.mask[0]):
-                    value = float(sample[0])
+                if sample is not None:
 
-                    if math.isfinite(value):
-                        if value < 0:
-                            raise ChirpsProcessingError(
-                                "Negative precipitation value."
-                            )
-                        values = [value]
+                    sample_value = sample[0]
+
+                    # Rasterio may return a scalar mask
+                    # or a masked scalar depending on the raster.
+                    if not np.ma.is_masked(sample_value):
+
+                        value = float(sample_value)
+
+                        if math.isfinite(value):
+
+                            if value < 0:
+                                raise ChirpsProcessingError(
+                                    "Negative precipitation value."
+                                )
+
+                            values = [value]
 
                 method = "containing_pixel"
 
             else:
+
                 selected_mask = geometry_mask(
                     [raster_geometry],
-                    out_shape=(dataset.height, dataset.width),
+                    out_shape=(
+                        dataset.height,
+                        dataset.width,
+                    ),
                     transform=dataset.transform,
                     all_touched=False,
                     invert=True,
                 )
 
                 pixel_count = int(selected_mask.sum())
-                raster_data = dataset.read(1, masked=True)
-                valid_mask = selected_mask & ~raster_data.mask
+
+                raster_data = dataset.read(
+                    1,
+                    masked=True,
+                )
+
+                valid_mask = (
+                    selected_mask
+                    & ~np.ma.getmaskarray(raster_data)
+                )
 
                 values = []
 
                 for value in raster_data.data[valid_mask]:
+
                     number = float(value)
 
                     if not math.isfinite(number):
@@ -216,6 +280,7 @@ def extract_raster(
 
     except ChirpsProcessingError:
         raise
+
     except Exception as exc:
         raise ChirpsProcessingError(
             f"Raster processing failed: {raster_path.name}"
@@ -229,13 +294,17 @@ def process_manifest(
 ) -> list[dict[str, Any]]:
 
     geometry = load_geometry(geojson_path)
+
     output = []
     seen = set()
 
     try:
         with manifest_path.open(
-            "r", encoding="utf-8-sig", newline=""
+            "r",
+            encoding="utf-8-sig",
+            newline="",
         ) as stream:
+
             reader = csv.DictReader(stream)
 
             required = {
@@ -245,13 +314,16 @@ def process_manifest(
                 "raster_path",
             }
 
-            if not required.issubset(set(reader.fieldnames or [])):
+            if not required.issubset(
+                set(reader.fieldnames or [])
+            ):
                 raise ChirpsProcessingError(
                     "Manifest columns required: "
                     "date,product,stage,raster_path"
                 )
 
             for row in reader:
+
                 validate_manifest_row(row)
 
                 identity = (
@@ -310,8 +382,11 @@ def process_manifest(
 
 
 def main() -> None:
+
     parser = argparse.ArgumentParser(
-        description="Extract CHIRPS v3 rainfall for a GeoJSON geometry."
+        description=(
+            "Extract CHIRPS v3 rainfall for a GeoJSON geometry."
+        )
     )
 
     parser.add_argument("--data-root", required=True)
@@ -328,7 +403,11 @@ def main() -> None:
     )
 
     output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     output_path.write_text(
         json.dumps(
