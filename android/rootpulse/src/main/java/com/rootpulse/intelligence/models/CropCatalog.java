@@ -70,13 +70,12 @@ public final class CropCatalog {
             );
 
             Map<String, CropProfile> cultivarIndex =
-                    Map<String, CropProfile> cultivarIndex =
-        cropIndex.get(cropCode);
+                    cropIndex.get(cropCode);
 
-if (cultivarIndex == null) {
-    cultivarIndex = new LinkedHashMap<>();
-    cropIndex.put(cropCode, cultivarIndex);
-}
+            if (cultivarIndex == null) {
+                cultivarIndex = new LinkedHashMap<>();
+                cropIndex.put(cropCode, cultivarIndex);
+            }
 
             if (cultivarIndex.containsKey(cultivar)) {
                 throw new IllegalArgumentException(
@@ -134,7 +133,7 @@ if (cultivarIndex == null) {
                 );
 
         this.allProfiles = Collections.unmodifiableList(
-                orderedProfiles
+                new ArrayList<>(orderedProfiles)
         );
     }
 
