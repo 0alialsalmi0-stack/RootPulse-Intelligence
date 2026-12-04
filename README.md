@@ -24,7 +24,7 @@ The final product is planned to include:
 
 ## Current Development Status
 
-**Current stage:** Step 01 — Project Baseline.
+**Current stage:** Step 02 — Build Foundation.
 
 The repository currently contains an Android library with Java scientific calculation components, agricultural data models, and unit tests.
 
