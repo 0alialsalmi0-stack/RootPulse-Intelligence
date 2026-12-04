@@ -1,0 +1,353 @@
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api
+
+
+client = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def reset_environment(monkeypatch):
+    monkeypatch.delenv(
+        "ROOTPULSE_API_TOKEN",
+        raising=False,
+    )
+    monkeypatch.delenv(
+        "APP_ENV",
+        raising=False,
+    )
+
+
+def make_payload(**overrides):
+    payload = {
+        "longitude": 49.124,
+        "latitude": 14.543,
+        "start_date": "2025-11-01",
+        "end_date": "2025-11-03",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_health_check_does_not_call_provider():
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["status"] == "ok"
+    assert body["service"] == "rootpulse-rainfall-api"
+    assert body["authentication_configured"] is False
+    assert body["effective_rainfall_calculated"] is False
+    assert response.headers.get("x-request-id")
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_production_without_token_disables_protected_endpoints(
+    monkeypatch,
+):
+    monkeypatch.setenv("APP_ENV", "production")
+
+    response = client.get("/v1/providers")
+
+    assert response.status_code == 503
+
+
+def test_authentication_rejects_missing_and_invalid_tokens(
+    monkeypatch,
+):
+    monkeypatch.setenv(
+        "ROOTPULSE_API_TOKEN",
+        "test-secret",
+    )
+
+    missing = client.get("/v1/providers")
+
+    wrong = client.get(
+        "/v1/providers",
+        headers={
+            "Authorization": "Bearer wrong-secret",
+        },
+    )
+
+    valid = client.get(
+        "/v1/providers",
+        headers={
+            "Authorization": "Bearer test-secret",
+        },
+    )
+
+    assert missing.status_code == 401
+    assert wrong.status_code == 401
+    assert valid.status_code == 200
+
+
+def test_provider_catalog_keeps_sources_separate():
+    response = client.get("/v1/providers")
+
+    assert response.status_code == 200
+
+    body = response.json()
+    providers = body["providers"]
+
+    assert providers[0]["id"] == "climateserv_chirps"
+    assert "v2.0" in providers[0]["lineage"]
+    assert providers[0]["substitution_allowed"] is False
+
+    assert providers[1]["id"] == "open_meteo_archive"
+    assert providers[1]["substitution_allowed"] is False
+
+    assert body["policy"]["cross_provider_merge"] is False
+    assert body["policy"]["effective_rainfall"] == "not_calculated"
+
+
+def test_climateserv_endpoint_uses_existing_client_and_preserves_null(
+    monkeypatch,
+):
+    class FakeConfig:
+        def __init__(self, max_wait_seconds):
+            assert max_wait_seconds == 75
+
+    class FakeClient:
+        def __init__(self, config):
+            assert isinstance(config, FakeConfig)
+
+        def fetch_daily_point(
+            self,
+            longitude,
+            latitude,
+            start_date,
+            end_date,
+        ):
+            assert longitude == pytest.approx(49.124)
+            assert latitude == pytest.approx(14.543)
+            assert start_date == date(2025, 11, 1)
+            assert end_date == date(2025, 11, 3)
+
+            return {
+                "provider": "ClimateSERV / SERVIR",
+                "dataset": "UCSB CHIRPS daily rainfall",
+                "dataset_version": (
+                    "2.0 endpoint lineage; API response "
+                    "does not expose version metadata"
+                ),
+                "records": [
+                    {
+                        "date": "2025-11-01",
+                        "precipitation_mm": 0.0,
+                    },
+                    {
+                        "date": "2025-11-02",
+                        "precipitation_mm": None,
+                    },
+                    {
+                        "date": "2025-11-03",
+                        "precipitation_mm": 2.0,
+                    },
+                ],
+            }
+
+    monkeypatch.setattr(api, "ClimateServConfig", FakeConfig)
+    monkeypatch.setattr(api, "ClimateServClient", FakeClient)
+
+    response = client.post(
+        "/v1/rainfall/climateserv",
+        json=make_payload(),
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["source_id"] == "climateserv_chirps"
+    assert body["data"]["records"][0]["precipitation_mm"] == 0.0
+    assert body["data"]["records"][1]["precipitation_mm"] is None
+    assert body["effective_rainfall_mm"] is None
+    assert body["request_id"]
+
+
+def test_open_meteo_endpoint_keeps_its_own_source_identity(
+    monkeypatch,
+):
+    def fake_fetch(
+        longitude,
+        latitude,
+        start_date,
+        end_date,
+    ):
+        return {
+            "provider": "Open-Meteo",
+            "dataset": "Historical Weather API precipitation_sum",
+            "records": [
+                {
+                    "date": "2025-11-01",
+                    "precipitation_mm": 1.2,
+                    "unit": "mm/day",
+                    "is_missing": False,
+                },
+            ],
+            "provenance_note": "This is not CHIRPS.",
+        }
+
+    monkeypatch.setattr(
+        api,
+        "fetch_daily_rainfall",
+        fake_fetch,
+    )
+
+    response = client.post(
+        "/v1/rainfall/open-meteo",
+        json=make_payload(
+            start_date="2025-11-01",
+            end_date="2025-11-01",
+        ),
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["source_id"] == "open_meteo_archive"
+    assert body["data"]["provider"] == "Open-Meteo"
+    assert body["effective_rainfall_mm"] is None
+    assert "not CHIRPS" in body["data"]["provenance_note"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"longitude": 181},
+        {"longitude": -181},
+        {"latitude": 91},
+        {"latitude": -91},
+        {"end_date": "2025-10-31"},
+        {"end_date": "2025-12-10"},
+        {"unexpected_field": "not-allowed"},
+    ],
+)
+def test_invalid_request_is_rejected(overrides):
+    response = client.post(
+        "/v1/rainfall/open-meteo",
+        json=make_payload(**overrides),
+    )
+
+    assert response.status_code == 422
+
+
+def test_nan_coordinate_is_rejected():
+    with pytest.raises(Exception):
+        api.RainfallRequest(
+            longitude=float("nan"),
+            latitude=14.543,
+            start_date=date(2025, 11, 1),
+            end_date=date(2025, 11, 1),
+        )
+
+
+def test_climateserv_timeout_returns_504(monkeypatch):
+    class FakeClient:
+        def __init__(self, config):
+            pass
+
+        def fetch_daily_point(self, *args):
+            raise api.ClimateServError(
+                "ClimateSERV job timed out."
+            )
+
+    monkeypatch.setattr(
+        api,
+        "ClimateServClient",
+        FakeClient,
+    )
+
+    response = client.post(
+        "/v1/rainfall/climateserv",
+        json=make_payload(
+            start_date="2025-11-01",
+            end_date="2025-11-01",
+        ),
+    )
+
+    assert response.status_code == 504
+    assert (
+        response.json()["detail"]["error"]
+        == "upstream_timeout"
+    )
+
+
+def test_climateserv_provider_error_returns_502(monkeypatch):
+    class FakeClient:
+        def __init__(self, config):
+            pass
+
+        def fetch_daily_point(self, *args):
+            raise api.ClimateServError(
+                "Provider unavailable."
+            )
+
+    monkeypatch.setattr(
+        api,
+        "ClimateServClient",
+        FakeClient,
+    )
+
+    response = client.post(
+        "/v1/rainfall/climateserv",
+        json=make_payload(
+            start_date="2025-11-01",
+            end_date="2025-11-01",
+        ),
+    )
+
+    assert response.status_code == 502
+
+
+def test_open_meteo_provider_error_returns_502(monkeypatch):
+    def fake_fetch(*args):
+        raise api.OpenMeteoError(
+            "Open-Meteo unavailable."
+        )
+
+    monkeypatch.setattr(
+        api,
+        "fetch_daily_rainfall",
+        fake_fetch,
+    )
+
+    response = client.post(
+        "/v1/rainfall/open-meteo",
+        json=make_payload(
+            start_date="2025-11-01",
+            end_date="2025-11-01",
+        ),
+    )
+
+    assert response.status_code == 502
+
+
+def test_raw_rainfall_is_never_returned_as_effective_rainfall(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        api,
+        "fetch_daily_rainfall",
+        lambda *args: {
+            "provider": "Open-Meteo",
+            "records": [],
+        },
+    )
+
+    response = client.post(
+        "/v1/rainfall/open-meteo",
+        json=make_payload(
+            start_date="2025-11-01",
+            end_date="2025-11-01",
+        ),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["effective_rainfall_mm"] is None
