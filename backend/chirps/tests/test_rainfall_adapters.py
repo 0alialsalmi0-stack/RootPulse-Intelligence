@@ -9,6 +9,7 @@ from climateserv_client import (
     ClimateServConfig,
     ClimateServError
 )
+
 from open_meteo_rainfall import (
     OpenMeteoError,
     fetch_daily_rainfall
@@ -85,14 +86,17 @@ def test_climateserv_parses_daily_chirps_series_and_nodata():
             "data": [
                 {
                     "date": "1/11/2025",
+                    "epochTime": "1761955200",
                     "value": {"avg": 0.0}
                 },
                 {
                     "date": "2/11/2025",
+                    "epochTime": "1762041600",
                     "value": {"avg": 1.25}
                 },
                 {
                     "date": "3/11/2025",
+                    "epochTime": "1762128000",
                     "value": {"avg": -9999}
                 }
             ]
@@ -113,6 +117,89 @@ def test_climateserv_parses_daily_chirps_series_and_nodata():
     assert result["records"][2]["precipitation_mm"] is None
     assert len(session.calls) == 3
     assert session.calls[0][0] == "POST"
+
+
+def test_climateserv_resolves_ambiguous_date_using_epoch_seconds():
+    item = {
+        "date": "11/1/2025",
+        "epochTime": "1761955200",
+        "value": {"avg": 1.25}
+    }
+
+    result = ClimateServClient._resolve_date(
+        item,
+        date(2025, 11, 1),
+        date(2025, 11, 3)
+    )
+
+    assert result == date(2025, 11, 1)
+
+
+def test_climateserv_resolves_ambiguous_date_using_requested_range():
+    item = {
+        "date": "1/11/2025",
+        "value": {"avg": 1.25}
+    }
+
+    result = ClimateServClient._resolve_date(
+        item,
+        date(2025, 11, 1),
+        date(2025, 11, 3)
+    )
+
+    assert result == date(2025, 11, 1)
+
+
+def test_climateserv_supports_epoch_milliseconds():
+    item = {
+        "date": "1/11/2025",
+        "epochTime": "1761955200000",
+        "value": {"avg": 1.25}
+    }
+
+    result = ClimateServClient._resolve_date(
+        item,
+        date(2025, 11, 1),
+        date(2025, 11, 3)
+    )
+
+    assert result == date(2025, 11, 1)
+
+
+def test_climateserv_rejects_date_epoch_mismatch():
+    item = {
+        "date": "2/11/2025",
+        "epochTime": "1761955200",
+        "value": {"avg": 1.25}
+    }
+
+    with pytest.raises(
+        ClimateServError,
+        match="date and epochTime disagree"
+    ):
+        ClimateServClient._resolve_date(
+            item,
+            date(2025, 11, 1),
+            date(2025, 11, 3)
+        )
+
+
+def test_climateserv_rejects_invalid_epoch():
+    item = {
+        "date": "1/11/2025",
+        "epochTime": "not-a-timestamp",
+        "value": {"avg": 1.25}
+    }
+
+    with pytest.raises(
+        ClimateServError,
+        match="Invalid ClimateSERV epochTime"
+    ):
+        ClimateServClient._resolve_date(
+            item,
+            date(2025, 11, 1),
+            date(2025, 11, 3)
+        )
 
 
 def test_climateserv_rejects_missing_dates():
