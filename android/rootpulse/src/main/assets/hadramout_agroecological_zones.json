@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "ROOTPULSE_HADRAMOUT_AGROECOLOGICAL_ZONES",
+  "region": "Hadramout Governorate, Yemen",
+  "status": "FUNCTIONAL_AGROECOLOGICAL_GROUPING_NOT_OFFICIAL_ADMINISTRATIVE_BOUNDARIES",
+  "warning_ar": "هذه مناطق وظيفية أولية لتنظيم البيانات وليست حدوداً إدارية أو خرائط GIS رسمية. يجب ربط كل مزرعة بإحداثياتها وحدودها الفعلية قبل أي توصية تشغيلية.",
+  "zones": [
+    {
+      "code": "COASTAL_PLAIN",
+      "name_ar": "السهل الساحلي",
+      "description_ar": "السهول الساحلية والمناطق الزراعية القريبة من بحر العرب؛ يلزم فصل أثر الملوحة والرياح والرطوبة الساحلية.",
+      "required_local_data": [
+        "soil_ECe",
+        "irrigation_water_EC",
+        "crop_species_and_cultivar",
+        "wind_exposure",
+        "groundwater_depth"
+      ]
+    },
+    {
+      "code": "WADI_HADRAMOUT",
+      "name_ar": "وادي حضرموت",
+      "description_ar": "الأودية والواحات والمناطق الزراعية المرتبطة بالآبار والسيول والري التقليدي.",
+      "required_local_data": [
+        "soil_profile_by_depth",
+        "well_yield",
+        "pump_flow",
+        "spate_flood_access",
+        "crop_calendar"
+      ]
+    },
+    {
+      "code": "WADI_HAJR",
+      "name_ar": "وادي حجر",
+      "description_ar": "منطقة وادٍ ذات تباين مكاني في التربة ومصادر المياه؛ لا يجوز تعميم عينة تربة واحدة على الوادي.",
+      "required_local_data": [
+        "soil_texture_by_layer",
+        "infiltration_rate",
+        "flood_irrigation_practice",
+        "groundwater_quality"
+      ]
+    },
+    {
+      "code": "WADI_AL_MASILA",
+      "name_ar": "وادي المسيلة",
+      "description_ar": "نطاق وادي المسيلة؛ يلزم توصيف المواقع الزراعية والفيضانات والتربة والمياه على مستوى المزرعة.",
+      "required_local_data": [
+        "field_boundary",
+        "flood_history",
+        "soil_profile",
+        "water_source",
+        "crop_calendar"
+      ]
+    },
+    {
+      "code": "PLATEAU_HIGHLANDS",
+      "name_ar": "الهضاب والمناطق المرتفعة",
+      "description_ar": "مناطق مرتفعة ومتباينة التضاريس؛ يلزم مراعاة الارتفاع والانحدار وعمق التربة.",
+      "required_local_data": [
+        "elevation",
+        "slope",
+        "soil_depth",
+        "runoff_path",
+        "local_weather_validation"
+      ]
+    },
+    {
+      "code": "DESERT_INTERIOR",
+      "name_ar": "المناطق الصحراوية والداخلية",
+      "description_ar": "بيئات جافة واسعة؛ يلزم التحقق من ملوحة المياه والتربة ومعدلات الضخ والظروف المناخية الدقيقة.",
+      "required_local_data": [
+        "irrigation_water_EC",
+        "soil_ECe",
+        "well_yield",
+        "pump_flow",
+        "wind_speed",
+        "crop_canopy_cover"
+      ]
+    }
+  ],
+  "assignment_policy": [
+    "Do not assign a farm to a zone using governorate name alone.",
+    "Use verified farm coordinates and an approved GIS polygon layer when available.",
+    "Until official or verified polygons are added, zone assignment must be marked provisional.",
+    "Do not infer crop presence solely from agroecological zone."
+  ]
+}
