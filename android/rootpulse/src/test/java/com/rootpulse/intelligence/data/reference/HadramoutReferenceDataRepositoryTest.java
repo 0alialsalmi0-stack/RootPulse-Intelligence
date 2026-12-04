@@ -60,22 +60,50 @@ public class HadramoutReferenceDataRepositoryTest {
             + "}]"
             + "}";
 
+    private static final String SOIL_JSON =
+            "{"
+            + "\"schema_version\":\"1.0.0\","
+            + "\"catalog_id\":\"TEST_SOIL\","
+            + "\"region\":\"Hadramout, Yemen\","
+            + "\"status\":\"REFERENCE_ONLY\","
+            + "\"soil_classes\":[{"
+            + "\"code\":\"SANDY_LOAM\","
+            + "\"name_ar\":\"مزيج رملي\""
+            + "}]"
+            + "}";
+
+    private static final String IRRIGATION_JSON =
+            "{"
+            + "\"schema_version\":\"1.0.0\","
+            + "\"catalog_id\":\"TEST_IRRIGATION\","
+            + "\"region\":\"Hadramout, Yemen\","
+            + "\"status\":\"REFERENCE_ONLY\","
+            + "\"irrigation_methods\":[{"
+            + "\"code\":\"SPATE_SURFACE\","
+            + "\"name_ar\":\"الري بالسيول\""
+            + "}]"
+            + "}";
+
     private HadramoutReferenceDataRepository createRepository() {
         return HadramoutReferenceDataRepository.fromJson(
                 CROP_JSON,
                 SOURCES_JSON,
-                ZONES_JSON
+                ZONES_JSON,
+                SOIL_JSON,
+                IRRIGATION_JSON
         );
     }
 
     @Test
-    public void loadsAllThreeReferenceLayers() {
+    public void loadsAllFiveReferenceLayers() {
         HadramoutReferenceDataRepository repository =
                 createRepository();
 
         assertEquals(1, repository.getCropCount());
         assertEquals(1, repository.getSourceCount());
         assertEquals(1, repository.getZoneCount());
+        assertEquals(1, repository.getSoilClassCount());
+        assertEquals(1, repository.getIrrigationMethodCount());
     }
 
     @Test
@@ -106,10 +134,7 @@ public class HadramoutReferenceDataRepositoryTest {
 
     @Test
     public void unknownZoneReturnsNull() {
-        HadramoutReferenceDataRepository repository =
-                createRepository();
-
-        assertNull(repository.findZone("UNKNOWN_ZONE"));
+        assertNull(createRepository().findZone("UNKNOWN_ZONE"));
     }
 
     @Test
@@ -120,11 +145,56 @@ public class HadramoutReferenceDataRepositoryTest {
         JsonObject externalCopy =
                 repository.getSourceRegistry();
 
-        externalCopy.addProperty("status", "MODIFIED_EXTERNALLY");
+        externalCopy.addProperty(
+                "status",
+                "MODIFIED_EXTERNALLY"
+        );
 
         assertEquals(
                 "TEST",
                 repository.getSourceRegistry()
+                        .get("status")
+                        .getAsString()
+        );
+    }
+
+    @Test
+    public void soilCatalogIsReturnedAsDefensiveCopy() {
+        HadramoutReferenceDataRepository repository =
+                createRepository();
+
+        JsonObject externalCopy =
+                repository.getSoilCatalog();
+
+        externalCopy.addProperty(
+                "status",
+                "MODIFIED_EXTERNALLY"
+        );
+
+        assertEquals(
+                "REFERENCE_ONLY",
+                repository.getSoilCatalog()
+                        .get("status")
+                        .getAsString()
+        );
+    }
+
+    @Test
+    public void irrigationCatalogIsReturnedAsDefensiveCopy() {
+        HadramoutReferenceDataRepository repository =
+                createRepository();
+
+        JsonObject externalCopy =
+                repository.getIrrigationCatalog();
+
+        externalCopy.addProperty(
+                "status",
+                "MODIFIED_EXTERNALLY"
+        );
+
+        assertEquals(
+                "REFERENCE_ONLY",
+                repository.getIrrigationCatalog()
                         .get("status")
                         .getAsString()
         );
@@ -142,25 +212,45 @@ public class HadramoutReferenceDataRepositoryTest {
         HadramoutReferenceDataRepository.fromJson(
                 CROP_JSON,
                 duplicateSources,
-                ZONES_JSON
+                ZONES_JSON,
+                SOIL_JSON,
+                IRRIGATION_JSON
         );
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void rejectsDuplicateZoneCodes() {
-        String duplicateZones = ZONES_JSON.replace(
-                "\"required_local_data\":[\"soil_texture\"]}]",
-                "\"required_local_data\":[\"soil_texture\"]},{"
-                + "\"code\":\"TEST_ZONE\","
-                + "\"name_ar\":\"منطقة مكررة\","
-                + "\"description_ar\":\"وصف\","
-                + "\"required_local_data\":[]}]"
+    public void rejectsDuplicateSoilCodes() {
+        String duplicateSoil = SOIL_JSON.replace(
+                "\"name_ar\":\"مزيج رملي\"}]",
+                "\"name_ar\":\"مزيج رملي\"},{"
+                + "\"code\":\"SANDY_LOAM\","
+                + "\"name_ar\":\"مكرر\"}]"
         );
 
         HadramoutReferenceDataRepository.fromJson(
                 CROP_JSON,
                 SOURCES_JSON,
-                duplicateZones
+                ZONES_JSON,
+                duplicateSoil,
+                IRRIGATION_JSON
+        );
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsDuplicateIrrigationCodes() {
+        String duplicateIrrigation = IRRIGATION_JSON.replace(
+                "\"name_ar\":\"الري بالسيول\"}]",
+                "\"name_ar\":\"الري بالسيول\"},{"
+                + "\"code\":\"SPATE_SURFACE\","
+                + "\"name_ar\":\"مكرر\"}]"
+        );
+
+        HadramoutReferenceDataRepository.fromJson(
+                CROP_JSON,
+                SOURCES_JSON,
+                ZONES_JSON,
+                SOIL_JSON,
+                duplicateIrrigation
         );
     }
 
@@ -169,7 +259,9 @@ public class HadramoutReferenceDataRepositoryTest {
         HadramoutReferenceDataRepository.fromJson(
                 CROP_JSON,
                 SOURCES_JSON,
-                "{invalid-json"
+                "{invalid-json",
+                SOIL_JSON,
+                IRRIGATION_JSON
         );
     }
 }
