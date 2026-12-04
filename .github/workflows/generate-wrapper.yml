@@ -27,17 +27,44 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Generate Wrapper files
+      - name: Generate Wrapper in isolated project
+        shell: bash
         run: |
-          gradle wrapper \
+          set -euo pipefail
+
+          TEMP_PROJECT="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_PROJECT"' EXIT
+
+          printf "rootProject.name = 'wrapper-generator'\n" \
+            > "$TEMP_PROJECT/settings.gradle"
+
+          gradle -p "$TEMP_PROJECT" wrapper \
             --gradle-version 8.9 \
             --distribution-type bin
 
+          mkdir -p "$GITHUB_WORKSPACE/gradle/wrapper"
+
+          cp "$TEMP_PROJECT/gradlew" \
+            "$GITHUB_WORKSPACE/gradlew"
+
+          cp "$TEMP_PROJECT/gradlew.bat" \
+            "$GITHUB_WORKSPACE/gradlew.bat"
+
+          cp "$TEMP_PROJECT/gradle/wrapper/gradle-wrapper.jar" \
+            "$GITHUB_WORKSPACE/gradle/wrapper/gradle-wrapper.jar"
+
+          chmod +x "$GITHUB_WORKSPACE/gradlew"
+
       - name: Verify generated files
+        shell: bash
         run: |
+          set -euo pipefail
+
           test -s gradle/wrapper/gradle-wrapper.jar
           test -s gradlew
           test -s gradlew.bat
+
+          echo "Wrapper files generated successfully."
 
           sha256sum gradle/wrapper/gradle-wrapper.jar
 
