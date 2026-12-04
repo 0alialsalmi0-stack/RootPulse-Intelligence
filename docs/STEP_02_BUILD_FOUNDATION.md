@@ -1,3 +1,4 @@
+
 # RootPulse Intelligence
 # Step 02 — Build Foundation
 
@@ -6,64 +7,63 @@
 This stage establishes a reproducible and verifiable
 Gradle build environment for RootPulse Intelligence.
 
-The objective is to ensure that developers and CI
-use the same Gradle version without requiring a
-system-wide Gradle installation.
-
-## 2. Existing Build Configuration
+## 2. Build Configuration
 
 - Android Gradle Plugin: 8.7.3
 - Gradle distribution: 8.9
 - Java: 17
 - Compile SDK: 35
 - Minimum SDK: 23
-- Existing Android module: android/rootpulse
+- Android module: android/rootpulse
 
-No scientific calculation or crop-water model is
-modified in this stage.
+## 3. Gradle Wrapper
 
-## 3. Required Gradle Wrapper Files
-
-The repository must contain:
+The repository contains:
 
 - gradlew
 - gradlew.bat
 - gradle/wrapper/gradle-wrapper.jar
 - gradle/wrapper/gradle-wrapper.properties
 
-The Wrapper must use:
+The configured Gradle distribution is:
 
 https://services.gradle.org/distributions/gradle-8.9-bin.zip
 
-The distribution checksum must be configured
-using distributionSha256Sum.
+The distribution SHA-256 checksum is configured.
 
-## 4. Android Library Configuration
+The Gradle Wrapper JAR was validated by GitHub Actions
+against the known valid Wrapper JAR checksums.
 
-The Android library must contain:
+## 4. Android Module
 
-android/rootpulse/consumer-rules.pro
+The Android library module is configured with:
 
-This file is currently a placeholder for future
-verified consumer shrinker rules.
-
-No broad keep rules are introduced.
+- Namespace: com.rootpulse.intelligence
+- Compile SDK: 35
+- Minimum SDK: 23
+- Java source compatibility: 17
+- Java target compatibility: 17
+- Consumer ProGuard rules file
 
 ## 5. Continuous Integration
 
-GitHub Actions must:
+Workflow:
 
-1. Check out the repository.
-2. Set up Java 17.
-3. Install Android SDK 35 components.
-4. Initialize Gradle using setup-gradle.
-5. Verify the Gradle Wrapper files.
-6. Verify the Gradle version.
-7. Run unit tests.
-8. Build the Android library.
-9. Run the module check task.
+.github/workflows/android-tests.yml
 
-## 6. Required Verification Commands
+The workflow performs:
+
+1. Repository checkout.
+2. Java 17 setup.
+3. Android SDK installation.
+4. Gradle setup.
+5. Gradle Wrapper validation.
+6. Gradle version verification.
+7. Unit tests.
+8. Android Debug build.
+9. Android Lint and module verification.
+
+## 6. Verified Commands
 
 Gradle version:
 
@@ -73,41 +73,63 @@ Unit tests:
 
 bash ./gradlew :android:rootpulse:testDebugUnitTest
 
-Android library build:
+Android build:
 
 bash ./gradlew :android:rootpulse:assembleDebug
 
-Module verification:
+Full module verification:
 
 bash ./gradlew :android:rootpulse:check
 
-## 7. Acceptance Criteria
+## 7. Verification Evidence
 
-- [ ] All four Gradle Wrapper files exist.
-- [ ] Gradle Wrapper uses version 8.9.
-- [ ] Gradle distribution checksum is configured.
-- [ ] Wrapper JAR checksum matches the official value.
-- [ ] Consumer ProGuard rules file exists.
-- [ ] GitHub Actions uses Gradle Wrapper.
-- [ ] Gradle version check passes.
-- [ ] Unit tests pass.
-- [ ] Android library build passes.
-- [ ] Module check passes.
+GitHub Actions workflow run:
 
-## 8. Scope Protection
+47246916689
 
-This stage does not:
+Commit:
 
-- Change scientific equations.
-- Change crop water requirement calculations.
-- Change soil or irrigation parameters.
-- Add an Android application module.
-- Add backend services.
-- Claim field validation.
+14288f06e96e6d751ccf534ca574fa18acbac009
 
-## 9. Completion Status
+Verified results:
 
-BUILD_FOUNDATION_PENDING_VERIFICATION
+- Gradle Wrapper validation: PASSED
+- Gradle 8.9: PASSED
+- Unit tests: PASSED
+- Android Debug build: PASSED
+- Android Lint: PASSED
+- Gradle check: PASSED
 
-This stage must not be marked complete until
-the updated GitHub Actions workflow succeeds.
+## 8. Acceptance Criteria
+
+- [x] All Gradle Wrapper files exist.
+- [x] Gradle Wrapper uses version 8.9.
+- [x] Distribution checksum is configured.
+- [x] Wrapper JAR validation passed.
+- [x] Consumer ProGuard rules file exists.
+- [x] GitHub Actions uses Gradle Wrapper.
+- [x] Gradle version check passed.
+- [x] Unit tests passed.
+- [x] Android Debug build passed.
+- [x] Module check passed.
+
+## 9. Scope Protection
+
+This stage does not modify:
+
+- Scientific equations.
+- Crop water requirement calculations.
+- Soil parameters.
+- Irrigation parameters.
+
+The repository currently contains an Android library,
+not a completed standalone Android application.
+
+## 10. Completion Status
+
+BUILD_FOUNDATION_VERIFIED
+
+All required build and verification tasks passed
+in GitHub Actions run 31.
+
+Step 02 is complete.
