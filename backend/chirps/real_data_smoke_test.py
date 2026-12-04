@@ -4,7 +4,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import random
 import time
+import urllib.error
 import urllib.request
 
 from datetime import date
@@ -35,15 +37,17 @@ LATITUDE = 14.543
 
 REPORT_PATH = Path("real_data_report.json")
 
+DOWNLOAD_ATTEMPTS = 5
+DOWNLOAD_TIMEOUT_SECONDS = 180
+CHUNK_SIZE = 1024 * 1024
+
 
 def sha256_file(path: Path) -> str:
-
     digest = hashlib.sha256()
 
     with path.open("rb") as stream:
-
         for chunk in iter(
-            lambda: stream.read(1024 * 1024),
+            lambda: stream.read(CHUNK_SIZE),
             b"",
         ):
             digest.update(chunk)
@@ -51,29 +55,50 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_file(
-    url: str,
-    destination: Path,
-) -> None:
+def download_file(url: str, destination: Path) -> None:
+    """
+    Download from the official CHC server.
+    Retries transient connection and server errors.
+    Keeps incomplete downloads out of the final path.
+    """
+
+    destination.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    temporary = destination.with_name(
+        destination.name + ".download"
+    )
 
     last_error = None
 
-    for attempt in range(3):
-
-        temporary = destination.with_suffix(".download")
-
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
         try:
+            if temporary.exists():
+                temporary.unlink()
 
             request = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": "RootPulse-Intelligence/1.0"
+                    "User-Agent": (
+                        "RootPulse-Intelligence/1.1 "
+                        "(CHIRPS v3 data validation)"
+                    ),
+                    "Accept": "image/tiff,application/octet-stream,*/*",
+                    "Connection": "close",
                 },
+            )
+
+            print(
+                f"Download attempt {attempt}/"
+                f"{DOWNLOAD_ATTEMPTS}: {url}",
+                flush=True,
             )
 
             with urllib.request.urlopen(
                 request,
-                timeout=90,
+                timeout=DOWNLOAD_TIMEOUT_SECONDS,
             ) as response:
 
                 status = getattr(response, "status", 200)
@@ -83,50 +108,156 @@ def download_file(
                         f"Unexpected HTTP status: {status}"
                     )
 
+                expected_size = response.headers.get(
+                    "Content-Length"
+                )
+
+                expected_size = (
+                    int(expected_size)
+                    if expected_size and expected_size.isdigit()
+                    else None
+                )
+
+                downloaded = 0
+
                 with temporary.open("wb") as output:
-
                     while True:
-
-                        chunk = response.read(
-                            1024 * 1024
-                        )
+                        chunk = response.read(CHUNK_SIZE)
 
                         if not chunk:
                             break
 
                         output.write(chunk)
+                        downloaded += len(chunk)
+
+                        if downloaded % (20 * CHUNK_SIZE) < CHUNK_SIZE:
+                            print(
+                                f"Downloaded {downloaded:,} bytes",
+                                flush=True,
+                            )
 
             if not temporary.is_file():
                 raise RuntimeError(
-                    "Downloaded file is missing."
+                    "Temporary download file was not created."
                 )
 
-            if temporary.stat().st_size < 10_000:
+            actual_size = temporary.stat().st_size
+
+            if actual_size < 10_000:
                 raise RuntimeError(
-                    "Downloaded file is unexpectedly small."
+                    f"File is too small: {actual_size} bytes"
                 )
+
+            if (
+                expected_size is not None
+                and actual_size != expected_size
+            ):
+                raise RuntimeError(
+                    "Incomplete download: "
+                    f"expected {expected_size} bytes, "
+                    f"received {actual_size} bytes"
+                )
+
+            # Confirm that the downloaded file is a readable raster.
+            with rasterio.open(temporary) as dataset:
+                if dataset.count != 1:
+                    raise RuntimeError(
+                        "Downloaded raster has an unexpected band count."
+                    )
+
+                if dataset.crs is None:
+                    raise RuntimeError(
+                        "Downloaded raster has no CRS."
+                    )
+
+                if dataset.width <= 0 or dataset.height <= 0:
+                    raise RuntimeError(
+                        "Downloaded raster dimensions are invalid."
+                    )
 
             temporary.replace(destination)
 
+            print(
+                f"Download completed: {destination.name} "
+                f"({actual_size:,} bytes)",
+                flush=True,
+            )
+
             return
 
-        except Exception as exc:
-
+        except urllib.error.HTTPError as exc:
             last_error = exc
 
+            # Do not retry permanent client errors.
+            if 400 <= exc.code < 500 and exc.code not in {
+                408, 425, 429
+            }:
+                raise RuntimeError(
+                    f"Permanent HTTP error {exc.code}: {url}"
+                ) from exc
+
+            retry_after = exc.headers.get("Retry-After")
+            delay = None
+
+            if retry_after:
+                try:
+                    delay = min(float(retry_after), 180)
+                except ValueError:
+                    delay = None
+
+            print(
+                f"HTTP error {exc.code}: {exc.reason}",
+                flush=True,
+            )
+
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            OSError,
+            RuntimeError,
+        ) as exc:
+            last_error = exc
+            delay = None
+
+            print(
+                f"Download error: {type(exc).__name__}: {exc}",
+                flush=True,
+            )
+
+        except Exception as exc:
+            last_error = exc
+            delay = None
+
+            print(
+                f"Unexpected download error: "
+                f"{type(exc).__name__}: {exc}",
+                flush=True,
+            )
+
+        finally:
             if temporary.exists():
                 temporary.unlink()
 
-            if attempt < 2:
-                time.sleep(2 ** attempt)
+        if attempt < DOWNLOAD_ATTEMPTS:
+            if delay is None:
+                delay = min(15 * (2 ** (attempt - 1)), 120)
+
+            delay += random.uniform(0, 5)
+
+            print(
+                f"Retrying after {delay:.1f} seconds...",
+                flush=True,
+            )
+
+            time.sleep(delay)
 
     raise RuntimeError(
-        f"Download failed: {url}"
+        f"Download failed after {DOWNLOAD_ATTEMPTS} attempts: {url}"
     ) from last_error
 
 
 def inspect_raster(path: Path) -> dict:
-
     with rasterio.open(path) as dataset:
 
         if dataset.count != 1:
@@ -156,11 +287,11 @@ def inspect_raster(path: Path) -> dict:
                 f"{resolution_x}, {resolution_y}"
             )
 
+        bounds = dataset.bounds
+
         if not (
-            dataset.bounds.left <= LONGITUDE
-            <= dataset.bounds.right
-            and dataset.bounds.bottom <= LATITUDE
-            <= dataset.bounds.top
+            bounds.left <= LONGITUDE <= bounds.right
+            and bounds.bottom <= LATITUDE <= bounds.top
         ):
             raise AssertionError(
                 "Test coordinate is outside raster bounds."
@@ -171,12 +302,17 @@ def inspect_raster(path: Path) -> dict:
                 [(LONGITUDE, LATITUDE)],
                 indexes=1,
                 masked=True,
-            )
+            ),
+            None,
         )
+
+        if sample is None:
+            raise AssertionError(
+                f"No raster sample returned: {path.name}"
+            )
 
         sample_value = sample[0]
 
-        # Handles both scalar and array-style masks.
         if np.ma.is_masked(sample_value):
             raise AssertionError(
                 f"NoData at test coordinate: {path.name}"
@@ -201,10 +337,10 @@ def inspect_raster(path: Path) -> dict:
                 resolution_y,
             ],
             "bounds": [
-                dataset.bounds.left,
-                dataset.bounds.bottom,
-                dataset.bounds.right,
-                dataset.bounds.top,
+                bounds.left,
+                bounds.bottom,
+                bounds.right,
+                bounds.top,
             ],
             "nodata": dataset.nodata,
             "width": dataset.width,
@@ -216,11 +352,11 @@ def inspect_raster(path: Path) -> dict:
 
 
 def main() -> None:
-
     report = {
         "dataset": "CHIRPS",
         "version": "3.0",
         "stage": "final",
+        "source": "Climate Hazards Center, UC Santa Barbara",
         "test_coordinate": {
             "longitude": LONGITUDE,
             "latitude": LATITUDE,
@@ -229,6 +365,14 @@ def main() -> None:
             "Daily values are pentad-disaggregated estimates, "
             "not independent daily station observations."
         ),
+        "product_interpretation": {
+            "sat": "Daily disaggregation using IMERG Late V07.",
+            "rnl": "Daily disaggregation using ERA5.",
+            "note": (
+                "sat and rnl are alternative daily distributions "
+                "of pentad totals, not independent observations."
+            ),
+        },
         "records": [],
     }
 
@@ -255,7 +399,6 @@ def main() -> None:
         manifest_rows = []
 
         for product in PRODUCTS:
-
             for day in DATES:
 
                 year = day.strftime("%Y")
@@ -271,26 +414,19 @@ def main() -> None:
 
                 destination = root / relative_path
 
-                destination.parent.mkdir(
-                    parents=True,
-                    exist_ok=True,
-                )
-
                 url = (
                     f"{BASE_URL}/{product}/"
                     f"{year}/{filename}"
                 )
 
-                print(f"Downloading: {url}")
-
-                download_file(
-                    url,
-                    destination,
+                print(
+                    f"\nValidating {product} for {day.isoformat()}",
+                    flush=True,
                 )
 
-                raster_metadata = inspect_raster(
-                    destination
-                )
+                download_file(url, destination)
+
+                raster_metadata = inspect_raster(destination)
 
                 manifest_rows.append({
                     "date": day.isoformat(),
@@ -305,6 +441,11 @@ def main() -> None:
                     "download_url": url,
                     "metadata": raster_metadata,
                 })
+
+        if len(report["records"]) != 6:
+            raise AssertionError(
+                "Expected six original CHIRPS files."
+            )
 
         with manifest_path.open(
             "w",
@@ -340,17 +481,22 @@ def main() -> None:
 
             if record["valid_pixel_count"] != 1:
                 raise AssertionError(
-                    "Expected one valid pixel for point extraction."
+                    "Expected one valid pixel for point extraction: "
+                    f"{record['date']} {record['product']}"
                 )
 
-            if record["precipitation_mean_mm"] is None:
+            value = record["precipitation_mean_mm"]
+
+            if value is None:
                 raise AssertionError(
-                    "Precipitation result is unexpectedly null."
+                    "Precipitation result is null: "
+                    f"{record['date']} {record['product']}"
                 )
 
-            if record["precipitation_mean_mm"] < 0:
+            if not np.isfinite(value) or value < 0:
                 raise AssertionError(
-                    "Negative precipitation result."
+                    "Invalid precipitation result: "
+                    f"{record['date']} {record['product']}"
                 )
 
         report["processor_validation"] = {
@@ -370,11 +516,13 @@ def main() -> None:
     )
 
     print(
-        "CHIRPS original-data integration test passed."
+        "\nCHIRPS original-data integration test passed.",
+        flush=True,
     )
 
     print(
-        f"Report: {REPORT_PATH.resolve()}"
+        f"Report: {REPORT_PATH.resolve()}",
+        flush=True,
     )
 
 
