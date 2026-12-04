@@ -1,5 +1,5 @@
 
-name: RootPulse CHIRPS Real Data Integration
+name: RootPulse Rainfall Real Data Integration
 
 on:
   workflow_dispatch:
@@ -18,14 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  chirps-real-data:
-    name: CHIRPS v3 Earth Engine Integration
+  rainfall-real-data:
+    name: ClimateSERV CHIRPS and Open-Meteo Integration
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    env:
-      GEE_SERVICE_ACCOUNT_JSON: ${{ secrets.GEE_SERVICE_ACCOUNT_JSON }}
-      GEE_PROJECT_ID: ${{ secrets.GEE_PROJECT_ID }}
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -43,16 +39,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r backend/chirps/requirements.txt
 
-      - name: Validate CHIRPS v3 real pixels and processor
+      - name: Run unit and adapter tests
+        working-directory: backend/chirps
+        run: |
+          python -m pytest -v tests
+
+      - name: Run live data integration test
         working-directory: backend/chirps
         run: |
           python -u real_data_smoke_test.py
 
       - name: Upload real-data validation report
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rootpulse-chirps-real-data-report
+          name: rootpulse-rainfall-real-data-report
           path: backend/chirps/real_data_report.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
