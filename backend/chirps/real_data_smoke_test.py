@@ -5,12 +5,13 @@ import csv
 import hashlib
 import json
 import time
-import urllib.error
 import urllib.request
+
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import rasterio
 
 from processor import process_manifest
@@ -36,22 +37,33 @@ REPORT_PATH = Path("real_data_report.json")
 
 
 def sha256_file(path: Path) -> str:
+
     digest = hashlib.sha256()
 
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+
+        for chunk in iter(
+            lambda: stream.read(1024 * 1024),
+            b"",
+        ):
             digest.update(chunk)
 
     return digest.hexdigest()
 
 
-def download_file(url: str, destination: Path) -> None:
+def download_file(
+    url: str,
+    destination: Path,
+) -> None:
+
     last_error = None
 
     for attempt in range(3):
+
         temporary = destination.with_suffix(".download")
 
         try:
+
             request = urllib.request.Request(
                 url,
                 headers={
@@ -63,6 +75,7 @@ def download_file(url: str, destination: Path) -> None:
                 request,
                 timeout=90,
             ) as response:
+
                 status = getattr(response, "status", 200)
 
                 if status != 200:
@@ -71,8 +84,12 @@ def download_file(url: str, destination: Path) -> None:
                     )
 
                 with temporary.open("wb") as output:
+
                     while True:
-                        chunk = response.read(1024 * 1024)
+
+                        chunk = response.read(
+                            1024 * 1024
+                        )
 
                         if not chunk:
                             break
@@ -80,7 +97,9 @@ def download_file(url: str, destination: Path) -> None:
                         output.write(chunk)
 
             if not temporary.is_file():
-                raise RuntimeError("Downloaded file is missing.")
+                raise RuntimeError(
+                    "Downloaded file is missing."
+                )
 
             if temporary.stat().st_size < 10_000:
                 raise RuntimeError(
@@ -88,9 +107,11 @@ def download_file(url: str, destination: Path) -> None:
                 )
 
             temporary.replace(destination)
+
             return
 
         except Exception as exc:
+
             last_error = exc
 
             if temporary.exists():
@@ -105,7 +126,9 @@ def download_file(url: str, destination: Path) -> None:
 
 
 def inspect_raster(path: Path) -> dict:
+
     with rasterio.open(path) as dataset:
+
         if dataset.count != 1:
             raise AssertionError(
                 f"Expected one raster band: {path.name}"
@@ -151,12 +174,20 @@ def inspect_raster(path: Path) -> dict:
             )
         )
 
-        if bool(sample.mask[0]):
+        sample_value = sample[0]
+
+        # Handles both scalar and array-style masks.
+        if np.ma.is_masked(sample_value):
             raise AssertionError(
                 f"NoData at test coordinate: {path.name}"
             )
 
-        value = float(sample[0])
+        value = float(sample_value)
+
+        if not np.isfinite(value):
+            raise AssertionError(
+                f"Non-finite precipitation: {path.name}"
+            )
 
         if value < 0:
             raise AssertionError(
@@ -185,6 +216,7 @@ def inspect_raster(path: Path) -> dict:
 
 
 def main() -> None:
+
     report = {
         "dataset": "CHIRPS",
         "version": "3.0",
@@ -205,6 +237,7 @@ def main() -> None:
     ) as temporary_directory:
 
         root = Path(temporary_directory)
+
         manifest_path = root / "manifest.csv"
         geometry_path = root / "test_point.geojson"
 
@@ -222,8 +255,11 @@ def main() -> None:
         manifest_rows = []
 
         for product in PRODUCTS:
+
             for day in DATES:
+
                 year = day.strftime("%Y")
+
                 filename = (
                     f"chirps-v3.0.{product}."
                     f"{day.strftime('%Y.%m.%d')}.tif"
@@ -234,17 +270,23 @@ def main() -> None:
                 )
 
                 destination = root / relative_path
+
                 destination.parent.mkdir(
                     parents=True,
                     exist_ok=True,
                 )
 
                 url = (
-                    f"{BASE_URL}/{product}/{year}/{filename}"
+                    f"{BASE_URL}/{product}/"
+                    f"{year}/{filename}"
                 )
 
                 print(f"Downloading: {url}")
-                download_file(url, destination)
+
+                download_file(
+                    url,
+                    destination,
+                )
 
                 raster_metadata = inspect_raster(
                     destination
@@ -269,6 +311,7 @@ def main() -> None:
             encoding="utf-8",
             newline="",
         ) as stream:
+
             writer = csv.DictWriter(
                 stream,
                 fieldnames=[
@@ -278,6 +321,7 @@ def main() -> None:
                     "raster_path",
                 ],
             )
+
             writer.writeheader()
             writer.writerows(manifest_rows)
 
@@ -293,6 +337,7 @@ def main() -> None:
             )
 
         for record in processed:
+
             if record["valid_pixel_count"] != 1:
                 raise AssertionError(
                     "Expected one valid pixel for point extraction."
@@ -301,6 +346,11 @@ def main() -> None:
             if record["precipitation_mean_mm"] is None:
                 raise AssertionError(
                     "Precipitation result is unexpectedly null."
+                )
+
+            if record["precipitation_mean_mm"] < 0:
+                raise AssertionError(
+                    "Negative precipitation result."
                 )
 
         report["processor_validation"] = {
@@ -319,8 +369,13 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    print("CHIRPS original-data integration test passed.")
-    print(f"Report: {REPORT_PATH.resolve()}")
+    print(
+        "CHIRPS original-data integration test passed."
+    )
+
+    print(
+        f"Report: {REPORT_PATH.resolve()}"
+    )
 
 
 if __name__ == "__main__":
