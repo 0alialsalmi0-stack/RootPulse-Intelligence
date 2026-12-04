@@ -1,0 +1,4 @@
+
+date,product,stage,raster_path
+2025-11-01,sat,final,2025/11/chirps_daily_sat_20251101.tif
+2025-11-01,rnl,final,2025/11/chirps_daily_rnl_20251101.tif
