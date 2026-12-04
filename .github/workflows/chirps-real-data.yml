@@ -13,10 +13,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: rootpulse-chirps-real-data
+  cancel-in-progress: false
+
 jobs:
   chirps-real-data:
     name: CHIRPS v3 Original GeoTIFF Validation
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -35,9 +40,10 @@ jobs:
       - name: Download and validate original CHIRPS v3 files
         working-directory: backend/chirps
         run: |
-          python real_data_smoke_test.py
+          python -u real_data_smoke_test.py
 
       - name: Upload real-data validation report
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: rootpulse-chirps-real-data-report
