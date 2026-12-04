@@ -1,42 +1,95 @@
-
-name: RootPulse CHIRPS Pipeline Tests
+name: RootPulse Rainfall and API Tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
+      - "render.yaml"
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
+      - "render.yaml"
+
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: rootpulse-rainfall-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  chirps-tests:
-    name: CHIRPS Raster Processing Tests
+  rainfall-tests:
+    name: Rainfall Adapters, API, and Raster Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/chirps/requirements.txt
 
       - name: Install dependencies
+        working-directory: backend/chirps
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/chirps/requirements.txt
+          python -m pip install -r requirements.txt
 
-      - name: Run CHIRPS tests
+      - name: Compile Python modules
+        working-directory: backend/chirps
+        run: |
+          python -m compileall -q .
+
+      - name: Run all automated tests
         working-directory: backend/chirps
         run: |
           python -m pytest -v tests
+
+      - name: Validate Render Blueprint configuration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("render.yaml")
+
+          if not path.is_file():
+              raise SystemExit("render.yaml is missing")
+
+          content = path.read_text(encoding="utf-8")
+
+          required = [
+              "name: rootpulse-rainfall-api",
+              "rootDir: backend/chirps",
+              "healthCheckPath: /healthz",
+              "ROOTPULSE_API_TOKEN",
+              "generateValue: true",
+              "uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1",
+          ]
+
+          missing = [
+              item for item in required
+              if item not in content
+          ]
+
+          if missing:
+              raise SystemExit(
+                  "Missing Render configuration: "
+                  + ", ".join(missing)
+              )
+
+          print("Render Blueprint structural checks passed.")
+          PY
