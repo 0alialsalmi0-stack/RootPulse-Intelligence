@@ -20,14 +20,16 @@ import java.util.Map;
 /**
  * Unified offline reference-data repository for Hadramout.
  *
- * Data layers:
+ * Loads:
  * 1. Crop scientific references.
  * 2. Open environmental-data source registry.
- * 3. Agroecological zone definitions.
+ * 3. Agroecological zones.
+ * 4. Soil reference catalog.
+ * 5. Irrigation reference catalog.
  *
  * This repository loads local assets only.
- * It does not claim that reference data are field measurements.
- * It does not download satellite or weather observations.
+ * It does not download remote observations.
+ * It does not convert reference values into field measurements.
  */
 public final class HadramoutReferenceDataRepository {
 
@@ -40,24 +42,38 @@ public final class HadramoutReferenceDataRepository {
     public static final String ZONES_ASSET =
             "hadramout_agroecological_zones.json";
 
+    public static final String SOIL_ASSET =
+            "soil_reference_catalog.json";
+
+    public static final String IRRIGATION_ASSET =
+            "irrigation_reference_catalog.json";
+
     private final CropReferenceCatalog cropCatalog;
     private final JsonObject sourceRegistry;
     private final Map<String, AgroecologicalZone> zones;
+    private final JsonObject soilCatalog;
+    private final JsonObject irrigationCatalog;
 
     private HadramoutReferenceDataRepository(
             CropReferenceCatalog cropCatalog,
             JsonObject sourceRegistry,
-            Map<String, AgroecologicalZone> zones
+            Map<String, AgroecologicalZone> zones,
+            JsonObject soilCatalog,
+            JsonObject irrigationCatalog
     ) {
         this.cropCatalog = cropCatalog;
         this.sourceRegistry = sourceRegistry.deepCopy();
+
         this.zones = Collections.unmodifiableMap(
                 new LinkedHashMap<>(zones)
         );
+
+        this.soilCatalog = soilCatalog.deepCopy();
+        this.irrigationCatalog = irrigationCatalog.deepCopy();
     }
 
     /**
-     * Loads all three reference layers from Android assets.
+     * Loads all five reference layers from Android assets.
      */
     public static HadramoutReferenceDataRepository load(
             AssetManager assets
@@ -69,29 +85,27 @@ public final class HadramoutReferenceDataRepository {
             );
         }
 
-        String cropJson = readAsset(assets, CROP_ASSET);
-        String sourcesJson = readAsset(
-                assets,
-                SOURCE_REGISTRY_ASSET
-        );
-        String zonesJson = readAsset(assets, ZONES_ASSET);
-
         return fromJson(
-                cropJson,
-                sourcesJson,
-                zonesJson
+                readAsset(assets, CROP_ASSET),
+                readAsset(assets, SOURCE_REGISTRY_ASSET),
+                readAsset(assets, ZONES_ASSET),
+                readAsset(assets, SOIL_ASSET),
+                readAsset(assets, IRRIGATION_ASSET)
         );
     }
 
     /**
-     * Builds a repository from JSON strings.
-     * Also used by unit tests.
+     * Creates a repository from five JSON documents.
+     * This method is also used by unit tests.
      */
     public static HadramoutReferenceDataRepository fromJson(
             String cropJson,
             String sourcesJson,
-            String zonesJson
+            String zonesJson,
+            String soilJson,
+            String irrigationJson
     ) {
+
         CropReferenceCatalog cropCatalog =
                 CropReferenceCatalog.fromJson(cropJson);
 
@@ -110,10 +124,34 @@ public final class HadramoutReferenceDataRepository {
         Map<String, AgroecologicalZone> zones =
                 parseZones(zoneRoot);
 
+        JsonObject soilCatalog = parseObject(
+                soilJson,
+                "Soil reference catalog"
+        );
+
+        validateReferenceCatalog(
+                soilCatalog,
+                "soil_classes",
+                "Soil reference catalog"
+        );
+
+        JsonObject irrigationCatalog = parseObject(
+                irrigationJson,
+                "Irrigation reference catalog"
+        );
+
+        validateReferenceCatalog(
+                irrigationCatalog,
+                "irrigation_methods",
+                "Irrigation reference catalog"
+        );
+
         return new HadramoutReferenceDataRepository(
                 cropCatalog,
                 sourceRegistry,
-                zones
+                zones,
+                soilCatalog,
+                irrigationCatalog
         );
     }
 
@@ -121,11 +159,16 @@ public final class HadramoutReferenceDataRepository {
         return cropCatalog;
     }
 
-    /**
-     * Returns a defensive copy.
-     */
     public JsonObject getSourceRegistry() {
         return sourceRegistry.deepCopy();
+    }
+
+    public JsonObject getSoilCatalog() {
+        return soilCatalog.deepCopy();
+    }
+
+    public JsonObject getIrrigationCatalog() {
+        return irrigationCatalog.deepCopy();
     }
 
     public List<AgroecologicalZone> getZones() {
@@ -154,6 +197,18 @@ public final class HadramoutReferenceDataRepository {
 
     public int getZoneCount() {
         return zones.size();
+    }
+
+    public int getSoilClassCount() {
+        return soilCatalog
+                .getAsJsonArray("soil_classes")
+                .size();
+    }
+
+    public int getIrrigationMethodCount() {
+        return irrigationCatalog
+                .getAsJsonArray("irrigation_methods")
+                .size();
     }
 
     private static String readAsset(
@@ -217,9 +272,9 @@ public final class HadramoutReferenceDataRepository {
         requiredString(root, "region_of_interest");
         requiredString(root, "status");
 
-        JsonArray sources = root.getAsJsonArray("sources");
+        JsonArray sources = requiredArray(root, "sources");
 
-        if (sources == null || sources.size() == 0) {
+        if (sources.size() == 0) {
             throw new IllegalArgumentException(
                     "Source registry must contain at least one source."
             );
@@ -245,19 +300,53 @@ public final class HadramoutReferenceDataRepository {
                 );
             }
 
-            if (source.has("data")
-                    && !source.get("data").isJsonNull()) {
-                validateStringArray(
-                        source.getAsJsonArray("data"),
-                        "source data"
+            validateOptionalStringArray(
+                    source,
+                    "data"
+            );
+
+            validateOptionalStringArray(
+                    source,
+                    "limitations"
+            );
+        }
+    }
+
+    private static void validateReferenceCatalog(
+            JsonObject root,
+            String entriesKey,
+            String label
+    ) {
+        requiredString(root, "schema_version");
+        requiredString(root, "catalog_id");
+        requiredString(root, "region");
+        requiredString(root, "status");
+
+        JsonArray entries = requiredArray(root, entriesKey);
+
+        if (entries.size() == 0) {
+            throw new IllegalArgumentException(
+                    label + " must contain at least one entry."
+            );
+        }
+
+        Map<String, Boolean> seenCodes = new LinkedHashMap<>();
+
+        for (JsonElement element : entries) {
+            if (element == null || !element.isJsonObject()) {
+                throw new IllegalArgumentException(
+                        label + " entries must be objects."
                 );
             }
 
-            if (source.has("limitations")
-                    && !source.get("limitations").isJsonNull()) {
-                validateStringArray(
-                        source.getAsJsonArray("limitations"),
-                        "source limitations"
+            JsonObject item = element.getAsJsonObject();
+
+            String code = requiredString(item, "code");
+            requiredString(item, "name_ar");
+
+            if (seenCodes.put(code, Boolean.TRUE) != null) {
+                throw new IllegalArgumentException(
+                        label + " contains duplicate code: " + code
                 );
             }
         }
@@ -271,9 +360,9 @@ public final class HadramoutReferenceDataRepository {
         requiredString(root, "region");
         requiredString(root, "status");
 
-        JsonArray array = root.getAsJsonArray("zones");
+        JsonArray array = requiredArray(root, "zones");
 
-        if (array == null || array.size() == 0) {
+        if (array.size() == 0) {
             throw new IllegalArgumentException(
                     "Zones array must not be empty."
             );
@@ -300,7 +389,10 @@ public final class HadramoutReferenceDataRepository {
 
             List<String> requiredLocalData =
                     validateStringArray(
-                            item.getAsJsonArray("required_local_data"),
+                            requiredArray(
+                                    item,
+                                    "required_local_data"
+                            ),
                             "required_local_data"
                     );
 
@@ -320,6 +412,41 @@ public final class HadramoutReferenceDataRepository {
         }
 
         return result;
+    }
+
+    private static JsonArray requiredArray(
+            JsonObject object,
+            String key
+    ) {
+        JsonElement element = object.get(key);
+
+        if (element == null || !element.isJsonArray()) {
+            throw new IllegalArgumentException(
+                    "Missing or invalid array: " + key
+            );
+        }
+
+        return element.getAsJsonArray();
+    }
+
+    private static void validateOptionalStringArray(
+            JsonObject object,
+            String key
+    ) {
+        if (!object.has(key) || object.get(key).isJsonNull()) {
+            return;
+        }
+
+        if (!object.get(key).isJsonArray()) {
+            throw new IllegalArgumentException(
+                    key + " must be an array."
+            );
+        }
+
+        validateStringArray(
+                object.getAsJsonArray(key),
+                key
+        );
     }
 
     private static List<String> validateStringArray(
