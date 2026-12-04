@@ -1,20 +1,22 @@
-name: RootPulse Android Tests
+name: RootPulse Android Build and Tests
 
 on:
   push:
     branches:
       - main
+
   pull_request:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  android-tests:
-    name: Build and Unit Tests
+  android-build:
+    name: Android Build and Unit Tests
     runs-on: ubuntu-latest
 
     env:
@@ -34,18 +36,34 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+
+      - name: Verify Gradle Wrapper
+        run: |
+          test -f gradle/wrapper/gradle-wrapper.jar
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f gradlew
+          test -f gradlew.bat
+
+      - name: Check Gradle version
+        run: |
+          bash ./gradlew --version
 
       - name: Run unit tests
-        run: gradle :android:rootpulse:testDebugUnitTest
+        run: |
+          bash ./gradlew :android:rootpulse:testDebugUnitTest
 
-      - name: Build Android library with diagnostics
-        run: gradle :android:rootpulse:assembleDebug --stacktrace --info
+      - name: Build Android library
+        run: |
+          bash ./gradlew :android:rootpulse:assembleDebug --stacktrace
+
+      - name: Run Gradle verification
+        run: |
+          bash ./gradlew :android:rootpulse:check
