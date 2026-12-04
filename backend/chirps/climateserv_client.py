@@ -7,14 +7,14 @@ import math
 import re
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 import requests
 
 
 class ClimateServError(RuntimeError):
-    pass
+    """Raised when ClimateSERV returns invalid or incomplete data."""
 
 
 @dataclass(frozen=True)
@@ -47,13 +47,16 @@ class ClimateServClient:
             return response.json()
         except ValueError:
             body = (response.text or "").strip()
+
             match = re.fullmatch(
                 r"[A-Za-z_$][\w$]*\((.*)\);?",
                 body,
                 re.DOTALL
             )
+
             if match:
                 body = match.group(1).strip()
+
             try:
                 return json.loads(body)
             except (TypeError, ValueError) as exc:
@@ -66,6 +69,7 @@ class ClimateServClient:
             f"{self.config.base_url.rstrip('/')}/"
             f"{method}/"
         )
+
         try:
             if method == "submitDataRequest":
                 response = self.session.post(
@@ -134,27 +138,142 @@ class ClimateServClient:
         return value
 
     @staticmethod
-    def _date(value):
-        if not isinstance(value, str):
+    def _date_candidates(value):
+        """
+        Parse supported date representations.
+
+        Both day/month/year and month/day/year are considered because
+        some API responses may contain ambiguous numeric dates.
+        The requested date range or epochTime resolves ambiguity.
+        """
+        if not isinstance(value, str) or not value.strip():
             raise ClimateServError(
                 f"Invalid ClimateSERV date: {value!r}"
             )
 
-        for fmt in (
+        value = value.strip()
+
+        formats = (
             "%d/%m/%Y",
             "%m/%d/%Y",
             "%Y-%m-%d"
-        ):
+        )
+
+        candidates = set()
+
+        for fmt in formats:
             try:
-                return datetime.strptime(
-                    value.strip(),
-                    fmt
-                ).date()
+                candidates.add(
+                    datetime.strptime(value, fmt).date()
+                )
             except ValueError:
-                pass
+                continue
+
+        if not candidates:
+            raise ClimateServError(
+                f"Unrecognized ClimateSERV date: {value!r}"
+            )
+
+        return candidates
+
+    @staticmethod
+    def _epoch_date(value):
+        """
+        Convert ClimateSERV epochTime to a UTC calendar date.
+
+        Supports Unix timestamps in seconds and milliseconds.
+        """
+        if value is None:
+            return None
+
+        if isinstance(value, bool):
+            raise ClimateServError(
+                f"Invalid ClimateSERV epochTime: {value!r}"
+            )
+
+        try:
+            timestamp = float(value)
+
+            if not math.isfinite(timestamp):
+                raise ValueError("Non-finite epoch")
+
+            # Millisecond timestamps are approximately 13 digits.
+            if abs(timestamp) >= 1e12:
+                timestamp /= 1000.0
+
+            return datetime.fromtimestamp(
+                timestamp,
+                tz=timezone.utc
+            ).date()
+
+        except (
+            TypeError,
+            ValueError,
+            OverflowError,
+            OSError
+        ) as exc:
+            raise ClimateServError(
+                f"Invalid ClimateSERV epochTime: {value!r}"
+            ) from exc
+
+    @classmethod
+    def _resolve_date(cls, item, start_date, end_date):
+        """
+        Resolve one granule date without silently guessing.
+
+        epochTime is used as the authoritative timestamp when supplied.
+        Otherwise, the requested range must identify exactly one
+        interpretation of the date string.
+        """
+        if not isinstance(item, dict):
+            raise ClimateServError(
+                "Malformed ClimateSERV data granule."
+            )
+
+        candidates = cls._date_candidates(
+            item.get("date")
+        )
+
+        epoch_day = cls._epoch_date(
+            item.get("epochTime")
+        )
+
+        if epoch_day is not None:
+            if epoch_day not in candidates:
+                raise ClimateServError(
+                    "ClimateSERV date and epochTime disagree: "
+                    f"date={item.get('date')!r}, "
+                    f"epochTime={item.get('epochTime')!r}"
+                )
+
+            if not start_date <= epoch_day <= end_date:
+                raise ClimateServError(
+                    "ClimateSERV epochTime is outside the "
+                    "requested period: "
+                    f"{epoch_day.isoformat()}"
+                )
+
+            return epoch_day
+
+        in_range = {
+            day for day in candidates
+            if start_date <= day <= end_date
+        }
+
+        if len(in_range) == 1:
+            return next(iter(in_range))
+
+        if len(in_range) > 1:
+            raise ClimateServError(
+                "Ambiguous ClimateSERV date; epochTime is "
+                "missing and the requested range does not "
+                "resolve it: "
+                f"{item.get('date')!r}"
+            )
 
         raise ClimateServError(
-            f"Unrecognized ClimateSERV date: {value!r}"
+            "ClimateSERV date is outside the requested period: "
+            f"{item.get('date')!r}"
         )
 
     @staticmethod
@@ -213,6 +332,11 @@ class ClimateServClient:
         ):
             raise ValueError(
                 "Coordinates must be WGS84 longitude/latitude."
+            )
+
+        if not isinstance(start_date, date) or not isinstance(end_date, date):
+            raise ValueError(
+                "start_date and end_date must be datetime.date values."
             )
 
         if (
@@ -297,17 +421,20 @@ class ClimateServClient:
                     "Malformed ClimateSERV data granule."
                 )
 
-            day = self._date(item.get("date"))
+            day = self._resolve_date(
+                item,
+                start_date,
+                end_date
+            )
 
-            if start_date <= day <= end_date:
-                if day in by_date:
-                    raise ClimateServError(
-                        f"Duplicate daily result: {day}"
-                    )
-
-                by_date[day] = self._mm(
-                    item.get("value")
+            if day in by_date:
+                raise ClimateServError(
+                    f"Duplicate daily result: {day}"
                 )
+
+            by_date[day] = self._mm(
+                item.get("value")
+            )
 
         days = [
             start_date + timedelta(days=i)
@@ -317,9 +444,9 @@ class ClimateServClient:
         ]
 
         missing = [
-            d.isoformat()
-            for d in days
-            if d not in by_date
+            day.isoformat()
+            for day in days
+            if day not in by_date
         ]
 
         if missing:
@@ -345,12 +472,12 @@ class ClimateServClient:
             "job_id": job_id,
             "records": [
                 {
-                    "date": d.isoformat(),
-                    "precipitation_mm": by_date[d],
+                    "date": day.isoformat(),
+                    "precipitation_mm": by_date[day],
                     "unit": "mm/day",
-                    "is_missing": by_date[d] is None
+                    "is_missing": by_date[day] is None
                 }
-                for d in days
+                for day in days
             ],
             "provenance_note": (
                 "ClimateSERV datatype 0 is documented as "
