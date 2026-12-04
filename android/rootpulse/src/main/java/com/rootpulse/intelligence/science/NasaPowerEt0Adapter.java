@@ -5,7 +5,9 @@ import com.rootpulse.intelligence.data.remote.NasaPowerAgrometeorologicalClient;
 
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -15,11 +17,11 @@ import java.util.TimeZone;
  * Converts NASA POWER daily weather records into FAO-56 ET0.
  *
  * RH2M is treated as mean relative humidity.
- * WS2M is already measured at 2 meters.
+ * WS2M is wind speed at 2 meters.
  * Solar radiation is MJ/m2/day.
  *
- * Missing critical weather values prevent ET0 calculation.
- * Rainfall is not used as a substitute for missing weather data.
+ * Missing critical weather values or elevation prevent ET0 calculation.
+ * Missing rainfall remains null and is never replaced with zero.
  */
 public final class NasaPowerEt0Adapter {
 
@@ -29,7 +31,6 @@ public final class NasaPowerEt0Adapter {
     public static Assessment calculate(
             NasaPowerAgrometeorologicalClient.DailyResponse response
     ) {
-
         if (response == null) {
             throw new IllegalArgumentException(
                     "NASA POWER response is required."
@@ -39,9 +40,8 @@ public final class NasaPowerEt0Adapter {
         Double elevation = response.getElevationMeters();
 
         if (elevation == null) {
-            return new Assessment(
-                    response.getRecords(),
-                    "MISSING_ELEVATION"
+            return missingElevationAssessment(
+                    response.getRecords()
             );
         }
 
@@ -52,14 +52,33 @@ public final class NasaPowerEt0Adapter {
         );
     }
 
+    private static Assessment missingElevationAssessment(
+            List<NasaPowerAgrometeorologicalClient.DailyRecord> records
+    ) {
+        List<DailyEt0> results = new ArrayList<>();
+
+        for (NasaPowerAgrometeorologicalClient.DailyRecord record
+                : records) {
+            results.add(
+                    new DailyEt0(
+                            record.getDate(),
+                            null,
+                            record.getValue("PRECTOT"),
+                            false,
+                            "MISSING_ELEVATION"
+                    )
+            );
+        }
+
+        return new Assessment(results, "MISSING_ELEVATION");
+    }
+
     private static Assessment calculateRecords(
             List<NasaPowerAgrometeorologicalClient.DailyRecord> records,
             double latitude,
             double elevation
     ) {
-
-        java.util.ArrayList<DailyEt0> results =
-                new java.util.ArrayList<>();
+        List<DailyEt0> results = new ArrayList<>();
 
         for (NasaPowerAgrometeorologicalClient.DailyRecord record
                 : records) {
@@ -70,7 +89,6 @@ public final class NasaPowerEt0Adapter {
             Double wind = record.getValue("WS2M");
             Double radiation =
                     record.getValue("ALLSKY_SFC_SW_DWN");
-
             Double rainfall = record.getValue("PRECTOT");
 
             if (tMin == null
@@ -138,7 +156,6 @@ public final class NasaPowerEt0Adapter {
     }
 
     private static int dayOfYear(String isoDate) {
-
         SimpleDateFormat format =
                 new SimpleDateFormat(
                         "yyyy-MM-dd",
@@ -164,7 +181,6 @@ public final class NasaPowerEt0Adapter {
         );
 
         calendar.setTime(date);
-
         return calendar.get(Calendar.DAY_OF_YEAR);
     }
 
@@ -221,8 +237,8 @@ public final class NasaPowerEt0Adapter {
                 String status
         ) {
             this.dailyResults =
-                    java.util.Collections.unmodifiableList(
-                            new java.util.ArrayList<>(records)
+                    Collections.unmodifiableList(
+                            new ArrayList<>(records)
                     );
             this.status = status;
         }
