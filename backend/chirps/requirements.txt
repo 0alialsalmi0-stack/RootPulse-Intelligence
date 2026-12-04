@@ -1,6 +1,6 @@
 
 rasterio==1.4.3
 shapely==2.1.2
-pytest==8.3.5
-earthengine-api>=1.6.0,<2.0.0
 numpy>=1.26,<3.0
+pytest==8.3.5
+requests>=2.32.3,<3.0
