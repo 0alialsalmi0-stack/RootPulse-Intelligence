@@ -1,8 +1,10 @@
 
 package com.rootpulse.intelligence.models;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Data lineage and provenance metadata for RootPulse.
@@ -208,9 +210,23 @@ public final class DataProvenance {
     }
 
     private static void validateDate(String value) {
-        try {
-            LocalDate.parse(value);
-        } catch (DateTimeParseException exception) {
+
+        if (value.length() != 10) {
+            throw new IllegalArgumentException(
+                    "Acquisition date must use ISO format YYYY-MM-DD."
+            );
+        }
+
+        SimpleDateFormat formatter =
+                new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+
+        formatter.setLenient(false);
+        formatter.setTimeZone(TimeZone.getTimeZone("UTC"));
+
+        ParsePosition position = new ParsePosition(0);
+
+        if (formatter.parse(value, position) == null
+                || position.getIndex() != value.length()) {
             throw new IllegalArgumentException(
                     "Acquisition date must use ISO format YYYY-MM-DD."
             );
