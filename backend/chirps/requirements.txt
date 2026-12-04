@@ -1,6 +1,8 @@
-
 rasterio==1.4.3
 shapely==2.1.2
 numpy>=1.26,<3.0
 pytest==8.3.5
 requests>=2.32.3,<3.0
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+httpx==0.28.1
