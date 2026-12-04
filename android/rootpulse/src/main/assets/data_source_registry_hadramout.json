@@ -1,0 +1,211 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "ROOTPULSE_DATA_SOURCE_REGISTRY",
+  "region_of_interest": "Hadramout Governorate, Yemen",
+  "status": "SOURCE_REGISTRY_NOT_DOWNLOADED_NOT_FIELD_VALIDATED",
+  "policy": {
+    "no_silent_substitution": true,
+    "preserve_native_resolution": true,
+    "preserve_source_timestamp": true,
+    "preserve_processing_version": true,
+    "field_measurements_override_model_estimates_only_when_quality_controlled": true,
+    "satellite_indices_are_not_root_zone_soil_moisture_measurements": true
+  },
+  "sources": [
+    {
+      "id": "FAO_YEMEN_LAND_COVER_2026",
+      "provider": "FAO Agro-informatics",
+      "data": [
+        "land cover",
+        "cropland",
+        "irrigated and rainfed classes",
+        "date palm and orchard classes"
+      ],
+      "spatial_resolution_m": 10,
+      "temporal_coverage": "2026 map product; confirm source observation period in metadata",
+      "access": "FAO Agro-informatics data platform",
+      "url": "https://data.apps.fao.org/?lang=en&share=f-960aa916-afa6-42bc-9186-1b7e3e520dbd",
+      "license_or_terms": "Verify dataset-specific license and attribution before redistribution",
+      "limitations": [
+        "Land-cover class is not a verified crop cultivar",
+        "Class accuracy and observation date must be read from product metadata",
+        "Do not interpret orchard class as species-level inventory"
+      ]
+    },
+    {
+      "id": "WORLD_BANK_YEMEN_CROP_MAP_2019_2024",
+      "provider": "World Bank and DrivenData",
+      "data": [
+        "annual active cropland",
+        "inactive cropland",
+        "crop-type maps"
+      ],
+      "spatial_resolution_m": 10,
+      "temporal_coverage": "2019-2024 annual",
+      "access": "World Bank Data Catalog",
+      "url": "https://datacatalog.worldbank.org/search/dataset/0067057/yemen-agriculture-crop-map-and-crop-type-2019-2024",
+      "license_or_terms": "Open Database License (ODbL); comply with attribution and share-alike obligations for databases",
+      "limitations": [
+        "Classification is model-derived",
+        "Check class definitions and accuracy report",
+        "Not a substitute for farm-level crop survey"
+      ]
+    },
+    {
+      "id": "FAO_WAPOR_V3",
+      "provider": "FAO",
+      "data": [
+        "actual evapotranspiration and interception",
+        "transpiration",
+        "reference evapotranspiration",
+        "biomass and water productivity layers where available"
+      ],
+      "spatial_resolution_m": "Layer- and level-dependent; inspect each layer metadata",
+      "temporal_coverage": "Layer-dependent; inspect API metadata",
+      "access": "WaPOR v3 API, WaPOR downloader, FAO portal, Google Earth Engine",
+      "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en",
+      "license_or_terms": "Check the specific layer's metadata and FAO data terms",
+      "limitations": [
+        "AETI is retrospective actual water use, not a direct irrigation prescription",
+        "Availability and spatial resolution differ by level and layer",
+        "Check whether the requested layer covers the exact Hadramout geometry"
+      ]
+    },
+    {
+      "id": "OPEN_METEO_HISTORICAL",
+      "provider": "Open-Meteo",
+      "data": [
+        "temperature",
+        "relative humidity",
+        "dew point",
+        "wind",
+        "radiation",
+        "precipitation",
+        "ET0 where supported by selected model"
+      ],
+      "spatial_resolution_m": "Model-dependent: ERA5 about 25 km; ERA5-Land about 9-11 km; newer IFS products about 9 km",
+      "temporal_coverage": "ERA5 from 1940; ERA5-Land from 1950; product-dependent",
+      "access": "Historical Weather API",
+      "url": "https://open-meteo.com/en/docs/historical-weather-api",
+      "endpoint": "https://archive-api.open-meteo.com/v1/archive",
+      "license_or_terms": "Weather data CC BY 4.0 attribution; free API is non-commercial subject to fair-use limits; commercial use requires appropriate plan/permission",
+      "limitations": [
+        "Reanalysis/model data, not a local weather-station observation",
+        "Select one consistent reanalysis for long-term comparisons",
+        "For FAO-56 calculate or verify ET0 with documented variable conversions and wind-height adjustment"
+      ]
+    },
+    {
+      "id": "NASA_POWER_DAILY",
+      "provider": "NASA POWER",
+      "data": [
+        "solar radiation",
+        "temperature",
+        "humidity-related variables",
+        "wind and pressure variables where available"
+      ],
+      "spatial_resolution_m": "Grid/product dependent; record the returned metadata",
+      "temporal_coverage": "Parameter-dependent",
+      "access": "POWER API",
+      "url": "https://power.larc.nasa.gov/docs/services/api/",
+      "license_or_terms": "Follow NASA data and citation guidance",
+      "limitations": [
+        "Gridded/reanalysis products are not field station measurements",
+        "Validate parameter availability and units per request"
+      ]
+    },
+    {
+      "id": "SOILGRIDS",
+      "provider": "ISRIC",
+      "data": [
+        "sand",
+        "silt",
+        "clay",
+        "bulk density",
+        "pH",
+        "soil organic carbon and other mapped soil properties"
+      ],
+      "spatial_resolution_m": 250,
+      "temporal_coverage": "Global soil mapping product; inspect product release and depth intervals",
+      "access": "Prefer stable downloadable data/WebDAV or documented WMS where appropriate; REST API currently paused according to ISRIC notice",
+      "url": "https://docs.isric.org/globaldata/soilgrids/",
+      "license_or_terms": "Follow ISRIC data policy and required citation",
+      "limitations": [
+        "Mapped estimates, not plot-level samples",
+        "Use the correct depth interval",
+        "Do not derive FC/WP from texture alone and present them as measured values",
+        "REST API availability is not guaranteed"
+      ]
+    },
+    {
+      "id": "CHIRPS",
+      "provider": "Climate Hazards Center",
+      "data": [
+        "precipitation"
+      ],
+      "spatial_resolution_m": "0.05 degree, approximately 5 km near the equator",
+      "temporal_coverage": "1981 onward; check current product endpoint",
+      "access": "Download archives and documented data services",
+      "url": "https://www.chc.ucsb.edu/data/chirps",
+      "license_or_terms": "Follow Climate Hazards Center citation and data-use terms",
+      "limitations": [
+        "Satellite and station blended rainfall estimate",
+        "Not a substitute for a local rain gauge",
+        "Check preliminary versus final product"
+      ]
+    },
+    {
+      "id": "COPERNICUS_SENTINEL_2",
+      "provider": "Copernicus / ESA",
+      "data": [
+        "surface reflectance",
+        "NDVI",
+        "NDMI and other derived vegetation indices"
+      ],
+      "spatial_resolution_m": "10 m and 20 m depending on spectral band",
+      "temporal_coverage": "2015 onward; scene/cloud dependent",
+      "access": "Copernicus Data Space Ecosystem or Google Earth Engine",
+      "url": "https://dataspace.copernicus.eu/",
+      "license_or_terms": "Copernicus Sentinel data are generally free and open; preserve attribution and product identifiers",
+      "limitations": [
+        "Cloud, haze, atmospheric correction and revisit gaps affect quality",
+        "NDVI/NDMI are indicators, not direct root-zone water measurements"
+      ]
+    },
+    {
+      "id": "SENTINEL_1",
+      "provider": "Copernicus / ESA",
+      "data": [
+        "C-band SAR backscatter and derived surface-condition indicators"
+      ],
+      "spatial_resolution_m": "Product- and processing-dependent",
+      "temporal_coverage": "2014 onward; acquisition availability varies",
+      "access": "Copernicus Data Space Ecosystem or Google Earth Engine",
+      "url": "https://dataspace.copernicus.eu/",
+      "license_or_terms": "Copernicus Sentinel data are generally free and open; preserve attribution and product identifiers",
+      "limitations": [
+        "Backscatter is affected by vegetation, roughness, incidence angle and moisture",
+        "Requires local calibration before use as soil-moisture proxy",
+        "Does not directly measure root-zone water content"
+      ]
+    },
+    {
+      "id": "NASA_SRTM_DEM",
+      "provider": "NASA / USGS",
+      "data": [
+        "elevation",
+        "slope",
+        "aspect and terrain derivatives"
+      ],
+      "spatial_resolution_m": "Product-dependent; commonly 30 m for SRTM global products",
+      "temporal_coverage": "Mission acquisition epoch; static terrain product",
+      "access": "NASA Earthdata / USGS",
+      "url": "https://earthdata.nasa.gov/",
+      "license_or_terms": "Follow NASA/USGS data citation guidance",
+      "limitations": [
+        "Terrain model does not provide soil or crop properties",
+        "Check void filling and vertical datum"
+      ]
+    }
+  ]
+}
