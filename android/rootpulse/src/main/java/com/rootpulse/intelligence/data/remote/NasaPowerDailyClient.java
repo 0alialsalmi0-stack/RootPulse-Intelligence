@@ -1,6 +1,7 @@
 
 package com.rootpulse.intelligence.data.remote;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -26,10 +27,10 @@ import java.util.TimeZone;
 /**
  * NASA POWER historical daily point-data connector.
  *
- * This connector returns source data and metadata only.
- * It does not calculate irrigation requirements or FAO-56 ET0.
+ * Reads meteorological observations and source metadata.
+ * Does not calculate ET0 or irrigation requirements.
  *
- * Execute network calls on a background thread.
+ * Network requests must execute on a background thread.
  */
 public final class NasaPowerDailyClient {
 
@@ -51,12 +52,14 @@ public final class NasaPowerDailyClient {
             "ALLSKY_SFC_SW_DWN"
     };
 
+    private NasaPowerDailyClient() {
+    }
+
     /**
-     * Fetch daily historical data for one WGS84 point.
-     *
+     * Fetch historical daily data for one WGS84 point.
      * Dates are inclusive and use YYYYMMDD.
      */
-    public DailyResponse fetch(
+    public static DailyResponse fetch(
             double latitude,
             double longitude,
             String startDate,
@@ -84,10 +87,12 @@ public final class NasaPowerDailyClient {
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(true);
+
             connection.setRequestProperty(
                     "Accept",
                     "application/json"
             );
+
             connection.setRequestProperty(
                     "User-Agent",
                     "RootPulse-Intelligence/1.0"
@@ -125,7 +130,7 @@ public final class NasaPowerDailyClient {
     }
 
     /**
-     * Exposed for deterministic URL tests.
+     * Build the NASA POWER daily API request URL.
      */
     public static String buildRequestUrl(
             double latitude,
@@ -139,10 +144,7 @@ public final class NasaPowerDailyClient {
 
         return BASE_URL
                 + "?parameters="
-                + URLEncoder.encode(
-                        joinParameters(),
-                        "UTF-8"
-                )
+                + URLEncoder.encode(joinParameters(), "UTF-8")
                 + "&community=" + COMMUNITY
                 + "&longitude="
                 + String.format(Locale.US, "%.6f", longitude)
@@ -155,7 +157,8 @@ public final class NasaPowerDailyClient {
     }
 
     /**
-     * Public parser for offline unit tests.
+     * Parse NASA POWER JSON response.
+     * Public for deterministic unit testing.
      */
     public static DailyResponse parseResponse(
             String json,
@@ -171,6 +174,7 @@ public final class NasaPowerDailyClient {
                 requestedLatitude,
                 requestedLongitude
         );
+
         validateDateRange(
                 requestedStartDate,
                 requestedEndDate
@@ -183,8 +187,7 @@ public final class NasaPowerDailyClient {
         }
 
         try {
-            JsonElement rootElement =
-                    JsonParser.parseString(json);
+            JsonElement rootElement = JsonParser.parseString(json);
 
             if (!rootElement.isJsonObject()) {
                 throw new IOException(
@@ -297,7 +300,6 @@ public final class NasaPowerDailyClient {
 
                 for (String code : PARAMETERS) {
                     JsonObject series = sourceSeries.get(code);
-
                     JsonElement element = series.get(dateKey);
 
                     if (element == null) {
@@ -326,6 +328,13 @@ public final class NasaPowerDailyClient {
                 );
             }
 
+            /*
+             * NASA POWER may return actual point coordinates
+             * in GeoJSON geometry.coordinates:
+             * [longitude, latitude, elevation].
+             *
+             * Header coordinates remain a fallback.
+             */
             double actualLatitude = optionalNumber(
                     header,
                     "latitude",
@@ -337,6 +346,69 @@ public final class NasaPowerDailyClient {
                     "longitude",
                     requestedLongitude
             );
+
+            Double actualElevationMeters = null;
+
+            JsonObject geometry = optionalObject(
+                    root,
+                    "geometry"
+            );
+
+            if (geometry.has("coordinates")
+                    && geometry.get("coordinates").isJsonArray()) {
+
+                JsonArray coordinates =
+                        geometry.getAsJsonArray("coordinates");
+
+                if (coordinates.size() < 2) {
+                    throw new IOException(
+                            "Invalid NASA POWER geometry coordinates."
+                    );
+                }
+
+                try {
+                    double geometryLongitude =
+                            coordinates.get(0).getAsDouble();
+
+                    double geometryLatitude =
+                            coordinates.get(1).getAsDouble();
+
+                    if (!finite(geometryLongitude)
+                            || !finite(geometryLatitude)
+                            || geometryLongitude < -180.0
+                            || geometryLongitude > 180.0
+                            || geometryLatitude < -90.0
+                            || geometryLatitude > 90.0) {
+                        throw new IOException(
+                                "NASA POWER returned invalid geometry coordinates."
+                        );
+                    }
+
+                    actualLongitude = geometryLongitude;
+                    actualLatitude = geometryLatitude;
+
+                    if (coordinates.size() >= 3
+                            && !coordinates.get(2).isJsonNull()) {
+
+                        double elevation =
+                                coordinates.get(2).getAsDouble();
+
+                        if (!finite(elevation)) {
+                            throw new IOException(
+                                    "Invalid NASA POWER elevation."
+                            );
+                        }
+
+                        actualElevationMeters = elevation;
+                    }
+
+                } catch (RuntimeException exception) {
+                    throw new IOException(
+                            "Unable to parse NASA POWER geometry coordinates.",
+                            exception
+                    );
+                }
+            }
 
             String timeStandard = optionalString(
                     header,
@@ -362,6 +434,7 @@ public final class NasaPowerDailyClient {
                     requestedLongitude,
                     actualLatitude,
                     actualLongitude,
+                    actualElevationMeters,
                     requestedStartDate,
                     requestedEndDate,
                     retrievedAtMillis,
@@ -396,6 +469,7 @@ public final class NasaPowerDailyClient {
 
         if ("PRECTOTCORR".equals(code)
                 || "ALLSKY_SFC_SW_DWN".equals(code)) {
+
             if (value < 0.0) {
                 throw new IOException(
                         "Negative " + code + " value on " + date
@@ -429,8 +503,7 @@ public final class NasaPowerDailyClient {
         try {
             double value = element.getAsDouble();
 
-            if (Double.isNaN(value)
-                    || Double.isInfinite(value)) {
+            if (!finite(value)) {
                 throw new IOException(
                         "Non-finite " + code + " value on " + date
                 );
@@ -514,8 +587,7 @@ public final class NasaPowerDailyClient {
         try {
             double value = parent.get(key).getAsDouble();
 
-            if (Double.isNaN(value)
-                    || Double.isInfinite(value)) {
+            if (!finite(value)) {
                 throw new IOException(
                         "Invalid NASA POWER metadata number: " + key
                 );
@@ -546,6 +618,7 @@ public final class NasaPowerDailyClient {
 
         for (JsonElement element :
                 parent.getAsJsonArray(key)) {
+
             if (element != null && !element.isJsonNull()) {
                 result.add(element.getAsString());
             }
@@ -593,8 +666,7 @@ public final class NasaPowerDailyClient {
 
     private static void validateApiDate(String value) {
 
-        if (value == null
-                || !value.matches("\\d{8}")) {
+        if (value == null || !value.matches("\\d{8}")) {
             throw new IllegalArgumentException(
                     "Date must use YYYYMMDD."
             );
@@ -632,6 +704,7 @@ public final class NasaPowerDailyClient {
             if (i > 0) {
                 builder.append(",");
             }
+
             builder.append(PARAMETERS[i]);
         }
 
@@ -747,12 +820,15 @@ public final class NasaPowerDailyClient {
         private final double requestedLongitude;
         private final double actualLatitude;
         private final double actualLongitude;
+        private final Double actualElevationMeters;
+
         private final String requestedStartDate;
         private final String requestedEndDate;
         private final long retrievedAtMillis;
         private final String requestUrl;
         private final String timeStandard;
         private final String apiVersion;
+
         private final List<String> sourceNames;
         private final Map<String, ParameterMetadata> parameters;
         private final List<DailyRecord> records;
@@ -762,6 +838,7 @@ public final class NasaPowerDailyClient {
                 double requestedLongitude,
                 double actualLatitude,
                 double actualLongitude,
+                Double actualElevationMeters,
                 String requestedStartDate,
                 String requestedEndDate,
                 long retrievedAtMillis,
@@ -776,6 +853,8 @@ public final class NasaPowerDailyClient {
             this.requestedLongitude = requestedLongitude;
             this.actualLatitude = actualLatitude;
             this.actualLongitude = actualLongitude;
+            this.actualElevationMeters = actualElevationMeters;
+
             this.requestedStartDate = requestedStartDate;
             this.requestedEndDate = requestedEndDate;
             this.retrievedAtMillis = retrievedAtMillis;
@@ -810,6 +889,10 @@ public final class NasaPowerDailyClient {
 
         public double getActualLongitude() {
             return actualLongitude;
+        }
+
+        public Double getActualElevationMeters() {
+            return actualElevationMeters;
         }
 
         public String getRequestedStartDate() {
