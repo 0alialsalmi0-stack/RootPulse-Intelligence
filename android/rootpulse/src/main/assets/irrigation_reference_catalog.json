@@ -1,0 +1,191 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "ROOTPULSE_HADRAMOUT_IRRIGATION_REFERENCE",
+  "region": "Hadramout Governorate, Yemen",
+  "status": "LOCAL_PRACTICES_DOCUMENTED_PREVALENCE_NOT_FULLY_SURVEYED",
+  "operational_use_allowed": false,
+  "policy": {
+    "no_default_application_efficiency": true,
+    "no_default_pump_flow_rate": true,
+    "no_default_irrigation_duration": true,
+    "water_source_is_not_irrigation_method": true,
+    "modern_method_prevalence_requires_local_evidence": true
+  },
+  "local_water_sources": [
+    {
+      "code": "GROUNDWATER_WELL",
+      "name_ar": "المياه الجوفية والآبار",
+      "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
+      "required_data": ["well_yield", "water_level", "water_ec", "pump_flow_rate"]
+    },
+    {
+      "code": "SPATE_FLOOD",
+      "name_ar": "مياه السيول",
+      "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
+      "required_data": ["flood_access", "flood_frequency", "field_inlet", "soil_infiltration"]
+    },
+    {
+      "code": "SPRING_GHAYL",
+      "name_ar": "الغيول والعيون والجداول",
+      "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
+      "required_data": ["source_flow", "seasonal_reliability", "water_ec"]
+    },
+    {
+      "code": "RAIN_FED",
+      "name_ar": "الأمطار",
+      "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
+      "required_data": ["rainfall", "runoff", "soil_infiltration"]
+    },
+    {
+      "code": "DAM_BARRIER",
+      "name_ar": "السدود والحواجز المائية",
+      "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
+      "required_data": ["storage", "release_schedule", "conveyance_loss"]
+    }
+  ],
+  "irrigation_methods": [
+    {
+      "code": "SPATE_SURFACE",
+      "name_ar": "الري بالسيول",
+      "category": "SURFACE",
+      "local_evidence_status": "DOCUMENTED_IN_YEMEN",
+      "local_prevalence": "VARIES_BY_WADI_AND_FARM",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["field_inlet_flow", "irrigation_duration", "field_area", "infiltration_rate"],
+      "notes": "تتغير كمية المياه وتوزيعها حسب السيل والمنشآت ومسار الوادي."
+    },
+    {
+      "code": "BASIN_FLOOD",
+      "name_ar": "الري بالغمر والأحواض",
+      "category": "SURFACE",
+      "local_evidence_status": "DOCUMENTED_TRADITIONAL_PRACTICE",
+      "local_prevalence": "FARM_LEVEL_CONFIRMATION_REQUIRED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["field_inlet_flow", "irrigation_duration", "basin_area", "soil_infiltration"]
+    },
+    {
+      "code": "FURROW",
+      "name_ar": "الري بالخطوط أو الأثلام",
+      "category": "SURFACE",
+      "local_evidence_status": "LOCAL_CONFIRMATION_REQUIRED",
+      "local_prevalence": "NOT_QUANTIFIED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["furrow_length", "furrow_spacing", "inlet_flow", "soil_infiltration"]
+    },
+    {
+      "code": "GRAVITY_CHANNEL",
+      "name_ar": "الري بالقنوات والجاذبية",
+      "category": "CONVEYANCE_AND_DISTRIBUTION",
+      "local_evidence_status": "DOCUMENTED_TRADITIONAL_INFRASTRUCTURE",
+      "local_prevalence": "VARIES_BY_WADI_AND_FARM",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["channel_flow", "channel_length", "conveyance_losses", "delivery_schedule"]
+    },
+    {
+      "code": "WELL_PUMP",
+      "name_ar": "الضخ من الآبار",
+      "category": "WATER_LIFTING",
+      "local_evidence_status": "DOCUMENTED_LOCAL_PRACTICE",
+      "local_prevalence": "FARM_LEVEL_CONFIRMATION_REQUIRED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["measured_pump_flow", "pump_head", "operating_pressure", "energy_source"]
+    },
+    {
+      "code": "DRIP",
+      "name_ar": "الري بالتنقيط",
+      "category": "PRESSURIZED",
+      "local_evidence_status": "LOCAL_PREVALENCE_UNVERIFIED",
+      "local_prevalence": "NOT_QUANTIFIED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["emitter_discharge", "emitter_spacing", "operating_pressure", "distribution_uniformity"]
+    },
+    {
+      "code": "SPRINKLER",
+      "name_ar": "الري بالرش",
+      "category": "PRESSURIZED",
+      "local_evidence_status": "LOCAL_PREVALENCE_UNVERIFIED",
+      "local_prevalence": "NOT_QUANTIFIED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["sprinkler_discharge", "operating_pressure", "spacing", "wind_speed"]
+    },
+    {
+      "code": "MICRO_SPRINKLER",
+      "name_ar": "الري بالرش الدقيق",
+      "category": "PRESSURIZED",
+      "local_evidence_status": "LOCAL_PREVALENCE_UNVERIFIED",
+      "local_prevalence": "NOT_QUANTIFIED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["nozzle_discharge", "operating_pressure", "wetted_area"]
+    },
+    {
+      "code": "SUBSURFACE_DRIP",
+      "name_ar": "التنقيط تحت السطحي",
+      "category": "PRESSURIZED",
+      "local_evidence_status": "LOCAL_PREVALENCE_UNVERIFIED",
+      "local_prevalence": "NOT_QUANTIFIED",
+      "efficiency": null,
+      "flow_rate_m3_hour": null,
+      "required_data": ["line_depth", "emitter_discharge", "soil_texture", "root_depth"]
+    }
+  ],
+  "required_operational_measurements": [
+    {
+      "code": "APPLICATION_EFFICIENCY",
+      "name_ar": "كفاءة إيصال مياه الري",
+      "unit": "fraction",
+      "method": "قياس أو مرجع موثق مطابق لنظام المزرعة",
+      "required_for_quantitative_recommendation": true
+    },
+    {
+      "code": "TOTAL_FLOW_RATE",
+      "name_ar": "معدل تدفق المياه الكلي",
+      "unit": "m3/hour",
+      "method": "قياس تصريف فعلي عند نقطة تشغيل النظام",
+      "required_for_pump_runtime": true
+    },
+    {
+      "code": "IRRIGATION_DURATION",
+      "name_ar": "مدة الري الفعلية",
+      "unit": "hour",
+      "method": "تسجيل وقت التشغيل الفعلي",
+      "required_for_calibration": true
+    },
+    {
+      "code": "IRRIGATION_WATER_EC",
+      "name_ar": "ملوحة مياه الري",
+      "unit": "dS/m",
+      "method": "تحليل مخبري أو جهاز معاير",
+      "required_for_saline_water_assessment": true
+    }
+  ],
+  "sources": [
+    {
+      "id": "YEMEN_SPATE_IRRIGATION_2012",
+      "citation": "Yemen Groundwater and Soil Conservation Project, 2012; documentation on spate irrigation and traditional water-distribution structures.",
+      "url": null,
+      "scope": "Yemen context; verify report pages and local applicability before assigning farm-level parameters."
+    },
+    {
+      "id": "FAO_IRRIGATION_AND_DRAINAGE",
+      "citation": "FAO Irrigation and Drainage guidance and irrigation water management resources.",
+      "url": "https://www.fao.org/land-water/water/water-management/en/",
+      "scope": "General irrigation principles; not a measured efficiency for a Hadramout farm."
+    }
+  ],
+  "validation_rules": [
+    "A water source must not be confused with the method used to apply water.",
+    "Do not assign a generic efficiency to a farm without identifying its irrigation system and condition.",
+    "Do not calculate pump runtime without a measured total flow rate.",
+    "Do not infer drip or sprinkler prevalence from the existence of these method definitions.",
+    "Do not assume that all farms in one wadi use the same irrigation method.",
+    "Spate irrigation scheduling must account for flood availability and field-level access."
+  ]
+}
