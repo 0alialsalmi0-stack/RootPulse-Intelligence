@@ -1,0 +1,4 @@
+
+rasterio==1.4.3
+shapely==2.1.2
+pytest==8.3.5
