@@ -1,0 +1,52 @@
+
+name: Generate Gradle Wrapper
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-wrapper:
+    name: Generate Gradle 8.9 Wrapper
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Generate Wrapper files
+        run: |
+          gradle wrapper \
+            --gradle-version 8.9 \
+            --distribution-type bin
+
+      - name: Verify generated files
+        run: |
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -s gradlew
+          test -s gradlew.bat
+
+          sha256sum gradle/wrapper/gradle-wrapper.jar
+
+      - name: Upload Wrapper files
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-gradle-wrapper
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/gradle-wrapper.jar
+          if-no-files-found: error
