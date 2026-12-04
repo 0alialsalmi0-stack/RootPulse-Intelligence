@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "ROOTPULSE_HADRAMOUT_SOIL_REFERENCE",
+  "region": "Hadramout Governorate, Yemen",
+  "status": "REFERENCE_FRAMEWORK_NOT_FIELD_CALIBRATED",
+  "operational_use_allowed": false,
+  "policy": {
+    "no_default_field_capacity": true,
+    "no_default_wilting_point": true,
+    "no_default_infiltration_rate": true,
+    "no_default_salinity": true,
+    "mapped_soil_properties_are_estimates": true,
+    "soil_texture_does_not_determine_hydraulic_properties_without_calibration": true
+  },
+  "units": {
+    "sand_silt_clay": "percent",
+    "bulk_density": "g/cm3",
+    "ph": "dimensionless",
+    "soil_organic_carbon": "g/kg",
+    "electrical_conductivity": "dS/m",
+    "water_content": "m3/m3",
+    "infiltration_rate": "mm/hour"
+  },
+  "mapped_properties": [
+    {
+      "code": "SAND_PERCENT",
+      "name_ar": "نسبة الرمل",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "تقدير شبكي؛ يجب مطابقة العمق المكاني وبيانات الموقع."
+    },
+    {
+      "code": "SILT_PERCENT",
+      "name_ar": "نسبة الطمي",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "تقدير شبكي وليس نتيجة تحليل عينة من المزرعة."
+    },
+    {
+      "code": "CLAY_PERCENT",
+      "name_ar": "نسبة الطين",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "تقدير شبكي؛ لا يستبدل التحليل الحقلي."
+    },
+    {
+      "code": "BULK_DENSITY",
+      "name_ar": "الكثافة الظاهرية",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "يجب التأكد من وحدة المنتج وعمقه قبل الاستخدام."
+    },
+    {
+      "code": "PH_H2O",
+      "name_ar": "الرقم الهيدروجيني",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "تقدير خرائطي ولا يعادل تحليل التربة في الحقل."
+    },
+    {
+      "code": "SOIL_ORGANIC_CARBON",
+      "name_ar": "الكربون العضوي",
+      "provider": "ISRIC SoilGrids",
+      "status": "GLOBAL_MAP_ESTIMATE",
+      "available": true,
+      "notes": "تقدير خرائطي؛ لا يُستخدم وحده لاستنتاج خصائص الاحتفاظ بالماء."
+    }
+  ],
+  "field_or_laboratory_required_properties": [
+    {
+      "code": "FIELD_CAPACITY",
+      "name_ar": "السعة الحقلية",
+      "unit": "m3/m3",
+      "required_method": "تحليل مخبري أو قياس ميداني موثق",
+      "operational_required": true
+    },
+    {
+      "code": "WILTING_POINT",
+      "name_ar": "نقطة الذبول الدائم",
+      "unit": "m3/m3",
+      "required_method": "تحليل مخبري أو قياس موثق عند جهد مائي مناسب",
+      "operational_required": true
+    },
+    {
+      "code": "INFILTRATION_RATE",
+      "name_ar": "معدل تسرب الماء",
+      "unit": "mm/hour",
+      "required_method": "اختبار تسرب ميداني",
+      "operational_required": true
+    },
+    {
+      "code": "SOIL_EC",
+      "name_ar": "ملوحة التربة",
+      "unit": "dS/m",
+      "required_method": "تحليل مخبري لمستخلص التربة",
+      "operational_required": "crop_dependent"
+    },
+    {
+      "code": "IRRIGATION_WATER_EC",
+      "name_ar": "ملوحة مياه الري",
+      "unit": "dS/m",
+      "required_method": "تحليل عينة مياه",
+      "operational_required": "crop_dependent"
+    },
+    {
+      "code": "SOIL_DEPTH",
+      "name_ar": "العمق الفعال للتربة",
+      "unit": "m",
+      "required_method": "جسة أو وصف قطاع التربة",
+      "operational_required": true
+    }
+  ],
+  "soil_classes": [
+    {"code": "SAND", "name_ar": "رمل", "name_en": "Sand"},
+    {"code": "LOAMY_SAND", "name_ar": "رمل مزيجي", "name_en": "Loamy sand"},
+    {"code": "SANDY_LOAM", "name_ar": "مزيج رملي", "name_en": "Sandy loam"},
+    {"code": "LOAM", "name_ar": "مزيج", "name_en": "Loam"},
+    {"code": "SILT_LOAM", "name_ar": "مزيج طميي", "name_en": "Silt loam"},
+    {"code": "SILT", "name_ar": "طمي", "name_en": "Silt"},
+    {"code": "SILTY_CLAY_LOAM", "name_ar": "مزيج طيني طميي", "name_en": "Silty clay loam"},
+    {"code": "CLAY_LOAM", "name_ar": "مزيج طيني", "name_en": "Clay loam"},
+    {"code": "SANDY_CLAY", "name_ar": "طين رملي", "name_en": "Sandy clay"},
+    {"code": "SILTY_CLAY", "name_ar": "طين طميي", "name_en": "Silty clay"},
+    {"code": "CLAY", "name_ar": "طين", "name_en": "Clay"},
+    {"code": "OTHER", "name_ar": "نوع آخر يحتاج توصيفاً", "name_en": "Other"}
+  ],
+  "sampling_policy": {
+    "coastal_plain": ["surface_layer", "root_zone_layers", "soil_ec", "water_ec"],
+    "wadi_hadramout": ["surface_layer", "root_zone_layers", "soil_depth", "soil_ec"],
+    "wadi_hajr": ["multiple_soil_profiles", "texture_by_layer", "infiltration"],
+    "wadi_al_masila": ["multiple_soil_profiles", "flood_deposition", "soil_depth"],
+    "plateau_highlands": ["soil_depth", "slope_position", "texture_by_layer"],
+    "desert_interior": ["soil_ec", "water_ec", "texture_by_layer", "soil_depth"]
+  },
+  "sources": [
+    {
+      "id": "ISRIC_SOILGRIDS",
+      "citation": "ISRIC SoilGrids global gridded soil information",
+      "url": "https://soilgrids.org/",
+      "scope": "Mapped soil properties; estimates at specified depths and spatial resolution."
+    },
+    {
+      "id": "FAO_SOIL_DESCRIPTION",
+      "citation": "FAO Guidelines for Soil Description",
+      "url": "https://www.fao.org/4/a0541e/a0541e.pdf",
+      "scope": "Field description and soil profile characterization."
+    }
+  ],
+  "validation_rules": [
+    "Do not derive field capacity and wilting point from texture and present them as measurements.",
+    "Do not convert SoilGrids estimates into field measurements.",
+    "Keep depth intervals separate.",
+    "Do not average soil profiles across different farms or agroecological zones.",
+    "Do not issue a quantitative root-zone water balance without valid field capacity, wilting point and effective root depth.",
+    "Do not issue salinity-sensitive crop advice without water and/or soil salinity evidence."
+  ]
+}
