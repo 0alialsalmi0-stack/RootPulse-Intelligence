@@ -1,0 +1,46 @@
+
+name: RootPulse CHIRPS Real Data Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/chirps/**"
+      - ".github/workflows/chirps-real-data.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  chirps-real-data:
+    name: CHIRPS v3 Original GeoTIFF Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/chirps/requirements.txt
+
+      - name: Download and validate original CHIRPS v3 files
+        working-directory: backend/chirps
+        run: |
+          python real_data_smoke_test.py
+
+      - name: Upload real-data validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-chirps-real-data-report
+          path: backend/chirps/real_data_report.json
+          if-no-files-found: error
+          retention-days: 30
