@@ -70,10 +70,13 @@ public final class CropCatalog {
             );
 
             Map<String, CropProfile> cultivarIndex =
-                    cropIndex.computeIfAbsent(
-                            cropCode,
-                            key -> new LinkedHashMap<>()
-                    );
+                    Map<String, CropProfile> cultivarIndex =
+        cropIndex.get(cropCode);
+
+if (cultivarIndex == null) {
+    cultivarIndex = new LinkedHashMap<>();
+    cropIndex.put(cropCode, cultivarIndex);
+}
 
             if (cultivarIndex.containsKey(cultivar)) {
                 throw new IllegalArgumentException(
