@@ -238,7 +238,9 @@ Status: Implemented on the development branch; Android unit and emulator verific
 - Added Arabic farm list and create-farm form.
 - Added validation for WGS84 coordinates, area, soil water-content pair, flow rate, efficiency, and planting date.
 - Preserved missing optional parameters as null.
-- Added Android emulator instrumentation test for insert/read/list/delete.
+- Added soil parameter source and `USER_ENTERED_UNVERIFIED` quality state for user-entered FC/WP.
+- Added SQLite schema version 2 migration from version 1.
+- Added Android emulator instrumentation tests for insert/read/list/delete and schema migration.
 - Updated Android version to 0.2.0.
 
 #### Verification
