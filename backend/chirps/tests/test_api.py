@@ -351,3 +351,94 @@ def test_raw_rainfall_is_never_returned_as_effective_rainfall(
 
     assert response.status_code == 200
     assert response.json()["effective_rainfall_mm"] is None
+
+
+def test_copernicus_endpoint_returns_catalogue_metadata_only(monkeypatch):
+    def fake_search(
+        intersects,
+        start_datetime,
+        end_datetime,
+        collection,
+        limit,
+        cloud_cover_max,
+    ):
+        assert intersects["type"] == "Polygon"
+        assert collection == "sentinel-2-l2a"
+        assert limit == 5
+        assert cloud_cover_max == 15
+        return {
+            "provider": "Copernicus Data Space Ecosystem",
+            "collection": collection,
+            "returned_items": 1,
+            "items": [{"item_id": "S2A_TEST"}],
+            "scientific_limitations": [
+                "This response is acquisition metadata, not processed imagery."
+            ],
+        }
+
+    monkeypatch.setattr(api, "search_copernicus_items", fake_search)
+    payload = {
+        "intersects": {
+            "type": "Polygon",
+            "coordinates": [[
+                [48.0, 14.0],
+                [48.1, 14.0],
+                [48.1, 14.1],
+                [48.0, 14.1],
+                [48.0, 14.0],
+            ]],
+        },
+        "start_datetime": "2025-11-01T00:00:00Z",
+        "end_datetime": "2025-11-30T23:59:59Z",
+        "collection": "sentinel-2-l2a",
+        "limit": 5,
+        "cloud_cover_max": 15,
+    }
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_id"] == "copernicus_dataspace_stac"
+    assert body["data"]["items"][0]["item_id"] == "S2A_TEST"
+    assert "processed imagery" in body["data"]["scientific_limitations"][0]
+
+
+def test_copernicus_endpoint_rejects_unsupported_collection():
+    payload = {
+        "intersects": {
+            "type": "Polygon",
+            "coordinates": [[
+                [48.0, 14.0],
+                [48.1, 14.0],
+                [48.1, 14.1],
+                [48.0, 14.1],
+                [48.0, 14.0],
+            ]],
+        },
+        "start_datetime": "2025-11-01T00:00:00Z",
+        "end_datetime": "2025-11-30T23:59:59Z",
+        "collection": "landsat-9",
+    }
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
+def test_copernicus_endpoint_requires_authentication_in_production(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json={},
+    )
+
+    assert response.status_code == 503
