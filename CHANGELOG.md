@@ -1,101 +1,73 @@
-
 # Changelog
 
-All notable changes to RootPulse Intelligence will be documented here.
+All notable changes to RootPulse Intelligence are documented here.
 
-The project follows a staged development process. Changes must be recorded with their implementation status and verification results.
+The project follows a staged development process. A feature is not considered complete until its implementation and relevant verification are recorded.
 
 ## [Unreleased]
 
-### Step 01 — Project Baseline
+### Step 07 — Android Application Foundation
 
-Date: 2026-12-04
+Date: 2026-12-06
 
-Status: Completed. Documentation files committed to the repository.
-### Step 02 — Build Foundation
+Status: Implemented on the development branch; CI verification pending.
 
-Status: Implementation pending CI verification.
+#### Added
 
-#### Planned changes
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/MainActivity.java`
+- `docs/STEP_07_ANDROID_APPLICATION_AR.md`
 
-- Add Gradle Wrapper scripts for Unix and Windows.
-- Add the official Gradle 8.9 Wrapper JAR.
-- Pin Gradle 8.9 distribution checksum.
-- Add the missing consumer-rules.pro file.
-- Update GitHub Actions to use Gradle Wrapper.
-- Add build foundation documentation.
+#### Updated
 
-#### Scientific changes
-
-None.
-
-#### Application logic changes
-
-None.
-
-#### Verification
-
-Pending GitHub Actions execution.
-#### Inspected
-
-- Existing Android library module.
-- Existing Java scientific calculation classes.
-- Existing crop, soil, irrigation, and provenance models.
-- Existing unit test classes.
-- Existing GitHub Actions workflow.
-- Existing Gradle configuration.
-
-#### Verified
-
-- Latest inspected GitHub Actions run completed successfully.
-- Unit test task completed successfully.
-- Android library build completed successfully.
-
-#### Identified gaps
-
-- Missing Gradle Wrapper scripts and JAR in the inspected repository tree.
-- Missing standalone Android application module.
-- Missing backend service.
-- Missing dedicated Jinoh integration module.
-- Consumer ProGuard rules file requires verification.
-- Field validation evidence package requires development.
-
-#### Files added
-
-- `docs/STEP_01_BASELINE.md`
-- `CHANGELOG.md`
-
-#### Files updated
-
+- `build.gradle.kts`
+- `android/rootpulse/build.gradle.kts`
+- `android/rootpulse/src/main/AndroidManifest.xml`
+- `.github/workflows/android-tests.yml`
 - `README.md`
 
+#### Technical changes
+
+- Converted the Android module from `com.android.library` to `com.android.application`.
+- Added application ID `com.rootpulse.intelligence`.
+- Set minSdk 23, targetSdk 35, versionCode 1, and versionName 0.1.0.
+- Registered an exported launcher activity.
+- Added an Arabic-first right-to-left initial screen.
+- Configured CI to build a debug APK and upload it as the `rootpulse-debug-apk` artifact.
+
 #### Scientific changes
 
-None.
+None. Existing scientific equations, coefficients, crop parameters, and recommendation logic were not changed.
 
-#### Application code changes
+#### Known limitations
 
-None.
+- The initial screen is a development shell, not a completed farm-management interface.
+- Live weather and satellite synchronization are not connected to the screen.
+- Farm profiles, local persistence, and offline synchronization are not implemented.
+- The screen does not issue quantitative irrigation recommendations.
+- No field validation is claimed.
 
 #### Verification
 
-The existing CI run is the baseline verification. No new build was executed as part of this documentation-only step.
+Pending pull-request GitHub Actions execution. Do not treat the APK as verified until the Android build and unit-test workflow passes.
 
 ---
 
+## Step 02 — Build Foundation
+
+Status: Existing build foundation retained.
+
+- Gradle Wrapper scripts, JAR, and pinned Gradle 8.9 distribution are present.
+- Android build and unit-test workflows are configured.
+- Existing scientific unit tests remain in the Android module.
+
 ## Change recording policy
 
-Every future development stage must record:
+Every development stage must record:
 
-- Date.
-- Stage number.
-- Files added.
-- Files modified.
-- Files deleted, if any.
-- Technical changes.
-- Scientific changes.
-- Tests executed.
-- Test results.
+- Date and stage number.
+- Files added, modified, or deleted.
+- Technical and scientific changes.
+- Tests executed and their actual results.
 - Known limitations.
 
 Never record a feature as completed unless it has been implemented and verified.
