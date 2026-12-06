@@ -120,7 +120,15 @@ public class FarmRepositoryInstrumentedTest {
                 );
         legacy.execSQL(
                 "CREATE TABLE " + FarmDatabaseHelper.TABLE_FARMS
-                        + " (farm_id TEXT PRIMARY KEY NOT NULL)"
+                        + " (farm_id TEXT PRIMARY KEY NOT NULL, "
+                        + FarmDatabaseHelper.COL_FIELD_CAPACITY + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_WILTING_POINT + " REAL NULL)"
+        );
+        legacy.execSQL(
+                "INSERT INTO " + FarmDatabaseHelper.TABLE_FARMS
+                        + " (farm_id, " + FarmDatabaseHelper.COL_FIELD_CAPACITY
+                        + ", " + FarmDatabaseHelper.COL_WILTING_POINT + ") "
+                        + "VALUES ('LEGACY-1', 0.30, 0.15)"
         );
         legacy.setVersion(1);
         legacy.close();
@@ -145,6 +153,30 @@ public class FarmRepositoryInstrumentedTest {
         }
         assertTrue(hasSource);
         assertTrue(hasQuality);
+
+        try (android.database.Cursor migrated =
+                     database.query(
+                             FarmDatabaseHelper.TABLE_FARMS,
+                             new String[]{
+                                     FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE,
+                                     FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY
+                             },
+                             FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                             new String[]{"LEGACY-1"},
+                             null,
+                             null,
+                             null
+                     )) {
+            assertTrue(migrated.moveToFirst());
+            assertEquals(
+                    "Legacy version 1 record; original source not captured",
+                    migrated.getString(0)
+            );
+            assertEquals(
+                    "USER_ENTERED_UNVERIFIED",
+                    migrated.getString(1)
+            );
+        }
         upgraded.close();
     }
 
