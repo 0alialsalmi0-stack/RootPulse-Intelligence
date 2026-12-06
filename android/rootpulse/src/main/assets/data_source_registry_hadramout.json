@@ -279,6 +279,38 @@
         "Do not silently substitute this source for direct CHIRPS v3 COG data",
         "Do not merge provider series without an explicit harmonization and validation protocol"
       ]
+    },
+    {
+      "id": "FAO56_REV1_2025",
+      "provider": "Food and Agriculture Organization of the United Nations (FAO)",
+      "data": [
+        "updated single crop coefficients Kc",
+        "crop-specific root-depth ranges",
+        "crop depletion fractions p",
+        "orchard Kc scenarios by canopy cover, height and planting density",
+        "crop and climate reference guidance"
+      ],
+      "publication": "2025 revised edition of Crop Evapotranspiration — Guidelines for Computing Crop Water Requirements",
+      "isbn": "978-92-5-140060-9",
+      "tables": [
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4"
+      ],
+      "url": "https://agrhysmo.agr.unipi.it/wp-content/uploads/2025/09/FAO56%202025.pdf",
+      "metadata_url": "https://agris.fao.org/search/en/providers/124943/records/6a32b9d6b9a0a56f302a5e20",
+      "limitations": [
+        "Published standard coefficients require the reference climate correction where applicable",
+        "Kc_ini depends on wetting frequency, wetted fraction, soil and irrigation management",
+        "Tree crop coefficients are scenario-dependent and require measured canopy/age/density/height",
+        "Published values are not Hadramout field calibration",
+        "Do not mix single Kc and basal Kcb tables"
+      ]
     }
   ],
   "updated_at": "2026-12-06"
