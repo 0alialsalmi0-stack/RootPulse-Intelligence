@@ -36,6 +36,8 @@ public class FarmProfileTest {
         assertEquals(0.30, farm.getFieldCapacity(), 0.000001);
         assertEquals(0.15, farm.getWiltingPoint(), 0.000001);
         assertEquals(FarmProfile.LOCATION_MANUAL, farm.getLocationSource());
+        assertEquals("USER_ENTERED_UNVERIFIED", farm.getSoilParameterQuality());
+        assertTrue(farm.getSoilParameterSource().contains("not independently verified"));
         assertTrue(farm.getCreatedAtEpochMillis() > 0);
     }
 
@@ -86,7 +88,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", 95.0, 49.0, 1.0, "MAIZE",
-                    "", "", "", null, null, "", null, null,
+                    "", "", "", null, null, "", "", null, null,
                     FarmProfile.LOCATION_MANUAL
             );
             fail("Expected invalid latitude to be rejected.");
@@ -106,6 +108,20 @@ public class FarmProfileTest {
             fail("Expected FC/WP ordering to be validated.");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("WP < FC"));
+        }
+    }
+
+    @Test
+    public void rejectsSoilWaterValuesWithoutSource() {
+        try {
+            FarmProfile.create(
+                    "Farm", null, null, 1.0, "MAIZE",
+                    "", "", "", 0.30, 0.15, "", "", null, null,
+                    FarmProfile.LOCATION_UNKNOWN
+            );
+            fail("Expected soil parameter source to be required.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("source description"));
         }
     }
 
