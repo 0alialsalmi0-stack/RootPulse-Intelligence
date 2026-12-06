@@ -71,3 +71,43 @@ Every development stage must record:
 - Known limitations.
 
 Never record a feature as completed unless it has been implemented and verified.
+
+
+### Step 08 — Copernicus Remote-Sensing Catalogue Integration
+
+Date: 2026-12-06
+
+Status: Implemented on the development branch; automated verification pending.
+
+#### Added
+
+- `backend/chirps/copernicus_stac.py`
+- `backend/chirps/tests/test_copernicus_stac.py`
+- `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`
+
+#### Updated
+
+- `backend/chirps/api.py`
+- `backend/chirps/tests/test_api.py`
+- `android/rootpulse/src/main/assets/data_source_registry_hadramout.json`
+- `README.md`
+
+#### Technical changes
+
+- Added STAC search for Sentinel-2 L2A and Sentinel-1 GRD.
+- Added geometry, WGS84, timezone-aware datetime, collection, result-limit, and cloud-cover validation.
+- Added protected `POST /v1/earth-observation/search`.
+- Preserved scene IDs, acquisition dates, collection, platform, processing level, GSD, bbox, asset keys, and STAC item URL.
+- Added pagination metadata without automatically following an untrusted next URL.
+- Clarified FAO WaPOR v3 API access guidance in the data-source registry.
+
+#### Scientific limits
+
+- No satellite raster is downloaded or processed in this stage.
+- No NDVI/NDMI/SAR soil-moisture estimate is generated.
+- Scene cloud percentage is not a field-level cloud mask.
+- No irrigation recommendation is produced from satellite catalogue metadata.
+
+#### Verification
+
+Pending GitHub Actions execution for the latest commit. Unit tests use controlled mock STAC responses and do not claim live imagery validation over all Hadramout.
