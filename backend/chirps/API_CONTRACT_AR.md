@@ -317,3 +317,50 @@ curl -X POST \
 نجاح الاختبارات الآلية لا يعني أن الخدمة نُشرت على Render أو أن تطبيق Android متصل بها.
 
 يظل النشر والاختبار الخارجي والتكامل مع التطبيق مراحل مستقلة يجب التحقق منها.
+
+
+---
+
+## Earth observation catalogue search
+
+### POST /v1/earth-observation/search
+
+Authentication: Bearer token.
+
+Purpose: discover Copernicus Sentinel acquisitions intersecting a WGS84 farm/area polygon. This endpoint returns catalogue metadata only.
+
+Request:
+
+```json
+{
+  "intersects": {
+    "type": "Polygon",
+    "coordinates": [[
+      [48.0, 14.0],
+      [48.1, 14.0],
+      [48.1, 14.1],
+      [48.0, 14.1],
+      [48.0, 14.0]
+    ]]
+  },
+  "start_datetime": "2025-11-01T00:00:00Z",
+  "end_datetime": "2025-11-30T23:59:59Z",
+  "collection": "sentinel-2-l2a",
+  "limit": 20,
+  "cloud_cover_max": 20
+}
+```
+
+Supported collections:
+- `sentinel-2-l2a`
+- `sentinel-1-grd`
+
+Rules:
+- Polygon or MultiPolygon only; coordinates must be WGS84 longitude/latitude.
+- Datetimes must be ISO-8601 and include a timezone.
+- Maximum result limit is 50.
+- Scene cloud-cover filtering applies only to Sentinel-2 L2A.
+- The response preserves STAC item identifiers and acquisition metadata.
+- Pagination is exposed but not followed automatically.
+
+This endpoint does not download imagery, calculate NDVI/NDMI, derive soil moisture, or issue irrigation advice. Refer to `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`.
