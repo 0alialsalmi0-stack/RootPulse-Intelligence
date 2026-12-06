@@ -18,6 +18,7 @@ public class FarmProfileTest {
                 "Sandy loam",
                 0.30,
                 0.15,
+                "User-entered soil lab reference; not independently verified",
                 "DRIP",
                 3.5,
                 0.85,
@@ -52,6 +53,7 @@ public class FarmProfileTest {
                 null,
                 null,
                 "",
+                "",
                 null,
                 null,
                 FarmProfile.LOCATION_UNKNOWN
@@ -70,7 +72,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", 15.0, null, 1.0, "MAIZE",
-                    "", "", "", null, null, "", null, null,
+                    "", "", "", null, null, "", "", null, null,
                     FarmProfile.LOCATION_MANUAL
             );
             fail("Expected coordinate pair validation.");
@@ -98,7 +100,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", null, null, 1.0, "MAIZE",
-                    "", "", "", 0.15, 0.30, "", null, null,
+                    "", "", "", 0.15, 0.30, "manual", "", null, null,
                     FarmProfile.LOCATION_UNKNOWN
             );
             fail("Expected FC/WP ordering to be validated.");
@@ -112,7 +114,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", null, null, 1.0, "MAIZE",
-                    "", "", "", 0.30, null, "", null, null,
+                    "", "", "", 0.30, null, "", "", null, null,
                     FarmProfile.LOCATION_UNKNOWN
             );
             fail("Expected both FC and WP to be required together.");
@@ -126,7 +128,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", null, null, 1.0, "MAIZE",
-                    "", "2025-02-30", "", null, null, "", null, null,
+                    "", "2025-02-30", "", null, null, "", "", null, null,
                     FarmProfile.LOCATION_UNKNOWN
             );
             fail("Expected invalid calendar date to be rejected.");
@@ -140,7 +142,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", null, null, 1.0, "MAIZE",
-                    "", "", "", null, null, "", null, 1.2,
+                    "", "", "", null, null, "", "", null, 1.2,
                     FarmProfile.LOCATION_UNKNOWN
             );
             fail("Expected efficiency greater than one to be rejected.");
@@ -154,7 +156,7 @@ public class FarmProfileTest {
         try {
             FarmProfile.create(
                     "Farm", null, null, 1.0, "MAIZE",
-                    "", "", "", null, null, "", 0.0, null,
+                    "", "", "", null, null, "", "", 0.0, null,
                     FarmProfile.LOCATION_UNKNOWN
             );
             fail("Expected zero flow to be rejected.");
