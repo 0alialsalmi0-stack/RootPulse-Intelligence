@@ -101,6 +101,7 @@ public final class FarmFormActivity extends Activity {
                 "مثال: رقم تقرير المختبر أو وصف القياس",
                 InputType.TYPE_CLASS_TEXT
         );
+        soilParameterSourceField.setTextDirection(View.TEXT_DIRECTION_LTR);
 
         addSection(page, "نظام الري (اختياري)");
         irrigationMethodField = addField(page, "طريقة الري", "تنقيط، غمر، رش...", InputType.TYPE_CLASS_TEXT);
@@ -167,7 +168,7 @@ public final class FarmFormActivity extends Activity {
                     area,
                     cropCode,
                     value(cultivarField),
-                    value(plantingDateField),
+                    normalizeDigits(value(plantingDateField)),
                     value(soilTypeField),
                     fieldCapacity,
                     wiltingPoint,
