@@ -39,7 +39,9 @@ class FakeSession:
 
     def post(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return self.response
+        if hasattr(self.response, "raise_for_status"):
+            return self.response
+        return FakeResponse(self.response)
 
 
 def valid_item():
