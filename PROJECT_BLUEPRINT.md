@@ -24,7 +24,7 @@ Primary language:
 Java.
 
 Android delivery:
-Android Library (AAR).
+Standalone Android application (APK). Optional AAR packaging is a separate future integration deliverable, not the primary application target.
 
 Backend:
 Independent REST API service.
@@ -481,7 +481,7 @@ No stage is complete until its defined tests pass.
 
 ## 16. Acceptance Criteria
 
-The project is considered technically ready for integration only when:
+The project is considered technically ready for a controlled application release only when:
 
 - Java source compiles successfully.
 - Scientific calculation tests pass.
