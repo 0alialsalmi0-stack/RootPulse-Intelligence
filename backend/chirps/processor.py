@@ -314,8 +314,9 @@ def extract_raster(
         raise
 
     except Exception as exc:
+        raster_name = Path(str(raster_path)).name
         raise ChirpsProcessingError(
-            f"Raster processing failed: {raster_path.name}"
+            f"Raster processing failed: {raster_name}"
         ) from exc
 
 
