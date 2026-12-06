@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "catalog_id": "ROOTPULSE_FAO56_REFERENCE_2026",
+  "schema_version": "1.1.0",
+  "catalog_id": "ROOTPULSE_FAO56_REV1_2025_REFERENCE",
   "region": "Hadramout, Yemen",
   "status": "REFERENCE_ONLY_NOT_LOCALLY_CALIBRATED",
   "operational_use_allowed": false,
@@ -15,7 +15,28 @@
       "u2_m_s": 2
     },
     "stage_duration_policy": "No universal stage durations are assigned. Use cultivar-specific field phenology and locally observed planting dates.",
-    "kc_ini_policy": "Kc_ini is approximate and depends strongly on wetting interval, wetted fraction, irrigation method and rainfall."
+    "kc_ini_policy": "Kc_ini is approximate and depends strongly on wetting interval, wetted fraction, irrigation method and rainfall.",
+    "reference_edition": "FAO56_REVISED_EDITION_2025",
+    "reference_version": "2025 revised edition, ISBN 978-92-5-140060-9",
+    "kc_reference_tables": [
+      "FAO56_REV1_2025_TABLE_6_1",
+      "FAO56_REV1_2025_TABLE_6_2",
+      "FAO56_REV1_2025_TABLE_6_3",
+      "FAO56_REV1_2025_TABLE_6_4"
+    ],
+    "p_reference_tables": [
+      "FAO56_REV1_2025_TABLE_8_1",
+      "FAO56_REV1_2025_TABLE_8_2",
+      "FAO56_REV1_2025_TABLE_8_3",
+      "FAO56_REV1_2025_TABLE_8_4"
+    ],
+    "kc_standard_climate": {
+      "RHmin_percent": 45,
+      "u2_m_s": 2,
+      "notes": "Kc_mid and Kc_end climate correction is required where the actual reference climate differs. Kc_ini depends strongly on wetting frequency, wetted fraction, soil and irrigation method."
+    },
+    "tree_crop_policy": "Tree crop Kc is canopy-, age-, density- and training-system dependent. Use a matching management_scenarios entry; do not select a universal orchard Kc.",
+    "reference_update_policy": "2025 revised FAO56 values supersede the original 1998 table values where an exact crop/management match exists. Keep original references in source history; do not mix Kc and Kcb."
   },
   "sources": [
     {
@@ -35,6 +56,13 @@
       "citation": "FAO, Date Palm Irrigation, Chapter VII",
       "url": "https://www.fao.org/4/Y4360E/y4360e0b.htm",
       "scope": "Date-palm root distribution and a location-specific Namibia example; not a Hadramout default."
+    },
+    {
+      "id": "FAO56_REV1_2025",
+      "citation": "Pereira, L.S., Allen, R.G., Paredes, P., López-Urrea, R., Raes, D., Smith, M., Kilic, A. and Salman, M. (2025). Crop Evapotranspiration — Guidelines for Computing Crop Water Requirements. Revised edition of FAO Irrigation and Drainage Paper 56. FAO, Rome. ISBN 978-92-5-140060-9.",
+      "url": "https://agrhysmo.agr.unipi.it/wp-content/uploads/2025/09/FAO56%202025.pdf",
+      "scope": "Updated Kc values and crop height/root-depth references in Tables 6.1-6.3; p values in Tables 8.1-8.4; use the exact crop, harvest, canopy, density, and management variant. Standard single Kc values are for the stated reference climate unless the table says otherwise.",
+      "metadata_url": "https://agris.fao.org/search/en/providers/124943/records/6a32b9d6b9a0a56f302a5e20"
     }
   ],
   "crops": [
@@ -44,35 +72,37 @@
       "name_en": "Maize, field grain",
       "kc_ini": {
         "value": 0.3,
-        "kind": "cereal_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_2_STANDARD"
       },
       "kc_mid": {
         "value": 1.2,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_2_STANDARD"
       },
       "kc_end": {
         "values": [
-          0.35,
-          0.6
+          0.3,
+          0.65
         ],
         "kind": "harvest_condition_dependent",
         "labels": [
-          "dry grain after field drying",
-          "high grain moisture harvest"
+          "grain harvested at low grain moisture",
+          "grain harvested at high grain moisture"
         ]
       },
       "root_depth_m": {
-        "min": 1.0,
-        "max": 1.7
+        "min": 0.6,
+        "max": 1.5
       },
-      "p_at_etc_5": 0.55,
-      "crop_height_m": 2.0,
+      "p_at_etc_5": 0.5,
+      "crop_height_m": {
+        "min": 2.5,
+        "max": 3.5
+      },
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "FAO-56 includes a worked Kc_mid adjustment example for Mocha, Yemen (1.30 using local wind and RHmin). It is not a Hadramout calibration."
+      "notes": "FAO56 Rev.1 2025 Table 6.2 grain maize. Kc_end depends on harvest grain moisture. Climate correction of Kc_mid/Kc_end and local crop-stage timing are still required."
     },
     {
       "code": "SORGHUM_GRAIN",
@@ -80,34 +110,30 @@
       "name_en": "Sorghum, grain",
       "kc_ini": {
         "value": 0.3,
-        "kind": "cereal_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_2_STANDARD"
       },
       "kc_mid": {
-        "range": [
-          1.0,
-          1.1
-        ],
-        "kind": "published_range"
+        "value": 1.05,
+        "kind": "FAO56_REV1_2025_TABLE_6_2_STANDARD"
       },
       "kc_end": {
-        "value": 0.55,
-        "kind": "published_standard"
+        "value": 0.45,
+        "kind": "FAO56_REV1_2025_TABLE_6_2_GRAIN"
       },
       "root_depth_m": {
-        "min": 1.0,
-        "max": 2.0
+        "min": 1,
+        "max": 1.5
       },
       "p_at_etc_5": 0.55,
       "crop_height_m": {
-        "min": 1.0,
-        "max": 2.0
+        "min": 1.5,
+        "max": 2
       },
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Do not substitute sweet-sorghum values for grain sorghum."
+      "notes": "Grain sorghum only. Do not substitute silage or sweet sorghum parameters. Climate correction and local phenology remain required."
     },
     {
       "code": "WHEAT_SPRING",
@@ -115,31 +141,37 @@
       "name_en": "Spring wheat",
       "kc_ini": {
         "value": 0.3,
-        "kind": "cereal_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_2_SPRING_WHEAT"
       },
       "kc_mid": {
         "value": 1.15,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_2_SPRING_WHEAT"
       },
       "kc_end": {
-        "range": [
+        "values": [
           0.25,
-          0.4
+          0.45
         ],
-        "kind": "published_range"
+        "kind": "harvest_condition_dependent",
+        "labels": [
+          "low grain moisture at harvest",
+          "high grain moisture at harvest"
+        ]
       },
       "root_depth_m": {
-        "min": 1.0,
+        "min": 1,
         "max": 1.5
       },
-      "p_at_etc_5": 0.55,
-      "crop_height_m": 1.0,
+      "p_at_etc_5": 0.5,
+      "crop_height_m": {
+        "min": 0.7,
+        "max": 1.1
+      },
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Spring-wheat reference; verify cultivar and season type."
+      "notes": "Spring wheat reference. Verify cultivar, planting season and grain-moisture condition; adjust Kc_mid/Kc_end for local climate."
     },
     {
       "code": "SESAME",
@@ -147,57 +179,55 @@
       "name_en": "Sesame",
       "kc_ini": {
         "value": 0.35,
-        "kind": "oil_crop_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_2"
       },
       "kc_mid": {
-        "value": 1.1,
-        "kind": "published_standard"
+        "value": 1.05,
+        "kind": "FAO56_REV1_2025_TABLE_6_2"
       },
       "kc_end": {
         "value": 0.25,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_2"
       },
       "root_depth_m": {
-        "min": 1.0,
+        "min": 1,
         "max": 1.5
       },
       "p_at_etc_5": 0.6,
-      "crop_height_m": null,
+      "crop_height_m": 1.3,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Kc_ini is inherited from the oil-crop group."
+      "notes": "Updated from FAO56 Rev.1 2025 Table 6.2 and Table 8.2. Local cultivar and phenology remain unverified."
     },
     {
       "code": "ALFALFA_HAY_AVERAGE",
       "name_ar": "البرسيم الحجازي",
       "name_en": "Alfalfa hay, averaged cutting effects",
       "kc_ini": {
-        "value": 0.4,
-        "kind": "published_standard"
+        "value": 0.5,
+        "kind": "FAO56_REV1_2025_TABLE_6_4_IRRIGATED_HAY"
       },
       "kc_mid": {
-        "value": 0.95,
-        "kind": "published_standard"
+        "value": 1.2,
+        "kind": "FAO56_REV1_2025_TABLE_6_4_IRRIGATED_HAY"
       },
       "kc_end": {
-        "value": 0.9,
-        "kind": "published_standard"
+        "value": 1.15,
+        "kind": "FAO56_REV1_2025_TABLE_6_4_IRRIGATED_HAY"
       },
       "root_depth_m": {
-        "min": 1.0,
-        "max": 2.0
+        "min": 1,
+        "max": 2
       },
       "p_at_etc_5": 0.55,
       "crop_height_m": 0.7,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Averaged cutting-effects curve only; individual cutting-period coefficients differ."
+      "notes": "Irrigated alfalfa for hay, typical multiple cutting cycles. Each cut resets a sub-cycle; the annual Kc curve depends on observed cutting dates. Table 6.4 values are not a single season-long constant."
     },
     {
       "code": "POTATO",
@@ -205,32 +235,34 @@
       "name_en": "Potato",
       "kc_ini": {
         "value": 0.5,
-        "kind": "root_tuber_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_mid": {
-        "value": 1.15,
-        "kind": "published_standard"
+        "value": 1.1,
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_end": {
-        "value": 0.75,
-        "kind": "published_standard",
-        "alternative": {
-          "value": 0.4,
-          "condition": "long-season potato with vine kill"
-        }
+        "values": [
+          0.4,
+          0.6
+        ],
+        "kind": "season_length_dependent",
+        "labels": [
+          "long-season potato",
+          "short-season potato"
+        ]
       },
       "root_depth_m": {
         "min": 0.4,
         "max": 0.6
       },
-      "p_at_etc_5": 0.35,
+      "p_at_etc_5": 0.4,
       "crop_height_m": 0.6,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Choose Kc_end according to crop duration and vine-kill/harvest practice."
+      "notes": "FAO56 Rev.1 2025 Table 6.1. Select Kc_end by season length and actual vine-kill/harvest practice; p is from Table 8.1."
     },
     {
       "code": "TOMATO",
@@ -238,31 +270,86 @@
       "name_en": "Tomato",
       "kc_ini": {
         "value": 0.6,
-        "kind": "solanaceae_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_mid": {
-        "value": 1.15,
-        "kind": "published_standard"
+        "range": [
+          1.1,
+          1.15
+        ],
+        "kind": "management_dependent_range"
       },
       "kc_end": {
         "range": [
-          0.7,
-          0.9
+          0.85,
+          1
         ],
-        "kind": "published_range"
+        "kind": "management_dependent_range"
       },
       "root_depth_m": {
-        "min": 0.7,
-        "max": 1.5
+        "min": 0.6,
+        "max": 1.2
       },
       "p_at_etc_5": 0.4,
-      "crop_height_m": 0.6,
+      "crop_height_m": {
+        "min": 0.6,
+        "max": 1.5
+      },
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Staked/tall tomato systems may require different Kc and crop height."
+      "notes": "Do not collapse the processing, fresh-market and trellised variants. Root-depth and p values are ranges/reference values; actual system and cultivar must be specified.",
+      "management_scenarios": [
+        {
+          "id": "processing",
+          "label": "Tomato for processing",
+          "conditions": "Processing crop; Table 6.1",
+          "kc_ini": {
+            "value": 0.6
+          },
+          "kc_mid": {
+            "value": 1.1
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "crop_height_m": 0.6,
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "fresh_market",
+          "label": "Fresh-market tomato",
+          "conditions": "Fresh market; Table 6.1",
+          "kc_ini": {
+            "value": 0.6
+          },
+          "kc_mid": {
+            "value": 1.1
+          },
+          "kc_end": {
+            "value": 1
+          },
+          "crop_height_m": 0.6,
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "fresh_market_trellis",
+          "label": "Fresh-market tomato on trellis",
+          "conditions": "Trellised crop; Table 6.1",
+          "kc_ini": {
+            "value": 0.6
+          },
+          "kc_mid": {
+            "value": 1.15
+          },
+          "kc_end": {
+            "value": 0.9
+          },
+          "crop_height_m": 1.5,
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "ONION_DRY",
@@ -270,28 +357,27 @@
       "name_en": "Onion, dry bulb",
       "kc_ini": {
         "value": 0.7,
-        "kind": "small_vegetable_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_1_DRY_BULB"
       },
       "kc_mid": {
         "value": 1.05,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_1_DRY_BULB"
       },
       "kc_end": {
-        "value": 0.75,
-        "kind": "published_standard"
+        "value": 0.7,
+        "kind": "FAO56_REV1_2025_TABLE_6_1_DRY_BULB"
       },
       "root_depth_m": {
         "min": 0.3,
         "max": 0.6
       },
       "p_at_etc_5": 0.3,
-      "crop_height_m": 0.4,
+      "crop_height_m": 0.45,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Not interchangeable with green onion or seed onion."
+      "notes": "Dry-bulb onion only; do not use green or seed onion values. Kc_ini depends on wetting method and interval."
     },
     {
       "code": "GARLIC",
@@ -299,28 +385,27 @@
       "name_en": "Garlic",
       "kc_ini": {
         "value": 0.7,
-        "kind": "small_vegetable_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_mid": {
-        "value": 1.0,
-        "kind": "published_standard"
+        "value": 1.05,
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_end": {
         "value": 0.7,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "root_depth_m": {
         "min": 0.3,
         "max": 0.5
       },
       "p_at_etc_5": 0.3,
-      "crop_height_m": 0.3,
+      "crop_height_m": 0.5,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Kc_ini is inherited from the small-vegetable group."
+      "notes": "Updated from FAO56 Rev.1 2025 Table 6.1 and Table 8.1."
     },
     {
       "code": "RADISH",
@@ -328,15 +413,15 @@
       "name_en": "Radish",
       "kc_ini": {
         "value": 0.7,
-        "kind": "small_vegetable_group_approximation"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_mid": {
-        "value": 0.9,
-        "kind": "published_standard"
+        "value": 0.95,
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_end": {
         "value": 0.85,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "root_depth_m": {
         "min": 0.3,
@@ -346,10 +431,9 @@
       "crop_height_m": 0.3,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Kc_ini is inherited from the small-vegetable group."
+      "notes": "Updated from FAO56 Rev.1 2025 Table 6.1 and Table 8.1."
     },
     {
       "code": "WATERMELON",
@@ -357,28 +441,27 @@
       "name_en": "Watermelon",
       "kc_ini": {
         "value": 0.4,
-        "kind": "published_standard"
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_mid": {
-        "value": 1.0,
-        "kind": "published_standard"
+        "value": 1.05,
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "kc_end": {
-        "value": 0.75,
-        "kind": "published_standard"
+        "value": 0.7,
+        "kind": "FAO56_REV1_2025_TABLE_6_1"
       },
       "root_depth_m": {
         "min": 0.8,
         "max": 1.5
       },
-      "p_at_etc_5": 0.4,
+      "p_at_etc_5": 0.45,
       "crop_height_m": 0.4,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE12",
-        "FAO56_TABLE22"
+        "FAO56_REV1_2025"
       ],
-      "notes": "Verify local cultivar and planting season."
+      "notes": "Updated from FAO56 Rev.1 2025 Table 6.1 and Table 8.1. Confirm cultivar and growing system."
     },
     {
       "code": "DATE_PALM",
@@ -395,10 +478,133 @@
       "crop_height_m": null,
       "stage_durations_days": null,
       "sources": [
-        "FAO56_TABLE22",
+        "FAO56_REV1_2025",
         "FAO_DATE_PALM"
       ],
-      "notes": "Kc is deliberately unset: the separate FAO date-palm Kc example is location-specific (Naute, Namibia) and is not adopted as a Hadramout default."
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3 are conditional on canopy cover, palm density and height. Root depth range remains from the separate FAO date-palm source; verify effective rooting depth and soil restrictions locally. No single universal date-palm Kc is assigned.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young date palms",
+          "conditions": "Age <10 years; ground cover <0.20; height <4 m",
+          "kc_ini": {
+            "value": 0.45
+          },
+          "kc_mid": {
+            "value": 0.45
+          },
+          "kc_end": {
+            "value": 0.45
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.2
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 4
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 10
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "medium",
+          "label": "Medium-density date palms",
+          "conditions": "100–130 palms/ha; ground cover 0.20–0.50; height 4–10 m",
+          "kc_ini": {
+            "value": 0.7
+          },
+          "kc_mid": {
+            "value": 0.7
+          },
+          "kc_end": {
+            "value": 0.7
+          },
+          "ground_cover_fraction": {
+            "min": 0.2,
+            "max": 0.5
+          },
+          "crop_height_m": {
+            "min": 4,
+            "max": 10
+          },
+          "plant_density_per_ha": {
+            "min": 100,
+            "max": 130
+          },
+          "plant_age_years": {
+            "min": 10,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density date palms",
+          "conditions": "130–200 palms/ha; ground cover 0.50–0.70; height 5–12 m",
+          "kc_ini": {
+            "value": 0.85
+          },
+          "kc_mid": {
+            "value": 0.85
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.5,
+            "max": 0.7
+          },
+          "crop_height_m": {
+            "min": 5,
+            "max": 12
+          },
+          "plant_density_per_ha": {
+            "min": 130,
+            "max": 200
+          },
+          "plant_age_years": {
+            "min": 10,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "very_high",
+          "label": "Very-high-density date palms",
+          "conditions": "More than 200 palms/ha; ground cover >0.70; height >10 m",
+          "kc_ini": {
+            "value": 0.95
+          },
+          "kc_mid": {
+            "value": 0.95
+          },
+          "kc_end": {
+            "value": 0.95
+          },
+          "ground_cover_fraction": {
+            "min": 0.7,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 10,
+            "max": 30
+          },
+          "plant_density_per_ha": {
+            "min": 200,
+            "max": 10000
+          },
+          "plant_age_years": {
+            "min": 10,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "COCONUT",
@@ -408,11 +614,105 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.65,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Requires a traceable coconut-specific source or local field calibration."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.65 from Table 8.3. Root depth is not assigned from these tables. Do not choose a scenario without observed stand age, canopy cover, density and height.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young coconut palms",
+          "conditions": "Age <15 years; cover <0.30; height <2.5 m",
+          "kc_ini": {
+            "value": 0.45
+          },
+          "kc_mid": {
+            "value": 0.55
+          },
+          "kc_end": {
+            "value": 0.55
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.3
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 2.5
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 15
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "medium",
+          "label": "Medium-density coconut",
+          "conditions": "100–200 palms/ha; cover 0.30–0.50; height 2.5–5 m",
+          "kc_ini": {
+            "value": 0.75
+          },
+          "kc_mid": {
+            "value": 0.85
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.3,
+            "max": 0.5
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 5
+          },
+          "plant_density_per_ha": {
+            "min": 100,
+            "max": 200
+          },
+          "plant_age_years": {
+            "min": 15,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density coconut",
+          "conditions": "More than 200 palms/ha; cover >0.50; height >5 m",
+          "kc_ini": {
+            "value": 0.95
+          },
+          "kc_mid": {
+            "value": 1
+          },
+          "kc_end": {
+            "value": 1
+          },
+          "ground_cover_fraction": {
+            "min": 0.5,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 5,
+            "max": 30
+          },
+          "plant_density_per_ha": {
+            "min": 200,
+            "max": 10000
+          },
+          "plant_age_years": {
+            "min": 15,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "MANGO",
@@ -422,11 +722,105 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.5,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Requires a mango-specific source and canopy/ground-cover description."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.50 from Table 8.3. Do not select based on age alone; canopy cover, planting density and height must match.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young mango trees",
+          "conditions": "Age <4 years; cover <0.25; height <2 m",
+          "kc_ini": {
+            "value": 0.45
+          },
+          "kc_mid": {
+            "value": 0.6
+          },
+          "kc_end": {
+            "value": 0.55
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.25
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 2
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 4
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "low_medium",
+          "label": "Low-to-medium-density mango",
+          "conditions": "100–250 trees/ha; cover 0.25–0.40; height 2–3 m",
+          "kc_ini": {
+            "value": 0.6
+          },
+          "kc_mid": {
+            "value": 0.85
+          },
+          "kc_end": {
+            "value": 0.75
+          },
+          "ground_cover_fraction": {
+            "min": 0.25,
+            "max": 0.4
+          },
+          "crop_height_m": {
+            "min": 2,
+            "max": 3
+          },
+          "plant_density_per_ha": {
+            "min": 100,
+            "max": 250
+          },
+          "plant_age_years": {
+            "min": 4,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density mango",
+          "conditions": "400–600 trees/ha; cover 0.40–0.50; height 2.5–4 m",
+          "kc_ini": {
+            "value": 0.75
+          },
+          "kc_mid": {
+            "value": 0.95
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.4,
+            "max": 0.5
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 4
+          },
+          "plant_density_per_ha": {
+            "min": 400,
+            "max": 600
+          },
+          "plant_age_years": {
+            "min": 4,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "PAPAYA",
@@ -436,11 +830,105 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.4,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Requires a traceable papaya-specific source."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.40 from Table 8.3. Select only after confirming row system, stand density, canopy cover and height.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young papaya",
+          "conditions": "Age <1 year; cover <0.40; height <1.5 m",
+          "kc_ini": {
+            "value": 0.5
+          },
+          "kc_mid": {
+            "value": 0.75
+          },
+          "kc_end": {
+            "value": 0.65
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.4
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 1.5
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 1
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "medium",
+          "label": "Medium-density papaya",
+          "conditions": "Single row; 3000–4500 plants/ha; cover 0.40–0.70; height 1.5–3 m",
+          "kc_ini": {
+            "value": 0.65
+          },
+          "kc_mid": {
+            "value": 0.95
+          },
+          "kc_end": {
+            "value": 0.7
+          },
+          "ground_cover_fraction": {
+            "min": 0.4,
+            "max": 0.7
+          },
+          "crop_height_m": {
+            "min": 1.5,
+            "max": 3
+          },
+          "plant_density_per_ha": {
+            "min": 3000,
+            "max": 4500
+          },
+          "plant_age_years": {
+            "min": 1,
+            "max": 10
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density papaya",
+          "conditions": "Single/double row; <7000 plants/ha; cover 0.70–0.85; height >2.5 m",
+          "kc_ini": {
+            "value": 0.8
+          },
+          "kc_mid": {
+            "value": 1.05
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.7,
+            "max": 0.85
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 5
+          },
+          "plant_density_per_ha": {
+            "min": 4500,
+            "max": 7000
+          },
+          "plant_age_years": {
+            "min": 1,
+            "max": 10
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "LEMON",
@@ -450,11 +938,167 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.45,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Generic citrus coefficients depend on canopy cover and orchard-floor conditions; no lemon-specific value inferred."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.45 using citrus group from Table 8.3. Select by training system, canopy cover and density.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young lemon trees",
+          "conditions": "Age <5 years; vase; cover 0.10–0.20; height <1.5 m",
+          "kc_ini": {
+            "value": 0.5
+          },
+          "kc_mid": {
+            "value": 0.4
+          },
+          "kc_end": {
+            "value": 0.55
+          },
+          "ground_cover_fraction": {
+            "min": 0.1,
+            "max": 0.2
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 1.5
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 5
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "low",
+          "label": "Low-density lemon",
+          "conditions": "Vase; <200 trees/ha; cover 0.20–0.50; height 1.5–2.5 m",
+          "kc_ini": {
+            "value": 0.55
+          },
+          "kc_mid": {
+            "value": 0.6
+          },
+          "kc_end": {
+            "value": 0.65
+          },
+          "ground_cover_fraction": {
+            "min": 0.2,
+            "max": 0.5
+          },
+          "crop_height_m": {
+            "min": 1.5,
+            "max": 2.5
+          },
+          "plant_density_per_ha": {
+            "min": 0,
+            "max": 200
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "medium",
+          "label": "Medium-density lemon",
+          "conditions": "Vase; 200–400 trees/ha; cover 0.50–0.70; height 2.5–3 m",
+          "kc_ini": {
+            "value": 0.75
+          },
+          "kc_mid": {
+            "value": 0.75
+          },
+          "kc_end": {
+            "value": 0.8
+          },
+          "ground_cover_fraction": {
+            "min": 0.5,
+            "max": 0.7
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 3
+          },
+          "plant_density_per_ha": {
+            "min": 200,
+            "max": 400
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density lemon",
+          "conditions": "Vase; >400 trees/ha; cover >0.70; height 3–4 m",
+          "kc_ini": {
+            "value": 0.75
+          },
+          "kc_mid": {
+            "value": 0.8
+          },
+          "kc_end": {
+            "value": 0.8
+          },
+          "ground_cover_fraction": {
+            "min": 0.7,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 3,
+            "max": 4
+          },
+          "plant_density_per_ha": {
+            "min": 400,
+            "max": 10000
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "hedgerow",
+          "label": "Industrial lemon hedgerow",
+          "conditions": "Hedgerow; >1000 trees/ha; cover >0.60; height >2.5 m",
+          "kc_ini": {
+            "value": 0.8
+          },
+          "kc_mid": {
+            "value": 0.85
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.6,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 5
+          },
+          "plant_density_per_ha": {
+            "min": 1000,
+            "max": 20000
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "POMEGRANATE",
@@ -464,11 +1108,136 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.45,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Requires a crop-specific source or local measurements."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.45 from Table 8.3. A pomegranate orchard intercropped with date palms requires a separate mixed-canopy treatment; do not add coefficients directly.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young pomegranate",
+          "conditions": "Age <5 years; cover <0.25; height <2 m",
+          "kc_ini": {
+            "value": 0.3
+          },
+          "kc_mid": {
+            "value": 0.4
+          },
+          "kc_end": {
+            "value": 0.3
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.25
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 2
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 5
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "low",
+          "label": "Low-density pomegranate",
+          "conditions": "Vase; 500–800 trees/ha; cover 0.25–0.40; height 2–2.5 m",
+          "kc_ini": {
+            "value": 0.35
+          },
+          "kc_mid": {
+            "value": 0.55
+          },
+          "kc_end": {
+            "value": 0.35
+          },
+          "ground_cover_fraction": {
+            "min": 0.25,
+            "max": 0.4
+          },
+          "crop_height_m": {
+            "min": 2,
+            "max": 2.5
+          },
+          "plant_density_per_ha": {
+            "min": 500,
+            "max": 800
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "medium",
+          "label": "Medium-density pomegranate",
+          "conditions": "Vase; 500–800 trees/ha; cover 0.40–0.60; height 2.5–3 m",
+          "kc_ini": {
+            "value": 0.45
+          },
+          "kc_mid": {
+            "value": 0.7
+          },
+          "kc_end": {
+            "value": 0.45
+          },
+          "ground_cover_fraction": {
+            "min": 0.4,
+            "max": 0.6
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 3
+          },
+          "plant_density_per_ha": {
+            "min": 500,
+            "max": 800
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density pomegranate",
+          "conditions": "Vase; >800 trees/ha; cover >0.60; height >3 m",
+          "kc_ini": {
+            "value": 0.45
+          },
+          "kc_mid": {
+            "value": 0.9
+          },
+          "kc_end": {
+            "value": 0.6
+          },
+          "ground_cover_fraction": {
+            "min": 0.6,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 3,
+            "max": 6
+          },
+          "plant_density_per_ha": {
+            "min": 800,
+            "max": 10000
+          },
+          "plant_age_years": {
+            "min": 5,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "GUAVA",
@@ -478,11 +1247,136 @@
       "kc_mid": null,
       "kc_end": null,
       "root_depth_m": null,
-      "p_at_etc_5": null,
+      "p_at_etc_5": 0.5,
       "crop_height_m": null,
       "stage_durations_days": null,
-      "sources": [],
-      "notes": "Requires a crop-specific source or local measurements."
+      "sources": [
+        "FAO56_REV1_2025"
+      ],
+      "notes": "Kc scenarios from FAO56 Rev.1 2025 Table 6.3; p=0.50 from Table 8.3. Validate the unusual density thresholds against the actual orchard layout before scenario selection.",
+      "management_scenarios": [
+        {
+          "id": "young",
+          "label": "Young guava",
+          "conditions": "Age <8 years; cover <0.20; height <1.5 m",
+          "kc_ini": {
+            "value": 0.4
+          },
+          "kc_mid": {
+            "value": 0.45
+          },
+          "kc_end": {
+            "value": 0.5
+          },
+          "ground_cover_fraction": {
+            "min": 0,
+            "max": 0.2
+          },
+          "crop_height_m": {
+            "min": 0,
+            "max": 1.5
+          },
+          "plant_density_per_ha": null,
+          "plant_age_years": {
+            "min": 0,
+            "max": 8
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "low_medium",
+          "label": "Low-to-medium guava",
+          "conditions": "<300 trees/ha; cover 0.20–0.40; height 1.5–2 m",
+          "kc_ini": {
+            "value": 0.6
+          },
+          "kc_mid": {
+            "value": 0.75
+          },
+          "kc_end": {
+            "value": 0.7
+          },
+          "ground_cover_fraction": {
+            "min": 0.2,
+            "max": 0.4
+          },
+          "crop_height_m": {
+            "min": 1.5,
+            "max": 2
+          },
+          "plant_density_per_ha": {
+            "min": 0,
+            "max": 300
+          },
+          "plant_age_years": {
+            "min": 8,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "high",
+          "label": "High-density guava",
+          "conditions": "<350 trees/ha; cover 0.40–0.60; height 2–2.5 m",
+          "kc_ini": {
+            "value": 0.75
+          },
+          "kc_mid": {
+            "value": 0.9
+          },
+          "kc_end": {
+            "value": 0.85
+          },
+          "ground_cover_fraction": {
+            "min": 0.4,
+            "max": 0.6
+          },
+          "crop_height_m": {
+            "min": 2,
+            "max": 2.5
+          },
+          "plant_density_per_ha": {
+            "min": 300,
+            "max": 350
+          },
+          "plant_age_years": {
+            "min": 8,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        },
+        {
+          "id": "very_high",
+          "label": "Very-high-density guava",
+          "conditions": ">300 trees/ha; cover >0.60; height >2.5 m",
+          "kc_ini": {
+            "value": 0.9
+          },
+          "kc_mid": {
+            "value": 1.05
+          },
+          "kc_end": {
+            "value": 1
+          },
+          "ground_cover_fraction": {
+            "min": 0.6,
+            "max": 1
+          },
+          "crop_height_m": {
+            "min": 2.5,
+            "max": 6
+          },
+          "plant_density_per_ha": {
+            "min": 300,
+            "max": 10000
+          },
+          "plant_age_years": {
+            "min": 8,
+            "max": 99
+          },
+          "source_id": "FAO56_REV1_2025"
+        }
+      ]
     },
     {
       "code": "SIDR",
@@ -530,11 +1424,14 @@
   "validation_rules": [
     "Never replace null with zero, a midpoint or an undocumented default.",
     "Never collapse a published range without recording the selection rule.",
-    "Keep group approximations labelled as group approximations.",
-    "Correct Kc_mid and Kc_end for local RHmin, wind speed and crop height when the FAO-56 equations apply.",
-    "Adjust p for actual ETc using the documented FAO-56 equation and limits.",
+    "Keep crop-group approximations labelled as approximations.",
+    "Use FAO56 Revised Edition 2025 crop tables where an exact crop and management match exists; do not mix single Kc with basal Kcb.",
+    "Correct Kc_mid and Kc_end for local RHmin, wind speed and crop height when the FAO equations apply.",
+    "Kc_ini is sensitive to wetting interval, wetted fraction, soil, irrigation method and rainfall; treat table values as approximate.",
+    "Adjust p for actual ETc using the documented FAO equation and limits.",
     "Select root depth for crop stage and soil restrictions; do not assume maximum depth for irrigation scheduling.",
-    "Obtain stage durations from local phenology or a locally verified crop calendar.",
+    "For orchards, select a Kc management scenario using measured age, canopy cover, density, height and training system; never apply one generic tree Kc.",
+    "Obtain stage durations from local phenology or a locally verified crop calendar; do not infer local dates from global averages.",
     "This catalog alone does not authorize quantitative irrigation recommendations."
   ]
 }
