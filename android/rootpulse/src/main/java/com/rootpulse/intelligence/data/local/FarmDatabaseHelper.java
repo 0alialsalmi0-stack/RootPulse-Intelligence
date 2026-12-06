@@ -69,7 +69,8 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                         + " IS NULL OR (" + COL_APPLICATION_EFFICIENCY
                         + " > 0 AND " + COL_APPLICATION_EFFICIENCY + " <= 1)), "
                         + "CHECK (" + COL_FLOW_RATE + " IS NULL OR "
-                        + COL_FLOW_RATE + " > 0)"
+                        + COL_FLOW_RATE + " > 0 AND "
+                        + COL_FLOW_RATE + " <= 1000000.0)"
                         + ")"
         );
         db.execSQL(
