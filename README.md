@@ -11,7 +11,7 @@ The initial development focus is Hadramout, Yemen, with an extensible architectu
 
 The platform aims to combine scientific crop-water calculations, agricultural data, weather information, and satellite-derived indicators to provide practical irrigation guidance.
 
-The final product is planned to include:
+The planned product includes:
 
 - An independent Android application.
 - A scientific crop-water calculation engine.
@@ -20,19 +20,19 @@ The final product is planned to include:
 - A backend REST API.
 - Arabic-first farmer interface.
 - Offline-capable workflows.
-- Integration capability with Jinoh through a documented SDK or API.
+- Integration capability with Jinoh through a documented API.
 
 ## Current Development Status
 
-**Current stage:** Step 02 — Build Foundation.
+**Current stage:** Step 07 — Android application foundation.
 
-The repository currently contains an Android library with Java scientific calculation components, agricultural data models, and unit tests.
+The Android module has been converted from a library into an installable application and now contains an Arabic-first launcher screen. The existing Java scientific engine, reference data, and unit tests remain in the application module.
 
-The standalone Android application and backend are not yet implemented.
+The current screen is a development shell. Farm profiles, live weather synchronization, satellite-derived indicators, scientific calculation workflows, local persistence, and operational irrigation recommendations are not yet connected to the user interface.
 
 The project must not be described as production-ready or field-validated until the required development and validation stages have been completed.
 
-## Existing Android Module
+## Android Module
 
 ```text
 android/rootpulse/
@@ -41,11 +41,13 @@ android/rootpulse/
 Main packages:
 
 ```text
+com.rootpulse.intelligence
 com.rootpulse.intelligence.models
 com.rootpulse.intelligence.science
+com.rootpulse.intelligence.data
 ```
 
-The existing module includes components for:
+Existing scientific components include:
 
 - FAO-56 Penman-Monteith reference evapotranspiration.
 - Crop evapotranspiration.
@@ -53,31 +55,33 @@ The existing module includes components for:
 - Irrigation calculations.
 - Crop and plot irrigation assessments.
 - Data provenance and recommendation quality.
+- Remote weather data clients.
+- Hadramout crop, soil, irrigation, and agroecological reference data.
 
 ## Technology Direction
 
-The planned technology stack includes:
-
-| Component | Planned technology |
+| Component | Technology / status |
 |---|---|
 | Scientific engine | Java 17 |
-| Android application | Android SDK, Java, XML |
-| Local storage | Room / SQLite |
-| Background synchronization | WorkManager |
-| Backend | Spring Boot |
-| Database | PostgreSQL / PostGIS |
+| Android application | Android SDK, Java |
+| Local storage | Planned: Room / SQLite |
+| Background synchronization | Planned: WorkManager |
+| Backend | Planned: Spring Boot or the documented Python API service |
+| Database | Planned: PostgreSQL / PostGIS |
 | API | REST / OpenAPI |
-| Satellite processing | Google Earth Engine |
-| Automated testing | JUnit / Android tests |
+| Satellite processing | Satellite products and processing adapters; provider-specific validation required |
+| Automated testing | JUnit / GitHub Actions |
 | CI | GitHub Actions |
 
-These are development targets. They should not be interpreted as already implemented components.
+Planned technologies are not necessarily implemented. Check the code and stage documentation before treating a component as available.
 
 ## Documentation
 
 - `PROJECT_BLUEPRINT.md` — Project architecture and functional requirements.
 - `docs/CROP_REFERENCE_MATRIX.md` — Crop reference information.
 - `docs/STEP_01_BASELINE.md` — Initial repository assessment.
+- `docs/STEP_02_BUILD_FOUNDATION.md` — Build foundation.
+- `docs/STEP_07_ANDROID_APPLICATION_AR.md` — Android application foundation.
 - `CHANGELOG.md` — Development history.
 
 ## Development Principles
@@ -89,6 +93,8 @@ These are development targets. They should not be interpreted as already impleme
 5. Existing functionality must be preserved unless a verified improvement requires a change.
 6. Field validation must be reported separately from software testing.
 7. The farmer interface must remain simple and Arabic-first.
+8. Raw rainfall must not be treated as effective rainfall without a documented model.
+9. Pump runtime must not be recommended without a verified flow rate.
 
 ## Development Roadmap
 
@@ -98,10 +104,11 @@ These are development targets. They should not be interpreted as already impleme
 4. Agricultural reference databases.
 5. Weather and satellite services.
 6. Backend and REST API.
-7. Standalone Android application.
-8. Jinoh integration interface.
-9. Scientific, field, and security validation.
-10. Release preparation.
+7. Standalone Android application foundation.
+8. Farm profile, local persistence, and offline workflows.
+9. Jinoh integration interface.
+10. Scientific, field, and security validation.
+11. Release preparation.
 
 ## Repository
 
