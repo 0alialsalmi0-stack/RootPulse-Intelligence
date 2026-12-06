@@ -140,3 +140,14 @@ Daily CHIRPS v3 is a pentad-constrained disaggregation product; it is not indepe
 See:
 - `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`
 - `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`
+
+
+## Updated Agronomic Reference Layer
+
+The Hadramout crop catalogue now records matched crop coefficients and reference parameters from the 2025 revised FAO56 edition. Orchard crops retain explicit management scenarios based on age, canopy cover, planting density, and height.
+
+Java resolvers now require explicit selection for conditional/range values, apply the FAO climate correction to Kc_mid/Kc_end, and adjust depletion fraction p for actual ETc. The catalogue remains reference-only and is not locally calibrated.
+
+See:
+- `docs/CROP_REFERENCE_MATRIX.md`
+- `docs/STEP_10_FAO56_2025_AGRONOMY_AR.md`
