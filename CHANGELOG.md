@@ -207,3 +207,40 @@ Status: Passed on development branch commit `753f400cb194714b66575d3c55d98a29c39
 Important limitation: the three rainfall values at the selected point/date were all 0.0 mm/day. This verifies live retrieval and source lineage, not rainfall-event accuracy. Sentinel results are catalogue metadata only; no raster indices or soil-moisture estimates were calculated.
 
 Evidence: `docs/validation/REMOTE_SENSING_LIVE_VALIDATION_2026-12-06_AR.md`.
+
+
+### Step 11 — Offline Farm Profiles and SQLite Persistence
+
+Date: 2026-12-06
+
+Status: Implemented on the development branch; Android unit and emulator verification pending.
+
+#### Added
+
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/models/FarmProfile.java`
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/data/local/FarmDatabaseHelper.java`
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/data/local/FarmRepository.java`
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/FarmFormActivity.java`
+- `android/rootpulse/src/test/java/com/rootpulse/intelligence/models/FarmProfileTest.java`
+- `android/rootpulse/src/androidTest/java/com/rootpulse/intelligence/data/local/FarmRepositoryInstrumentedTest.java`
+- `docs/STEP_11_OFFLINE_FARM_PROFILES_AR.md`
+
+#### Updated
+
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/MainActivity.java`
+- `android/rootpulse/src/main/AndroidManifest.xml`
+- `android/rootpulse/build.gradle.kts`
+- `.github/workflows/android-tests.yml`
+
+#### Technical changes
+
+- Added local SQLite storage for farm profiles.
+- Added Arabic farm list and create-farm form.
+- Added validation for WGS84 coordinates, area, soil water-content pair, flow rate, efficiency, and planting date.
+- Preserved missing optional parameters as null.
+- Added Android emulator instrumentation test for insert/read/list/delete.
+- Updated Android version to 0.2.0.
+
+#### Verification
+
+GitHub Actions is running Java unit tests, Android emulator SQLite instrumentation tests, APK build, and Gradle checks. Do not treat this stage as verified until all steps pass.
