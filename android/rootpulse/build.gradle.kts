@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.library")
+    id("com.android.application")
 }
 
 android {
@@ -7,8 +7,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        applicationId = "com.rootpulse.intelligence"
         minSdk = 23
-        consumerProguardFiles("consumer-rules.pro")
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
     }
 
     compileOptions {
