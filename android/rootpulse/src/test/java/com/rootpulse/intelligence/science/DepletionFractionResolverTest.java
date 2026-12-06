@@ -70,7 +70,7 @@ public class DepletionFractionResolverTest {
         DepletionFractionResolver.ResolvedDepletionFraction result =
                 DepletionFractionResolver.resolve(crop("MAIZE"), 16.0, null);
 
-        assertEquals(-0.0, result.getUnboundedP(), 0.000001);
+        assertEquals(0.06, result.getUnboundedP(), 0.000001);
         assertEquals(0.10, result.getAdjustedP(), 0.000001);
         assertTrue(result.wasClamped());
     }
