@@ -59,7 +59,7 @@ public final class CropCoefficientResolver {
                 "Kc " + stage.name()
         );
 
-        double heightMeters = Double.NaN;
+        Double heightMeters = null;
         double adjustment = 0.0;
         double adjustedKc = baseKc;
 
@@ -134,10 +134,7 @@ public final class CropCoefficientResolver {
                 crop.getManagementScenarios();
 
         if (scenarioId == null || scenarioId.trim().isEmpty()) {
-            if (scenarios != null && !scenarios.isEmpty()
-                    && (crop.getKcInitial() == null
-                    || crop.getKcMid() == null
-                    || crop.getKcEnd() == null)) {
+            if (scenarios != null && !scenarios.isEmpty()) {
                 throw new IllegalArgumentException(
                         "This crop requires an explicit management scenario."
                 );
@@ -324,7 +321,7 @@ public final class CropCoefficientResolver {
         private final double baseKc;
         private final double climateAdjustment;
         private final double adjustedKc;
-        private final double cropHeightMeters;
+        private final Double cropHeightMeters;
         private final String sourceId;
         private final String methodNote;
 
@@ -335,7 +332,7 @@ public final class CropCoefficientResolver {
                 double baseKc,
                 double climateAdjustment,
                 double adjustedKc,
-                double cropHeightMeters,
+                Double cropHeightMeters,
                 String sourceId,
                 String methodNote
         ) {
@@ -356,7 +353,7 @@ public final class CropCoefficientResolver {
         public double getBaseKc() { return baseKc; }
         public double getClimateAdjustment() { return climateAdjustment; }
         public double getAdjustedKc() { return adjustedKc; }
-        public double getCropHeightMeters() { return cropHeightMeters; }
+        public Double getCropHeightMeters() { return cropHeightMeters; }
         public String getSourceId() { return sourceId; }
         public String getMethodNote() { return methodNote; }
     }
