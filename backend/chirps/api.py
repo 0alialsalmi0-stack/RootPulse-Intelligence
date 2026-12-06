@@ -217,6 +217,25 @@ async def list_providers():
                 "role": "independent gridded weather comparison",
                 "substitution_allowed": False,
             },
+            {
+                "id": "chirps_v3_direct_cog",
+                "provider": "Climate Hazards Center",
+                "dataset": "CHIRPS v3 daily final COG",
+                "lineage": (
+                    "Version 3.0; rnl uses ERA5 daily allocation, "
+                    "sat uses IMERG Late V07 daily allocation"
+                ),
+                "role": "primary satellite-gauge blended rainfall dataset",
+                "substitution_allowed": False,
+            },
+            {
+                "id": "copernicus_dataspace_stac",
+                "provider": "Copernicus Data Space Ecosystem",
+                "dataset": "Sentinel-1 GRD and Sentinel-2 L2A STAC catalogue",
+                "lineage": "Copernicus STAC item identifiers and acquisition metadata",
+                "role": "satellite acquisition discovery; metadata only",
+                "substitution_allowed": False,
+            },
         ],
         "policy": {
             "rainfall_unit": "mm/day",
