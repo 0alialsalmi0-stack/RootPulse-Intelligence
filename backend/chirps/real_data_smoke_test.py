@@ -14,6 +14,10 @@ from chirps_v3_remote import (
     ChirpsV3RemoteError,
     fetch_daily_geometry,
 )
+from copernicus_stac import (
+    CopernicusStacError,
+    search_items as search_copernicus_items,
+)
 from climateserv_client import ClimateServClient, ClimateServError
 from open_meteo_rainfall import OpenMeteoError, fetch_daily_rainfall
 
@@ -122,6 +126,56 @@ def main():
             "error": str(exc),
         }
         print(f"Open-Meteo comparison unavailable: {exc}", flush=True)
+
+    # Optional live satellite catalogue checks. A catalogue outage does
+    # not invalidate the independent CHIRPS v3 rainfall integration result.
+    satellite_area = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.05, 14.50],
+            [49.20, 14.50],
+            [49.20, 14.65],
+            [49.05, 14.65],
+            [49.05, 14.50],
+        ]],
+    }
+    for collection, cloud_filter in (
+        ("sentinel-2-l2a", 100),
+        ("sentinel-1-grd", None),
+    ):
+        source_key = f"copernicus_{collection.replace('-', '_')}"
+        try:
+            catalogue = search_copernicus_items(
+                satellite_area,
+                "2025-11-01T00:00:00Z",
+                "2025-11-30T23:59:59Z",
+                collection=collection,
+                limit=10,
+                cloud_cover_max=cloud_filter,
+            )
+            report["sources"][source_key] = {
+                "status": "passed",
+                "result": catalogue,
+                "note": (
+                    "Live catalogue metadata only. This does not download "
+                    "imagery or validate vegetation indices."
+                ),
+            }
+            print(
+                f"Copernicus {collection} catalogue search passed: "
+                f"{catalogue['returned_items']} items.",
+                flush=True,
+            )
+        except (CopernicusStacError, ValueError) as exc:
+            report["sources"][source_key] = {
+                "status": "unavailable",
+                "error": str(exc),
+                "note": "Optional live catalogue check; no imagery processing was performed.",
+            }
+            print(
+                f"Copernicus {collection} catalogue unavailable: {exc}",
+                flush=True,
+            )
 
     report["overall_status"] = (
         "passed" if primary_error is None else "failed"
