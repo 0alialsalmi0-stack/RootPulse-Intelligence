@@ -151,3 +151,12 @@ Java resolvers now require explicit selection for conditional/range values, appl
 See:
 - `docs/CROP_REFERENCE_MATRIX.md`
 - `docs/STEP_10_FAO56_2025_AGRONOMY_AR.md`
+
+
+## Offline Farm Profiles
+
+The Android app now has an Arabic farm dashboard and local SQLite farm-profile storage. Farm records can be created and listed without network access. Optional soil and irrigation measurements remain unknown when not provided.
+
+The Android CI workflow includes unit tests and emulator-based SQLite instrumentation tests.
+
+See `docs/STEP_11_OFFLINE_FARM_PROFILES_AR.md`.
