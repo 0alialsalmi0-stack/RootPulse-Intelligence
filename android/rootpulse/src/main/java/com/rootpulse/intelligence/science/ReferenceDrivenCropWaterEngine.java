@@ -16,6 +16,12 @@ public final class ReferenceDrivenCropWaterEngine {
     private ReferenceDrivenCropWaterEngine() {
     }
 
+    public enum RootDepthEvidenceType {
+        FIELD_MEASURED,
+        LABORATORY_MEASURED,
+        PUBLISHED_REFERENCE_SELECTED
+    }
+
     public static final class Input {
         public final CropReferenceRecord crop;
         public final String managementScenarioId;
@@ -23,11 +29,12 @@ public final class ReferenceDrivenCropWaterEngine {
         public final Double selectedKc;
         public final Double selectedCropHeightMeters;
         public final double et0MmPerDay;
-        public final double windSpeedAt2mMetersPerSecond;
-        public final double minimumRelativeHumidityPercent;
+        public final Double windSpeedAt2mMetersPerSecond;
+        public final Double minimumRelativeHumidityPercent;
         public final Double selectedReferenceP;
         public final double selectedRootDepthMeters;
-        public final String rootDepthEvidence;
+        public final RootDepthEvidenceType rootDepthEvidenceType;
+        public final String rootDepthEvidenceSource;
         public final SoilProfile soil;
         public final double previousDepletionMm;
         public final double effectiveRainfallMm;
@@ -40,11 +47,12 @@ public final class ReferenceDrivenCropWaterEngine {
                 Double selectedKc,
                 Double selectedCropHeightMeters,
                 double et0MmPerDay,
-                double windSpeedAt2mMetersPerSecond,
-                double minimumRelativeHumidityPercent,
+                Double windSpeedAt2mMetersPerSecond,
+                Double minimumRelativeHumidityPercent,
                 Double selectedReferenceP,
                 double selectedRootDepthMeters,
-                String rootDepthEvidence,
+                RootDepthEvidenceType rootDepthEvidenceType,
+                String rootDepthEvidenceSource,
                 SoilProfile soil,
                 double previousDepletionMm,
                 double effectiveRainfallMm,
@@ -62,7 +70,8 @@ public final class ReferenceDrivenCropWaterEngine {
                     minimumRelativeHumidityPercent;
             this.selectedReferenceP = selectedReferenceP;
             this.selectedRootDepthMeters = selectedRootDepthMeters;
-            this.rootDepthEvidence = rootDepthEvidence;
+            this.rootDepthEvidenceType = rootDepthEvidenceType;
+            this.rootDepthEvidenceSource = rootDepthEvidenceSource;
             this.soil = soil;
             this.previousDepletionMm = previousDepletionMm;
             this.effectiveRainfallMm = effectiveRainfallMm;
@@ -78,7 +87,8 @@ public final class ReferenceDrivenCropWaterEngine {
         public final double etcMmPerDay;
         public final DepletionFractionResolver.ResolvedDepletionFraction depletionFraction;
         public final double rootDepthMeters;
-        public final String rootDepthEvidence;
+        public final RootDepthEvidenceType rootDepthEvidenceType;
+        public final String rootDepthEvidenceSource;
         public final String soilParameterSource;
         public final SoilProfile.ParameterQuality fieldCapacityQuality;
         public final SoilProfile.ParameterQuality wiltingPointQuality;
@@ -98,11 +108,17 @@ public final class ReferenceDrivenCropWaterEngine {
             this.etcMmPerDay = etcMmPerDay;
             this.depletionFraction = depletionFraction;
             this.rootDepthMeters = input.selectedRootDepthMeters;
-            this.rootDepthEvidence = input.rootDepthEvidence.trim();
+            this.rootDepthEvidenceType = input.rootDepthEvidenceType;
+            this.rootDepthEvidenceSource = input.rootDepthEvidenceSource.trim();
             this.soilParameterSource = input.soil.getParameterSource();
             this.fieldCapacityQuality = input.soil.getFieldCapacityQuality();
             this.wiltingPointQuality = input.soil.getWiltingPointQuality();
             this.waterBalance = waterBalance;
+        }
+
+        public boolean isSoilHydraulicsFieldMeasured() {
+            return isMeasured(fieldCapacityQuality)
+                    && isMeasured(wiltingPointQuality);
         }
 
         /**
@@ -178,6 +194,9 @@ public final class ReferenceDrivenCropWaterEngine {
         if (input.crop == null) {
             throw new IllegalArgumentException("Crop reference is required.");
         }
+        if (input.growthStage == null) {
+            throw new IllegalArgumentException("Growth stage is required.");
+        }
         if (input.soil == null) {
             throw new IllegalArgumentException("Soil profile is required.");
         }
@@ -189,16 +208,19 @@ public final class ReferenceDrivenCropWaterEngine {
             );
         }
         requireFiniteNonNegative(input.et0MmPerDay, "ET0");
-        requireFiniteNonNegative(
-                input.windSpeedAt2mMetersPerSecond,
-                "Wind speed at 2 m"
-        );
-        if (!Double.isFinite(input.minimumRelativeHumidityPercent)
-                || input.minimumRelativeHumidityPercent < 0.0
-                || input.minimumRelativeHumidityPercent > 100.0) {
-            throw new IllegalArgumentException(
-                    "RHmin must be between 0 and 100 percent."
+        if (input.growthStage != CropCoefficientResolver.GrowthStage.INITIAL) {
+            requireFiniteNonNegative(
+                    input.windSpeedAt2mMetersPerSecond,
+                    "Wind speed at 2 m"
             );
+            if (input.minimumRelativeHumidityPercent == null
+                    || !Double.isFinite(input.minimumRelativeHumidityPercent)
+                    || input.minimumRelativeHumidityPercent < 0.0
+                    || input.minimumRelativeHumidityPercent > 100.0) {
+                throw new IllegalArgumentException(
+                        "RHmin must be between 0 and 100 percent."
+                );
+            }
         }
         requireFiniteNonNegative(
                 input.previousDepletionMm,
@@ -225,10 +247,15 @@ public final class ReferenceDrivenCropWaterEngine {
             );
         }
 
-        if (input.rootDepthEvidence == null
-                || input.rootDepthEvidence.trim().isEmpty()) {
+        if (input.rootDepthEvidenceType == null) {
             throw new IllegalArgumentException(
-                    "Root-depth selection requires evidence/provenance."
+                    "Root-depth evidence type is required."
+            );
+        }
+        if (input.rootDepthEvidenceSource == null
+                || input.rootDepthEvidenceSource.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Root-depth evidence source is required."
             );
         }
 
@@ -239,12 +266,21 @@ public final class ReferenceDrivenCropWaterEngine {
                         "Selected root depth is outside the published crop reference range."
                 );
             }
-        } else if (!input.rootDepthEvidence.trim().toLowerCase()
-                .contains("measured")) {
+        } else if (input.rootDepthEvidenceType
+                != RootDepthEvidenceType.FIELD_MEASURED
+                && input.rootDepthEvidenceType
+                != RootDepthEvidenceType.LABORATORY_MEASURED) {
             throw new IllegalArgumentException(
-                    "This crop has no published root-depth range; a measured effective root depth is required."
+                    "This crop has no published root-depth range; field or laboratory measurement is required."
             );
         }
+    }
+
+    private static boolean isMeasured(
+            SoilProfile.ParameterQuality quality
+    ) {
+        return quality == SoilProfile.ParameterQuality.FIELD_MEASURED
+                || quality == SoilProfile.ParameterQuality.LABORATORY_MEASURED;
     }
 
     private static void requireFiniteNonNegative(
@@ -252,6 +288,17 @@ public final class ReferenceDrivenCropWaterEngine {
             String label
     ) {
         if (!Double.isFinite(value) || value < 0.0) {
+            throw new IllegalArgumentException(
+                    label + " must be finite and non-negative."
+            );
+        }
+    }
+
+    private static void requireFiniteNonNegative(
+            Double value,
+            String label
+    ) {
+        if (value == null || !Double.isFinite(value) || value < 0.0) {
             throw new IllegalArgumentException(
                     label + " must be finite and non-negative."
             );
