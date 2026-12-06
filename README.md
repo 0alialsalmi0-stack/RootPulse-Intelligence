@@ -126,3 +126,17 @@ The backend now includes a Copernicus Data Space STAC catalogue search endpoint 
 See `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md` for the request contract, data lineage, limitations, and next validation steps.
 
 This integration discovers acquisitions only. It does not yet download or process satellite imagery and does not generate vegetation or soil-moisture recommendations.
+
+
+## Direct Rainfall and Satellite Data Integrations
+
+The backend now includes:
+- Direct CHIRPS v3 final daily COG extraction for point/polygon geometries, with separate ERA5-based `rnl` and IMERG-based `sat` products.
+- Copernicus STAC acquisition search for Sentinel-1 GRD and Sentinel-2 L2A.
+- Existing ClimateSERV CHIRPS v2 lineage and Open-Meteo rainfall remain separate providers.
+
+Daily CHIRPS v3 is a pentad-constrained disaggregation product; it is not independent daily station-blended rainfall. Raw rainfall is not effective rainfall. The new connectors do not yet create crop irrigation recommendations.
+
+See:
+- `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`
+- `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`
