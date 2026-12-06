@@ -12,7 +12,9 @@ from typing import Any
 
 import numpy as np
 import rasterio
-from rasterio.features import geometry_mask
+from rasterio.features import geometry_mask, geometry_window
+from rasterio.errors import WindowError
+from rasterio.windows import Window
 from rasterio.warp import transform_geom
 from shapely.geometry import shape, mapping
 from shapely.validation import explain_validity
@@ -209,13 +211,42 @@ def extract_raster(
 
             else:
 
+                # Read only the raster window intersecting the requested
+                # geometry. This is critical for global rasters and remote COGs:
+                # loading the complete world grid for one farm is unnecessary.
+                try:
+                    window = geometry_window(
+                        dataset,
+                        [raster_geometry],
+                    ).intersection(
+                        Window(
+                            0,
+                            0,
+                            dataset.width,
+                            dataset.height,
+                        )
+                    )
+                except WindowError as exc:
+                    raise ChirpsProcessingError(
+                        "Requested geometry does not overlap the raster."
+                    ) from exc
+
+                if window.width <= 0 or window.height <= 0:
+                    raise ChirpsProcessingError(
+                        "Requested geometry does not overlap the raster."
+                    )
+
+                window_transform = dataset.window_transform(window)
+                window_height = int(window.height)
+                window_width = int(window.width)
+
                 selected_mask = geometry_mask(
                     [raster_geometry],
                     out_shape=(
-                        dataset.height,
-                        dataset.width,
+                        window_height,
+                        window_width,
                     ),
-                    transform=dataset.transform,
+                    transform=window_transform,
                     all_touched=False,
                     invert=True,
                 )
@@ -224,6 +255,7 @@ def extract_raster(
 
                 raster_data = dataset.read(
                     1,
+                    window=window,
                     masked=True,
                 )
 
