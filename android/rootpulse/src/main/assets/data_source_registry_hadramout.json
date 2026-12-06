@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "catalog_id": "ROOTPULSE_DATA_SOURCE_REGISTRY",
   "region_of_interest": "Hadramout Governorate, Yemen",
-  "status": "SOURCE_REGISTRY_NOT_DOWNLOADED_NOT_FIELD_VALIDATED",
+  "status": "SOURCE_REGISTRY_WITH_COPERNICUS_STAC_METADATA_CONNECTOR; NOT_ALL_LAYERS_DOWNLOADED_OR_FIELD_VALIDATED",
   "policy": {
     "no_silent_substitution": true,
     "preserve_native_resolution": true,
@@ -62,14 +62,17 @@
       ],
       "spatial_resolution_m": "Layer- and level-dependent; inspect each layer metadata",
       "temporal_coverage": "Layer-dependent; inspect API metadata",
-      "access": "WaPOR v3 API, WaPOR downloader, FAO portal, Google Earth Engine",
+      "access": "WaPOR v3 API (no API key/token according to FAO access guidance), WaPOR downloader, portal, and Google Earth Engine",
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en",
       "license_or_terms": "Check the specific layer's metadata and FAO data terms",
       "limitations": [
         "AETI is retrospective actual water use, not a direct irrigation prescription",
         "Availability and spatial resolution differ by level and layer",
-        "Check whether the requested layer covers the exact Hadramout geometry"
-      ]
+        "Check whether the requested layer covers the exact Hadramout geometry",
+        "Verify WaPOR v3 level/layer availability over the exact Hadramout farm geometry before using the layer",
+        "AETI is retrospective actual evapotranspiration and must not be treated as a direct irrigation prescription"
+      ],
+      "api_documentation_url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
     },
     {
       "id": "OPEN_METEO_HISTORICAL",
@@ -206,6 +209,35 @@
         "Terrain model does not provide soil or crop properties",
         "Check void filling and vertical datum"
       ]
+    },
+    {
+      "id": "COPERNICUS_STAC_CATALOG_API",
+      "provider": "Copernicus Data Space Ecosystem / ESA",
+      "data": [
+        "Sentinel-1 GRD acquisition metadata",
+        "Sentinel-2 Level-2A surface-reflectance acquisition metadata",
+        "scene identifiers",
+        "acquisition timestamps",
+        "scene cloud-cover metadata",
+        "asset references"
+      ],
+      "spatial_resolution_m": "Collection and band dependent; Sentinel-2 L2A includes 10 m, 20 m and 60 m bands; Sentinel-1 product dependent",
+      "temporal_coverage": "Sentinel-1 and Sentinel-2 mission archives; actual acquisition availability is AOI and date dependent",
+      "access": "Public STAC catalogue search; image processing/download services have separate access and quota requirements",
+      "url": "https://stac.dataspace.copernicus.eu/v1/",
+      "collection_urls": {
+        "sentinel_2_l2a": "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-2-l2a",
+        "sentinel_1_grd": "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-1-grd"
+      },
+      "license_or_terms": "Copernicus Sentinel data are generally free and open; retain product identifiers, attribution, and product-specific legal notices",
+      "limitations": [
+        "Catalogue search returns acquisition metadata and asset references, not processed pixel statistics",
+        "Scene-level cloud-cover percentage is not a field-level cloud mask",
+        "Sentinel-2 indices require surface-reflectance data, cloud/shadow masking, and pixel-quality controls",
+        "Sentinel-1 backscatter is affected by roughness, vegetation, geometry, and processing; it is not direct root-zone soil moisture",
+        "No vegetation or moisture index may be converted directly into irrigation volume without validated calibration"
+      ]
     }
-  ]
+  ],
+  "updated_at": "2026-12-06"
 }
