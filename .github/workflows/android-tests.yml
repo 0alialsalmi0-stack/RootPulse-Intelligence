@@ -78,7 +78,6 @@ jobs:
           retention-days: 14
 
   android-instrumented-tests:
-    if: github.event_name == 'workflow_dispatch'
     name: Android SQLite Instrumentation Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -117,7 +116,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 600
-          disable-linux-hw-accel: false
+          force-avd-creation: true
+          disable-linux-hw-accel: true
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none
           script: |
