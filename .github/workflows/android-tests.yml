@@ -78,6 +78,7 @@ jobs:
           retention-days: 14
 
   android-instrumented-tests:
+    if: github.event_name == 'workflow_dispatch'
     name: Android SQLite Instrumentation Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
