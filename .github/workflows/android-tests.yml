@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android-build:
-    name: Android Build and Unit Tests
+    name: Android Application Build and Unit Tests
     runs-on: ubuntu-latest
 
     env:
@@ -60,10 +60,18 @@ jobs:
         run: |
           bash ./gradlew :android:rootpulse:testDebugUnitTest
 
-      - name: Build Android library
+      - name: Build installable Android APK
         run: |
           bash ./gradlew :android:rootpulse:assembleDebug --stacktrace
 
       - name: Run Gradle verification
         run: |
           bash ./gradlew :android:rootpulse:check
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-debug-apk
+          path: android/rootpulse/build/outputs/apk/debug/rootpulse-debug.apk
+          if-no-files-found: error
+          retention-days: 14
