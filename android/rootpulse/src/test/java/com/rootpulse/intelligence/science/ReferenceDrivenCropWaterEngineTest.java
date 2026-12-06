@@ -66,7 +66,8 @@ public class ReferenceDrivenCropWaterEngineTest {
                 45.0,
                 null,
                 1.0,
-                "FAO56 range selected after field root-depth observation; measured",
+                ReferenceDrivenCropWaterEngine.RootDepthEvidenceType.PUBLISHED_REFERENCE_SELECTED,
+                "FAO56 Table 6.2; field root-depth observation",
                 measuredSoil(),
                 60.0,
                 0.0,
@@ -87,6 +88,7 @@ public class ReferenceDrivenCropWaterEngineTest {
         assertEquals(66.0, result.waterBalance.newDepletionMm, 0.000001);
         assertFalse(result.waterBalance.irrigationRequired);
         assertFalse(result.isOperationalRecommendationAllowed());
+        assertTrue(result.isSoilHydraulicsFieldMeasured());
     }
 
     @Test
@@ -104,7 +106,8 @@ public class ReferenceDrivenCropWaterEngineTest {
                         base.minimumRelativeHumidityPercent,
                         base.selectedReferenceP,
                         base.selectedRootDepthMeters,
-                        base.rootDepthEvidence,
+                        base.rootDepthEvidenceType,
+                        base.rootDepthEvidenceSource,
                         base.soil,
                         70.0,
                         0.0,
@@ -119,7 +122,7 @@ public class ReferenceDrivenCropWaterEngineTest {
     }
 
     @Test
-    public void preservesRawRainfallAsAnExplicitEffectiveRainfallInput() {
+    public void usesOnlyExplicitEffectiveRainfallInput() {
         ReferenceDrivenCropWaterEngine.Input base = validInput();
         ReferenceDrivenCropWaterEngine.Input input =
                 new ReferenceDrivenCropWaterEngine.Input(
@@ -133,7 +136,8 @@ public class ReferenceDrivenCropWaterEngineTest {
                         base.minimumRelativeHumidityPercent,
                         base.selectedReferenceP,
                         base.selectedRootDepthMeters,
-                        base.rootDepthEvidence,
+                        base.rootDepthEvidenceType,
+                        base.rootDepthEvidenceSource,
                         base.soil,
                         60.0,
                         4.0,
@@ -143,13 +147,12 @@ public class ReferenceDrivenCropWaterEngineTest {
         ReferenceDrivenCropWaterEngine.Assessment result =
                 ReferenceDrivenCropWaterEngine.assess(input);
 
-        assertEquals(4.0, result.waterBalance.newDepletionMm - 62.0, 0.000001);
         // Previous depletion + ETc - effective rainfall = 62 mm.
         assertEquals(62.0, result.waterBalance.newDepletionMm, 0.000001);
     }
 
     @Test
-    public void rejectsRootDepthWithoutEvidence() {
+    public void rejectsMissingRootDepthEvidenceSource() {
         ReferenceDrivenCropWaterEngine.Input base = validInput();
         ReferenceDrivenCropWaterEngine.Input input =
                 new ReferenceDrivenCropWaterEngine.Input(
@@ -163,6 +166,7 @@ public class ReferenceDrivenCropWaterEngineTest {
                         base.minimumRelativeHumidityPercent,
                         base.selectedReferenceP,
                         base.selectedRootDepthMeters,
+                        ReferenceDrivenCropWaterEngine.RootDepthEvidenceType.PUBLISHED_REFERENCE_SELECTED,
                         "",
                         base.soil,
                         base.previousDepletionMm,
@@ -172,9 +176,9 @@ public class ReferenceDrivenCropWaterEngineTest {
 
         try {
             ReferenceDrivenCropWaterEngine.assess(input);
-            fail("Expected root-depth provenance to be required.");
+            fail("Expected root-depth evidence source to be required.");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("provenance"));
+            assertTrue(expected.getMessage().contains("evidence source"));
         }
     }
 
@@ -193,7 +197,8 @@ public class ReferenceDrivenCropWaterEngineTest {
                         base.minimumRelativeHumidityPercent,
                         base.selectedReferenceP,
                         2.0,
-                        "Measured root depth",
+                        ReferenceDrivenCropWaterEngine.RootDepthEvidenceType.FIELD_MEASURED,
+                        "Field root observation record",
                         base.soil,
                         base.previousDepletionMm,
                         base.effectiveRainfallMm,
@@ -238,7 +243,8 @@ public class ReferenceDrivenCropWaterEngineTest {
                         base.minimumRelativeHumidityPercent,
                         base.selectedReferenceP,
                         base.selectedRootDepthMeters,
-                        base.rootDepthEvidence,
+                        base.rootDepthEvidenceType,
+                        base.rootDepthEvidenceSource,
                         unknownSoil,
                         base.previousDepletionMm,
                         base.effectiveRainfallMm,
