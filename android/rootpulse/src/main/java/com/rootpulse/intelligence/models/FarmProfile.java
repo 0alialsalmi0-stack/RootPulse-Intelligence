@@ -50,6 +50,7 @@ public final class FarmProfile {
             Double fieldCapacity,
             Double wiltingPoint,
             String soilParameterSource,
+            String soilParameterQuality,
             String irrigationMethod,
             Double flowRateM3PerHour,
             Double applicationEfficiency,
@@ -113,6 +114,16 @@ public final class FarmProfile {
                     "A source description is required when FC/WP are entered."
             );
         }
+        String cleanSoilQuality = clean(soilParameterQuality);
+        String expectedSoilQuality = fieldCapacity == null
+                ? "UNKNOWN"
+                : "USER_ENTERED_UNVERIFIED";
+        if (!expectedSoilQuality.equals(cleanSoilQuality)) {
+            throw new IllegalArgumentException(
+                    "Soil quality must remain " + expectedSoilQuality
+                            + " until a separate verification workflow exists."
+            );
+        }
         validateOptionalPositive(flowRateM3PerHour, "Flow rate");
         if (applicationEfficiency != null
                 && (!finite(applicationEfficiency)
@@ -145,9 +156,7 @@ public final class FarmProfile {
         this.fieldCapacity = fieldCapacity;
         this.wiltingPoint = wiltingPoint;
         this.soilParameterSource = cleanSoilSource;
-        this.soilParameterQuality = fieldCapacity == null
-                ? "UNKNOWN"
-                : "USER_ENTERED_UNVERIFIED";
+        this.soilParameterQuality = cleanSoilQuality;
         this.irrigationMethod = clean(irrigationMethod);
         this.flowRateM3PerHour = flowRateM3PerHour;
         this.applicationEfficiency = applicationEfficiency;
@@ -185,6 +194,9 @@ public final class FarmProfile {
                 fieldCapacity,
                 wiltingPoint,
                 soilParameterSource,
+                fieldCapacity == null
+                        ? "UNKNOWN"
+                        : "USER_ENTERED_UNVERIFIED",
                 irrigationMethod,
                 flowRateM3PerHour,
                 applicationEfficiency,
