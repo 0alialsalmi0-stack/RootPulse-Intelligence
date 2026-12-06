@@ -470,7 +470,7 @@ Stage 4:
 Weather and satellite data providers and backend API.
 
 Stage 5:
-Arabic farmer interface and Android library.
+Arabic Android application, offline farm profiles, and data workflows.
 
 Stage 6:
 Integration examples, validation, documentation, and delivery.
@@ -490,7 +490,7 @@ The project is considered technically ready for integration only when:
 - Irrigation methods are tested.
 - API contracts are documented and tested.
 - Missing data is handled safely.
-- Android library builds successfully.
+- Android application Debug APK builds successfully; signed Release build is a separate acceptance gate.
 - Integration example runs.
 - Documentation is complete.
 
