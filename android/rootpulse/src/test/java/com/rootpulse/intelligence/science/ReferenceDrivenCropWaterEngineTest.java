@@ -214,6 +214,55 @@ public class ReferenceDrivenCropWaterEngineTest {
     }
 
     @Test
+    public void keepsUserEnteredSoilValuesNonMeasured() {
+        SoilProfile unverifiedSoil = new SoilProfile(
+                "PLOT-UNVERIFIED",
+                SoilProfile.SoilType.LOAM,
+                0.30,
+                0.15,
+                null,
+                null,
+                SoilProfile.ParameterQuality.USER_ENTERED_UNVERIFIED,
+                SoilProfile.ParameterQuality.USER_ENTERED_UNVERIFIED,
+                SoilProfile.ParameterQuality.UNKNOWN,
+                SoilProfile.ParameterQuality.UNKNOWN,
+                "User-entered values; source not independently verified",
+                "Synthetic test fixture"
+        );
+
+        ReferenceDrivenCropWaterEngine.Input base = validInput();
+        ReferenceDrivenCropWaterEngine.Input input =
+                new ReferenceDrivenCropWaterEngine.Input(
+                        base.crop,
+                        base.managementScenarioId,
+                        base.growthStage,
+                        base.selectedKc,
+                        base.selectedCropHeightMeters,
+                        base.et0MmPerDay,
+                        base.windSpeedAt2mMetersPerSecond,
+                        base.minimumRelativeHumidityPercent,
+                        base.selectedReferenceP,
+                        base.selectedRootDepthMeters,
+                        base.rootDepthEvidenceType,
+                        base.rootDepthEvidenceSource,
+                        unverifiedSoil,
+                        base.previousDepletionMm,
+                        base.effectiveRainfallMm,
+                        base.netIrrigationMm
+                );
+
+        ReferenceDrivenCropWaterEngine.Assessment result =
+                ReferenceDrivenCropWaterEngine.assess(input);
+
+        assertFalse(result.isSoilHydraulicsFieldMeasured());
+        assertEquals(
+                SoilProfile.ParameterQuality.USER_ENTERED_UNVERIFIED,
+                result.fieldCapacityQuality
+        );
+        assertFalse(result.isOperationalRecommendationAllowed());
+    }
+
+    @Test
     public void rejectsUnknownSoilWaterRetention() {
         SoilProfile unknownSoil = new SoilProfile(
                 "PLOT-UNKNOWN",
