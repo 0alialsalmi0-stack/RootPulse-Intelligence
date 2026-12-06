@@ -21,9 +21,9 @@ public final class DepletionFractionResolver {
             throw new IllegalArgumentException("Crop reference is required.");
         }
         if (!Double.isFinite(actualEtcMmPerDay)
-                || actualEtcMmPerDay <= 0.0) {
+                || actualEtcMmPerDay < 0.0) {
             throw new IllegalArgumentException(
-                    "Actual ETc must be a finite positive value in mm/day."
+                    "Actual ETc must be a finite non-negative value in mm/day."
             );
         }
 
