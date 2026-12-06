@@ -185,6 +185,10 @@ public final class CropReferenceCatalog {
                     ReferenceParameter.from(item.get("crop_height_m")),
                     sourceIds,
                     optionalString(item, "notes"),
+                    parseManagementScenarios(
+                            item.getAsJsonArray("management_scenarios"),
+                            sources
+                    ),
                     item.has("stage_durations_days")
                             && !item.get("stage_durations_days").isJsonNull()
             );
@@ -194,6 +198,51 @@ public final class CropReferenceCatalog {
                         "Duplicate crop code: " + code
                 );
             }
+        }
+
+        return result;
+    }
+
+    private static List<ManagementScenario> parseManagementScenarios(
+            JsonArray array,
+            Map<String, SourceReference> sources
+    ) {
+        if (array == null) {
+            return Collections.emptyList();
+        }
+
+        List<ManagementScenario> result = new ArrayList<>();
+
+        for (JsonElement element : array) {
+            if (element == null || !element.isJsonObject()) {
+                throw new IllegalArgumentException(
+                        "Every management scenario must be an object."
+                );
+            }
+
+            JsonObject item = element.getAsJsonObject();
+            String sourceId = requiredString(item, "source_id");
+
+            if (!sources.containsKey(sourceId)) {
+                throw new IllegalArgumentException(
+                        "Management scenario references unknown source "
+                                + sourceId
+                );
+            }
+
+            result.add(new ManagementScenario(
+                    requiredString(item, "id"),
+                    requiredString(item, "label"),
+                    requiredString(item, "conditions"),
+                    ReferenceParameter.from(item.get("kc_ini")),
+                    ReferenceParameter.from(item.get("kc_mid")),
+                    ReferenceParameter.from(item.get("kc_end")),
+                    NumericRange.from(item.get("ground_cover_fraction")),
+                    NumericRange.from(item.get("crop_height_m")),
+                    NumericRange.from(item.get("plant_density_per_ha")),
+                    NumericRange.from(item.get("plant_age_years")),
+                    sourceId
+            ));
         }
 
         return result;
@@ -357,6 +406,7 @@ public final class CropReferenceCatalog {
         private final ReferenceParameter cropHeightMeters;
         private final List<String> sourceIds;
         private final String notes;
+        private final List<ManagementScenario> managementScenarios;
         private final boolean stageDurationsPresent;
 
         private CropReferenceRecord(
@@ -371,6 +421,7 @@ public final class CropReferenceCatalog {
                 ReferenceParameter cropHeightMeters,
                 List<String> sourceIds,
                 String notes,
+                List<ManagementScenario> managementScenarios,
                 boolean stageDurationsPresent
         ) {
             this.code = code;
@@ -387,6 +438,9 @@ public final class CropReferenceCatalog {
                     new ArrayList<>(sourceIds)
             );
             this.notes = notes;
+            this.managementScenarios = Collections.unmodifiableList(
+                    new ArrayList<>(managementScenarios)
+            );
             this.stageDurationsPresent = stageDurationsPresent;
         }
 
@@ -434,6 +488,10 @@ public final class CropReferenceCatalog {
             return notes;
         }
 
+        public List<ManagementScenario> getManagementScenarios() {
+            return managementScenarios;
+        }
+
         public boolean hasStageDurations() {
             return stageDurationsPresent;
         }
@@ -446,6 +504,62 @@ public final class CropReferenceCatalog {
                     && kcEnd != null
                     && kcEnd.hasSingleValue();
         }
+    }
+
+    /**
+     * A published crop-management variant. Values are not selected
+     * automatically; the caller must match the observed field conditions.
+     */
+    public static final class ManagementScenario {
+        private final String id;
+        private final String label;
+        private final String conditions;
+        private final ReferenceParameter kcInitial;
+        private final ReferenceParameter kcMid;
+        private final ReferenceParameter kcEnd;
+        private final NumericRange groundCoverFraction;
+        private final NumericRange cropHeightMeters;
+        private final NumericRange plantDensityPerHa;
+        private final NumericRange plantAgeYears;
+        private final String sourceId;
+
+        private ManagementScenario(
+                String id,
+                String label,
+                String conditions,
+                ReferenceParameter kcInitial,
+                ReferenceParameter kcMid,
+                ReferenceParameter kcEnd,
+                NumericRange groundCoverFraction,
+                NumericRange cropHeightMeters,
+                NumericRange plantDensityPerHa,
+                NumericRange plantAgeYears,
+                String sourceId
+        ) {
+            this.id = id;
+            this.label = label;
+            this.conditions = conditions;
+            this.kcInitial = kcInitial;
+            this.kcMid = kcMid;
+            this.kcEnd = kcEnd;
+            this.groundCoverFraction = groundCoverFraction;
+            this.cropHeightMeters = cropHeightMeters;
+            this.plantDensityPerHa = plantDensityPerHa;
+            this.plantAgeYears = plantAgeYears;
+            this.sourceId = sourceId;
+        }
+
+        public String getId() { return id; }
+        public String getLabel() { return label; }
+        public String getConditions() { return conditions; }
+        public ReferenceParameter getKcInitial() { return kcInitial; }
+        public ReferenceParameter getKcMid() { return kcMid; }
+        public ReferenceParameter getKcEnd() { return kcEnd; }
+        public NumericRange getGroundCoverFraction() { return groundCoverFraction; }
+        public NumericRange getCropHeightMeters() { return cropHeightMeters; }
+        public NumericRange getPlantDensityPerHa() { return plantDensityPerHa; }
+        public NumericRange getPlantAgeYears() { return plantAgeYears; }
+        public String getSourceId() { return sourceId; }
     }
 
     public static final class ReferenceParameter {

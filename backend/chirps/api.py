@@ -217,6 +217,25 @@ async def list_providers():
                 "role": "independent gridded weather comparison",
                 "substitution_allowed": False,
             },
+            {
+                "id": "chirps_v3_direct_cog",
+                "provider": "Climate Hazards Center",
+                "dataset": "CHIRPS v3 daily final COG",
+                "lineage": (
+                    "Version 3.0; rnl uses ERA5 daily allocation, "
+                    "sat uses IMERG Late V07 daily allocation"
+                ),
+                "role": "primary satellite-gauge blended rainfall dataset",
+                "substitution_allowed": False,
+            },
+            {
+                "id": "copernicus_dataspace_stac",
+                "provider": "Copernicus Data Space Ecosystem",
+                "dataset": "Sentinel-1 GRD and Sentinel-2 L2A STAC catalogue",
+                "lineage": "Copernicus STAC item identifiers and acquisition metadata",
+                "role": "satellite acquisition discovery; metadata only",
+                "substitution_allowed": False,
+            },
         ],
         "policy": {
             "rainfall_unit": "mm/day",
@@ -408,5 +427,164 @@ async def get_open_meteo_rainfall(
                 "request_id": request_id,
                 "error": "provider_error",
                 "detail": "Rainfall provider request failed.",
+            },
+        ) from exc
+
+
+# Copernicus satellite acquisition catalogue.
+# This endpoint returns STAC metadata only; raster processing is separate.
+from typing import Literal
+
+from copernicus_stac import (
+    CopernicusStacError,
+    search_items as search_copernicus_items,
+)
+
+
+class EarthObservationSearchRequest(BaseModel):
+    """Validated request for satellite acquisition discovery."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    intersects: dict
+    start_datetime: str = Field(min_length=20, max_length=40)
+    end_datetime: str = Field(min_length=20, max_length=40)
+    collection: Literal["sentinel-2-l2a", "sentinel-1-grd"] = "sentinel-2-l2a"
+    limit: int = Field(default=20, ge=1, le=50)
+    cloud_cover_max: float | None = Field(default=None, ge=0, le=100)
+
+
+@app.post(
+    "/v1/earth-observation/search",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def search_earth_observation(
+    payload: EarthObservationSearchRequest,
+    request: Request,
+):
+    """Discover Sentinel acquisitions intersecting a farm/area geometry."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            search_copernicus_items,
+            payload.intersects,
+            payload.start_datetime,
+            payload.end_datetime,
+            payload.collection,
+            payload.limit,
+            payload.cloud_cover_max,
+        )
+        return {
+            "request_id": request_id,
+            "source_id": "copernicus_dataspace_stac",
+            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+            "data": result,
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_earth_observation_query",
+                "detail": str(exc),
+            },
+        ) from exc
+    except CopernicusStacError as exc:
+        logger.warning(
+            "Copernicus STAC failure request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "copernicus_catalogue_unavailable",
+                "detail": "Copernicus STAC did not return valid catalogue metadata.",
+            },
+        ) from exc
+
+
+# Direct CHIRPS v3 final COG extraction. This is separate from the
+# ClimateSERV CHIRPS v2 lineage endpoint above.
+from datetime import date as calendar_date
+
+from chirps_v3_remote import (
+    ChirpsV3RemoteError,
+    fetch_daily_geometry as fetch_chirps_v3_geometry,
+)
+
+
+class ChirpsV3GeometryRequest(BaseModel):
+    """Daily CHIRPS v3 extraction for a WGS84 point or farm polygon."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    geometry: dict
+    start_date: calendar_date
+    end_date: calendar_date
+    product: Literal["rnl", "sat"] = "rnl"
+
+
+@app.post(
+    "/v1/rainfall/chirps-v3",
+    tags=["rainfall"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_chirps_v3_rainfall(
+    payload: ChirpsV3GeometryRequest,
+    request: Request,
+):
+    """Extract direct CHIRPS v3 final daily COG data for a geometry."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            fetch_chirps_v3_geometry,
+            payload.geometry,
+            payload.start_date,
+            payload.end_date,
+            payload.product,
+        )
+        return {
+            "request_id": request_id,
+            "source_id": "chirps_v3_direct_cog",
+            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+            "data": result,
+            "effective_rainfall_mm": None,
+            "scientific_note": (
+                "CHIRPS v3 daily values are pentad-constrained temporal "
+                "disaggregations. rnl uses ERA5 and sat uses IMERG Late V07. "
+                "They are raw precipitation estimates, not effective rainfall "
+                "and not irrigation recommendations. Prefer pentadal totals "
+                "where the scientific question allows."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_chirps_v3_request",
+                "detail": str(exc),
+            },
+        ) from exc
+    except ChirpsV3RemoteError as exc:
+        logger.warning(
+            "CHIRPS v3 remote COG failure request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "chirps_v3_source_unavailable",
+                "detail": (
+                    "The requested CHIRPS v3 final COG could not be read. "
+                    "The source may not yet have published the date."
+                ),
             },
         ) from exc

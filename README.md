@@ -1,112 +1,117 @@
-
 # RootPulse Intelligence
 
-## Smart Irrigation and Agricultural Intelligence
+## Smart Irrigation and Agricultural Intelligence — Hadramout, Yemen
 
-RootPulse Intelligence is an independent agricultural intelligence platform designed to support crop water requirement calculations and irrigation decision-making.
+RootPulse is an independent, Arabic-first agricultural intelligence application. Its intended architecture combines farm records, documented crop and soil references, meteorological inputs, satellite observations, and traceable crop-water calculations. It is being developed for Hadramout first, with a region-independent scientific core.
 
-The initial development focus is Hadramout, Yemen, with an extensible architecture for additional agricultural regions.
+The application is not yet a field-validated irrigation advisory service. Software tests, successful data retrieval, scientific reference values, and field validation are distinct forms of evidence and must never be conflated.
 
-## Project Vision
+## Verified implementation status
 
-The platform aims to combine scientific crop-water calculations, agricultural data, weather information, and satellite-derived indicators to provide practical irrigation guidance.
+The active development branch is `work/android-application-foundation`. The work is proposed through [PR #1](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/1); it has not been merged into `main`.
 
-The final product is planned to include:
+### Android application
 
-- An independent Android application.
-- A scientific crop-water calculation engine.
-- Crop, soil, and irrigation databases.
-- Weather and satellite data services.
-- A backend REST API.
-- Arabic-first farmer interface.
-- Offline-capable workflows.
-- Integration capability with Jinoh through a documented SDK or API.
+Implemented on the development branch:
 
-## Current Development Status
+- Installable Android application module and Arabic right-to-left home screen.
+- Farm creation form with crop selection from the bundled Arabic/English reference catalogue and local SQLite persistence.
+- Create, read, list, and delete operations in the local farm repository.
+- Schema version 2 migration that preserves legacy soil values as unverified.
+- Explicit missing-value handling and provenance for user-entered soil water-retention values.
+- Java unit tests and Android instrumentation tests for local persistence.
 
-**Current stage:** Step 02 — Build Foundation.
+Current boundary: farm records are not yet connected end-to-end to live weather, satellite-derived indicators, daily water-balance updates, or farmer-facing irrigation advice. Editing farms, multiple field polygons, GPS capture, mapping, import/export, event history, and secure synchronization remain outstanding.
 
-The repository currently contains an Android library with Java scientific calculation components, agricultural data models, and unit tests.
+### Scientific calculation layer
 
-The standalone Android application and backend are not yet implemented.
+Implemented components include FAO-56 Penman–Monteith reference evapotranspiration, crop evapotranspiration, crop coefficient and depletion-fraction resolvers, root-zone water-balance calculations, and a reference-driven assessment layer.
 
-The project must not be described as production-ready or field-validated until the required development and validation stages have been completed.
+The reference-driven assessment deliberately does not authorize operational irrigation recommendations. Soil water-retention values, selected root depth, crop stage, crop management scenario, and rainfall semantics must be supported by evidence. A value entered by a user remains unverified unless a separate verification process proves otherwise.
 
-## Existing Android Module
+### Agricultural reference data
 
-```text
-android/rootpulse/
+The repository includes crop, soil, irrigation, data-source, and Hadramout agroecological reference catalogues. Catalog entries are not equivalent to locally calibrated measurements. Missing values must remain missing; crop-stage durations, root depth, Kc, soil hydraulic properties, and irrigation efficiency must not be filled with undocumented defaults.
+
+### Weather, rainfall, and Earth observation
+
+The backend contains separate integrations for:
+
+- CHIRPS v3 final daily COG extraction (`rnl` and `sat` products).
+- ClimateSERV CHIRPS v2.0 lineage.
+- Open-Meteo Historical precipitation.
+- Copernicus Data Space STAC discovery for Sentinel-1 GRD and Sentinel-2 L2A.
+
+The Copernicus integration currently discovers acquisition metadata; it does not yet process Sentinel-2 bands into NDVI/NDMI or Sentinel-1 data into calibrated backscatter or soil-moisture proxies. Successful retrieval is not validation of the scientific accuracy of the product. Raw precipitation is not effective rainfall.
+
+### Backend API
+
+A FastAPI rainfall and Earth-observation API exists with documented request contracts, request identifiers, bounded date ranges, and bearer-token protection for protected endpoints. The service has not been deployed. A single static shared API token must not be embedded in the Android APK; secure app authentication and backend-mediated credentials are required before production connectivity.
+
+## Current CI evidence
+
+The latest recorded Android workflow run is [47608053966](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/47608053966).
+
+- Java unit tests: passed.
+- Debug APK assembly: passed.
+- Gradle verification: passed.
+- Debug APK artifact upload: passed.
+- SQLite emulator instrumentation test job: was still running at the last status inspection; consult the Actions run for its final conclusion.
+
+A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
+
+The backend test suite previously recorded 74 passing tests. Re-run it against the current branch before treating that count as current evidence.
+
+## Architecture and data-quality rules
+
+1. Keep Android, scientific calculations, provider adapters, and backend contracts separated.
+2. Preserve source, retrieval/acquisition time, processing time, units, spatial/temporal resolution, and quality flags for external data.
+3. Keep CHIRPS v2, CHIRPS v3, Open-Meteo, and other rainfall providers distinct; do not silently substitute or blend them.
+4. Keep raw precipitation separate from effective rainfall. Effective rainfall stays unknown until a documented method and required inputs are available.
+5. Distinguish measured, laboratory-derived, published-reference, remote-sensing-estimated, and user-entered-unverified values.
+6. Never infer root-zone soil moisture directly from NDVI or a generic satellite vegetation signal.
+7. Never recommend pump runtime without a verified total flow rate and consistent units.
+8. Do not issue precise irrigation quantities when required crop, soil, weather, rooting-depth, or irrigation inputs are absent or unverified.
+9. Run network work off the Android main thread and provide explicit stale/offline/error states.
+10. Do not claim local validation without a documented field protocol and independent observations.
+
+## Remaining implementation gates
+
+The authoritative task-by-task register is [docs/IMPLEMENTATION_GAP_REGISTER_AR.md](docs/IMPLEMENTATION_GAP_REGISTER_AR.md). The major workstreams are:
+
+1. Finish and verify Android emulator persistence tests.
+2. Complete farm/field data workflows, validation, editing, mapping, and offline export/import.
+3. Implement a typed, provenance-preserving weather ingestion and cache layer.
+4. Connect weather inputs to ET0 and the scientific assessment through explicit quality gates.
+5. Implement documented Sentinel-2 band access, cloud/shadow masking, NDVI/NDMI, and quality-aware time series.
+6. Implement Sentinel-1 processing only with a documented calibration, terrain-correction, and interpretation pipeline.
+7. Review every crop/soil/irrigation reference entry and close unsupported or ambiguous values.
+8. Deploy and secure the backend only after authentication, rate limits, privacy, and operational monitoring are designed.
+9. Validate calculations and products against Hadramout field observations and qualified agronomic review.
+10. Prepare signed release builds, privacy disclosures, backup policy, and operational documentation.
+
+## Build and test
+
+The CI workflow is the current authoritative build path. Typical local Gradle commands:
+
+```bash
+./gradlew :android:rootpulse:testDebugUnitTest
+./gradlew :android:rootpulse:assembleDebug
+./gradlew :android:rootpulse:check
+./gradlew :android:rootpulse:connectedDebugAndroidTest
 ```
 
-Main packages:
+Backend tests (from `backend/chirps`):
 
-```text
-com.rootpulse.intelligence.models
-com.rootpulse.intelligence.science
+```bash
+python -m pip install -r requirements.txt
+pytest -q
 ```
-
-The existing module includes components for:
-
-- FAO-56 Penman-Monteith reference evapotranspiration.
-- Crop evapotranspiration.
-- Root-zone water balance.
-- Irrigation calculations.
-- Crop and plot irrigation assessments.
-- Data provenance and recommendation quality.
-
-## Technology Direction
-
-The planned technology stack includes:
-
-| Component | Planned technology |
-|---|---|
-| Scientific engine | Java 17 |
-| Android application | Android SDK, Java, XML |
-| Local storage | Room / SQLite |
-| Background synchronization | WorkManager |
-| Backend | Spring Boot |
-| Database | PostgreSQL / PostGIS |
-| API | REST / OpenAPI |
-| Satellite processing | Google Earth Engine |
-| Automated testing | JUnit / Android tests |
-| CI | GitHub Actions |
-
-These are development targets. They should not be interpreted as already implemented components.
-
-## Documentation
-
-- `PROJECT_BLUEPRINT.md` — Project architecture and functional requirements.
-- `docs/CROP_REFERENCE_MATRIX.md` — Crop reference information.
-- `docs/STEP_01_BASELINE.md` — Initial repository assessment.
-- `CHANGELOG.md` — Development history.
-
-## Development Principles
-
-1. Scientific calculations must be documented and tested.
-2. Agricultural parameters must have traceable sources.
-3. Estimated data must be distinguished from measured data.
-4. Missing critical inputs must prevent unsafe quantitative recommendations.
-5. Existing functionality must be preserved unless a verified improvement requires a change.
-6. Field validation must be reported separately from software testing.
-7. The farmer interface must remain simple and Arabic-first.
-
-## Development Roadmap
-
-1. Project baseline.
-2. Build foundation.
-3. Scientific engine verification and development.
-4. Agricultural reference databases.
-5. Weather and satellite services.
-6. Backend and REST API.
-7. Standalone Android application.
-8. Jinoh integration interface.
-9. Scientific, field, and security validation.
-10. Release preparation.
 
 ## Repository
 
 https://github.com/0alialsalmi0-stack/RootPulse-Intelligence
 
-## Project Status
+## Project status
 
-Under active development.
+Active development. Not production-ready. Not field-validated. No operational irrigation recommendations are currently authorized.

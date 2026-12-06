@@ -1,11 +1,12 @@
 
-name: RootPulse Rainfall Real Data Integration
+name: RootPulse CHIRPS v3 and Rainfall Real Data Integration
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - "work/**"
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-real-data.yml"
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   rainfall-real-data:
-    name: ClimateSERV CHIRPS and Open-Meteo Integration
+    name: Direct CHIRPS v3 COG, Legacy ClimateSERV, and Open-Meteo Integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

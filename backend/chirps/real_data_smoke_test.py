@@ -1,142 +1,198 @@
+"""Live integration test for direct CHIRPS v3 COG and independent providers.
 
-"""Live integration test for ClimateSERV CHIRPS and Open-Meteo."""
-
+The CHIRPS v3 direct COG test is authoritative for this workflow.
+ClimateSERV CHIRPS v2 and Open-Meteo are optional independent comparisons;
+neither can substitute for or make the CHIRPS v3 test pass.
+"""
 from __future__ import annotations
 
 import json
 from datetime import date
 from pathlib import Path
 
-from climateserv_client import (
-    ClimateServClient,
-    ClimateServError
+from chirps_v3_remote import (
+    ChirpsV3RemoteError,
+    fetch_daily_geometry,
 )
-from open_meteo_rainfall import (
-    OpenMeteoError,
-    fetch_daily_rainfall
+from copernicus_stac import (
+    CopernicusStacError,
+    search_items as search_copernicus_items,
 )
+from climateserv_client import ClimateServClient, ClimateServError
+from open_meteo_rainfall import OpenMeteoError, fetch_daily_rainfall
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
-
 START_DATE = date(2025, 11, 1)
 END_DATE = date(2025, 11, 3)
-
 REPORT_PATH = Path("real_data_report.json")
+
+GEOMETRY = {
+    "type": "Point",
+    "coordinates": [LONGITUDE, LATITUDE],
+}
 
 
 def main():
     report = {
-        "test": "RootPulse rainfall provider integration",
+        "test": "RootPulse direct CHIRPS v3 and independent rainfall providers",
         "test_coordinate": {
             "longitude": LONGITUDE,
-            "latitude": LATITUDE
+            "latitude": LATITUDE,
+            "geometry": GEOMETRY,
         },
         "period": {
             "start": START_DATE.isoformat(),
-            "end": END_DATE.isoformat()
+            "end": END_DATE.isoformat(),
         },
         "google_earth_engine_used": False,
         "sources": {},
-        "overall_status": "failed"
+        "overall_status": "failed",
+        "authoritative_source": "chirps_v3_direct_cog",
     }
 
     primary_error = None
 
     try:
-        chirps = ClimateServClient().fetch_daily_point(
+        chirps_v3 = fetch_daily_geometry(
+            GEOMETRY,
+            START_DATE,
+            END_DATE,
+            product="rnl",
+        )
+        if chirps_v3["record_count"] != 3:
+            raise AssertionError("Expected exactly three CHIRPS v3 daily records.")
+        if chirps_v3["dataset_version"] != "3.0":
+            raise AssertionError("Direct rainfall source must be CHIRPS v3.0.")
+        if chirps_v3["daily_disaggregation_source"] != "ECMWF ERA5 reanalysis":
+            raise AssertionError("CHIRPS v3 rnl lineage was not preserved.")
+        for record in chirps_v3["records"]:
+            if record["valid_pixel_count"] not in (0, 1):
+                raise AssertionError("Point extraction returned an invalid pixel count.")
+
+        report["sources"]["chirps_v3_direct_cog"] = {
+            "status": "passed",
+            "result": chirps_v3,
+        }
+        print("Direct CHIRPS v3 remote COG integration passed.", flush=True)
+
+    except (ChirpsV3RemoteError, AssertionError, ValueError) as exc:
+        primary_error = str(exc)
+        report["sources"]["chirps_v3_direct_cog"] = {
+            "status": "failed",
+            "error": primary_error,
+        }
+        print(f"Direct CHIRPS v3 integration failed: {exc}", flush=True)
+
+    try:
+        legacy = ClimateServClient().fetch_daily_point(
             LONGITUDE,
             LATITUDE,
             START_DATE,
-            END_DATE
+            END_DATE,
         )
-
-        if len(chirps["records"]) != 3:
-            raise AssertionError(
-                "Expected exactly three daily CHIRPS records."
-            )
-
-        report["sources"]["climateserv_chirps"] = {
+        report["sources"]["climateserv_chirps_v2_legacy"] = {
             "status": "passed",
-            "result": chirps
+            "result": legacy,
+            "note": (
+                "Legacy CHIRPS v2 lineage. This provider is not a fallback "
+                "for the direct CHIRPS v3 source."
+            ),
         }
-
-        print(
-            "ClimateSERV CHIRPS integration passed.",
-            flush=True
-        )
-
-    except (
-        ClimateServError,
-        AssertionError,
-        ValueError
-    ) as exc:
-        primary_error = str(exc)
-
-        report["sources"]["climateserv_chirps"] = {
-            "status": "failed",
-            "error": primary_error
+        print("Legacy ClimateSERV comparison passed.", flush=True)
+    except (ClimateServError, ValueError) as exc:
+        report["sources"]["climateserv_chirps_v2_legacy"] = {
+            "status": "unavailable",
+            "error": str(exc),
+            "note": "Optional legacy comparison; not a CHIRPS v3 substitute.",
         }
-
-        print(
-            f"ClimateSERV CHIRPS integration failed: {exc}",
-            flush=True
-        )
+        print(f"Legacy ClimateSERV comparison unavailable: {exc}", flush=True)
 
     try:
         comparison = fetch_daily_rainfall(
             LONGITUDE,
             LATITUDE,
             START_DATE,
-            END_DATE
+            END_DATE,
         )
-
-        report["sources"]["open_meteo_comparison"] = {
+        report["sources"]["open_meteo_independent_comparison"] = {
             "status": "passed",
-            "result": comparison
+            "result": comparison,
         }
-
-        print(
-            "Open-Meteo independent comparison passed.",
-            flush=True
-        )
-
+        print("Open-Meteo independent comparison passed.", flush=True)
     except (OpenMeteoError, ValueError) as exc:
-        report["sources"]["open_meteo_comparison"] = {
+        report["sources"]["open_meteo_independent_comparison"] = {
             "status": "unavailable",
-            "error": str(exc)
+            "error": str(exc),
         }
+        print(f"Open-Meteo comparison unavailable: {exc}", flush=True)
 
-        print(
-            f"Open-Meteo comparison unavailable: {exc}",
-            flush=True
-        )
+    # Optional live satellite catalogue checks. A catalogue outage does
+    # not invalidate the independent CHIRPS v3 rainfall integration result.
+    satellite_area = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.05, 14.50],
+            [49.20, 14.50],
+            [49.20, 14.65],
+            [49.05, 14.65],
+            [49.05, 14.50],
+        ]],
+    }
+    for collection, cloud_filter in (
+        ("sentinel-2-l2a", 100),
+        ("sentinel-1-grd", None),
+    ):
+        source_key = f"copernicus_{collection.replace('-', '_')}"
+        try:
+            catalogue = search_copernicus_items(
+                satellite_area,
+                "2025-11-01T00:00:00Z",
+                "2025-11-30T23:59:59Z",
+                collection=collection,
+                limit=10,
+                cloud_cover_max=cloud_filter,
+            )
+            report["sources"][source_key] = {
+                "status": "passed",
+                "result": catalogue,
+                "note": (
+                    "Live catalogue metadata only. This does not download "
+                    "imagery or validate vegetation indices."
+                ),
+            }
+            print(
+                f"Copernicus {collection} catalogue search passed: "
+                f"{catalogue['returned_items']} items.",
+                flush=True,
+            )
+        except (CopernicusStacError, ValueError) as exc:
+            report["sources"][source_key] = {
+                "status": "unavailable",
+                "error": str(exc),
+                "note": "Optional live catalogue check; no imagery processing was performed.",
+            }
+            print(
+                f"Copernicus {collection} catalogue unavailable: {exc}",
+                flush=True,
+            )
 
-    # Open-Meteo must not make a failed CHIRPS test pass.
     report["overall_status"] = (
         "passed" if primary_error is None else "failed"
     )
-
     report["scientific_guardrail"] = (
-        "ClimateSERV CHIRPS and Open-Meteo precipitation "
-        "are stored as separate provider records. "
-        "No source substitution or cross-labeling is performed."
+        "CHIRPS v3 rnl, ClimateSERV CHIRPS v2 lineage, and Open-Meteo are "
+        "separate source records. No substitution or cross-labeling occurs. "
+        "CHIRPS v3 daily values are pentad-constrained disaggregations, not "
+        "independent daily gauge-blended observations. Raw precipitation is "
+        "not effective rainfall."
     )
 
     REPORT_PATH.write_text(
-        json.dumps(
-            report,
-            ensure_ascii=False,
-            indent=2,
-            allow_nan=False
-        ),
-        encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False),
+        encoding="utf-8",
     )
-
-    print(
-        f"Validation report written to {REPORT_PATH.resolve()}",
-        flush=True
-    )
+    print(f"Validation report written to {REPORT_PATH.resolve()}", flush=True)
 
     if primary_error is not None:
         raise SystemExit(1)

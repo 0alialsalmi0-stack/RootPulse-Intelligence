@@ -317,3 +317,93 @@ curl -X POST \
 نجاح الاختبارات الآلية لا يعني أن الخدمة نُشرت على Render أو أن تطبيق Android متصل بها.
 
 يظل النشر والاختبار الخارجي والتكامل مع التطبيق مراحل مستقلة يجب التحقق منها.
+
+
+---
+
+## Earth observation catalogue search
+
+### POST /v1/earth-observation/search
+
+Authentication: Bearer token.
+
+Purpose: discover Copernicus Sentinel acquisitions intersecting a WGS84 farm/area polygon. This endpoint returns catalogue metadata only.
+
+Request:
+
+```json
+{
+  "intersects": {
+    "type": "Polygon",
+    "coordinates": [[
+      [48.0, 14.0],
+      [48.1, 14.0],
+      [48.1, 14.1],
+      [48.0, 14.1],
+      [48.0, 14.0]
+    ]]
+  },
+  "start_datetime": "2025-11-01T00:00:00Z",
+  "end_datetime": "2025-11-30T23:59:59Z",
+  "collection": "sentinel-2-l2a",
+  "limit": 20,
+  "cloud_cover_max": 20
+}
+```
+
+Supported collections:
+- `sentinel-2-l2a`
+- `sentinel-1-grd`
+
+Rules:
+- Polygon or MultiPolygon only; coordinates must be WGS84 longitude/latitude.
+- Datetimes must be ISO-8601 and include a timezone.
+- Maximum result limit is 50.
+- Scene cloud-cover filtering applies only to Sentinel-2 L2A.
+- The response preserves STAC item identifiers and acquisition metadata.
+- Pagination is exposed but not followed automatically.
+
+This endpoint does not download imagery, calculate NDVI/NDMI, derive soil moisture, or issue irrigation advice. Refer to `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`.
+
+
+---
+
+## Direct CHIRPS v3 daily COG extraction
+
+### POST /v1/rainfall/chirps-v3
+
+Authentication: Bearer token.
+
+Request:
+
+```json
+{
+  "geometry": {
+    "type": "Point",
+    "coordinates": [49.124, 14.543]
+  },
+  "start_date": "2025-11-01",
+  "end_date": "2025-11-03",
+  "product": "rnl"
+}
+```
+
+Supported geometry types: Point, Polygon, MultiPolygon (WGS84 longitude/latitude).
+
+Supported products:
+- `rnl`: CHIRPS v3 daily allocation using ECMWF ERA5.
+- `sat`: CHIRPS v3 daily allocation using NASA IMERG Late V07; available from 1998.
+
+Maximum interval: 31 inclusive days.
+
+The response contains raw precipitation and always returns `effective_rainfall_mm: null`. The daily product is disaggregated from CHIRPS v3 pentadal totals; prefer pentadal/monthly totals where appropriate. Do not treat daily CHIRPS values as independent daily station-blended observations.
+
+See `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`.
+
+## Provider catalogue additions
+
+`GET /v1/providers` now lists:
+- `chirps_v3_direct_cog` — direct CHIRPS v3 final COG.
+- `copernicus_dataspace_stac` — Sentinel-1/Sentinel-2 catalogue metadata.
+
+The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not silently substituted for CHIRPS v3.

@@ -1,0 +1,213 @@
+import pytest
+import requests
+
+from copernicus_stac import (
+    CopernicusStacError,
+    search_items,
+)
+
+
+POLYGON = {
+    "type": "Polygon",
+    "coordinates": [[
+        [48.0, 14.0],
+        [48.1, 14.0],
+        [48.1, 14.1],
+        [48.0, 14.1],
+        [48.0, 14.0],
+    ]],
+}
+
+
+class FakeResponse:
+    def __init__(self, body, status=200):
+        self.body = body
+        self.status = status
+
+    def raise_for_status(self):
+        if self.status >= 400:
+            raise requests.HTTPError(f"HTTP {self.status}")
+
+    def json(self):
+        return self.body
+
+
+class FakeSession:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def post(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        if hasattr(self.response, "raise_for_status"):
+            return self.response
+        return FakeResponse(self.response)
+
+
+def valid_item():
+    return {
+        "type": "Feature",
+        "id": "S2A_TEST_ITEM",
+        "collection": "sentinel-2-l2a",
+        "bbox": [48.0, 14.0, 48.1, 14.1],
+        "properties": {
+            "datetime": "2025-11-02T07:15:00Z",
+            "eo:cloud_cover": 12.5,
+            "gsd": 10,
+            "platform": "sentinel-2a",
+            "constellation": "sentinel-2",
+            "processing:level": "L2A",
+            "instruments": ["msi"],
+        },
+        "assets": {
+            "B04": {"href": "https://example.invalid/red.tif"},
+            "B08": {"href": "https://example.invalid/nir.tif"},
+        },
+        "links": [
+            {"rel": "self", "href": "https://example.invalid/item.json"}
+        ],
+    }
+
+
+def test_search_sends_geometry_interval_collection_and_cloud_filter():
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [valid_item()],
+        "links": [],
+    })
+
+    result = search_items(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        collection="sentinel-2-l2a",
+        limit=10,
+        cloud_cover_max=20,
+        session=session,
+    )
+
+    url, request = session.calls[0]
+    assert url == "https://stac.dataspace.copernicus.eu/v1/search"
+    assert request["json"]["collections"] == ["sentinel-2-l2a"]
+    assert request["json"]["intersects"] == POLYGON
+    assert request["json"]["query"]["eo:cloud_cover"]["lte"] == 20
+    assert result["returned_items"] == 1
+    assert result["items"][0]["item_id"] == "S2A_TEST_ITEM"
+    assert result["items"][0]["cloud_cover_percent"] == 12.5
+    assert result["items"][0]["ground_sample_distance_m"] == 10
+    assert result["items"][0]["asset_keys"] == ["B04", "B08"]
+    assert result["items"][0]["item_url"] == "https://example.invalid/item.json"
+    assert result["has_more_results"] is False
+
+
+def test_sentinel_1_search_does_not_apply_cloud_cover_filter():
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [],
+        "links": [],
+    })
+    result = search_items(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        collection="sentinel-1-grd",
+        session=session,
+    )
+    assert "query" not in session.calls[0][1]["json"]
+    assert result["collection"] == "sentinel-1-grd"
+
+
+@pytest.mark.parametrize("collection", ["", "sentinel-2-l1c", "unknown"])
+def test_rejects_unsupported_collection(collection):
+    with pytest.raises(ValueError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            collection=collection,
+        )
+
+
+@pytest.mark.parametrize("geometry", [
+    None,
+    {"type": "Point", "coordinates": [48.0, 14.0]},
+    {"type": "Polygon", "coordinates": []},
+    {
+        "type": "Polygon",
+        "coordinates": [[
+            [181, 14], [182, 14], [182, 15], [181, 15], [181, 14]
+        ]],
+    },
+])
+def test_rejects_invalid_or_unsupported_geometry(geometry):
+    with pytest.raises(ValueError):
+        search_items(
+            geometry,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+        )
+
+
+@pytest.mark.parametrize("start,end", [
+    ("2025-11-01", "2025-11-30T23:59:59Z"),
+    ("2025-11-30T00:00:00Z", "2025-11-01T00:00:00Z"),
+])
+def test_rejects_invalid_or_timezone_naive_interval(start, end):
+    with pytest.raises(ValueError):
+        search_items(POLYGON, start, end)
+
+
+def test_rejects_cloud_filter_for_sentinel_1():
+    with pytest.raises(ValueError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            collection="sentinel-1-grd",
+            cloud_cover_max=10,
+        )
+
+
+def test_rejects_malformed_stac_feature_collection():
+    session = FakeSession({"type": "FeatureCollection", "features": [None]})
+    with pytest.raises(CopernicusStacError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+
+
+def test_rejects_cloud_cover_outside_valid_range():
+    item = valid_item()
+    item["properties"]["eo:cloud_cover"] = 101
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+
+
+def test_exposes_pagination_without_following_untrusted_next_link():
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [],
+        "links": [{"rel": "next", "href": "https://untrusted.invalid/next"}],
+    })
+    result = search_items(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        session=session,
+    )
+    assert result["has_more_results"] is True
+    assert result["next_link"] == "https://untrusted.invalid/next"
+    assert len(session.calls) == 1

@@ -1,0 +1,249 @@
+"""Copernicus Data Space STAC catalogue client for RootPulse.
+
+This module discovers satellite acquisitions and preserves their STAC lineage.
+It does not download imagery, calculate vegetation indices, or infer crop water
+status. Those operations require separate, explicitly validated processing.
+"""
+from __future__ import annotations
+
+import math
+from datetime import datetime, timezone
+
+import requests
+from shapely.geometry import shape
+
+
+STAC_SEARCH_URL = "https://stac.dataspace.copernicus.eu/v1/search"
+ALLOWED_COLLECTIONS = {
+    "sentinel-2-l2a",
+    "sentinel-1-grd",
+}
+CONNECT_TIMEOUT_SECONDS = 15
+READ_TIMEOUT_SECONDS = 60
+MAX_ITEMS_HARD_LIMIT = 50
+
+
+class CopernicusStacError(RuntimeError):
+    """Raised when the Copernicus STAC catalogue cannot return valid results."""
+
+
+def _parse_datetime(value: str, label: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} is required as an ISO-8601 datetime.")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{label} must be a valid ISO-8601 datetime.") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{label} must include a timezone.")
+    return parsed.astimezone(timezone.utc)
+
+
+def _validate_geometry(geometry: dict) -> dict:
+    if not isinstance(geometry, dict):
+        raise ValueError("intersects must be a GeoJSON Polygon or MultiPolygon.")
+    if geometry.get("type") not in ("Polygon", "MultiPolygon"):
+        raise ValueError("Only GeoJSON Polygon and MultiPolygon are supported.")
+    try:
+        parsed = shape(geometry)
+    except Exception as exc:
+        raise ValueError("Invalid GeoJSON geometry.") from exc
+    if parsed.is_empty or not parsed.is_valid or parsed.area <= 0:
+        raise ValueError("GeoJSON geometry must be non-empty, valid, and have area.")
+    min_x, min_y, max_x, max_y = parsed.bounds
+    if min_x < -180 or max_x > 180 or min_y < -90 or max_y > 90:
+        raise ValueError("GeoJSON coordinates must use WGS84 longitude/latitude.")
+    return geometry
+
+
+def _optional_finite_number(value, name, minimum=None, maximum=None):
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise CopernicusStacError(f"STAC item has invalid {name}.") from exc
+    if not math.isfinite(number):
+        raise CopernicusStacError(f"STAC item has non-finite {name}.")
+    if minimum is not None and number < minimum:
+        raise CopernicusStacError(f"STAC item has out-of-range {name}.")
+    if maximum is not None and number > maximum:
+        raise CopernicusStacError(f"STAC item has out-of-range {name}.")
+    return number
+
+
+def _normalize_item(item: dict, requested_collection: str) -> dict:
+    if not isinstance(item, dict):
+        raise CopernicusStacError("Copernicus returned a malformed STAC item.")
+    item_id = item.get("id")
+    collection = item.get("collection")
+    properties = item.get("properties")
+    assets = item.get("assets")
+    if not isinstance(item_id, str) or not item_id.strip():
+        raise CopernicusStacError("STAC item is missing its identifier.")
+    if collection != requested_collection:
+        raise CopernicusStacError("STAC item collection does not match the request.")
+    if not isinstance(properties, dict) or not isinstance(assets, dict):
+        raise CopernicusStacError("STAC item is missing properties or assets.")
+    acquired = properties.get("datetime")
+    if not isinstance(acquired, str) or not acquired:
+        raise CopernicusStacError("STAC item is missing acquisition datetime.")
+
+    cloud_cover = _optional_finite_number(
+        properties.get("eo:cloud_cover"),
+        "eo:cloud_cover",
+        0,
+        100,
+    )
+    gsd = _optional_finite_number(properties.get("gsd"), "gsd", 0)
+    bbox = item.get("bbox")
+    if bbox is not None:
+        if not isinstance(bbox, list) or len(bbox) not in (4, 6):
+            raise CopernicusStacError("STAC item has invalid bbox.")
+        try:
+            bbox = [float(value) for value in bbox]
+        except (TypeError, ValueError) as exc:
+            raise CopernicusStacError("STAC item has invalid bbox.") from exc
+        if not all(math.isfinite(value) for value in bbox):
+            raise CopernicusStacError("STAC item bbox contains non-finite values.")
+
+    self_link = None
+    links = item.get("links", [])
+    if isinstance(links, list):
+        for link in links:
+            if isinstance(link, dict) and link.get("rel") == "self":
+                self_link = link.get("href")
+                break
+
+    return {
+        "item_id": item_id,
+        "collection": collection,
+        "acquired_at": acquired,
+        "cloud_cover_percent": cloud_cover,
+        "ground_sample_distance_m": gsd,
+        "platform": properties.get("platform"),
+        "constellation": properties.get("constellation"),
+        "processing_level": properties.get("processing:level"),
+        "instrument": properties.get("instruments"),
+        "relative_orbit": properties.get("sat:relative_orbit"),
+        "orbit_state": properties.get("sat:orbit_state"),
+        "bbox_wgs84": bbox,
+        "asset_keys": sorted(
+            key for key in assets.keys() if isinstance(key, str)
+        ),
+        "item_url": self_link,
+    }
+
+
+def search_items(
+    geometry: dict,
+    start_datetime: str,
+    end_datetime: str,
+    collection: str = "sentinel-2-l2a",
+    limit: int = 20,
+    cloud_cover_max: float | None = None,
+    session=None,
+) -> dict:
+    """Search one supported Copernicus collection by area and UTC interval.
+
+    The response is catalogue metadata only. No imagery is downloaded and no
+    cloud masking, NDVI, NDMI, soil-moisture, or irrigation inference occurs.
+    """
+    if collection not in ALLOWED_COLLECTIONS:
+        raise ValueError(
+            "Unsupported collection. Use sentinel-2-l2a or sentinel-1-grd."
+        )
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_ITEMS_HARD_LIMIT:
+        raise ValueError(f"limit must be an integer from 1 to {MAX_ITEMS_HARD_LIMIT}.")
+    if cloud_cover_max is not None:
+        if collection != "sentinel-2-l2a":
+            raise ValueError("Cloud-cover filtering is supported only for Sentinel-2 L2A.")
+        cloud_cover_max = float(cloud_cover_max)
+        if not math.isfinite(cloud_cover_max) or not 0 <= cloud_cover_max <= 100:
+            raise ValueError("cloud_cover_max must be between 0 and 100.")
+
+    checked_geometry = _validate_geometry(geometry)
+    start = _parse_datetime(start_datetime, "start_datetime")
+    end = _parse_datetime(end_datetime, "end_datetime")
+    if end <= start:
+        raise ValueError("end_datetime must be later than start_datetime.")
+
+    payload = {
+        "collections": [collection],
+        "intersects": checked_geometry,
+        "datetime": (
+            start.isoformat().replace("+00:00", "Z")
+            + "/"
+            + end.isoformat().replace("+00:00", "Z")
+        ),
+        "limit": limit,
+    }
+    if cloud_cover_max is not None:
+        payload["query"] = {
+            "eo:cloud_cover": {"lte": cloud_cover_max}
+        }
+
+    http = session or requests.Session()
+    try:
+        response = http.post(
+            STAC_SEARCH_URL,
+            json=payload,
+            timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+            headers={
+                "Accept": "application/geo+json, application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "RootPulse-Intelligence/0.2",
+            },
+        )
+        response.raise_for_status()
+        body = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise CopernicusStacError(
+            f"Copernicus STAC search failed: {exc}"
+        ) from exc
+
+    if not isinstance(body, dict) or body.get("type") != "FeatureCollection":
+        raise CopernicusStacError("Copernicus returned an invalid STAC FeatureCollection.")
+    features = body.get("features")
+    if not isinstance(features, list):
+        raise CopernicusStacError("Copernicus STAC response lacks a features array.")
+
+    normalized = [
+        _normalize_item(item, collection)
+        for item in features
+    ]
+    next_link = None
+    links = body.get("links", [])
+    if isinstance(links, list):
+        for link in links:
+            if isinstance(link, dict) and link.get("rel") == "next":
+                next_link = link.get("href")
+                break
+
+    return {
+        "provider": "Copernicus Data Space Ecosystem",
+        "catalogue": "Copernicus STAC API",
+        "catalogue_url": STAC_SEARCH_URL,
+        "collection": collection,
+        "collection_url": (
+            "https://stac.dataspace.copernicus.eu/v1/collections/"
+            + collection
+        ),
+        "query": {
+            "start_datetime": start.isoformat().replace("+00:00", "Z"),
+            "end_datetime": end.isoformat().replace("+00:00", "Z"),
+            "cloud_cover_max_percent": cloud_cover_max,
+            "limit": limit,
+        },
+        "returned_items": len(normalized),
+        "items": normalized,
+        "has_more_results": next_link is not None,
+        "next_link": next_link,
+        "scientific_limitations": [
+            "This response is acquisition metadata, not processed imagery.",
+            "Cloud-cover percentage is a scene-level metadata field, not a per-field cloud mask.",
+            "Sentinel-2 vegetation indices require calibrated surface-reflectance bands and quality masking.",
+            "Sentinel-1 backscatter is not direct root-zone soil moisture.",
+            "Satellite indicators must not be converted directly into irrigation quantities.",
+        ],
+    }

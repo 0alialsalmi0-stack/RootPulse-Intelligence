@@ -29,6 +29,7 @@ public final class SoilProfile {
     }
 
     public enum ParameterQuality {
+        USER_ENTERED_UNVERIFIED,
         FIELD_MEASURED,
         LABORATORY_MEASURED,
         PUBLISHED_REFERENCE,

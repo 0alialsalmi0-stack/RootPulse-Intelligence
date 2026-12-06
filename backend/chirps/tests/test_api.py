@@ -351,3 +351,155 @@ def test_raw_rainfall_is_never_returned_as_effective_rainfall(
 
     assert response.status_code == 200
     assert response.json()["effective_rainfall_mm"] is None
+
+
+def test_copernicus_endpoint_returns_catalogue_metadata_only(monkeypatch):
+    def fake_search(
+        intersects,
+        start_datetime,
+        end_datetime,
+        collection,
+        limit,
+        cloud_cover_max,
+    ):
+        assert intersects["type"] == "Polygon"
+        assert collection == "sentinel-2-l2a"
+        assert limit == 5
+        assert cloud_cover_max == 15
+        return {
+            "provider": "Copernicus Data Space Ecosystem",
+            "collection": collection,
+            "returned_items": 1,
+            "items": [{"item_id": "S2A_TEST"}],
+            "scientific_limitations": [
+                "This response is acquisition metadata, not processed imagery."
+            ],
+        }
+
+    monkeypatch.setattr(api, "search_copernicus_items", fake_search)
+    payload = {
+        "intersects": {
+            "type": "Polygon",
+            "coordinates": [[
+                [48.0, 14.0],
+                [48.1, 14.0],
+                [48.1, 14.1],
+                [48.0, 14.1],
+                [48.0, 14.0],
+            ]],
+        },
+        "start_datetime": "2025-11-01T00:00:00Z",
+        "end_datetime": "2025-11-30T23:59:59Z",
+        "collection": "sentinel-2-l2a",
+        "limit": 5,
+        "cloud_cover_max": 15,
+    }
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_id"] == "copernicus_dataspace_stac"
+    assert body["data"]["items"][0]["item_id"] == "S2A_TEST"
+    assert "processed imagery" in body["data"]["scientific_limitations"][0]
+
+
+def test_copernicus_endpoint_rejects_unsupported_collection():
+    payload = {
+        "intersects": {
+            "type": "Polygon",
+            "coordinates": [[
+                [48.0, 14.0],
+                [48.1, 14.0],
+                [48.1, 14.1],
+                [48.0, 14.1],
+                [48.0, 14.0],
+            ]],
+        },
+        "start_datetime": "2025-11-01T00:00:00Z",
+        "end_datetime": "2025-11-30T23:59:59Z",
+        "collection": "landsat-9",
+    }
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
+def test_copernicus_endpoint_requires_authentication_in_production(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+
+    response = client.post(
+        "/v1/earth-observation/search",
+        json={},
+    )
+
+    assert response.status_code == 503
+
+
+def test_chirps_v3_endpoint_keeps_daily_disaggregation_lineage(monkeypatch):
+    def fake_fetch(geometry, start_date, end_date, product):
+        assert geometry["type"] == "Polygon"
+        assert start_date == date(2025, 11, 1)
+        assert end_date == date(2025, 11, 2)
+        assert product == "sat"
+        return {
+            "provider": "Climate Hazards Center",
+            "dataset": "CHIRPS v3 daily final",
+            "dataset_version": "3.0",
+            "product": "sat",
+            "daily_disaggregation_source": "NASA IMERG Late V07",
+            "record_count": 1,
+            "records": [{"date": "2025-11-01", "precipitation_mean_mm": 2.0}],
+            "methodological_notes": [
+                "Daily values are pentad-constrained temporal disaggregations."
+            ],
+        }
+
+    monkeypatch.setattr(api, "fetch_chirps_v3_geometry", fake_fetch)
+    payload = {
+        "geometry": {
+            "type": "Polygon",
+            "coordinates": [[
+                [48.0, 14.0],
+                [48.1, 14.0],
+                [48.1, 14.1],
+                [48.0, 14.1],
+                [48.0, 14.0],
+            ]],
+        },
+        "start_date": "2025-11-01",
+        "end_date": "2025-11-02",
+        "product": "sat",
+    }
+
+    response = client.post("/v1/rainfall/chirps-v3", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_id"] == "chirps_v3_direct_cog"
+    assert body["data"]["dataset_version"] == "3.0"
+    assert body["data"]["daily_disaggregation_source"] == "NASA IMERG Late V07"
+    assert body["effective_rainfall_mm"] is None
+    assert "pentadal totals" in body["scientific_note"]
+
+
+def test_chirps_v3_endpoint_rejects_extra_fields():
+    response = client.post(
+        "/v1/rainfall/chirps-v3",
+        json={
+            "geometry": {"type": "Point", "coordinates": [49.124, 14.543]},
+            "start_date": "2025-11-01",
+            "end_date": "2025-11-01",
+            "product": "rnl",
+            "provider_override": "do-not-allow",
+        },
+    )
+    assert response.status_code == 422
