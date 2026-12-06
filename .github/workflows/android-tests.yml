@@ -123,14 +123,14 @@ jobs:
             set -euo pipefail
             adb wait-for-device
             for attempt in $(seq 1 30); do
-              if adb shell getprop sys.boot_completed 2>/dev/null | grep -q \"1\"; then
+              if adb shell getprop sys.boot_completed 2>/dev/null | grep -q "1"; then
                 break
               fi
-              echo \"Waiting for Android framework readiness ($attempt/30)...\"
+              echo "Waiting for Android framework readiness ($attempt/30)..."
               sleep 2
             done
-            adb shell getprop sys.boot_completed | grep -q \"1\" || {
-              echo \"Android framework did not become ready.\"
+            adb shell getprop sys.boot_completed | grep -q "1" || {
+              echo "Android framework did not become ready."
               adb devices -l || true
               exit 1
             }
