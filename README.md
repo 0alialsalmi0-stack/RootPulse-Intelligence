@@ -117,3 +117,12 @@ https://github.com/0alialsalmi0-stack/RootPulse-Intelligence
 ## Project Status
 
 Under active development.
+
+
+## Earth Observation Catalogue
+
+The backend now includes a Copernicus Data Space STAC catalogue search endpoint for Sentinel-2 L2A and Sentinel-1 GRD acquisition metadata.
+
+See `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md` for the request contract, data lineage, limitations, and next validation steps.
+
+This integration discovers acquisitions only. It does not yet download or process satellite imagery and does not generate vegetation or soil-moisture recommendations.
