@@ -189,3 +189,21 @@ Status: Implemented on the development branch; automated verification pending.
 #### Verification
 
 Java unit tests and Python catalog-integrity tests are pending on GitHub Actions. No field validation is claimed.
+
+
+### Live Data Verification — CHIRPS v3 and Copernicus
+
+Date: 2026-12-06
+
+Status: Passed on development branch commit `753f400cb194714b66575d3c55d98a29c39c9df8`.
+
+- CHIRPS v3 final COG rnl: 3 valid point-pixel extractions for 2025-11-01 to 2025-11-03.
+- ClimateSERV CHIRPS v2 lineage: 3 daily records returned.
+- Open-Meteo Historical: 3 independent daily records returned.
+- Copernicus Sentinel-2 L2A STAC: 10 catalogue items returned for the Hadramout test polygon.
+- Copernicus Sentinel-1 GRD STAC: 3 catalogue items returned.
+- Backend test suite at that run: 74 passed.
+
+Important limitation: the three rainfall values at the selected point/date were all 0.0 mm/day. This verifies live retrieval and source lineage, not rainfall-event accuracy. Sentinel results are catalogue metadata only; no raster indices or soil-moisture estimates were calculated.
+
+Evidence: `docs/validation/REMOTE_SENSING_LIVE_VALIDATION_2026-12-06_AR.md`.
