@@ -364,3 +364,46 @@ Rules:
 - Pagination is exposed but not followed automatically.
 
 This endpoint does not download imagery, calculate NDVI/NDMI, derive soil moisture, or issue irrigation advice. Refer to `docs/STEP_08_COPERNICUS_REMOTE_SENSING_AR.md`.
+
+
+---
+
+## Direct CHIRPS v3 daily COG extraction
+
+### POST /v1/rainfall/chirps-v3
+
+Authentication: Bearer token.
+
+Request:
+
+```json
+{
+  "geometry": {
+    "type": "Point",
+    "coordinates": [49.124, 14.543]
+  },
+  "start_date": "2025-11-01",
+  "end_date": "2025-11-03",
+  "product": "rnl"
+}
+```
+
+Supported geometry types: Point, Polygon, MultiPolygon (WGS84 longitude/latitude).
+
+Supported products:
+- `rnl`: CHIRPS v3 daily allocation using ECMWF ERA5.
+- `sat`: CHIRPS v3 daily allocation using NASA IMERG Late V07; available from 1998.
+
+Maximum interval: 31 inclusive days.
+
+The response contains raw precipitation and always returns `effective_rainfall_mm: null`. The daily product is disaggregated from CHIRPS v3 pentadal totals; prefer pentadal/monthly totals where appropriate. Do not treat daily CHIRPS values as independent daily station-blended observations.
+
+See `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`.
+
+## Provider catalogue additions
+
+`GET /v1/providers` now lists:
+- `chirps_v3_direct_cog` — direct CHIRPS v3 final COG.
+- `copernicus_dataspace_stac` — Sentinel-1/Sentinel-2 catalogue metadata.
+
+The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not silently substituted for CHIRPS v3.
