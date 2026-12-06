@@ -105,13 +105,11 @@ public class CropReferenceCatalogTest {
 
         assertNotNull(height);
         assertNotNull(height.getRange());
-
         assertEquals(
                 1.0,
                 height.getRange().getMinimum(),
                 0.000001
         );
-
         assertEquals(
                 2.0,
                 height.getRange().getMaximum(),
@@ -128,37 +126,27 @@ public class CropReferenceCatalogTest {
                 catalog.findCrop("TEST_CROP").getRootDepthMeters();
 
         assertNotNull(depth);
-
-        assertEquals(
-                0.5,
-                depth.getMinimum(),
-                0.000001
-        );
-
-        assertEquals(
-                1.0,
-                depth.getMaximum(),
-                0.000001
-        );
+        assertEquals(0.5, depth.getMinimum(), 0.000001);
+        assertEquals(1.0, depth.getMaximum(), 0.000001);
     }
 
     @Test
     public void preservesConditionalManagementScenarios() {
         String withScenario = VALID_JSON.replace(
-                "\\"notes\\":\\"Reference only\\"",
-                "\\"notes\\":\\"Reference only\\","
-                + "\\"management_scenarios\\":[{"
-                + "\\"id\\":\\"young\\","
-                + "\\"label\\":\\"Young orchard\\","
-                + "\\"conditions\\":\\"Age below ten years\\","
-                + "\\"kc_ini\\":{\\"value\\":0.45},"
-                + "\\"kc_mid\\":{\\"value\\":0.45},"
-                + "\\"kc_end\\":{\\"value\\":0.45},"
-                + "\\"ground_cover_fraction\\":{\\"min\\":0.0,\\"max\\":0.2},"
-                + "\\"crop_height_m\\":{\\"min\\":0.0,\\"max\\":4.0},"
-                + "\\"plant_density_per_ha\\":null,"
-                + "\\"plant_age_years\\":{\\"min\\":0.0,\\"max\\":10.0},"
-                + "\\"source_id\\":\\"FAO56\\""
+                "\"notes\":\"Reference only\"",
+                "\"notes\":\"Reference only\","
+                + "\"management_scenarios\":[{"
+                + "\"id\":\"young\","
+                + "\"label\":\"Young orchard\","
+                + "\"conditions\":\"Age below ten years\","
+                + "\"kc_ini\":{\"value\":0.45},"
+                + "\"kc_mid\":{\"value\":0.45},"
+                + "\"kc_end\":{\"value\":0.45},"
+                + "\"ground_cover_fraction\":{\"min\":0.0,\"max\":0.2},"
+                + "\"crop_height_m\":{\"min\":0.0,\"max\":4.0},"
+                + "\"plant_density_per_ha\":null,"
+                + "\"plant_age_years\":{\"min\":0.0,\"max\":10.0},"
+                + "\"source_id\":\"FAO56\""
                 + "}]"
         );
 
@@ -189,16 +177,16 @@ public class CropReferenceCatalogTest {
     @Test(expected = IllegalArgumentException.class)
     public void rejectsUnknownManagementScenarioSource() {
         String withScenario = VALID_JSON.replace(
-                "\\"notes\\":\\"Reference only\\"",
-                "\\"notes\\":\\"Reference only\\","
-                + "\\"management_scenarios\\":[{"
-                + "\\"id\\":\\"bad\\","
-                + "\\"label\\":\\"Bad scenario\\","
-                + "\\"conditions\\":\\"Test\\","
-                + "\\"kc_ini\\":{\\"value\\":0.4},"
-                + "\\"kc_mid\\":{\\"value\\":0.8},"
-                + "\\"kc_end\\":{\\"value\\":0.6},"
-                + "\\"source_id\\":\\"MISSING_SOURCE\\""
+                "\"notes\":\"Reference only\"",
+                "\"notes\":\"Reference only\","
+                + "\"management_scenarios\":[{"
+                + "\"id\":\"bad\","
+                + "\"label\":\"Bad scenario\","
+                + "\"conditions\":\"Test\","
+                + "\"kc_ini\":{\"value\":0.4},"
+                + "\"kc_mid\":{\"value\":0.8},"
+                + "\"kc_end\":{\"value\":0.6},"
+                + "\"source_id\":\"MISSING_SOURCE\""
                 + "}]"
         );
         CropReferenceCatalog.fromJson(withScenario);
