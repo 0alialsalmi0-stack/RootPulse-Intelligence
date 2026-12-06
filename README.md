@@ -15,7 +15,7 @@ The active development branch is `work/android-application-foundation`. The work
 Implemented on the development branch:
 
 - Installable Android application module and Arabic right-to-left home screen.
-- Farm creation form and local SQLite persistence.
+- Farm creation form with crop selection from the bundled Arabic/English reference catalogue and local SQLite persistence.
 - Create, read, list, and delete operations in the local farm repository.
 - Schema version 2 migration that preserves legacy soil values as unverified.
 - Explicit missing-value handling and provenance for user-entered soil water-retention values.
