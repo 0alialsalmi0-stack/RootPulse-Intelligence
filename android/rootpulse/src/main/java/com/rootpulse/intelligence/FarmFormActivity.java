@@ -81,8 +81,10 @@ public final class FarmFormActivity extends Activity {
         nameField = addField(page, "اسم المزرعة *", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
         areaField = addField(page, "المساحة (هكتار) *", "مثال: 1.5", decimalInput());
         cropCodeField = addField(page, "رمز المحصول *", "مثال: DATE_PALM أو TOMATO", InputType.TYPE_CLASS_TEXT);
+        cropCodeField.setTextDirection(View.TEXT_DIRECTION_LTR);
         cultivarField = addField(page, "الصنف الزراعي (اختياري)", "اسم الصنف إن كان معروفاً", InputType.TYPE_CLASS_TEXT);
         plantingDateField = addField(page, "تاريخ الزراعة (اختياري)", "YYYY-MM-DD", InputType.TYPE_CLASS_TEXT);
+        plantingDateField.setTextDirection(View.TEXT_DIRECTION_LTR);
 
         addSection(page, "الموقع الجغرافي (اختياري)");
         latitudeField = addField(page, "خط العرض Latitude", "مثال: 15.3694", decimalInput());
@@ -195,7 +197,11 @@ public final class FarmFormActivity extends Activity {
         field.setTextSize(15);
         field.setHint(hint);
         field.setInputType(inputType);
-        field.setTextDirection(View.TEXT_DIRECTION_LTR);
+        field.setTextDirection(
+                inputType == InputType.TYPE_CLASS_TEXT
+                        ? View.TEXT_DIRECTION_RTL
+                        : View.TEXT_DIRECTION_LTR
+        );
         field.setPadding(dp(12), dp(10), dp(12), dp(10));
         parent.addView(field);
         return field;
