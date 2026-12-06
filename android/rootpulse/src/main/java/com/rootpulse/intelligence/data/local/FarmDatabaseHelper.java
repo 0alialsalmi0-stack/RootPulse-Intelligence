@@ -104,6 +104,15 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                             + " ADD COLUMN " + COL_SOIL_PARAMETER_QUALITY
                             + " TEXT NOT NULL DEFAULT 'UNKNOWN'"
             );
+            db.execSQL(
+                    "UPDATE " + TABLE_FARMS
+                            + " SET " + COL_SOIL_PARAMETER_SOURCE
+                            + " = 'Legacy version 1 record; original source not captured', "
+                            + COL_SOIL_PARAMETER_QUALITY
+                            + " = 'USER_ENTERED_UNVERIFIED' WHERE "
+                            + COL_FIELD_CAPACITY + " IS NOT NULL AND "
+                            + COL_WILTING_POINT + " IS NOT NULL"
+            );
         }
 
         if (newVersion > 2) {
