@@ -111,3 +111,45 @@ Status: Implemented on the development branch; automated verification pending.
 #### Verification
 
 Pending GitHub Actions execution for the latest commit. Unit tests use controlled mock STAC responses and do not claim live imagery validation over all Hadramout.
+
+
+### Step 09 — Direct CHIRPS v3 COG Integration
+
+Date: 2026-12-06
+
+Status: Implemented on the development branch; live remote-data verification pending.
+
+#### Added
+
+- `backend/chirps/chirps_v3_remote.py`
+- `backend/chirps/tests/test_chirps_v3_remote.py`
+- `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`
+
+#### Updated
+
+- `backend/chirps/processor.py`
+- `backend/chirps/api.py`
+- `backend/chirps/tests/test_api.py`
+- `backend/chirps/real_data_smoke_test.py`
+- `backend/chirps/API_CONTRACT_AR.md`
+- `android/rootpulse/src/main/assets/data_source_registry_hadramout.json`
+
+#### Technical changes
+
+- Added direct CHIRPS v3 final COG access for rnl and sat.
+- Added protected `POST /v1/rainfall/chirps-v3`.
+- Added remote COG HTTP range reading through GDAL VSI.
+- Optimized polygon extraction to read only the intersecting raster window.
+- Preserved source product, daily disaggregation method, date convention, and original COG URL.
+- Did not claim a full-file SHA256 for partial remote reads.
+- Kept ClimateSERV CHIRPS v2 and Open-Meteo separate from direct CHIRPS v3.
+
+#### Scientific changes
+
+- Added explicit notes that daily CHIRPS v3 values are disaggregated from pentadal totals.
+- Recorded ERA5 (rnl) and IMERG Late V07 (sat) as separate daily allocation sources.
+- Preserved raw rainfall; effective rainfall remains uncalculated.
+
+#### Verification
+
+Automated unit/API/processor tests and a live CHIRPS v3 COG integration run are pending on GitHub Actions. A successful point test does not establish regional or field-level accuracy.
