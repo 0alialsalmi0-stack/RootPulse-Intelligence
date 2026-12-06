@@ -5,31 +5,30 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
-import com.rootpulse.intelligence.data.reference.CropReferenceCatalog.CropReferenceRecord;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
+import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 /**
- * Farm profile creation form. Optional scientific parameters remain unknown
- * until the user supplies them.
+ * Farm profile creation form.
+ *
+ * Crop selection comes from the bundled, reference-only crop catalog.
+ * Optional scientific parameters remain unknown until the user supplies them.
  */
 public final class FarmFormActivity extends Activity {
 
@@ -40,8 +39,9 @@ public final class FarmFormActivity extends Activity {
 
     private EditText nameField;
     private EditText areaField;
-    private Spinner cropSpinner;
-    private List<CropReferenceRecord> cropOptions;
+    private Spinner cropSelector;
+    private final List<String> cropCodes = new ArrayList<>();
+    private String cropCatalogLoadError = "";
     private EditText cultivarField;
     private EditText plantingDateField;
     private EditText latitudeField;
@@ -61,14 +61,7 @@ public final class FarmFormActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         repository = new FarmRepository(this);
-        try {
-            setContentView(createForm());
-        } catch (RuntimeException ex) {
-            Toast.makeText(this,
-                    "تعذر تحميل دليل المحاصيل المرجعي. لم يتم حفظ أي بيانات.",
-                    Toast.LENGTH_LONG).show();
-            finish();
-        }
+        setContentView(createForm());
     }
 
     @Override
@@ -137,6 +130,7 @@ public final class FarmFormActivity extends Activity {
         save.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(COLOR_PRIMARY)
         );
+        save.setEnabled(cropCodes.size() > 1);
         save.setOnClickListener(v -> saveFarm());
         page.addView(save);
 
@@ -149,41 +143,50 @@ public final class FarmFormActivity extends Activity {
     }
 
     private void addCropSelector(LinearLayout parent) {
-        TextView label = text("المحصول *", 14, COLOR_TEXT, true);
+        TextView label = text(
+                "المحصول من الكتالوج المرجعي *",
+                14,
+                COLOR_TEXT,
+                true
+        );
         label.setPadding(0, dp(10), 0, dp(5));
         parent.addView(label);
 
-        CropReferenceCatalog catalog;
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        getAssets().open("crop_reference_catalog.json"),
-                        StandardCharsets.UTF_8
-                )
-        )) {
-            StringBuilder json = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                json.append(line);
-            }
-            catalog = CropReferenceCatalog.fromJson(json.toString());
-        } catch (IOException | IllegalArgumentException ex) {
-            throw new IllegalStateException(
-                    "Unable to load the bundled crop reference catalog.", ex
-            );
-        }
-
-        cropOptions = new ArrayList<>(catalog.getCrops().values());
-        if (cropOptions.isEmpty()) {
-            throw new IllegalStateException("The crop catalog contains no crops.");
-        }
+        cropSelector = new Spinner(this);
+        cropSelector.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         List<String> labels = new ArrayList<>();
-        for (CropReferenceRecord crop : cropOptions) {
-            labels.add(crop.getNameArabic() + " — " + crop.getNameEnglish()
-                    + " (" + crop.getCode() + ")");
+        labels.add("اختر المحصول");
+        cropCodes.clear();
+        cropCodes.add("");
+
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(),
+                    HadramoutReferenceDataRepository.CROP_ASSET
+            );
+
+            List<CropReferenceCatalog.CropReferenceRecord> crops =
+                    new ArrayList<>(catalog.getCrops().values());
+
+            crops.sort(Comparator.comparing(
+                    CropReferenceCatalog.CropReferenceRecord::getNameArabic
+            ));
+
+            for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
+                labels.add(crop.getNameArabic() + " — " + crop.getNameEnglish());
+                cropCodes.add(crop.getCode());
+            }
+
+            if (crops.isEmpty()) {
+                cropCatalogLoadError = "كتالوج المحاصيل لا يحتوي على محاصيل.";
+            }
+        } catch (Exception exception) {
+            cropCodes.clear();
+            cropCodes.add("");
+            cropCatalogLoadError = "تعذر تحميل كتالوج المحاصيل المحلي.";
         }
 
-        cropSpinner = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_spinner_item,
@@ -192,25 +195,29 @@ public final class FarmFormActivity extends Activity {
         adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item
         );
-        cropSpinner.setAdapter(adapter);
-        cropSpinner.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        parent.addView(cropSpinner);
+        cropSelector.setAdapter(adapter);
+        cropSelector.setEnabled(cropCodes.size() > 1);
+        parent.addView(cropSelector);
 
-        TextView note = text(
-                "اختيار المحصول يحدد مرجع المحصول فقط؛ ولا يعني أن معاملاته مكتملة أو معتمدة محليًا.",
-                12, COLOR_MUTED, false
-        );
-        note.setPadding(0, dp(5), 0, 0);
-        parent.addView(note);
-    }
-
-    private String selectedCropCode() {
-        if (cropSpinner == null || cropOptions == null
-                || cropSpinner.getSelectedItemPosition() < 0
-                || cropSpinner.getSelectedItemPosition() >= cropOptions.size()) {
-            throw new IllegalArgumentException("اختر محصولًا من القائمة المرجعية.");
+        if (!cropCatalogLoadError.isEmpty()) {
+            TextView warning = text(
+                    cropCatalogLoadError + " لا يمكن حفظ مزرعة دون اختيار محصول صالح من الكتالوج.",
+                    12,
+                    COLOR_ERROR,
+                    false
+            );
+            warning.setPadding(0, dp(5), 0, 0);
+            parent.addView(warning);
+        } else {
+            TextView note = text(
+                    "الأسماء والقيم هنا مراجع علمية أولية وليست معايرة محلية لحقل المزارع.",
+                    12,
+                    COLOR_MUTED,
+                    false
+            );
+            note.setPadding(0, dp(5), 0, 0);
+            parent.addView(note);
         }
-        return cropOptions.get(cropSpinner.getSelectedItemPosition()).getCode();
     }
 
     private void saveFarm() {
@@ -273,6 +280,23 @@ public final class FarmFormActivity extends Activity {
         } catch (Exception ex) {
             errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مجدداً.");
         }
+    }
+
+    private String selectedCropCode() {
+        if (cropSelector == null || cropCodes.size() <= 1) {
+            throw new IllegalArgumentException(
+                    cropCatalogLoadError.isEmpty()
+                            ? "لا توجد محاصيل متاحة في الكتالوج المحلي."
+                            : cropCatalogLoadError
+            );
+        }
+
+        int position = cropSelector.getSelectedItemPosition();
+        if (position <= 0 || position >= cropCodes.size()) {
+            throw new IllegalArgumentException("اختر المحصول من القائمة.");
+        }
+
+        return cropCodes.get(position);
     }
 
     private EditText addField(
