@@ -29,6 +29,8 @@ public final class FarmProfile {
     private final String soilType;
     private final Double fieldCapacity;
     private final Double wiltingPoint;
+    private final String soilParameterSource;
+    private final String soilParameterQuality;
     private final String irrigationMethod;
     private final Double flowRateM3PerHour;
     private final Double applicationEfficiency;
@@ -47,6 +49,7 @@ public final class FarmProfile {
             String soilType,
             Double fieldCapacity,
             Double wiltingPoint,
+            String soilParameterSource,
             String irrigationMethod,
             Double flowRateM3PerHour,
             Double applicationEfficiency,
@@ -99,6 +102,17 @@ public final class FarmProfile {
         }
 
         validateSoilWaterContent(fieldCapacity, wiltingPoint);
+        String cleanSoilSource = clean(soilParameterSource);
+        if (fieldCapacity == null && !cleanSoilSource.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Soil parameter source must be empty when FC/WP are unknown."
+            );
+        }
+        if (fieldCapacity != null && cleanSoilSource.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "A source description is required when FC/WP are entered."
+            );
+        }
         validateOptionalPositive(flowRateM3PerHour, "Flow rate");
         if (applicationEfficiency != null
                 && (!finite(applicationEfficiency)
@@ -130,6 +144,10 @@ public final class FarmProfile {
         this.soilType = clean(soilType);
         this.fieldCapacity = fieldCapacity;
         this.wiltingPoint = wiltingPoint;
+        this.soilParameterSource = cleanSoilSource;
+        this.soilParameterQuality = fieldCapacity == null
+                ? "UNKNOWN"
+                : "USER_ENTERED_UNVERIFIED";
         this.irrigationMethod = clean(irrigationMethod);
         this.flowRateM3PerHour = flowRateM3PerHour;
         this.applicationEfficiency = applicationEfficiency;
@@ -148,6 +166,7 @@ public final class FarmProfile {
             String soilType,
             Double fieldCapacity,
             Double wiltingPoint,
+            String soilParameterSource,
             String irrigationMethod,
             Double flowRateM3PerHour,
             Double applicationEfficiency,
@@ -165,6 +184,7 @@ public final class FarmProfile {
                 soilType,
                 fieldCapacity,
                 wiltingPoint,
+                soilParameterSource,
                 irrigationMethod,
                 flowRateM3PerHour,
                 applicationEfficiency,
@@ -246,6 +266,8 @@ public final class FarmProfile {
     public String getSoilType() { return soilType; }
     public Double getFieldCapacity() { return fieldCapacity; }
     public Double getWiltingPoint() { return wiltingPoint; }
+    public String getSoilParameterSource() { return soilParameterSource; }
+    public String getSoilParameterQuality() { return soilParameterQuality; }
     public String getIrrigationMethod() { return irrigationMethod; }
     public Double getFlowRateM3PerHour() { return flowRateM3PerHour; }
     public Double getApplicationEfficiency() { return applicationEfficiency; }
