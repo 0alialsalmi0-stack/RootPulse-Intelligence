@@ -137,6 +137,7 @@ public final class FarmRepository implements AutoCloseable {
                 nullableDouble(cursor, FarmDatabaseHelper.COL_FIELD_CAPACITY),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_WILTING_POINT),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE)),
+                cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_IRRIGATION_METHOD)),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_FLOW_RATE),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_APPLICATION_EFFICIENCY),
