@@ -76,6 +76,15 @@ public class DepletionFractionResolverTest {
     }
 
     @Test
+    public void acceptsZeroEtcAndAppliesTheDocumentedUpperAdjustment() {
+        DepletionFractionResolver.ResolvedDepletionFraction result =
+                DepletionFractionResolver.resolve(crop("MAIZE"), 0.0, null);
+
+        assertEquals(0.70, result.getAdjustedP(), 0.000001);
+        assertFalse(result.wasClamped());
+    }
+
+    @Test
     public void rejectsMissingCropSpecificP() {
         try {
             DepletionFractionResolver.resolve(crop("UNKNOWN"), 5.0, null);
@@ -88,10 +97,10 @@ public class DepletionFractionResolverTest {
     @Test
     public void rejectsInvalidEtc() {
         try {
-            DepletionFractionResolver.resolve(crop("MAIZE"), 0.0, null);
-            fail("Expected zero ETc to be rejected.");
+            DepletionFractionResolver.resolve(crop("MAIZE"), -0.1, null);
+            fail("Expected negative ETc to be rejected.");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("positive"));
+            assertTrue(expected.getMessage().contains("non-negative"));
         }
     }
 }
