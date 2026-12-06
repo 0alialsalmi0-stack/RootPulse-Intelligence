@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 1;
+    public static final int DATABASE_VERSION = 2;
 
     public static final String TABLE_FARMS = "farm_profiles";
 
@@ -26,6 +26,8 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_SOIL_TYPE = "soil_type";
     public static final String COL_FIELD_CAPACITY = "field_capacity";
     public static final String COL_WILTING_POINT = "wilting_point";
+    public static final String COL_SOIL_PARAMETER_SOURCE = "soil_parameter_source";
+    public static final String COL_SOIL_PARAMETER_QUALITY = "soil_parameter_quality";
     public static final String COL_IRRIGATION_METHOD = "irrigation_method";
     public static final String COL_FLOW_RATE = "flow_rate_m3_per_hour";
     public static final String COL_APPLICATION_EFFICIENCY = "application_efficiency";
@@ -51,6 +53,8 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                         + COL_SOIL_TYPE + " TEXT NULL, "
                         + COL_FIELD_CAPACITY + " REAL NULL, "
                         + COL_WILTING_POINT + " REAL NULL, "
+                        + COL_SOIL_PARAMETER_SOURCE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_SOIL_PARAMETER_QUALITY + " TEXT NOT NULL DEFAULT 'UNKNOWN', "
                         + COL_IRRIGATION_METHOD + " TEXT NULL, "
                         + COL_FLOW_RATE + " REAL NULL, "
                         + COL_APPLICATION_EFFICIENCY + " REAL NULL, "
@@ -89,9 +93,24 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
             int oldVersion,
             int newVersion
     ) {
-        throw new IllegalStateException(
-                "No database migration is registered from version "
-                        + oldVersion + " to " + newVersion
-        );
+        if (oldVersion < 2) {
+            db.execSQL(
+                    "ALTER TABLE " + TABLE_FARMS
+                            + " ADD COLUMN " + COL_SOIL_PARAMETER_SOURCE
+                            + " TEXT NOT NULL DEFAULT ''"
+            );
+            db.execSQL(
+                    "ALTER TABLE " + TABLE_FARMS
+                            + " ADD COLUMN " + COL_SOIL_PARAMETER_QUALITY
+                            + " TEXT NOT NULL DEFAULT 'UNKNOWN'"
+            );
+        }
+
+        if (newVersion > 2) {
+            throw new IllegalStateException(
+                    "No database migration is registered from version "
+                            + oldVersion + " to " + newVersion
+            );
+        }
     }
 }
