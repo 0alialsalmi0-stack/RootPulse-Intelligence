@@ -24,9 +24,10 @@ public final class FarmSoilProfileMapper {
                 farm.getFieldCapacity() != null
                         && farm.getWiltingPoint() != null;
 
-        SoilProfile.ParameterQuality waterQuality = hasWaterRetention
-                ? SoilProfile.ParameterQuality.USER_ENTERED_UNVERIFIED
-                : SoilProfile.ParameterQuality.UNKNOWN;
+        SoilProfile.ParameterQuality waterQuality =
+                SoilProfile.ParameterQuality.valueOf(
+                        farm.getSoilParameterQuality()
+                );
 
         String source = hasWaterRetention
                 ? farm.getSoilParameterSource()
