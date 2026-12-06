@@ -50,6 +50,7 @@ public class FarmRepositoryInstrumentedTest {
                 "Sandy loam",
                 0.30,
                 0.15,
+                "Soil report SOIL-001; user-entered and not independently verified",
                 "DRIP",
                 2.5,
                 0.85,
@@ -84,6 +85,7 @@ public class FarmRepositoryInstrumentedTest {
                 null,
                 null,
                 "",
+                "",
                 null,
                 null,
                 FarmProfile.LOCATION_UNKNOWN
@@ -105,12 +107,12 @@ public class FarmRepositoryInstrumentedTest {
     public void listsAndDeletesFarmProfiles() {
         FarmProfile first = FarmProfile.create(
                 "First", null, null, 1.0, "MAIZE",
-                "", "", "", null, null, "", null, null,
+                "", "", "", null, null, "", "", null, null,
                 FarmProfile.LOCATION_UNKNOWN
         );
         FarmProfile second = FarmProfile.create(
                 "Second", null, null, 2.0, "WHEAT_SPRING",
-                "", "", "", null, null, "", null, null,
+                "", "", "", null, null, "", "", null, null,
                 FarmProfile.LOCATION_UNKNOWN
         );
 
