@@ -168,8 +168,12 @@ public final class MainActivity extends Activity {
         if (farm.getFieldCapacity() != null) {
             layout.addView(text(
                     "FC: " + farm.getFieldCapacity()
-                            + " • WP: " + farm.getWiltingPoint(),
+                            + " • WP: " + farm.getWiltingPoint()
+                            + " • الجودة: " + farm.getSoilParameterQuality(),
                     13, COLOR_MUTED, false));
+            layout.addView(text(
+                    "المصدر: " + farm.getSoilParameterSource(),
+                    12, COLOR_MUTED, false));
         } else {
             layout.addView(text(
                     "خصائص الاحتفاظ بالماء في التربة: غير مدخلة",
