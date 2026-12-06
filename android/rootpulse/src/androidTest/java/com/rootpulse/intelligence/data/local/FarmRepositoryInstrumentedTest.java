@@ -68,6 +68,14 @@ public class FarmRepositoryInstrumentedTest {
         assertEquals(15.3694, loaded.getLatitude(), 0.000001);
         assertEquals(0.30, loaded.getFieldCapacity(), 0.000001);
         assertEquals(0.15, loaded.getWiltingPoint(), 0.000001);
+        assertEquals(
+                "USER_ENTERED_UNVERIFIED",
+                loaded.getSoilParameterQuality()
+        );
+        assertEquals(
+                "Soil report SOIL-001; user-entered and not independently verified",
+                loaded.getSoilParameterSource()
+        );
         assertEquals(2.5, loaded.getFlowRateM3PerHour(), 0.000001);
     }
 
@@ -101,6 +109,43 @@ public class FarmRepositoryInstrumentedTest {
         assertNull(loaded.getWiltingPoint());
         assertNull(loaded.getFlowRateM3PerHour());
         assertNull(loaded.getApplicationEfficiency());
+    }
+
+    @Test
+    public void migratesVersionOneDatabaseWithSoilProvenanceColumns() {
+        android.database.sqlite.SQLiteDatabase legacy =
+                android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+                        context.getDatabasePath(FarmDatabaseHelper.DATABASE_NAME),
+                        null
+                );
+        legacy.execSQL(
+                "CREATE TABLE " + FarmDatabaseHelper.TABLE_FARMS
+                        + " (farm_id TEXT PRIMARY KEY NOT NULL)"
+        );
+        legacy.setVersion(1);
+        legacy.close();
+
+        FarmDatabaseHelper upgraded = new FarmDatabaseHelper(context);
+        android.database.sqlite.SQLiteDatabase database =
+                upgraded.getWritableDatabase();
+
+        boolean hasSource = false;
+        boolean hasQuality = false;
+        try (android.database.Cursor cursor =
+                     database.rawQuery(
+                             "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")",
+                             null
+                     )) {
+            int nameIndex = cursor.getColumnIndexOrThrow("name");
+            while (cursor.moveToNext()) {
+                String column = cursor.getString(nameIndex);
+                hasSource |= FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE.equals(column);
+                hasQuality |= FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY.equals(column);
+            }
+        }
+        assertTrue(hasSource);
+        assertTrue(hasQuality);
+        upgraded.close();
     }
 
     @Test
