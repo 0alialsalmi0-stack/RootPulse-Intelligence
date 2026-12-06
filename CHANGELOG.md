@@ -153,3 +153,39 @@ Status: Implemented on the development branch; live remote-data verification pen
 #### Verification
 
 Automated unit/API/processor tests and a live CHIRPS v3 COG integration run are pending on GitHub Actions. A successful point test does not establish regional or field-level accuracy.
+
+
+### Step 10 — FAO56 Revised 2025 Agronomic References and Resolvers
+
+Date: 2026-12-06
+
+Status: Implemented on the development branch; automated verification pending.
+
+#### Added
+
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/science/CropCoefficientResolver.java`
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/science/DepletionFractionResolver.java`
+- `android/rootpulse/src/test/java/com/rootpulse/intelligence/science/CropCoefficientResolverTest.java`
+- `android/rootpulse/src/test/java/com/rootpulse/intelligence/science/DepletionFractionResolverTest.java`
+- `backend/chirps/tests/test_agronomic_reference_catalog.py`
+- `docs/STEP_10_FAO56_2025_AGRONOMY_AR.md`
+
+#### Updated
+
+- `android/rootpulse/src/main/assets/crop_reference_catalog.json`
+- `android/rootpulse/src/main/assets/data_source_registry_hadramout.json`
+- `android/rootpulse/src/main/java/com/rootpulse/intelligence/data/reference/CropReferenceCatalog.java`
+- `android/rootpulse/src/test/java/com/rootpulse/intelligence/data/reference/CropReferenceCatalogTest.java`
+- `docs/CROP_REFERENCE_MATRIX.md`
+
+#### Scientific changes
+
+- Updated directly matched crop coefficients and root-depth/p references to FAO56 revised edition 2025.
+- Added management-specific Kc scenarios for orchard crops; no universal orchard coefficient is assigned.
+- Added explicit scenario selection and climate correction for Kc_mid/Kc_end.
+- Added ETc-dependent p adjustment with FAO bounds.
+- Kept the catalog reference-only and not locally calibrated.
+
+#### Verification
+
+Java unit tests and Python catalog-integrity tests are pending on GitHub Actions. No field validation is claimed.
