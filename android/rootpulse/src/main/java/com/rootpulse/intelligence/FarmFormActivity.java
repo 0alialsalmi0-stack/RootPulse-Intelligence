@@ -9,8 +9,20 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog.CropReferenceRecord;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -28,7 +40,8 @@ public final class FarmFormActivity extends Activity {
 
     private EditText nameField;
     private EditText areaField;
-    private EditText cropCodeField;
+    private Spinner cropSpinner;
+    private List<CropReferenceRecord> cropOptions;
     private EditText cultivarField;
     private EditText plantingDateField;
     private EditText latitudeField;
@@ -48,7 +61,14 @@ public final class FarmFormActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         repository = new FarmRepository(this);
-        setContentView(createForm());
+        try {
+            setContentView(createForm());
+        } catch (RuntimeException ex) {
+            Toast.makeText(this,
+                    "تعذر تحميل دليل المحاصيل المرجعي. لم يتم حفظ أي بيانات.",
+                    Toast.LENGTH_LONG).show();
+            finish();
+        }
     }
 
     @Override
@@ -81,8 +101,7 @@ public final class FarmFormActivity extends Activity {
 
         nameField = addField(page, "اسم المزرعة *", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
         areaField = addField(page, "المساحة (هكتار) *", "مثال: 1.5", decimalInput());
-        cropCodeField = addField(page, "رمز المحصول *", "مثال: DATE_PALM أو TOMATO", InputType.TYPE_CLASS_TEXT);
-        cropCodeField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        addCropSelector(page);
         cultivarField = addField(page, "الصنف الزراعي (اختياري)", "اسم الصنف إن كان معروفاً", InputType.TYPE_CLASS_TEXT);
         plantingDateField = addField(page, "تاريخ الزراعة (اختياري)", "YYYY-MM-DD", InputType.TYPE_CLASS_TEXT);
         plantingDateField.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -129,10 +148,75 @@ public final class FarmFormActivity extends Activity {
         return scroll;
     }
 
+    private void addCropSelector(LinearLayout parent) {
+        TextView label = text("المحصول *", 14, COLOR_TEXT, true);
+        label.setPadding(0, dp(10), 0, dp(5));
+        parent.addView(label);
+
+        CropReferenceCatalog catalog;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(
+                        getAssets().open("crop_reference_catalog.json"),
+                        StandardCharsets.UTF_8
+                )
+        )) {
+            StringBuilder json = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                json.append(line);
+            }
+            catalog = CropReferenceCatalog.fromJson(json.toString());
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new IllegalStateException(
+                    "Unable to load the bundled crop reference catalog.", ex
+            );
+        }
+
+        cropOptions = new ArrayList<>(catalog.getCrops().values());
+        if (cropOptions.isEmpty()) {
+            throw new IllegalStateException("The crop catalog contains no crops.");
+        }
+
+        List<String> labels = new ArrayList<>();
+        for (CropReferenceRecord crop : cropOptions) {
+            labels.add(crop.getNameArabic() + " — " + crop.getNameEnglish()
+                    + " (" + crop.getCode() + ")");
+        }
+
+        cropSpinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                labels
+        );
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+        cropSpinner.setAdapter(adapter);
+        cropSpinner.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        parent.addView(cropSpinner);
+
+        TextView note = text(
+                "اختيار المحصول يحدد مرجع المحصول فقط؛ ولا يعني أن معاملاته مكتملة أو معتمدة محليًا.",
+                12, COLOR_MUTED, false
+        );
+        note.setPadding(0, dp(5), 0, 0);
+        parent.addView(note);
+    }
+
+    private String selectedCropCode() {
+        if (cropSpinner == null || cropOptions == null
+                || cropSpinner.getSelectedItemPosition() < 0
+                || cropSpinner.getSelectedItemPosition() >= cropOptions.size()) {
+            throw new IllegalArgumentException("اختر محصولًا من القائمة المرجعية.");
+        }
+        return cropOptions.get(cropSpinner.getSelectedItemPosition()).getCode();
+    }
+
     private void saveFarm() {
         try {
             String name = requiredText(nameField, "اسم المزرعة");
-            String cropCode = requiredText(cropCodeField, "رمز المحصول");
+            String cropCode = selectedCropCode();
             double area = requiredNumber(areaField, "المساحة");
 
             Double latitude = optionalNumber(latitudeField, "خط العرض");
