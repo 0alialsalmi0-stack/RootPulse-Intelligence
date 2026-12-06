@@ -169,9 +169,27 @@ public final class FarmFormActivity extends Activity {
             List<CropReferenceCatalog.CropReferenceRecord> crops =
                     new ArrayList<>(catalog.getCrops().values());
 
-            crops.sort(Comparator.comparing(
-                    CropReferenceCatalog.CropReferenceRecord::getNameArabic
-            ));
+            java.util.Collections.sort(
+                    crops,
+                    new java.util.Comparator<CropReferenceCatalog.CropReferenceRecord>() {
+                        @Override
+                        public int compare(
+                                CropReferenceCatalog.CropReferenceRecord first,
+                                CropReferenceCatalog.CropReferenceRecord second
+                        ) {
+                            String firstName = first.getNameArabic();
+                            String secondName = second.getNameArabic();
+
+                            if (firstName == null) {
+                                return secondName == null ? 0 : 1;
+                            }
+                            if (secondName == null) {
+                                return -1;
+                            }
+                            return firstName.compareToIgnoreCase(secondName);
+                        }
+                    }
+            );
 
             for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
                 labels.add(crop.getNameArabic() + " — " + crop.getNameEnglish());
