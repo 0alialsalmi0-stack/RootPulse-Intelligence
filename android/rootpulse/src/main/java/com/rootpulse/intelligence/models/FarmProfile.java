@@ -199,7 +199,7 @@ public final class FarmProfile {
             Double value,
             String label
     ) {
-        if (value != null && (!finite(value) || value <= 0.0)) {
+        if (value != null && (!finite(value) || value <= 0.0 || value > 1000000.0)) {
             throw new IllegalArgumentException(
                     label + " must be positive when supplied."
             );
