@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "catalog_id": "ROOTPULSE_DATA_SOURCE_REGISTRY",
   "region_of_interest": "Hadramout Governorate, Yemen",
-  "status": "SOURCE_REGISTRY_WITH_COPERNICUS_STAC_METADATA_CONNECTOR; NOT_ALL_LAYERS_DOWNLOADED_OR_FIELD_VALIDATED",
+  "status": "CHIRPS_V3_FINAL_REMOTE_COG_AND_COPERNICUS_STAC_CONNECTORS_IMPLEMENTED; LIVE_SOURCE_AND_FIELD_VALIDATION_PENDING",
   "policy": {
     "no_silent_substitution": true,
     "preserve_native_resolution": true,
@@ -236,6 +236,48 @@
         "Sentinel-2 indices require surface-reflectance data, cloud/shadow masking, and pixel-quality controls",
         "Sentinel-1 backscatter is affected by roughness, vegetation, geometry, and processing; it is not direct root-zone soil moisture",
         "No vegetation or moisture index may be converted directly into irrigation volume without validated calibration"
+      ]
+    },
+    {
+      "id": "CHIRPS_V3_DAILY_FINAL_COG",
+      "provider": "Climate Hazards Center, UC Santa Barbara",
+      "data": [
+        "daily precipitation totals derived from CHIRPS v3 pentadal totals",
+        "rnl daily allocation using ERA5",
+        "sat daily allocation using NASA IMERG Late V07"
+      ],
+      "spatial_resolution_m": "0.05 degree output grid; daily disaggregation inputs are coarser (ERA5 approximately 0.25 degree for rnl; IMERG approximately 0.1 degree for sat) and resampled to the CHIRPS3 grid",
+      "temporal_coverage": "1981 onward for rnl; 1998 onward for sat; verify publication availability for each requested date",
+      "access": "Direct final COGs with HTTP range reads; daily/final/{rnl|sat}/cogs/{year}/",
+      "url": "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/final/",
+      "documentation_url": "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/readme.txt",
+      "license_or_terms": "Public domain / CC BY 4.0; cite the CHIRPS v3 dataset and retain source product/version metadata",
+      "limitations": [
+        "CHIRPS v3 is fundamentally a pentadal and monthly product; daily values are disaggregated from pentadal totals",
+        "rnl and sat share pentadal totals but differ in within-pentad daily allocation",
+        "Daily values are not independent daily station-blended observations",
+        "Daily date labels follow a UTC disaggregation convention; contributing station observation windows may differ",
+        "0.05 degree output grid must not be interpreted as 0.05 degree native information in ERA5 or IMERG disaggregation inputs",
+        "Prefer pentadal or monthly totals where scientifically appropriate; test rnl/sat sensitivity for daily timing analyses",
+        "Preliminary COG product is not yet exposed by the RootPulse API; this integration supports final only"
+      ]
+    },
+    {
+      "id": "CHIRPS_CLIMATESERV_V2",
+      "provider": "ClimateSERV / SERVIR",
+      "data": [
+        "CHIRPS v2 lineage daily rainfall endpoint"
+      ],
+      "spatial_resolution_m": "Approximately 0.05 degree source grid",
+      "temporal_coverage": "CHIRPS v2 production continues through December 2026; endpoint lineage and actual response availability must be checked",
+      "access": "ClimateSERV API adapter; retained as a separate legacy provider",
+      "url": "https://climateserv.servirglobal.net/",
+      "license_or_terms": "Follow CHIRPS v2 attribution and ClimateSERV terms",
+      "limitations": [
+        "Existing ClimateSERV adapter lineage is CHIRPS v2.0 and must not be labelled CHIRPS v3",
+        "CHIRPS v2 is scheduled to end after December 2026",
+        "Do not silently substitute this source for direct CHIRPS v3 COG data",
+        "Do not merge provider series without an explicit harmonization and validation protocol"
       ]
     }
   ],
