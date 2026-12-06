@@ -36,6 +36,7 @@ public final class FarmFormActivity extends Activity {
     private EditText soilTypeField;
     private EditText fieldCapacityField;
     private EditText wiltingPointField;
+    private EditText soilParameterSourceField;
     private EditText irrigationMethodField;
     private EditText flowRateField;
     private EditText efficiencyField;
@@ -94,6 +95,12 @@ public final class FarmFormActivity extends Activity {
         soilTypeField = addField(page, "نوع التربة", "مثال: Sandy loam", InputType.TYPE_CLASS_TEXT);
         fieldCapacityField = addField(page, "السعة الحقلية FC (m³/m³)", "قيمة تحليل أو قياس موثوق", decimalInput());
         wiltingPointField = addField(page, "نقطة الذبول WP (m³/m³)", "قيمة تحليل أو قياس موثوق", decimalInput());
+        soilParameterSourceField = addField(
+                page,
+                "مصدر قيم FC وWP",
+                "مثال: رقم تقرير المختبر أو وصف القياس",
+                InputType.TYPE_CLASS_TEXT
+        );
 
         addSection(page, "نظام الري (اختياري)");
         irrigationMethodField = addField(page, "طريقة الري", "تنقيط، غمر، رش...", InputType.TYPE_CLASS_TEXT);
@@ -164,6 +171,7 @@ public final class FarmFormActivity extends Activity {
                     value(soilTypeField),
                     fieldCapacity,
                     wiltingPoint,
+                    value(soilParameterSourceField),
                     value(irrigationMethodField),
                     flowRate,
                     efficiency,
