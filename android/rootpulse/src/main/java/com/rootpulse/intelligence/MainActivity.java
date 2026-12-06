@@ -1,20 +1,24 @@
 package com.rootpulse.intelligence;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.models.FarmProfile;
+
+import java.util.List;
+
 /**
- * Initial Arabic-first entry screen for RootPulse Intelligence.
- *
- * This screen deliberately reports implementation status instead of presenting
- * unconnected or estimated values as live farm recommendations.
+ * Arabic-first RootPulse home screen with local farm list.
  */
 public final class MainActivity extends Activity {
 
@@ -24,13 +28,32 @@ public final class MainActivity extends Activity {
     private static final int COLOR_MUTED = Color.rgb(102, 113, 106);
     private static final int COLOR_CARD = Color.WHITE;
 
+    private FarmRepository farmRepository;
+    private LinearLayout farmListContainer;
+    private TextView emptyState;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(COLOR_PRIMARY);
         getWindow().setNavigationBarColor(Color.rgb(22, 64, 47));
-        getWindow().getDecorView().setSystemUiVisibility(0);
         setContentView(createContentView());
+        farmRepository = new FarmRepository(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshFarmList();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (farmRepository != null) {
+            farmRepository.close();
+            farmRepository = null;
+        }
+        super.onDestroy();
     }
 
     private View createContentView() {
@@ -45,7 +68,6 @@ public final class MainActivity extends Activity {
         scrollView.addView(page);
 
         TextView brand = text("RootPulse Intelligence", 14, COLOR_PRIMARY, true);
-        brand.setGravity(Gravity.RIGHT);
         page.addView(brand);
 
         TextView title = text("نبض الجذور", 30, COLOR_TEXT, true);
@@ -53,42 +75,56 @@ public final class MainActivity extends Activity {
         page.addView(title);
 
         TextView subtitle = text(
-                "منصة ذكية لدعم إدارة المياه والري الزراعي في حضرموت",
+                "إدارة المزارع والمياه والري الزراعي في حضرموت",
                 15, COLOR_MUTED, false);
-        subtitle.setPadding(0, 0, 0, dp(20));
+        subtitle.setPadding(0, 0, 0, dp(18));
         page.addView(subtitle);
 
         LinearLayout statusCard = card();
-        statusCard.addView(text("حالة الإصدار", 14, COLOR_MUTED, true));
-        TextView status = text("النسخة التأسيسية للتطبيق", 19, COLOR_PRIMARY, true);
+        statusCard.addView(text("حالة النظام", 14, COLOR_MUTED, true));
+        TextView status = text("نسخة تطوير — إدارة المزارع تعمل دون اتصال", 16, COLOR_PRIMARY, true);
         status.setPadding(0, dp(8), 0, dp(4));
         statusCard.addView(status);
         statusCard.addView(text(
-                "تم تجهيز واجهة Android مستقلة كبداية لربط المحرك العلمي ومصادر البيانات.",
-                14, COLOR_TEXT, false));
+                "يمكنك حفظ بيانات المزرعة محلياً. لم يتم تفعيل توصيات الري التشغيلية بعد.",
+                13, COLOR_TEXT, false));
         page.addView(statusCard);
 
-        page.addView(sectionTitle("مكونات المنصة"));
+        TextView farmsTitle = text("مزارعي", 21, COLOR_TEXT, true);
+        farmsTitle.setPadding(0, dp(24), 0, dp(10));
+        page.addView(farmsTitle);
 
-        addFeatureCard(page, "المحرك الزراعي",
-                "توجد مكونات علمية لحساب البخر-نتح واحتياجات المحاصيل وميزان مياه منطقة الجذور. لم تُربط بعد بواجهة تشغيل المزرعة.");
+        Button addFarm = new Button(this);
+        addFarm.setText("إضافة مزرعة جديدة");
+        addFarm.setTextSize(15);
+        addFarm.setTextColor(Color.WHITE);
+        addFarm.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(COLOR_PRIMARY)
+        );
+        addFarm.setOnClickListener(v ->
+                startActivity(new Intent(this, FarmFormActivity.class))
+        );
+        page.addView(addFarm);
 
-        addFeatureCard(page, "بيانات حضرموت",
-                "تتضمن المستودعات بيانات مرجعية للمحاصيل والتربة والري والمناطق الزراعية. البيانات المرجعية ليست بديلاً عن القياسات الحقلية.");
+        emptyState = text(
+                "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء.",
+                14, COLOR_MUTED, false);
+        emptyState.setPadding(0, dp(18), 0, dp(8));
+        page.addView(emptyState);
 
-        addFeatureCard(page, "الطقس والاستشعار عن بُعد",
-                "توجد موصلات برمجية لمصادر طقس وبيانات بيئية. لم يتم تفعيل المزامنة الحية داخل هذه الشاشة بعد.");
+        farmListContainer = new LinearLayout(this);
+        farmListContainer.setOrientation(LinearLayout.VERTICAL);
+        farmListContainer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        farmListContainer.setPadding(0, dp(10), 0, 0);
+        page.addView(farmListContainer);
 
-        addFeatureCard(page, "إدارة المزرعة",
-                "سيتم بناء ملف مستقل لكل مزرعة لربط الموقع والمحصول والتربة ومصدر المياه وسجل الري.");
+        TextView note = text(
+                "البيانات الاختيارية التي لم تدخلها ستبقى غير معروفة؛ لا يستبدل التطبيق القيم المفقودة بتخمينات.",
+                12, COLOR_MUTED, false);
+        note.setPadding(dp(4), dp(22), dp(4), 0);
+        page.addView(note);
 
-        TextView notice = text(
-                "تنبيه: هذه نسخة تطوير أولية. لا تعرض حالياً توصيات ري تشغيلية، ولا ينبغي استخدامها لتحديد كمية أو مدة تشغيل المضخة.",
-                13, COLOR_MUTED, false);
-        notice.setPadding(dp(4), dp(12), dp(4), 0);
-        page.addView(notice);
-
-        TextView footer = text("الإصدار 0.1.0 • قيد التطوير", 12, COLOR_MUTED, false);
+        TextView footer = text("الإصدار 0.2.0 • قيد التطوير", 12, COLOR_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(24), 0, 0);
         page.addView(footer);
@@ -96,19 +132,56 @@ public final class MainActivity extends Activity {
         return scrollView;
     }
 
-    private void addFeatureCard(LinearLayout parent, String heading, String description) {
-        LinearLayout feature = card();
-        feature.addView(text(heading, 17, COLOR_PRIMARY, true));
-        TextView body = text(description, 14, COLOR_TEXT, false);
-        body.setPadding(0, dp(7), 0, 0);
-        feature.addView(body);
-        parent.addView(feature);
+    private void refreshFarmList() {
+        if (farmRepository == null || farmListContainer == null) {
+            return;
+        }
+        farmListContainer.removeAllViews();
+        List<FarmProfile> farms = farmRepository.getAll();
+        emptyState.setVisibility(farms.isEmpty() ? View.VISIBLE : View.GONE);
+
+        for (FarmProfile farm : farms) {
+            farmListContainer.addView(createFarmCard(farm));
+        }
     }
 
-    private TextView sectionTitle(String value) {
-        TextView view = text(value, 19, COLOR_TEXT, true);
-        view.setPadding(0, dp(22), 0, dp(10));
-        return view;
+    private View createFarmCard(FarmProfile farm) {
+        LinearLayout layout = card();
+        layout.addView(text(farm.getName(), 18, COLOR_PRIMARY, true));
+
+        TextView crop = text(
+                "المحصول: " + farm.getCropCode()
+                        + (farm.getCultivar().isEmpty() ? "" : " — " + farm.getCultivar()),
+                14, COLOR_TEXT, false);
+        crop.setPadding(0, dp(7), 0, 0);
+        layout.addView(crop);
+
+        layout.addView(text(
+                "المساحة: " + farm.getAreaHectares() + " هكتار",
+                14, COLOR_TEXT, false));
+
+        String location = farm.getLatitude() == null
+                ? "الموقع: غير محدد"
+                : "الموقع: " + farm.getLatitude() + ", " + farm.getLongitude();
+        layout.addView(text(location, 13, COLOR_MUTED, false));
+
+        if (farm.getFieldCapacity() != null) {
+            layout.addView(text(
+                    "FC: " + farm.getFieldCapacity()
+                            + " • WP: " + farm.getWiltingPoint(),
+                    13, COLOR_MUTED, false));
+        } else {
+            layout.addView(text(
+                    "خصائص الاحتفاظ بالماء في التربة: غير مدخلة",
+                    13, COLOR_MUTED, false));
+        }
+
+        if (farm.getFlowRateM3PerHour() != null) {
+            layout.addView(text(
+                    "التدفق: " + farm.getFlowRateM3PerHour() + " م³/ساعة",
+                    13, COLOR_MUTED, false));
+        }
+        return layout;
     }
 
     private LinearLayout card() {
