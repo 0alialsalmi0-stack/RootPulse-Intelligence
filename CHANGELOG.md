@@ -213,7 +213,7 @@ Evidence: `docs/validation/REMOTE_SENSING_LIVE_VALIDATION_2026-12-06_AR.md`.
 
 Date: 2026-12-06
 
-Status: Implemented on the development branch; Android unit and emulator verification pending.
+Status: Implemented on the development branch. Java unit tests, APK build, and Gradle verification passed on 2026-12-06; emulator instrumentation tests are running.
 
 #### Added
 
@@ -231,6 +231,7 @@ Status: Implemented on the development branch; Android unit and emulator verific
 - `android/rootpulse/src/main/AndroidManifest.xml`
 - `android/rootpulse/build.gradle.kts`
 - `.github/workflows/android-tests.yml`
+- `gradle.properties`
 
 #### Technical changes
 
@@ -245,4 +246,8 @@ Status: Implemented on the development branch; Android unit and emulator verific
 
 #### Verification
 
-GitHub Actions is running Java unit tests, Android emulator SQLite instrumentation tests, APK build, and Gradle checks. Do not treat this stage as verified until all steps pass.
+- Java unit tests: passed.
+- Debug APK build: passed.
+- Gradle verification: passed after enabling AndroidX.
+- APK artifact uploaded as `rootpulse-debug-apk` from run 47607894785.
+- Android emulator SQLite instrumentation tests: running; final status pending.
