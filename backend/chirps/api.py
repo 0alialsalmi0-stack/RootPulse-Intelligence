@@ -410,3 +410,79 @@ async def get_open_meteo_rainfall(
                 "detail": "Rainfall provider request failed.",
             },
         ) from exc
+
+
+# Copernicus satellite acquisition catalogue.
+# This endpoint returns STAC metadata only; raster processing is separate.
+from typing import Literal
+
+from copernicus_stac import (
+    CopernicusStacError,
+    search_items as search_copernicus_items,
+)
+
+
+class EarthObservationSearchRequest(BaseModel):
+    """Validated request for satellite acquisition discovery."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    intersects: dict
+    start_datetime: str = Field(min_length=20, max_length=40)
+    end_datetime: str = Field(min_length=20, max_length=40)
+    collection: Literal["sentinel-2-l2a", "sentinel-1-grd"] = "sentinel-2-l2a"
+    limit: int = Field(default=20, ge=1, le=50)
+    cloud_cover_max: float | None = Field(default=None, ge=0, le=100)
+
+
+@app.post(
+    "/v1/earth-observation/search",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def search_earth_observation(
+    payload: EarthObservationSearchRequest,
+    request: Request,
+):
+    """Discover Sentinel acquisitions intersecting a farm/area geometry."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            search_copernicus_items,
+            payload.intersects,
+            payload.start_datetime,
+            payload.end_datetime,
+            payload.collection,
+            payload.limit,
+            payload.cloud_cover_max,
+        )
+        return {
+            "request_id": request_id,
+            "source_id": "copernicus_dataspace_stac",
+            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+            "data": result,
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_earth_observation_query",
+                "detail": str(exc),
+            },
+        ) from exc
+    except CopernicusStacError as exc:
+        logger.warning(
+            "Copernicus STAC failure request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "copernicus_catalogue_unavailable",
+                "detail": "Copernicus STAC did not return valid catalogue metadata.",
+            },
+        ) from exc
