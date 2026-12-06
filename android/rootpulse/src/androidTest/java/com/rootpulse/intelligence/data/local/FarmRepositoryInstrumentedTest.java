@@ -1,0 +1,127 @@
+package com.rootpulse.intelligence.data.local;
+
+import android.content.Context;
+
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import com.rootpulse.intelligence.models.FarmProfile;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class FarmRepositoryInstrumentedTest {
+
+    private Context context;
+    private FarmRepository repository;
+
+    @Before
+    public void setUp() {
+        context = ApplicationProvider.getApplicationContext();
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+        repository = new FarmRepository(context);
+    }
+
+    @After
+    public void tearDown() {
+        if (repository != null) {
+            repository.close();
+        }
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @Test
+    public void savesAndReadsFarmProfileWithoutNetwork() {
+        FarmProfile farm = FarmProfile.create(
+                "Offline farm",
+                15.3694,
+                49.1659,
+                1.25,
+                "DATE_PALM",
+                "Barhi",
+                "2025-08-01",
+                "Sandy loam",
+                0.30,
+                0.15,
+                "DRIP",
+                2.5,
+                0.85,
+                FarmProfile.LOCATION_MANUAL
+        );
+
+        String farmId = repository.insert(farm);
+        FarmProfile loaded = repository.getById(farmId);
+
+        assertNotNull(loaded);
+        assertEquals(farm.getFarmId(), loaded.getFarmId());
+        assertEquals("Offline farm", loaded.getName());
+        assertEquals("DATE_PALM", loaded.getCropCode());
+        assertEquals(1.25, loaded.getAreaHectares(), 0.000001);
+        assertEquals(15.3694, loaded.getLatitude(), 0.000001);
+        assertEquals(0.30, loaded.getFieldCapacity(), 0.000001);
+        assertEquals(0.15, loaded.getWiltingPoint(), 0.000001);
+        assertEquals(2.5, loaded.getFlowRateM3PerHour(), 0.000001);
+    }
+
+    @Test
+    public void preservesUnknownOptionalParametersAsNull() {
+        FarmProfile farm = FarmProfile.create(
+                "Unknown soil farm",
+                null,
+                null,
+                0.75,
+                "TOMATO",
+                "",
+                "",
+                "",
+                null,
+                null,
+                "",
+                null,
+                null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+
+        repository.insert(farm);
+        FarmProfile loaded = repository.getById(farm.getFarmId());
+
+        assertNotNull(loaded);
+        assertNull(loaded.getLatitude());
+        assertNull(loaded.getLongitude());
+        assertNull(loaded.getFieldCapacity());
+        assertNull(loaded.getWiltingPoint());
+        assertNull(loaded.getFlowRateM3PerHour());
+        assertNull(loaded.getApplicationEfficiency());
+    }
+
+    @Test
+    public void listsAndDeletesFarmProfiles() {
+        FarmProfile first = FarmProfile.create(
+                "First", null, null, 1.0, "MAIZE",
+                "", "", "", null, null, "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        FarmProfile second = FarmProfile.create(
+                "Second", null, null, 2.0, "WHEAT_SPRING",
+                "", "", "", null, null, "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+
+        repository.insert(first);
+        repository.insert(second);
+
+        List<FarmProfile> all = repository.getAll();
+        assertEquals(2, all.size());
+
+        assertEquals(1, repository.delete(first.getFarmId()));
+        assertNull(repository.getById(first.getFarmId()));
+        assertEquals(1, repository.getAll().size());
+    }
+}
