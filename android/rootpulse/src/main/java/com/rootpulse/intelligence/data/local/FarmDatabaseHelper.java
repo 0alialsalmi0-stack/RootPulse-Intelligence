@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 3;
+    public static final int DATABASE_VERSION = 4;
 
     public static final String TABLE_FARMS = "farm_profiles";
     public static final String COL_FARM_ID = "farm_id";
@@ -48,6 +48,17 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_PLOT_EFFICIENCY = "plot_application_efficiency";
     public static final String COL_PLOT_CREATED_AT = "plot_created_at_epoch_ms";
     public static final String COL_UPDATED_AT = "updated_at_epoch_ms";
+
+    public static final String TABLE_OPERATIONS = "farm_operations";
+    public static final String COL_OPERATION_ID = "operation_id";
+    public static final String COL_OPERATION_FARM_ID = "farm_id";
+    public static final String COL_OPERATION_TYPE = "operation_type";
+    public static final String COL_OPERATION_OCCURRED_AT = "occurred_at_epoch_ms";
+    public static final String COL_OPERATION_WATER_DEPTH_MM = "water_depth_mm";
+    public static final String COL_OPERATION_QUANTITY_BASIS = "quantity_basis";
+    public static final String COL_OPERATION_SOURCE = "source_description";
+    public static final String COL_OPERATION_NOTES = "notes";
+    public static final String COL_OPERATION_CREATED_AT = "created_at_epoch_ms";
 
     public FarmDatabaseHelper(Context context) {
         super(context.getApplicationContext(), DATABASE_NAME, null, DATABASE_VERSION);
@@ -101,6 +112,51 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX idx_farm_profiles_crop ON "
                 + TABLE_FARMS + "(" + COL_CROP_CODE + ")");
         createPlotsTable(db);
+        createOperationsTable(db);
+    }
+
+    private static void createOperationsTable(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE IF NOT EXISTS " + TABLE_OPERATIONS + " ("
+                        + COL_OPERATION_ID + " TEXT PRIMARY KEY NOT NULL, "
+                        + COL_OPERATION_FARM_ID + " TEXT NOT NULL, "
+                        + COL_OPERATION_TYPE + " TEXT NOT NULL, "
+                        + COL_OPERATION_OCCURRED_AT + " INTEGER NOT NULL, "
+                        + COL_OPERATION_WATER_DEPTH_MM + " REAL NULL, "
+                        + COL_OPERATION_QUANTITY_BASIS + " TEXT NOT NULL, "
+                        + COL_OPERATION_SOURCE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_OPERATION_NOTES + " TEXT NOT NULL DEFAULT '', "
+                        + COL_OPERATION_CREATED_AT + " INTEGER NOT NULL, "
+                        + "CHECK (" + COL_OPERATION_TYPE
+                        + " IN ('IRRIGATION', 'OBSERVED_RAINFALL', 'FIELD_OBSERVATION')), "
+                        + "CHECK (" + COL_OPERATION_WATER_DEPTH_MM
+                        + " IS NULL OR (" + COL_OPERATION_WATER_DEPTH_MM
+                        + " > 0 AND " + COL_OPERATION_WATER_DEPTH_MM + " <= 10000)), "
+                        + "CHECK (" + COL_OPERATION_QUANTITY_BASIS
+                        + " IN ('MEASURED', 'ESTIMATED', 'NOT_QUANTIFIED')), "
+                        + "CHECK (" + COL_OPERATION_TYPE + " != 'FIELD_OBSERVATION' OR ("
+                        + COL_OPERATION_WATER_DEPTH_MM + " IS NULL AND "
+                        + COL_OPERATION_QUANTITY_BASIS + " = 'NOT_QUANTIFIED' AND "
+                        + "length(trim(" + COL_OPERATION_NOTES + ")) > 0)), "
+                        + "CHECK (" + COL_OPERATION_TYPE + " != 'OBSERVED_RAINFALL' OR ("
+                        + COL_OPERATION_WATER_DEPTH_MM + " IS NOT NULL AND "
+                        + COL_OPERATION_QUANTITY_BASIS
+                        + " IN ('MEASURED', 'ESTIMATED') AND "
+                        + "length(trim(" + COL_OPERATION_SOURCE + ")) > 0)), "
+                        + "CHECK (" + COL_OPERATION_TYPE + " != 'IRRIGATION' OR (("
+                        + COL_OPERATION_WATER_DEPTH_MM + " IS NULL AND "
+                        + COL_OPERATION_QUANTITY_BASIS + " = 'NOT_QUANTIFIED') OR ("
+                        + COL_OPERATION_WATER_DEPTH_MM + " IS NOT NULL AND "
+                        + COL_OPERATION_QUANTITY_BASIS
+                        + " IN ('MEASURED', 'ESTIMATED') AND "
+                        + "length(trim(" + COL_OPERATION_SOURCE + ")) > 0))), "
+                        + "FOREIGN KEY (" + COL_OPERATION_FARM_ID + ") REFERENCES "
+                        + TABLE_FARMS + "(" + COL_FARM_ID + ") ON DELETE CASCADE"
+                        + ")"
+        );
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_operations_parent_date ON "
+                + TABLE_OPERATIONS + "(" + COL_OPERATION_FARM_ID + ", "
+                + COL_OPERATION_OCCURRED_AT + " DESC)");
     }
 
     private static void createPlotsTable(SQLiteDatabase db) {
@@ -163,7 +219,10 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 3) {
             createPlotsTable(db);
         }
-        if (newVersion > 3) {
+        if (oldVersion < 4) {
+            createOperationsTable(db);
+        }
+        if (newVersion > 4) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion
