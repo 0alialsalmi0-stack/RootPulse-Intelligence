@@ -54,7 +54,7 @@ public class FarmOperationTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void rejectsForecastLikeFieldNoteAsRainfallMeasurement() {
+    public void requiresSourceForObservedRainfall() {
         FarmOperation.create(
                 "farm-1", FarmOperation.Type.OBSERVED_RAINFALL,
                 1765000000000L, 5.0,
