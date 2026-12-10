@@ -1,13 +1,16 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 
 import api
+from irrigation_advisory import create_evidence_attestation
 
 
-client = TestClient(api.app)
+SECRET = "rootpulse-api-test-signing-secret-32-bytes"
 
 
 def advisory_payload():
-    return {
+    payload = {
         "et0_mm_day": 5.0,
         "kc": 1.0,
         "p_at_et0_5": 0.5,
@@ -16,7 +19,7 @@ def advisory_payload():
         "effective_root_depth_m": 0.8,
         "effective_soil_depth_m": 1.0,
         "field_area_ha": 1.0,
-        "previous_depletion_mm": 35.0,
+        "previous_depletion_mm": 55.0,
         "effective_rainfall_mm": 0.0,
         "net_irrigation_applied_mm": 0.0,
         "application_efficiency": 0.85,
@@ -52,12 +55,22 @@ def advisory_payload():
             "drainage": "field_drainage_assessment_001",
         },
     }
+    now = datetime.now(timezone.utc)
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-api-test",
+        issued_at_utc=now.isoformat(),
+        expires_at_utc=(now + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
+    return payload
 
 
-def test_daily_advisory_api_returns_instruction_only_with_validated_evidence(monkeypatch):
+def test_daily_advisory_api_returns_instruction_only_with_validated_and_signed_evidence(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
-    response = client.post(
+    response = TestClient(api.app).post(
         "/v1/agronomy/irrigation-advisory/daily",
         json=advisory_payload(),
     )
@@ -69,11 +82,12 @@ def test_daily_advisory_api_returns_instruction_only_with_validated_evidence(mon
 
 
 def test_daily_advisory_api_blocks_forecast_et0(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
     payload = advisory_payload()
     payload["evidence_quality"]["et0"] = "ESTIMATED"
-    response = client.post(
+    response = TestClient(api.app).post(
         "/v1/agronomy/irrigation-advisory/daily",
         json=payload,
     )
@@ -85,11 +99,12 @@ def test_daily_advisory_api_blocks_forecast_et0(monkeypatch):
 
 
 def test_daily_advisory_api_rejects_root_depth_beyond_soil_depth(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
     payload = advisory_payload()
     payload["effective_root_depth_m"] = 1.5
-    response = client.post(
+    response = TestClient(api.app).post(
         "/v1/agronomy/irrigation-advisory/daily",
         json=payload,
     )
@@ -97,11 +112,12 @@ def test_daily_advisory_api_rejects_root_depth_beyond_soil_depth(monkeypatch):
 
 
 def test_daily_advisory_api_rejects_unexpected_fields(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
     payload = advisory_payload()
     payload["guess_efficiency"] = 0.9
-    response = client.post(
+    response = TestClient(api.app).post(
         "/v1/agronomy/irrigation-advisory/daily",
         json=payload,
     )
