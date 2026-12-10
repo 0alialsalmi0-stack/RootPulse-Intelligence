@@ -1,0 +1,152 @@
+import pytest
+
+from irrigation_advisory import (
+    IrrigationAdvisoryError,
+    calculate_daily_irrigation_advisory,
+)
+
+
+def valid_payload():
+    return {
+        "et0_mm_day": 5.0,
+        "kc": 1.0,
+        "p_at_et0_5": 0.5,
+        "field_capacity": 0.30,
+        "wilting_point": 0.15,
+        "effective_root_depth_m": 0.8,
+        "effective_soil_depth_m": 1.0,
+        "field_area_ha": 1.0,
+        "previous_depletion_mm": 35.0,
+        "effective_rainfall_mm": 0.0,
+        "net_irrigation_applied_mm": 0.0,
+        "application_efficiency": 0.85,
+        "infiltration_rate_mm_hour": 20.0,
+        "application_rate_mm_hour": 10.0,
+        "total_flow_rate_m3_hour": 10.0,
+        "freshness": "FRESH",
+        "evidence_quality": {
+            "et0": "FIELD_MEASURED",
+            "kc": "LOCALLY_VALIDATED",
+            "soil_water": "LAB_MEASURED",
+            "root_depth": "FIELD_MEASURED",
+            "initial_depletion": "CONTINUOUS_BALANCE_TRACKED",
+            "effective_rainfall": "MEASURED_EFFECTIVE",
+            "field_area": "SURVEYED",
+            "application_efficiency": "FIELD_MEASURED",
+            "infiltration_rate": "FIELD_MEASURED",
+            "application_rate": "FIELD_MEASURED",
+            "flow_rate": "FIELD_MEASURED",
+            "salinity": "ASSESSED",
+            "drainage": "ADEQUATE_ASSESSED",
+        },
+        "source_ids": {
+            "et0": "farm_weather_station_01",
+            "crop_coefficient": "local_extension_validation_2026",
+            "soil": "soil_lab_report_001",
+            "root_depth": "field_profile_001",
+            "initial_depletion": "soil_moisture_log_001",
+            "effective_rainfall": "rain_gauge_runoff_balance_001",
+            "field_area": "survey_001",
+            "irrigation_system": "flow_test_001",
+            "salinity": "water_soil_lab_001",
+            "drainage": "field_drainage_assessment_001",
+        },
+    }
+
+
+def test_validated_inputs_produce_operational_irrigation_instruction():
+    result = calculate_daily_irrigation_advisory(valid_payload())
+    assert result["operational_recommendation_allowed"] is True
+    assert result["recommendation_status"] == "IRRIGATION_REQUIRED"
+    assert result["root_zone"]["total_available_water_mm"] == pytest.approx(120.0)
+    assert result["root_zone"]["readily_available_water_mm"] == pytest.approx(60.0)
+    assert result["root_zone"]["end_of_day_depletion_mm"] == pytest.approx(40.0)
+    assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(40.0)
+    assert result["irrigation"]["gross_application_depth_mm"] == pytest.approx(40 / 0.85)
+    assert result["irrigation"]["gross_volume_m3"] == pytest.approx((40 / 0.85) * 10)
+    assert result["irrigation"]["runtime_hours"] == pytest.approx((40 / 0.85) * 10 / 10)
+
+
+def test_reference_or_forecast_inputs_are_not_released_as_operational():
+    payload = valid_payload()
+    payload["evidence_quality"]["et0"] = "ESTIMATED"
+    payload["evidence_quality"]["kc"] = "REFERENCE"
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+    assert result["recommendation_status"] == "BLOCKED_BY_EVIDENCE"
+    assert result["instruction"] is None
+    assert result["irrigation"]["runtime_hours"] is None
+
+
+def test_stale_data_blocks_operational_instruction():
+    payload = valid_payload()
+    payload["freshness"] = "STALE"
+    result = calculate_daily_irrigation_advisory(payload)
+    assert "weather_or_input_freshness_not_fresh" in result["blocking_reasons"]
+
+
+def test_raw_rainfall_is_rejected_as_effective_rainfall_evidence():
+    payload = valid_payload()
+    payload["evidence_quality"]["effective_rainfall"] = "RAW_PRECIPITATION"
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_application_rate_above_infiltration_blocks_release():
+    payload = valid_payload()
+    payload["application_rate_mm_hour"] = 25.0
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+    assert "application_rate_exceeds_measured_infiltration_rate" in result["blocking_reasons"]
+
+
+def test_root_depth_cannot_exceed_effective_soil_depth():
+    payload = valid_payload()
+    payload["effective_root_depth_m"] = 1.2
+    with pytest.raises(IrrigationAdvisoryError):
+        calculate_daily_irrigation_advisory(payload)
+
+
+def test_adjusted_p_and_stress_coefficient_follow_fao56():
+    payload = valid_payload()
+    payload["previous_depletion_mm"] = 90.0
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["root_zone"]["adjusted_depletion_fraction_p"] == pytest.approx(0.5)
+    assert result["crop_water"]["ks_water_stress"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("key,value", [
+    ("et0_mm_day", float("nan")),
+    ("kc", -0.1),
+    ("field_capacity", 0.1),
+    ("application_efficiency", 0.0),
+    ("effective_rainfall_mm", -1),
+    ("field_area_ha", 0),
+])
+def test_invalid_values_are_rejected(key, value):
+    payload = valid_payload()
+    payload[key] = value
+    with pytest.raises(IrrigationAdvisoryError):
+        calculate_daily_irrigation_advisory(payload)
+
+
+def test_missing_source_identifier_is_rejected():
+    payload = valid_payload()
+    payload["source_ids"].pop("soil")
+    with pytest.raises(IrrigationAdvisoryError):
+        calculate_daily_irrigation_advisory(payload)
+
+
+def test_missing_evidence_blocks_operational_release():
+    payload = valid_payload()
+    payload["evidence_quality"].pop("salinity")
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+    assert "salinity_evidence_not_operationally_valid" in result["blocking_reasons"]
+
+
+def test_flow_runtime_is_not_exposed_without_measured_flow():
+    payload = valid_payload()
+    payload["evidence_quality"]["flow_rate"] = "USER_ENTERED_UNVERIFIED"
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["irrigation"]["runtime_hours"] is None
