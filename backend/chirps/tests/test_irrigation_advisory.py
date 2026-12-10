@@ -247,4 +247,4 @@ def test_extreme_depletion_cannot_remove_more_water_than_remains_in_root_zone():
     result = calculate_daily_irrigation_advisory(payload)
     assert result["root_zone"]["total_available_water_mm"] == pytest.approx(0.5)
     assert result["root_zone"]["end_of_day_depletion_mm"] <= 0.5
-    assert result["crop_water"]["etc_actual_mm_day"] <= pytest.approx(0.01)
+    assert result["crop_water"]["etc_actual_mm_day"] <= 0.01 + 1e-9
