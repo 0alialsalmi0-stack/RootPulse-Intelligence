@@ -89,9 +89,13 @@ def calculate_fao56_et0_daily(
     if clear_sky_radiation <= 0.0:
         raise Fao56Et0Error("Clear-sky radiation is zero; daily ET0 cannot be calculated.")
     net_shortwave = (1.0 - 0.23) * rs
-    relative_shortwave_ratio = rs / clear_sky_radiation
-    radiation_ratio_clamped = relative_shortwave_ratio > 1.0
-    cloudiness = 1.35 * min(relative_shortwave_ratio, 1.0) - 0.35
+    relative_shortwave_ratio_raw = rs / clear_sky_radiation
+    # FAO-56 limits Rs/Rso to 0.3..1.0 in the net-longwave equation.
+    # The lower bound prevents a negative cloudiness correction at very low Rs.
+    relative_shortwave_ratio = min(max(relative_shortwave_ratio_raw, 0.3), 1.0)
+    radiation_ratio_clamped_low = relative_shortwave_ratio_raw < 0.3
+    radiation_ratio_clamped = relative_shortwave_ratio_raw > 1.0
+    cloudiness = 1.35 * relative_shortwave_ratio - 0.35
     net_longwave = (
         4.903e-9
         * (((tmax + 273.15) ** 4 + (tmin + 273.15) ** 4) / 2.0)
@@ -124,7 +128,9 @@ def calculate_fao56_et0_daily(
             "psychrometric_constant_kpa_c": gamma,
             "extraterrestrial_radiation_mj_m2_day": extraterrestrial_radiation,
             "clear_sky_radiation_mj_m2_day": clear_sky_radiation,
-            "relative_shortwave_radiation_ratio": min(relative_shortwave_ratio, 1.0),
+            "relative_shortwave_radiation_ratio": relative_shortwave_ratio,
+            "relative_shortwave_radiation_ratio_raw": relative_shortwave_ratio_raw,
+            "radiation_ratio_clamped_to_minimum": radiation_ratio_clamped_low,
             "radiation_ratio_clamped_to_one": radiation_ratio_clamped,
             "net_shortwave_radiation_mj_m2_day": net_shortwave,
             "net_longwave_radiation_mj_m2_day": net_longwave,
