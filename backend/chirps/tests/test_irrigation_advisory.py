@@ -16,7 +16,7 @@ def valid_payload():
         "effective_root_depth_m": 0.8,
         "effective_soil_depth_m": 1.0,
         "field_area_ha": 1.0,
-        "previous_depletion_mm": 35.0,
+        "previous_depletion_mm": 55.0,
         "effective_rainfall_mm": 0.0,
         "net_irrigation_applied_mm": 0.0,
         "application_efficiency": 0.85,
@@ -60,11 +60,11 @@ def test_validated_inputs_produce_operational_irrigation_instruction():
     assert result["recommendation_status"] == "IRRIGATION_REQUIRED"
     assert result["root_zone"]["total_available_water_mm"] == pytest.approx(120.0)
     assert result["root_zone"]["readily_available_water_mm"] == pytest.approx(60.0)
-    assert result["root_zone"]["end_of_day_depletion_mm"] == pytest.approx(40.0)
+    assert result["root_zone"]["end_of_day_depletion_mm"] == pytest.approx(60.0)
     assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(40.0)
-    assert result["irrigation"]["gross_application_depth_mm"] == pytest.approx(40 / 0.85)
-    assert result["irrigation"]["gross_volume_m3"] == pytest.approx((40 / 0.85) * 10)
-    assert result["irrigation"]["runtime_hours"] == pytest.approx((40 / 0.85) * 10 / 10)
+    assert result["irrigation"]["gross_application_depth_mm"] == pytest.approx(60 / 0.85)
+    assert result["irrigation"]["gross_volume_m3"] == pytest.approx((60 / 0.85) * 10)
+    assert result["irrigation"]["runtime_hours"] == pytest.approx((60 / 0.85) * 10 / 10)
 
 
 def test_reference_or_forecast_inputs_are_not_released_as_operational():
