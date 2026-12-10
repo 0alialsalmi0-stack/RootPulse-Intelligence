@@ -16,9 +16,15 @@ import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Arabic-first RootPulse home screen with local farm list.
+ *
+ * Database reads are deliberately kept off the main thread. The UI is rendered
+ * immediately and refreshed asynchronously so first-run SQLite creation or a
+ * large local farm list cannot block Activity startup.
  */
 public final class MainActivity extends Activity {
 
@@ -28,9 +34,14 @@ public final class MainActivity extends Activity {
     private static final int COLOR_MUTED = Color.rgb(102, 113, 106);
     private static final int COLOR_CARD = Color.WHITE;
 
+    private final ExecutorService databaseExecutor =
+            Executors.newSingleThreadExecutor();
+
     private FarmRepository farmRepository;
     private LinearLayout farmListContainer;
     private TextView emptyState;
+    private boolean activityDestroyed;
+    private int refreshGeneration;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,7 +49,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(COLOR_PRIMARY);
         getWindow().setNavigationBarColor(Color.rgb(22, 64, 47));
         setContentView(createContentView());
-        farmRepository = new FarmRepository(this);
+        farmRepository = new FarmRepository(getApplicationContext());
     }
 
     @Override
@@ -49,10 +60,16 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (farmRepository != null) {
-            farmRepository.close();
-            farmRepository = null;
+        activityDestroyed = true;
+        refreshGeneration++;
+
+        FarmRepository repositoryToClose = farmRepository;
+        farmRepository = null;
+
+        if (repositoryToClose != null) {
+            databaseExecutor.execute(repositoryToClose::close);
         }
+        databaseExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -107,7 +124,7 @@ public final class MainActivity extends Activity {
         page.addView(addFarm);
 
         emptyState = text(
-                "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء.",
+                "جارٍ تحميل بيانات المزارع...",
                 14, COLOR_MUTED, false);
         emptyState.setPadding(0, dp(18), 0, dp(8));
         page.addView(emptyState);
@@ -133,16 +150,59 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshFarmList() {
-        if (farmRepository == null || farmListContainer == null) {
+        final FarmRepository repository = farmRepository;
+        if (repository == null || farmListContainer == null || activityDestroyed) {
             return;
         }
-        farmListContainer.removeAllViews();
-        List<FarmProfile> farms = farmRepository.getAll();
-        emptyState.setVisibility(farms.isEmpty() ? View.VISIBLE : View.GONE);
 
-        for (FarmProfile farm : farms) {
-            farmListContainer.addView(createFarmCard(farm));
-        }
+        final int requestId = ++refreshGeneration;
+        emptyState.setText("جارٍ تحميل بيانات المزارع...");
+        emptyState.setVisibility(View.VISIBLE);
+
+        databaseExecutor.execute(() -> {
+            List<FarmProfile> farms = null;
+            RuntimeException failure = null;
+
+            try {
+                farms = repository.getAll();
+            } catch (RuntimeException exception) {
+                failure = exception;
+            }
+
+            final List<FarmProfile> loadedFarms = farms;
+            final RuntimeException loadFailure = failure;
+
+            runOnUiThread(() -> {
+                if (activityDestroyed || requestId != refreshGeneration
+                        || farmListContainer == null || emptyState == null) {
+                    return;
+                }
+
+                farmListContainer.removeAllViews();
+
+                if (loadFailure != null || loadedFarms == null) {
+                    emptyState.setText(
+                            "تعذر تحميل بيانات المزارع محلياً. أعد فتح التطبيق، "
+                                    + "وإذا استمرت المشكلة افحص سجل قاعدة البيانات."
+                    );
+                    emptyState.setVisibility(View.VISIBLE);
+                    return;
+                }
+
+                emptyState.setVisibility(
+                        loadedFarms.isEmpty() ? View.VISIBLE : View.GONE
+                );
+                if (loadedFarms.isEmpty()) {
+                    emptyState.setText(
+                            "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء."
+                    );
+                }
+
+                for (FarmProfile farm : loadedFarms) {
+                    farmListContainer.addView(createFarmCard(farm));
+                }
+            });
+        });
     }
 
     private View createFarmCard(FarmProfile farm) {
