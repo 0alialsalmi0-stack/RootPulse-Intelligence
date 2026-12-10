@@ -469,3 +469,37 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 - وحدة Sentinel-1 الجديدة ترفض GRD الخام، وتقبل فقط مدخلات RTC موثقة بمعايرة Sigma0 أو Gamma0 وتصحيح تضاريسي مؤكد.
 - لا توجد حاليًا خدمة تنزيل أصول Sentinel تلقائيًا أو إعادة إسقاط/معايرة/تصحيح تضاريسي كاملة داخل API.
 - NDVI/NDMI أو backscatter ليست قياسًا مباشرًا لرطوبة منطقة الجذور، ولا تسمح وحدها بتوصية ري تشغيلية.
+
+
+## 12. التحقق من ملف القطعة
+
+**Method:** POST  
+**Path:** `/v1/plots/validate`  
+**Authentication:** Bearer Token مطلوب.
+
+مثال الطلب:
+
+```json
+{
+  "farm_id": "farm-1",
+  "plot_id": "plot-1",
+  "name": "North plot",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [[[49.1,15.2],[49.11,15.2],[49.11,15.21],[49.1,15.21],[49.1,15.2]]]
+  },
+  "area_hectares": 0.75,
+  "crop_code": "TOMATO",
+  "cultivar": "local",
+  "planting_date": "2026-10-01",
+  "crop_stage_code": "MID_SEASON"
+}
+```
+
+تتحقق الخدمة من:
+- نوع الهندسة Polygon/MultiPolygon.
+- صحة المضلع وعدم تقاطعه الذاتي.
+- حدود WGS84.
+- تناسق FC/WP ومصدرهما وحالة جودة التربة.
+
+هذه نقطة تحقق فقط؛ لا تحفظ بيانات المزرعة أو القطعة. مساحة الهكتار المرسلة تبقى قيمة أدخلها التطبيق ولا يتم التحقق منها جيوديسيًا بمقارنة هندسة المضلع. لا تستخدم هذا الرد كتوصية زراعية.
