@@ -221,3 +221,30 @@ def test_attestation_expires():
     )
     result = calculate_daily_irrigation_advisory(payload)
     assert result["operational_recommendation_allowed"] is False
+
+
+def test_extreme_depletion_cannot_remove_more_water_than_remains_in_root_zone():
+    payload = valid_payload()
+    payload.update({
+        "et0_mm_day": 25.0,
+        "kc": 2.5,
+        "p_at_et0_5": 0.1,
+        "field_capacity": 0.11,
+        "wilting_point": 0.10,
+        "effective_root_depth_m": 0.05,
+        "effective_soil_depth_m": 0.1,
+        "previous_depletion_mm": 0.49,
+        "effective_rainfall_mm": 0.0,
+        "net_irrigation_applied_mm": 0.0,
+    })
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=datetime.now(timezone.utc).isoformat(),
+        expires_at_utc=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["root_zone"]["total_available_water_mm"] == pytest.approx(0.5)
+    assert result["root_zone"]["end_of_day_depletion_mm"] <= 0.5
+    assert result["crop_water"]["etc_actual_mm_day"] <= pytest.approx(0.01)
