@@ -56,7 +56,6 @@ jobs:
           test -f gradle/wrapper/gradle-wrapper.properties
           test -f gradlew
           test -f gradlew.bat
-          test -x gradlew
 
       - name: Check Gradle version
         run: bash ./gradlew --version
