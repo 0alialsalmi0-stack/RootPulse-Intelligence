@@ -136,3 +136,6 @@ The field measurement protocol and dataset template are now available:
 - \`data/field_validation_template.csv\`
 
 These define the evidence needed to validate local crop, soil, ET0, effective-rainfall and irrigation-hydraulic parameters. They do not contain fabricated field measurements.
+
+
+Reference data APIs now include \`GET /v1/reference/crops\`, \`GET /v1/reference/soil\`, and \`GET /v1/reference/irrigation\`. All three remain reference-only until local field validation.
