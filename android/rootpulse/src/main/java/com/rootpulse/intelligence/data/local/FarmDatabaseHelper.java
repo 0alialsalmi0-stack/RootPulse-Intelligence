@@ -4,17 +4,12 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
-/**
- * Local SQLite database. No network or account is required to create/read
- * farm profiles. Schema changes must use explicit migrations.
- */
+/** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
-
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 2;
+    public static final int DATABASE_VERSION = 3;
 
     public static final String TABLE_FARMS = "farm_profiles";
-
     public static final String COL_FARM_ID = "farm_id";
     public static final String COL_NAME = "name";
     public static final String COL_LATITUDE = "latitude";
@@ -34,8 +29,34 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_LOCATION_SOURCE = "location_source";
     public static final String COL_CREATED_AT = "created_at_epoch_ms";
 
+    public static final String TABLE_PLOTS = "farm_plots";
+    public static final String COL_PLOT_ID = "plot_id";
+    public static final String COL_PLOT_NAME = "plot_name";
+    public static final String COL_GEOMETRY_GEOJSON = "geometry_geojson";
+    public static final String COL_PLOT_AREA_HA = "plot_area_hectares";
+    public static final String COL_PLOT_CROP_CODE = "plot_crop_code";
+    public static final String COL_PLOT_CULTIVAR = "plot_cultivar";
+    public static final String COL_PLOT_PLANTING_DATE = "plot_planting_date_iso";
+    public static final String COL_CROP_STAGE_CODE = "crop_stage_code";
+    public static final String COL_PLOT_SOIL_TYPE = "plot_soil_type";
+    public static final String COL_PLOT_FC = "plot_field_capacity";
+    public static final String COL_PLOT_WP = "plot_wilting_point";
+    public static final String COL_PLOT_SOIL_SOURCE = "plot_soil_parameter_source";
+    public static final String COL_PLOT_SOIL_QUALITY = "plot_soil_parameter_quality";
+    public static final String COL_PLOT_IRRIGATION_METHOD = "plot_irrigation_method";
+    public static final String COL_PLOT_FLOW_RATE = "plot_flow_rate_m3_per_hour";
+    public static final String COL_PLOT_EFFICIENCY = "plot_application_efficiency";
+    public static final String COL_PLOT_CREATED_AT = "plot_created_at_epoch_ms";
+    public static final String COL_UPDATED_AT = "updated_at_epoch_ms";
+
     public FarmDatabaseHelper(Context context) {
         super(context.getApplicationContext(), DATABASE_NAME, null, DATABASE_VERSION);
+    }
+
+    @Override
+    public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override
@@ -60,62 +81,89 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                         + COL_APPLICATION_EFFICIENCY + " REAL NULL, "
                         + COL_LOCATION_SOURCE + " TEXT NOT NULL, "
                         + COL_CREATED_AT + " INTEGER NOT NULL, "
-                        + "CHECK ((" + COL_LATITUDE + " IS NULL AND "
-                        + COL_LONGITUDE + " IS NULL) OR ("
-                        + COL_LATITUDE + " IS NOT NULL AND "
-                        + COL_LONGITUDE + " IS NOT NULL AND "
-                        + COL_LATITUDE + " BETWEEN -90 AND 90 AND "
-                        + COL_LONGITUDE + " BETWEEN -180 AND 180)), "
+                        + "CHECK ((" + COL_LATITUDE + " IS NULL AND " + COL_LONGITUDE
+                        + " IS NULL) OR (" + COL_LATITUDE + " IS NOT NULL AND "
+                        + COL_LONGITUDE + " IS NOT NULL AND " + COL_LATITUDE
+                        + " BETWEEN -90 AND 90 AND " + COL_LONGITUDE
+                        + " BETWEEN -180 AND 180)), "
                         + "CHECK ((" + COL_FIELD_CAPACITY + " IS NULL AND "
-                        + COL_WILTING_POINT + " IS NULL) OR ("
-                        + COL_FIELD_CAPACITY + " IS NOT NULL AND "
-                        + COL_WILTING_POINT + " IS NOT NULL AND "
-                        + COL_FIELD_CAPACITY + " > " + COL_WILTING_POINT
-                        + " AND " + COL_FIELD_CAPACITY + " <= 1 AND "
-                        + COL_WILTING_POINT + " >= 0)), "
-                        + "CHECK (" + COL_APPLICATION_EFFICIENCY
-                        + " IS NULL OR (" + COL_APPLICATION_EFFICIENCY
-                        + " > 0 AND " + COL_APPLICATION_EFFICIENCY + " <= 1)), "
-                        + "CHECK (" + COL_FLOW_RATE + " IS NULL OR "
-                        + COL_FLOW_RATE + " > 0 AND "
-                        + COL_FLOW_RATE + " <= 1000000.0)"
+                        + COL_WILTING_POINT + " IS NULL) OR (" + COL_FIELD_CAPACITY
+                        + " IS NOT NULL AND " + COL_WILTING_POINT + " IS NOT NULL AND "
+                        + COL_FIELD_CAPACITY + " > " + COL_WILTING_POINT + " AND "
+                        + COL_FIELD_CAPACITY + " <= 1 AND " + COL_WILTING_POINT + " >= 0)), "
+                        + "CHECK (" + COL_APPLICATION_EFFICIENCY + " IS NULL OR ("
+                        + COL_APPLICATION_EFFICIENCY + " > 0 AND "
+                        + COL_APPLICATION_EFFICIENCY + " <= 1)), "
+                        + "CHECK (" + COL_FLOW_RATE + " IS NULL OR ("
+                        + COL_FLOW_RATE + " > 0 AND " + COL_FLOW_RATE + " <= 1000000.0))"
                         + ")"
         );
+        db.execSQL("CREATE INDEX idx_farm_profiles_crop ON "
+                + TABLE_FARMS + "(" + COL_CROP_CODE + ")");
+        createPlotsTable(db);
+    }
+
+    private static void createPlotsTable(SQLiteDatabase db) {
         db.execSQL(
-                "CREATE INDEX idx_farm_profiles_crop ON "
-                        + TABLE_FARMS + "(" + COL_CROP_CODE + ")"
+                "CREATE TABLE IF NOT EXISTS " + TABLE_PLOTS + " ("
+                        + COL_PLOT_ID + " TEXT PRIMARY KEY NOT NULL, "
+                        + COL_FARM_ID + " TEXT NOT NULL, "
+                        + COL_PLOT_NAME + " TEXT NOT NULL, "
+                        + COL_GEOMETRY_GEOJSON + " TEXT NOT NULL, "
+                        + COL_PLOT_AREA_HA + " REAL NOT NULL CHECK (" + COL_PLOT_AREA_HA + " > 0), "
+                        + COL_PLOT_CROP_CODE + " TEXT NOT NULL, "
+                        + COL_PLOT_CULTIVAR + " TEXT NOT NULL DEFAULT '', "
+                        + COL_PLOT_PLANTING_DATE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_CROP_STAGE_CODE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_PLOT_SOIL_TYPE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_PLOT_FC + " REAL NULL, "
+                        + COL_PLOT_WP + " REAL NULL, "
+                        + COL_PLOT_SOIL_SOURCE + " TEXT NOT NULL DEFAULT '', "
+                        + COL_PLOT_SOIL_QUALITY + " TEXT NOT NULL DEFAULT 'UNKNOWN', "
+                        + COL_PLOT_IRRIGATION_METHOD + " TEXT NOT NULL DEFAULT '', "
+                        + COL_PLOT_FLOW_RATE + " REAL NULL, "
+                        + COL_PLOT_EFFICIENCY + " REAL NULL, "
+                        + COL_PLOT_CREATED_AT + " INTEGER NOT NULL, "
+                        + COL_UPDATED_AT + " INTEGER NOT NULL, "
+                        + "CHECK ((" + COL_PLOT_FC + " IS NULL AND " + COL_PLOT_WP
+                        + " IS NULL) OR (" + COL_PLOT_FC + " IS NOT NULL AND "
+                        + COL_PLOT_WP + " IS NOT NULL AND " + COL_PLOT_FC + " > "
+                        + COL_PLOT_WP + " AND " + COL_PLOT_FC + " <= 1 AND "
+                        + COL_PLOT_WP + " >= 0)), "
+                        + "CHECK (" + COL_PLOT_EFFICIENCY + " IS NULL OR ("
+                        + COL_PLOT_EFFICIENCY + " > 0 AND " + COL_PLOT_EFFICIENCY + " <= 1)), "
+                        + "CHECK (" + COL_PLOT_FLOW_RATE + " IS NULL OR ("
+                        + COL_PLOT_FLOW_RATE + " > 0 AND " + COL_PLOT_FLOW_RATE + " <= 1000000.0)), "
+                        + "FOREIGN KEY (" + COL_FARM_ID + ") REFERENCES "
+                        + TABLE_FARMS + "(" + COL_FARM_ID + ") ON DELETE CASCADE"
+                        + ")"
         );
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_plots_parent "
+                + "ON " + TABLE_PLOTS + "(" + COL_FARM_ID + ")");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_plots_crop "
+                + "ON " + TABLE_PLOTS + "(" + COL_PLOT_CROP_CODE + ")");
     }
 
     @Override
-    public void onUpgrade(
-            SQLiteDatabase db,
-            int oldVersion,
-            int newVersion
-    ) {
+    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) {
-            db.execSQL(
-                    "ALTER TABLE " + TABLE_FARMS
-                            + " ADD COLUMN " + COL_SOIL_PARAMETER_SOURCE
-                            + " TEXT NOT NULL DEFAULT ''"
-            );
-            db.execSQL(
-                    "ALTER TABLE " + TABLE_FARMS
-                            + " ADD COLUMN " + COL_SOIL_PARAMETER_QUALITY
-                            + " TEXT NOT NULL DEFAULT 'UNKNOWN'"
-            );
-            db.execSQL(
-                    "UPDATE " + TABLE_FARMS
-                            + " SET " + COL_SOIL_PARAMETER_SOURCE
-                            + " = 'Legacy version 1 record; original source not captured', "
-                            + COL_SOIL_PARAMETER_QUALITY
-                            + " = 'USER_ENTERED_UNVERIFIED' WHERE "
-                            + COL_FIELD_CAPACITY + " IS NOT NULL AND "
-                            + COL_WILTING_POINT + " IS NOT NULL"
-            );
+            db.execSQL("ALTER TABLE " + TABLE_FARMS
+                    + " ADD COLUMN " + COL_SOIL_PARAMETER_SOURCE
+                    + " TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE " + TABLE_FARMS
+                    + " ADD COLUMN " + COL_SOIL_PARAMETER_QUALITY
+                    + " TEXT NOT NULL DEFAULT 'UNKNOWN'");
+            db.execSQL("UPDATE " + TABLE_FARMS
+                    + " SET " + COL_SOIL_PARAMETER_SOURCE
+                    + " = 'Legacy version 1 record; original source not captured', "
+                    + COL_SOIL_PARAMETER_QUALITY + " = 'USER_ENTERED_UNVERIFIED' WHERE "
+                    + COL_FIELD_CAPACITY + " IS NOT NULL AND "
+                    + COL_WILTING_POINT + " IS NOT NULL");
         }
-
-        if (newVersion > 2) {
+        if (oldVersion < 3) {
+            createPlotsTable(db);
+        }
+        if (newVersion > 3) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion

@@ -34,6 +34,12 @@ from open_meteo_rainfall import (
     OpenMeteoError,
     fetch_daily_rainfall,
 )
+from weather_forecast import (
+    WeatherForecastError,
+    get_forecast,
+)
+from effective_rainfall import estimate_monthly_effective_rainfall
+from plot_validation import validate_plot_geometry
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -44,11 +50,11 @@ CLIMATESERV_MAX_WAIT_SECONDS = 75
 
 app = FastAPI(
     title="RootPulse Rainfall API",
-    version="1.0.0",
+    version="1.1.0",
     description=(
-        "Rainfall retrieval API for ClimateSERV and Open-Meteo. "
-        "Providers remain separate. Raw precipitation is not "
-        "effective rainfall and is not an irrigation recommendation."
+        "Agricultural weather and rainfall evidence API for RootPulse. "
+        "Forecast ET0 and raw precipitation preserve provenance; "
+        "effective rainfall is a separate monthly estimate endpoint."
     ),
     docs_url="/docs",
     redoc_url=None,
@@ -588,3 +594,200 @@ async def get_chirps_v3_rainfall(
                 ),
             },
         ) from exc
+
+
+class WeatherForecastRequest(BaseModel):
+    """Point forecast request for the RootPulse/Genoua integration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    forecast_days: int = Field(default=7, ge=1, le=7)
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite numbers.")
+        return value
+
+
+@app.post(
+    "/v1/weather/forecast",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_weather_forecast(
+    payload: WeatherForecastRequest,
+    request: Request,
+):
+    """Return forecast ET0 and raw weather with explicit freshness/provenance."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            get_forecast,
+            payload.latitude,
+            payload.longitude,
+            payload.forecast_days,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "Open-Meteo ET0 and precipitation are forecast estimates. "
+                "Raw precipitation is not effective rainfall. Stale cache "
+                "responses are explicitly flagged and must not drive "
+                "operational irrigation decisions."
+            ),
+        }
+    except (ValueError, WeatherForecastError) as exc:
+        logger.warning(
+            "Weather forecast unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=(
+                status.HTTP_422_UNPROCESSABLE_ENTITY
+                if isinstance(exc, ValueError)
+                else status.HTTP_502_BAD_GATEWAY
+            ),
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_request" if isinstance(exc, ValueError)
+                else "weather_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+class EffectiveRainfallRequest(BaseModel):
+    """Monthly-only FAO AGLW estimate; never a daily rainfall conversion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    raw_precipitation_mm: float = Field(ge=0, le=5000)
+    slope_percent: float = Field(ge=0, le=5)
+    method: Literal["FAO_AGLW_MONTHLY"] = "FAO_AGLW_MONTHLY"
+
+    @field_validator("raw_precipitation_mm", "slope_percent")
+    @classmethod
+    def validate_finite_values(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Values must be finite numbers.")
+        return value
+
+
+@app.post(
+    "/v1/agronomy/effective-rainfall/monthly",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def calculate_monthly_effective_rainfall(
+    payload: EffectiveRainfallRequest,
+    request: Request,
+):
+    """Estimate monthly effective rainfall using the documented FAO method."""
+
+    request_id = get_request_id(request)
+    try:
+        result = estimate_monthly_effective_rainfall(
+            payload.raw_precipitation_mm,
+            payload.slope_percent,
+            payload.method,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "Monthly empirical estimate only. It is not a daily "
+                "root-zone water-balance observation or operational advice."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_effective_rainfall_request",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class PlotValidationRequest(BaseModel):
+    """Stateless validation request for a farm plot before satellite queries."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    plot_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=100)
+    geometry: dict
+    area_hectares: float = Field(gt=0, le=100000)
+    crop_code: str = Field(min_length=1, max_length=64)
+    cultivar: str = Field(default="", max_length=100)
+    planting_date: calendar_date | None = None
+    crop_stage_code: str = Field(default="", max_length=64)
+    field_capacity: float | None = Field(default=None, ge=0, le=1)
+    wilting_point: float | None = Field(default=None, ge=0, le=1)
+    soil_parameter_source: str = Field(default="", max_length=500)
+    soil_parameter_quality: Literal[
+        "UNKNOWN", "USER_ENTERED_UNVERIFIED"
+    ] = "UNKNOWN"
+    irrigation_efficiency: float | None = Field(default=None, gt=0, le=1)
+    flow_rate_m3_per_hour: float | None = Field(default=None, gt=0, le=1000000)
+
+    @model_validator(mode="after")
+    def validate_soil_evidence(self):
+        if (self.field_capacity is None) != (self.wilting_point is None):
+            raise ValueError("Field capacity and wilting point must both be supplied or both be unknown.")
+        if self.field_capacity is None:
+            if self.soil_parameter_source or self.soil_parameter_quality != "UNKNOWN":
+                raise ValueError("Unknown soil values must not carry a measurement source or verified quality.")
+        else:
+            if self.field_capacity <= self.wilting_point:
+                raise ValueError("Field capacity must exceed wilting point.")
+            if not self.soil_parameter_source.strip():
+                raise ValueError("A source description is required for user-entered soil values.")
+            if self.soil_parameter_quality != "USER_ENTERED_UNVERIFIED":
+                raise ValueError("User-entered soil values must remain unverified.")
+        return self
+
+
+@app.post(
+    "/v1/plots/validate",
+    tags=["plots"],
+    dependencies=[Depends(authenticate)],
+)
+async def validate_plot(payload: PlotValidationRequest, request: Request):
+    """Validate plot geometry and metadata without persisting farmer data."""
+
+    request_id = get_request_id(request)
+    try:
+        geometry = validate_plot_geometry(payload.geometry)
+        return {
+            "request_id": request_id,
+            "plot_id": payload.plot_id,
+            "farm_id": payload.farm_id,
+            "validation_status": "VALIDATED_GEOMETRY_AND_INPUT_SHAPE",
+            "geometry": geometry,
+            "area_hectares": payload.area_hectares,
+            "area_source": "USER_PROVIDED_NOT_GEODESICALLY_VERIFIED",
+            "soil_parameter_quality": payload.soil_parameter_quality,
+            "operational_recommendation_allowed": False,
+            "persistence": "NOT_STORED",
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_plot_geometry_or_metadata",
+                "detail": str(exc),
+            },
+        ) from exc
+

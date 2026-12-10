@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feat/weather-irrigation-assessment-2026-12-10
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"

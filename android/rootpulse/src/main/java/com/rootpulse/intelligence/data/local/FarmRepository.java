@@ -77,6 +77,18 @@ public final class FarmRepository implements AutoCloseable {
         }
     }
 
+    public int update(FarmProfile farm) {
+        if (farm == null) {
+            throw new IllegalArgumentException("Farm profile is required.");
+        }
+        return databaseHelper.getWritableDatabase().update(
+                FarmDatabaseHelper.TABLE_FARMS,
+                toContentValues(farm),
+                FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                new String[]{farm.getFarmId()}
+        );
+    }
+
     public int delete(String farmId) {
         if (farmId == null || farmId.trim().isEmpty()) {
             throw new IllegalArgumentException("Farm ID is required.");

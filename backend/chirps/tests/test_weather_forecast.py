@@ -1,0 +1,140 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+import requests
+
+from weather_forecast import (
+    SQLiteForecastCache,
+    WeatherForecastError,
+    get_forecast,
+)
+
+
+NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+
+
+def payload():
+    variables = {
+        "et0_fao_evapotranspiration": ("mm", [5.2, 4.8]),
+        "precipitation_sum": ("mm", [3.0, None]),
+        "temperature_2m_max": ("°C", [32.0, 31.0]),
+        "temperature_2m_min": ("°C", [21.0, 20.0]),
+        "relative_humidity_2m_mean": ("%", [45.0, 50.0]),
+        "wind_speed_10m_max": ("m/s", [4.0, 3.0]),
+        "shortwave_radiation_sum": ("MJ/m²", [21.0, 19.0]),
+    }
+    return {
+        "latitude": 15.3,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+        "daily_units": {key: value[0] for key, value in variables.items()},
+        "daily": {
+            "time": ["2026-12-10", "2026-12-11"],
+            **{key: value[1] for key, value in variables.items()},
+        },
+    }
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.body
+
+
+class FakeSession:
+    def __init__(self, body=None, error=None):
+        self.body = body
+        self.error = error
+        self.calls = 0
+
+    def get(self, url, **kwargs):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return FakeResponse(self.body)
+
+
+def test_forecast_network_result_preserves_estimated_provenance_and_nulls(tmp_path):
+    cache = SQLiteForecastCache(str(tmp_path / "weather.sqlite"))
+    result = get_forecast(
+        15.3, 49.1, 2, cache=cache,
+        session=FakeSession(payload()), now=NOW
+    )
+    assert result["cache_status"] == "NETWORK"
+    assert result["freshness"] == "FRESH"
+    assert result["et0_quality"] == "ESTIMATED"
+    assert result["operational_recommendation_allowed"] is False
+    assert result["records"][0]["et0_fao_evapotranspiration"] == 5.2
+    assert result["records"][1]["precipitation_sum"] is None
+    assert "precipitation_sum" in result["missing_variables"]
+    assert result["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_fresh_cache_is_used_without_network(tmp_path):
+    cache = SQLiteForecastCache(str(tmp_path / "weather.sqlite"))
+    session = FakeSession(payload())
+    first = get_forecast(15.3, 49.1, 2, cache=cache, session=session, now=NOW)
+    second_session = FakeSession(error=requests.ConnectionError("offline"))
+    second = get_forecast(
+        15.3, 49.1, 2, cache=cache,
+        session=second_session, now=NOW + timedelta(minutes=20)
+    )
+    assert first["cache_status"] == "NETWORK"
+    assert second["cache_status"] == "FRESH_CACHE"
+    assert second["freshness"] == "FRESH"
+    assert second_session.calls == 0
+
+
+def test_stale_cache_fallback_is_flagged_and_not_operational(tmp_path):
+    cache = SQLiteForecastCache(str(tmp_path / "weather.sqlite"))
+    get_forecast(15.3, 49.1, 2, cache=cache, session=FakeSession(payload()), now=NOW)
+    result = get_forecast(
+        15.3, 49.1, 2, cache=cache,
+        session=FakeSession(error=requests.ConnectionError("offline")),
+        now=NOW + timedelta(hours=4),
+    )
+    assert result["cache_status"] == "STALE_CACHE"
+    assert result["freshness"] == "STALE"
+    assert result["operational_recommendation_allowed"] is False
+    assert "stale" in result["stale_warning"].lower()
+
+
+def test_expired_stale_cache_is_not_returned(tmp_path):
+    cache = SQLiteForecastCache(str(tmp_path / "weather.sqlite"))
+    get_forecast(15.3, 49.1, 2, cache=cache, session=FakeSession(payload()), now=NOW)
+    with pytest.raises(WeatherForecastError):
+        get_forecast(
+            15.3, 49.1, 2, cache=cache,
+            session=FakeSession(error=requests.ConnectionError("offline")),
+            now=NOW + timedelta(hours=25),
+        )
+
+
+def test_rejects_wrong_provider_units(tmp_path):
+    bad = payload()
+    bad["daily_units"]["et0_fao_evapotranspiration"] = "inch"
+    with pytest.raises(WeatherForecastError):
+        get_forecast(
+            15.3, 49.1, 2,
+            cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
+            session=FakeSession(bad),
+            now=NOW,
+        )
+
+
+@pytest.mark.parametrize("latitude,longitude,days", [
+    (91, 49, 3), (15, 181, 3), (15, 49, 0), (15, 49, 8),
+])
+def test_rejects_invalid_forecast_request(latitude, longitude, days, tmp_path):
+    with pytest.raises(ValueError):
+        get_forecast(
+            latitude, longitude, days,
+            cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
+            session=FakeSession(payload()),
+            now=NOW,
+        )
