@@ -155,6 +155,14 @@ public class FarmRepositoryTest {
         assertTrue(hasSource);
         assertTrue(hasQuality);
 
+        try (android.database.Cursor operationsTable = database.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                new String[]{FarmDatabaseHelper.TABLE_OPERATIONS}
+        )) {
+            assertTrue("Version 4 migration must create the operation log table.",
+                    operationsTable.moveToFirst());
+        }
+
         try (android.database.Cursor migrated =
                      database.query(
                              FarmDatabaseHelper.TABLE_FARMS,
