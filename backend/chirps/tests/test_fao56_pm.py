@@ -52,3 +52,14 @@ def test_relative_shortwave_radiation_is_limited_to_one_as_fao56_requires():
     result = calculate_fao56_et0_daily(**values)
     assert result["components"]["relative_shortwave_radiation_ratio"] == 1.0
     assert result["components"]["radiation_ratio_clamped_to_one"] is True
+
+
+def test_low_shortwave_radiation_uses_fao56_minimum_ratio_for_net_longwave():
+    values = standard_inputs()
+    values["solar_radiation_mj_m2_day"] = 0.1
+    result = calculate_fao56_et0_daily(**values)
+    components = result["components"]
+    assert components["relative_shortwave_radiation_ratio_raw"] < 0.3
+    assert components["relative_shortwave_radiation_ratio"] == pytest.approx(0.3)
+    assert components["radiation_ratio_clamped_to_minimum"] is True
+    assert components["net_longwave_radiation_mj_m2_day"] > 0
