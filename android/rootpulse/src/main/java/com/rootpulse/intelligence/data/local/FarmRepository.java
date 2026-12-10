@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -97,6 +98,109 @@ public final class FarmRepository implements AutoCloseable {
                 FarmDatabaseHelper.TABLE_FARMS,
                 FarmDatabaseHelper.COL_FARM_ID + " = ?",
                 new String[]{farmId.trim()}
+        );
+    }
+
+    public String insertOperation(FarmOperation operation) {
+        if (operation == null) {
+            throw new IllegalArgumentException("Farm operation is required.");
+        }
+        databaseHelper.getWritableDatabase().insertOrThrow(
+                FarmDatabaseHelper.TABLE_OPERATIONS,
+                null,
+                toOperationContentValues(operation)
+        );
+        return operation.getOperationId();
+    }
+
+    public List<FarmOperation> getRecentOperationsForFarm(
+            String farmId,
+            int limit
+    ) {
+        if (farmId == null || farmId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Farm ID is required.");
+        }
+        if (limit <= 0 || limit > 100) {
+            throw new IllegalArgumentException("Operation limit must be from 1 to 100.");
+        }
+
+        List<FarmOperation> result = new ArrayList<>();
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_OPERATIONS,
+                null,
+                FarmDatabaseHelper.COL_OPERATION_FARM_ID + " = ?",
+                new String[]{farmId.trim()},
+                null,
+                null,
+                FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT + " DESC, "
+                        + FarmDatabaseHelper.COL_OPERATION_CREATED_AT + " DESC",
+                String.valueOf(limit)
+        )) {
+            while (cursor.moveToNext()) {
+                result.add(operationFromCursor(cursor));
+            }
+        }
+        return result;
+    }
+
+    public int deleteOperation(String operationId) {
+        if (operationId == null || operationId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Operation ID is required.");
+        }
+        return databaseHelper.getWritableDatabase().delete(
+                FarmDatabaseHelper.TABLE_OPERATIONS,
+                FarmDatabaseHelper.COL_OPERATION_ID + " = ?",
+                new String[]{operationId.trim()}
+        );
+    }
+
+    private static ContentValues toOperationContentValues(
+            FarmOperation operation
+    ) {
+        ContentValues values = new ContentValues();
+        values.put(FarmDatabaseHelper.COL_OPERATION_ID, operation.getOperationId());
+        values.put(FarmDatabaseHelper.COL_OPERATION_FARM_ID, operation.getFarmId());
+        values.put(FarmDatabaseHelper.COL_OPERATION_TYPE, operation.getType().name());
+        values.put(FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT,
+                operation.getOccurredAtEpochMillis());
+        putNullable(values, FarmDatabaseHelper.COL_OPERATION_WATER_DEPTH_MM,
+                operation.getWaterDepthMm());
+        values.put(FarmDatabaseHelper.COL_OPERATION_QUANTITY_BASIS,
+                operation.getQuantityBasis().name());
+        values.put(FarmDatabaseHelper.COL_OPERATION_SOURCE,
+                operation.getSourceDescription());
+        values.put(FarmDatabaseHelper.COL_OPERATION_NOTES, operation.getNotes());
+        values.put(FarmDatabaseHelper.COL_OPERATION_CREATED_AT,
+                operation.getCreatedAtEpochMillis());
+        return values;
+    }
+
+    private static FarmOperation operationFromCursor(Cursor cursor) {
+        int depthIndex = cursor.getColumnIndexOrThrow(
+                FarmDatabaseHelper.COL_OPERATION_WATER_DEPTH_MM
+        );
+        Double depth = cursor.isNull(depthIndex)
+                ? null : cursor.getDouble(depthIndex);
+        return new FarmOperation(
+                cursor.getString(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_ID)),
+                cursor.getString(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_FARM_ID)),
+                FarmOperation.Type.valueOf(cursor.getString(
+                        cursor.getColumnIndexOrThrow(
+                                FarmDatabaseHelper.COL_OPERATION_TYPE))),
+                cursor.getLong(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT)),
+                depth,
+                FarmOperation.QuantityBasis.valueOf(cursor.getString(
+                        cursor.getColumnIndexOrThrow(
+                                FarmDatabaseHelper.COL_OPERATION_QUANTITY_BASIS))),
+                cursor.getString(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_SOURCE)),
+                cursor.getString(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_NOTES)),
+                cursor.getLong(cursor.getColumnIndexOrThrow(
+                        FarmDatabaseHelper.COL_OPERATION_CREATED_AT))
         );
     }
 
