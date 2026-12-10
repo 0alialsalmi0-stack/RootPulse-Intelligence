@@ -61,7 +61,6 @@ def advisory_payload():
             "salinity": "water_soil_lab_001",
             "drainage": "field_drainage_assessment_001",
             "flow_rate": "flow_test_001",
-            "flow_rate": "flow_test_001",
         },
     }
     now = datetime.now(timezone.utc)
