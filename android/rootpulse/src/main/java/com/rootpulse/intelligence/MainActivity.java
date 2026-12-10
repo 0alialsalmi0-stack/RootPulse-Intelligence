@@ -19,6 +19,7 @@ import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
+import com.rootpulse.intelligence.science.FarmWeatherNarrative;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
