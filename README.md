@@ -127,3 +127,12 @@ Added \`POST /v1/weather/et0/fao56\` to calculate daily grass-reference ET0 from
 
 
 Operational evidence release requires both server-side secrets/configuration: \`ROOTPULSE_EVIDENCE_SIGNING_SECRET\` and an explicit \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\` allowlist. Both are configured outside the repository and never shipped to Android.
+
+
+### Hadramout field validation
+
+The field measurement protocol and dataset template are now available:
+- \`docs/HADRAMOUT_FIELD_VALIDATION_PROTOCOL_AR.md\`
+- \`data/field_validation_template.csv\`
+
+These define the evidence needed to validate local crop, soil, ET0, effective-rainfall and irrigation-hydraulic parameters. They do not contain fabricated field measurements.
