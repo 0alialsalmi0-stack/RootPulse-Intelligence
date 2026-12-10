@@ -265,11 +265,10 @@ public final class MainActivity extends Activity {
                 TimeZone farmTimeZone =
                         TimeZone.getTimeZone(response.getTimezone());
                 Calendar calendar = Calendar.getInstance(farmTimeZone);
-                String targetDate = new SimpleDateFormat(
-                        "yyyy-MM-dd", Locale.ROOT
-                ) {{
-                    setTimeZone(farmTimeZone);
-                }}.format(calendar.getTime());
+                SimpleDateFormat dateFormat =
+                        new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+                dateFormat.setTimeZone(farmTimeZone);
+                String targetDate = dateFormat.format(calendar.getTime());
 
                 OpenMeteoEt0Adapter.DailyWeatherEvidence evidence =
                         OpenMeteoEt0Adapter.select(
