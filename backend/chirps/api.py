@@ -817,6 +817,7 @@ class DailyIrrigationAdvisoryRequest(BaseModel):
     freshness: str = Field(min_length=1, max_length=32)
     evidence_quality: dict[str, str]
     source_ids: dict[str, str]
+    evidence_attestation: dict | None = None
 
     @field_validator(
         "et0_mm_day", "kc", "p_at_et0_5", "field_capacity",
