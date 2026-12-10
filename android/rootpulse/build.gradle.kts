@@ -6,6 +6,10 @@ android {
     namespace = "com.rootpulse.intelligence"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.rootpulse.intelligence"
         minSdk = 23
@@ -13,6 +17,9 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val apiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
+        val escapedApiBaseUrl = apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "ROOTPULSE_API_BASE_URL", "\"$escapedApiBaseUrl\"")
     }
 
     compileOptions {
