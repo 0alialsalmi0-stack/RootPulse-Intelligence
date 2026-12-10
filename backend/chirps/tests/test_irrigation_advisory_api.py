@@ -76,6 +76,7 @@ def advisory_payload():
 
 def test_daily_advisory_api_returns_instruction_only_with_validated_and_signed_evidence(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_APPROVED_ISSUERS", "authorized-agronomist-api-test")
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
     response = TestClient(api.app).post(
