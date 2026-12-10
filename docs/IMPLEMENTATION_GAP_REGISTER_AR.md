@@ -227,3 +227,24 @@
 ### مرجع المطر الفعّال
 
 FAO, *Irrigation Water Management Training Manual*, Chapter 4, Sections 4.2–4.3: https://www.fao.org/4/S2022E/s2022e08.htm. يوضح المرجع أن المطر الفعال هو ما يبقى في منطقة الجذور بعد خسائر الجريان والتبخر والتسرب العميق، وأن الصيغة المبسطة المذكورة شهرية ومحدودة الميل؛ لا يجوز تحويلها إلى تقدير يومي آلي.
+
+
+## 9. Daily advisory engine — implementation update
+
+**Branch:** \`feat/daily-irrigation-advisory-engine\` (stacked on PR #7; not merged).
+
+Implemented in code:
+1. \`backend/chirps/irrigation_advisory.py\`: daily FAO-56 single-Kc calculation with ETc potential, p adjustment, Ks, actual ETc bounded by remaining root-zone water, daily depletion, irrigation trigger, net/gross refill, volumes and optional measured-flow runtime.
+2. \`backend/chirps/crop_reference_catalog.py\`: reads the versioned Android FAO56 Rev.1 2025 crop catalogue, validates growth stage and explicit management scenario, and checks tree-crop age/canopy/height/density context against the selected scenario.
+3. \`POST /v1/agronomy/irrigation-advisory/daily\` and \`GET /v1/reference/crops\`.
+4. HMAC attestation covers the exact numeric inputs, crop/stage/management context, quality flags and source identifiers. Backend secret must be injected through \`ROOTPULSE_EVIDENCE_SIGNING_SECRET\`; it is never sent to the Android client. A trusted admin signer script is provided.
+5. Tests cover water balance, stress coefficient, crop scenarios, invalid values, stale/estimated inputs, forged/missing signatures, flow evidence and API contracts.
+
+Not yet complete:
+- The advisory API is not yet wired into the Android farmer workflow or the Genoua app.
+- A trusted agronomist approval process and secure secret provisioning must be configured before any signed evidence is issued.
+- There are no independent Hadramout field datasets in the repository to locally validate Kc, ET0, soil water retention, effective rainfall, efficiency or irrigation hydraulics.
+- No multi-day forecast simulation, dual-Kc evaporation model, salinity leaching calculation, capillary rise, detailed runoff/deep-percolation model, or Sentinel image processing chain is claimed.
+- CI on the latest branch head must pass before considering this implementation validated as software.
+
+The daily calculation can provide an auditable advisory result, but the absence of local field validation means it must not be presented as an operationally approved irrigation instruction yet.
