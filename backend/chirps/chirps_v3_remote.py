@@ -95,10 +95,14 @@ def fetch_daily_geometry(
                         geometry_wgs84,
                     )
                 except ChirpsProcessingError as exc:
+                    detail = str(exc).strip().replace("\\n", " ")
                     raise ChirpsV3RemoteError(
                         "Unable to read CHIRPS v3 COG for "
-                        f"{day.isoformat()} ({product}). The date may not "
-                        "be published, or the remote COG service may be unavailable."
+                        f"{day.isoformat()} ({product}); "
+                        f"GDAL/Rasterio reported {type(exc).__name__}: "
+                        f"{detail[:500] or 'no diagnostic message'}. "
+                        "Check the CHC asset availability, HTTP range support, "
+                        "TLS/network access, and GeoTIFF readability."
                     ) from exc
 
                 records.append({
