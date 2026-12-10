@@ -3,6 +3,7 @@ package com.rootpulse.intelligence.science;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.models.CropProfile;
 import com.rootpulse.intelligence.models.DataProvenance;
+import com.rootpulse.intelligence.models.IrrigationProfile;
 import com.rootpulse.intelligence.models.SoilProfile;
 
 import org.junit.Test;
@@ -173,4 +174,75 @@ public class WeatherDrivenCropAssessmentTest {
                 weather(), crop(), unknownSoil, 5, 20.0, 0.0, 0.0
         );
     }
+
+    @Test
+    public void estimatedForecastEt0IsBlockedByPlotRecommendationQualityGate()
+            throws Exception {
+        IrrigationProfile irrigation = new IrrigationProfile(
+                "plot-test",
+                IrrigationProfile.Method.DRIP,
+                0.80,
+                null,
+                IrrigationProfile.ParameterQuality.PUBLISHED_REFERENCE,
+                IrrigationProfile.ParameterQuality.UNKNOWN,
+                "Unit-test fixture only"
+        );
+        CropPlotIrrigationEngine.Input input =
+                new CropPlotIrrigationEngine.Input(
+                        crop(),
+                        soil(),
+                        irrigation,
+                        5.2,
+                        5,
+                        20.0,
+                        0.0,
+                        0.0,
+                        0.1
+                );
+        PlotRecommendationService.PlotEvidenceBundle evidence =
+                new PlotRecommendationService.PlotEvidenceBundle(
+                        "plot-test",
+                        new ArrayList<>()
+                );
+
+        ValidatedCropPlotRecommendation.Result result =
+                WeatherDrivenCropAssessment.evaluatePlotRecommendation(
+                        weather(), input, evidence
+                );
+
+        assertEquals(
+                ValidatedCropPlotRecommendation.DecisionStatus.BLOCKED_BY_DATA_QUALITY,
+                result.getStatus()
+        );
+        assertFalse(result.isQuantitativeDecisionAllowed());
+        assertTrue(result.getDataQuality()
+                .getEstimatedCriticalVariables().contains("ET0"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsPlotEt0ThatDoesNotMatchWeatherEvidence()
+            throws Exception {
+        IrrigationProfile irrigation = new IrrigationProfile(
+                "plot-test",
+                IrrigationProfile.Method.DRIP,
+                null,
+                null,
+                IrrigationProfile.ParameterQuality.UNKNOWN,
+                IrrigationProfile.ParameterQuality.UNKNOWN,
+                ""
+        );
+        CropPlotIrrigationEngine.Input input =
+                new CropPlotIrrigationEngine.Input(
+                        crop(), soil(), irrigation,
+                        6.0, 5, 20.0, 0.0, 0.0, 0.1
+                );
+        WeatherDrivenCropAssessment.evaluatePlotRecommendation(
+                weather(),
+                input,
+                new PlotRecommendationService.PlotEvidenceBundle(
+                        "plot-test", new ArrayList<>()
+                )
+        );
+    }
+
 }
