@@ -35,6 +35,17 @@ public class FarmWeatherNarrativeTest {
     }
 
     @Test
+    public void fallsBackToRegisteredCropCodeWhenArabicNameIsUnavailable() {
+        String report = FarmWeatherNarrative.build(
+                "UNKNOWN_CROP", null, "2026-12-10",
+                3.0, 0.0, 20.0, 30.0
+        );
+
+        assertTrue(report.contains("المحصول المسجل: UNKNOWN_CROP"));
+        assertFalse(report.contains("null"));
+    }
+
+    @Test
     public void handlesMissingWeatherValuesWithoutInventingDefaults() {
         String report = FarmWeatherNarrative.build(
                 "WHEAT", "2026-12-10", null, null, null, null
