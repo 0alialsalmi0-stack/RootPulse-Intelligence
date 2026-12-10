@@ -248,3 +248,8 @@ Not yet complete:
 - CI on the latest branch head must pass before considering this implementation validated as software.
 
 The daily calculation can provide an auditable advisory result, but the absence of local field validation means it must not be presented as an operationally approved irrigation instruction yet.
+
+
+## 10. محطة الطقس وحساب ET0
+
+أضيفت وحدة FAO-56 Penman-Monteith اليومية ونقطة API لحساب ET0 من مدخلات محطة الطقس. الوحدة تتحقق من الوحدات، التناسق الفيزيائي، وقت الرصد، ارتفاع الرياح 2m، واليوم المحلي من السنة. ET0 الناتج من قياسات المحطة لا يمر إلى محرك الري إلا بعد تحقق محلي مستقل واعتماد موثق. ما زال الربط بمحطة فعلية وتحققها المحلي غير منفذ.
