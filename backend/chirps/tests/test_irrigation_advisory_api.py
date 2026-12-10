@@ -130,3 +130,14 @@ def test_daily_advisory_api_rejects_unexpected_fields(monkeypatch):
         json=payload,
     )
     assert response.status_code == 422
+
+
+def test_crop_reference_catalog_endpoint_returns_versioned_fao_data(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    response = TestClient(api.app).get("/v1/reference/crops")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["catalog_id"] == "ROOTPULSE_FAO56_REV1_2025_REFERENCE"
+    assert data["operational_use_allowed"] is False
+    assert any(crop["code"] == "DATE_PALM" for crop in data["crops"])
