@@ -9,7 +9,7 @@ import static org.junit.Assert.*;
 
 public class OpenMeteoEt0AdapterTest {
 
-    private static final long RETRIEVED_AT = 1_800_000_000_000L;
+    private static final long RETRIEVED_AT = 1_796_860_800_000L;
     private static final String FORECAST_JSON =
             "{"
             + "\"latitude\":15.3,"
