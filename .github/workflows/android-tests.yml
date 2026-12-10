@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/rootpulse-science-ci-2026-12-10
 
   pull_request:
     branches:
