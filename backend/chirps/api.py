@@ -34,6 +34,11 @@ from open_meteo_rainfall import (
     OpenMeteoError,
     fetch_daily_rainfall,
 )
+from weather_forecast import (
+    WeatherForecastError,
+    get_forecast,
+)
+from effective_rainfall import estimate_monthly_effective_rainfall
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -44,11 +49,11 @@ CLIMATESERV_MAX_WAIT_SECONDS = 75
 
 app = FastAPI(
     title="RootPulse Rainfall API",
-    version="1.0.0",
+    version="1.1.0",
     description=(
-        "Rainfall retrieval API for ClimateSERV and Open-Meteo. "
-        "Providers remain separate. Raw precipitation is not "
-        "effective rainfall and is not an irrigation recommendation."
+        "Agricultural weather and rainfall evidence API for RootPulse. "
+        "Forecast ET0 and raw precipitation preserve provenance; "
+        "effective rainfall is a separate monthly estimate endpoint."
     ),
     docs_url="/docs",
     redoc_url=None,
