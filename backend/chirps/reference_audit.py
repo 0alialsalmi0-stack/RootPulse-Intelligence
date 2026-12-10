@@ -79,7 +79,14 @@ def audit_reference_catalogues(asset_directory: str | Path | None = None) -> dic
         seen_codes.add(code)
         refs = item.get("sources")
         if not isinstance(refs, list) or not refs:
-            errors.append(f"{code}: source references are missing.")
+            if scenarios:
+                errors.append(f"{code}: scenario-backed crop is missing source references.")
+            elif all(item.get(field) is None for field in ("kc_ini", "kc_mid", "kc_end")):
+                warnings.append(
+                    f"{code}: local crop coefficients and source remain intentionally unresolved."
+                )
+            else:
+                errors.append(f"{code}: source references are missing for populated crop values.")
         elif any(reference not in source_ids for reference in refs):
             errors.append(f"{code}: one or more source IDs are unresolved.")
         scenarios = item.get("management_scenarios") or []
