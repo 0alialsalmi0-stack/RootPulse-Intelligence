@@ -141,3 +141,69 @@ def test_crop_reference_catalog_endpoint_returns_versioned_fao_data(monkeypatch)
     assert data["catalog_id"] == "ROOTPULSE_FAO56_REV1_2025_REFERENCE"
     assert data["operational_use_allowed"] is False
     assert any(crop["code"] == "DATE_PALM" for crop in data["crops"])
+
+
+def fao56_et0_payload(observed_at=None, local_validation_id=""):
+    from datetime import datetime, timezone
+
+    return {
+        "tmax_c": 30.0,
+        "tmin_c": 20.0,
+        "rhmax_percent": 90.0,
+        "rhmin_percent": 40.0,
+        "wind_speed_2m_m_s": 2.0,
+        "solar_radiation_mj_m2_day": 20.0,
+        "elevation_m": 50.0,
+        "latitude_deg": 15.3,
+        "day_of_year": 180,
+        "source_id": "hadramout_station_01",
+        "observed_at_utc": observed_at or datetime.now(timezone.utc).isoformat(),
+        "weather_input_quality": "FIELD_MEASURED",
+        "local_validation_id": local_validation_id,
+    }
+
+
+def test_fao56_et0_api_marks_unvalidated_station_calculation_non_operational(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = fao56_et0_payload()
+    response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["data"]["et0_mm_day"] > 0
+    assert data["provenance"]["et0_quality"] == "CALCULATED_FROM_MEASURED_WEATHER"
+    assert data["provenance"]["eligible_for_advisory_quality_gate"] is False
+    assert data["operational_recommendation_allowed"] is False
+
+
+def test_fao56_et0_api_requires_local_validation_for_advisory_eligibility(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = fao56_et0_payload(local_validation_id="ET0-CAL-2026-001")
+    response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
+    assert response.status_code == 200
+    assert response.json()["provenance"]["et0_quality"] == "LOCALLY_VALIDATED"
+    assert response.json()["provenance"]["eligible_for_advisory_quality_gate"] is True
+    assert response.json()["operational_recommendation_allowed"] is False
+
+
+def test_fao56_et0_api_marks_old_observations_stale(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    payload = fao56_et0_payload(observed_at=old, local_validation_id="ET0-CAL-2026-001")
+    response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
+    assert response.status_code == 200
+    assert response.json()["provenance"]["freshness"] == "STALE"
+    assert response.json()["provenance"]["eligible_for_advisory_quality_gate"] is False
+
+
+def test_fao56_et0_api_rejects_estimated_weather_claiming_local_measurement_validation(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = fao56_et0_payload(local_validation_id="ET0-CAL-2026-001")
+    payload["weather_input_quality"] = "ESTIMATED"
+    response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
+    assert response.status_code == 422
