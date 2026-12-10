@@ -33,7 +33,7 @@ def advisory_payload():
         "total_flow_rate_m3_hour": 10.0,
         "freshness": "FRESH",
         "evidence_quality": {
-            "et0": "FIELD_MEASURED",
+            "et0": "LOCALLY_VALIDATED",
             "kc": "LOCALLY_VALIDATED",
             "p": "FAO_REFERENCE_REVIEWED",
             "soil_water": "LAB_MEASURED",
@@ -49,7 +49,7 @@ def advisory_payload():
             "drainage": "ADEQUATE_ASSESSED",
         },
         "source_ids": {
-            "et0": "farm_weather_station_01",
+            "et0": "farm_weather_station_01_validation_001",
             "crop_coefficient": "local_extension_validation_2026",
             "depletion_fraction": "FAO56_REV1_2025_TABLE_8_1",
             "soil": "soil_lab_report_001",
