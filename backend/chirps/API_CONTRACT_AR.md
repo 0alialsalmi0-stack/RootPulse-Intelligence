@@ -598,3 +598,6 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 هذا endpoint لا يصدر توصية ري. لا يقبل محرك الري ET0 إلا إذا كانت حالته \`LOCALLY_VALIDATED\`، وكانت حديثة، ومشمولة بتوقيع الأدلة الإداري لبقية مدخلات القطعة.
 
 **المرجع:** FAO-56 Rev.1 (2025), Eq. 2.4, Chapter 3 (atmospheric and radiation parameters): https://doi.org/10.4060/cd6621en
+
+
+يجب كذلك ضبط \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\` كقائمة معرفات مراجعين معتمدين على الخادم. التوقيع الصادر من معرف غير موجود في القائمة يُرفض حتى لو كان HMAC صحيحًا. يعرّف Render المتغيرين كقيم سرية تُدخل يدويًا ولا يولدهما العميل.
