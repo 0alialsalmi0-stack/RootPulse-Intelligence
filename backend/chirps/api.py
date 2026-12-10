@@ -11,7 +11,7 @@ import logging
 import math
 import os
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import (
@@ -913,6 +913,7 @@ class Fao56Et0Request(BaseModel):
     elevation_m: float = Field(ge=-500, le=6000)
     latitude_deg: float = Field(ge=-90, le=90)
     day_of_year: int = Field(ge=1, le=366)
+    station_utc_offset_minutes: int = Field(ge=-720, le=840)
     source_id: str = Field(min_length=1, max_length=160)
     observed_at_utc: datetime
     weather_input_quality: str = Field(default="FIELD_MEASURED", max_length=32)
@@ -965,6 +966,12 @@ async def calculate_reference_et0(payload: Fao56Et0Request, request: Request):
     request_id = get_request_id(request)
     now = datetime.now(timezone.utc)
     observed = payload.observed_at_utc.astimezone(timezone.utc)
+    station_local_observation = observed + timedelta(minutes=payload.station_utc_offset_minutes)
+    if station_local_observation.timetuple().tm_yday != payload.day_of_year:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "day_of_year_does_not_match_station_local_date"},
+        )
     age_seconds = (now - observed).total_seconds()
     if age_seconds < -300:
         raise HTTPException(
