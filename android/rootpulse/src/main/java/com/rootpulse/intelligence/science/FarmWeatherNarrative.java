@@ -20,6 +20,21 @@ public final class FarmWeatherNarrative {
             Double minimumTemperatureC,
             Double maximumTemperatureC
     ) {
+        return build(
+                cropCode, null, localDate, et0MmPerDay,
+                rawPrecipitationMm, minimumTemperatureC, maximumTemperatureC
+        );
+    }
+
+    public static String build(
+            String cropCode,
+            String cropNameArabic,
+            String localDate,
+            Double et0MmPerDay,
+            Double rawPrecipitationMm,
+            Double minimumTemperatureC,
+            Double maximumTemperatureC
+    ) {
         validateNonNegativeFinite(et0MmPerDay, "ET0");
         validateNonNegativeFinite(rawPrecipitationMm, "Precipitation");
         validateFinite(minimumTemperatureC, "Minimum temperature");
