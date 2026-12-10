@@ -8,7 +8,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Verified implementation status
 
-PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. It remains a draft pending complete CI and review.
+PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. The latest Android and backend CI runs on the prior PR head completed successfully on 2026-12-10; PR #7 remains a draft pending human technical review and the production-readiness gates in `docs/DELIVERY_READINESS_AND_HANDOFF_AR.md`.
 
 ### Android application
 
