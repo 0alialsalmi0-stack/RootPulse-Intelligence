@@ -42,6 +42,11 @@ from effective_rainfall import estimate_monthly_effective_rainfall
 from irrigation_advisory import calculate_daily_irrigation_advisory
 from crop_reference_catalog import list_crop_references
 from fao56_pm import Fao56Et0Error, calculate_fao56_et0_daily
+from reference_catalogs import (
+    ReferenceCatalogueError,
+    get_soil_reference_catalog,
+    get_irrigation_reference_catalog,
+)
 from plot_validation import validate_plot_geometry
 
 
@@ -1032,4 +1037,36 @@ async def calculate_reference_et0(payload: Fao56Et0Request, request: Request):
                 "error": "invalid_fao56_weather_inputs",
                 "detail": str(exc),
             },
+        ) from exc
+
+
+@app.get(
+    "/v1/reference/soil",
+    tags=["reference"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_soil_catalog():
+    """Return reference soil classes and field/laboratory evidence requirements."""
+    try:
+        return get_soil_reference_catalog()
+    except ReferenceCatalogueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": "soil_reference_catalog_unavailable", "detail": str(exc)},
+        ) from exc
+
+
+@app.get(
+    "/v1/reference/irrigation",
+    tags=["reference"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_irrigation_catalog():
+    """Return reference irrigation methods and historical context."""
+    try:
+        return get_irrigation_reference_catalog()
+    except ReferenceCatalogueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": "irrigation_reference_catalog_unavailable", "detail": str(exc)},
         ) from exc
