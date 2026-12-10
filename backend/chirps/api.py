@@ -41,6 +41,7 @@ from weather_forecast import (
 from effective_rainfall import estimate_monthly_effective_rainfall
 from irrigation_advisory import calculate_daily_irrigation_advisory
 from crop_reference_catalog import list_crop_references
+from fao56_pm import Fao56Et0Error, calculate_fao56_et0_daily
 from plot_validation import validate_plot_geometry
 
 
@@ -895,4 +896,133 @@ async def get_crop_reference_catalog():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"error": "crop_reference_catalog_unavailable", "detail": str(exc)},
+        ) from exc
+
+
+class Fao56Et0Request(BaseModel):
+    """Measured daily weather inputs for the FAO-56 Penman-Monteith equation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tmax_c: float = Field(ge=-40, le=60)
+    tmin_c: float = Field(ge=-50, le=55)
+    rhmax_percent: float = Field(ge=0, le=100)
+    rhmin_percent: float = Field(ge=0, le=100)
+    wind_speed_2m_m_s: float = Field(ge=0, le=75)
+    solar_radiation_mj_m2_day: float = Field(ge=0, le=45)
+    elevation_m: float = Field(ge=-500, le=6000)
+    latitude_deg: float = Field(ge=-90, le=90)
+    day_of_year: int = Field(ge=1, le=366)
+    source_id: str = Field(min_length=1, max_length=160)
+    observed_at_utc: datetime
+    weather_input_quality: str = Field(default="FIELD_MEASURED", max_length=32)
+    local_validation_id: str = Field(default="", max_length=160)
+
+    @field_validator(
+        "tmax_c", "tmin_c", "rhmax_percent", "rhmin_percent",
+        "wind_speed_2m_m_s", "solar_radiation_mj_m2_day",
+        "elevation_m", "latitude_deg",
+    )
+    @classmethod
+    def validate_finite_et0_values(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Weather inputs must be finite.")
+        return value
+
+    @field_validator("observed_at_utc")
+    @classmethod
+    def validate_observation_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("observed_at_utc must include a timezone.")
+        return value
+
+    @field_validator("weather_input_quality")
+    @classmethod
+    def validate_weather_quality(cls, value: str) -> str:
+        if value not in {"FIELD_MEASURED", "ESTIMATED"}:
+            raise ValueError("weather_input_quality must be FIELD_MEASURED or ESTIMATED.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_daily_weather(self):
+        if self.tmax_c < self.tmin_c:
+            raise ValueError("tmax_c must be greater than or equal to tmin_c.")
+        if self.rhmax_percent < self.rhmin_percent:
+            raise ValueError("rhmax_percent must be greater than or equal to rhmin_percent.")
+        if self.weather_input_quality == "ESTIMATED" and self.local_validation_id:
+            raise ValueError("Estimated weather cannot carry a local measured-data validation id.")
+        return self
+
+
+@app.post(
+    "/v1/weather/et0/fao56",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def calculate_reference_et0(payload: Fao56Et0Request, request: Request):
+    """Calculate daily ET0 from weather observations using FAO-56 Rev.1 PM."""
+
+    request_id = get_request_id(request)
+    now = datetime.now(timezone.utc)
+    observed = payload.observed_at_utc.astimezone(timezone.utc)
+    age_seconds = (now - observed).total_seconds()
+    if age_seconds < -300:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "future_weather_observation"},
+        )
+    freshness = "FRESH" if age_seconds <= 24 * 3600 else "STALE"
+
+    try:
+        result = await run_in_threadpool(
+            calculate_fao56_et0_daily,
+            tmax_c=payload.tmax_c,
+            tmin_c=payload.tmin_c,
+            rhmax_percent=payload.rhmax_percent,
+            rhmin_percent=payload.rhmin_percent,
+            wind_speed_2m_m_s=payload.wind_speed_2m_m_s,
+            solar_radiation_mj_m2_day=payload.solar_radiation_mj_m2_day,
+            elevation_m=payload.elevation_m,
+            latitude_deg=payload.latitude_deg,
+            day_of_year=payload.day_of_year,
+        )
+        if payload.weather_input_quality == "ESTIMATED":
+            et0_quality = "ESTIMATED"
+        elif payload.local_validation_id:
+            et0_quality = "LOCALLY_VALIDATED"
+        else:
+            et0_quality = "CALCULATED_FROM_MEASURED_WEATHER"
+
+        eligible = (
+            et0_quality == "LOCALLY_VALIDATED"
+            and freshness == "FRESH"
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "provenance": {
+                "source_id": payload.source_id,
+                "observed_at_utc": observed.isoformat(),
+                "weather_input_quality": payload.weather_input_quality,
+                "local_validation_id": payload.local_validation_id or None,
+                "et0_quality": et0_quality,
+                "freshness": freshness,
+                "eligible_for_advisory_quality_gate": eligible,
+            },
+            "operational_recommendation_allowed": False,
+            "scientific_note": (
+                "ET0 is calculated, not directly measured. A local validation "
+                "record is required before this ET0 evidence can pass the "
+                "irrigation-advisory quality gate. This endpoint alone never "
+                "authorizes an irrigation instruction."
+            ),
+        }
+    except Fao56Et0Error as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_fao56_weather_inputs",
+                "detail": str(exc),
+            },
         ) from exc
