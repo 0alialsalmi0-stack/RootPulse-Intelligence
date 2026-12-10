@@ -8,7 +8,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Verified implementation status
 
-PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through a separate pull request.
+PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. It remains a draft pending complete CI and review.
 
 ### Android application
 
@@ -16,12 +16,14 @@ Implemented on the development branch:
 
 - Installable Android application module and Arabic right-to-left home screen.
 - Farm creation form with crop selection from the bundled Arabic/English reference catalogue and local SQLite persistence.
-- Create, read, list, and delete operations in the local farm repository.
-- Schema version 2 migration that preserves legacy soil values as unverified.
+- Create, read, list, update, and delete operations in the local farm repository.
+- Schema version 3 adds a separate farm-plot table with WGS84 GeoJSON Polygon/MultiPolygon, crop/planting stage, plot-specific soil and irrigation fields, and a farm foreign key.
+- Offline plot CRUD and versioned JSON backup import/export; imports re-run model validation and verify parent-farm relationships.
+- Schema migrations preserve legacy soil values as unverified.
 - Explicit missing-value handling and provenance for user-entered soil water-retention values.
 - Java unit tests and Robolectric-backed JVM tests for local persistence.
 
-Current boundary: farm records are not yet connected end-to-end to live weather, satellite-derived indicators, daily water-balance updates, or farmer-facing irrigation advice. Editing farms, multiple field polygons, GPS capture, mapping, import/export, event history, and secure synchronization remain outstanding.
+Current boundary: the data layer supports multiple plot polygons and backup/restore, but a map-based plot editor, GPS capture workflow, farm/plot UI, event history, and secure multi-user synchronization are not complete. Local geometry checks validate GeoJSON structure and WGS84 coordinate bounds; server-side validation checks polygon topology, but neither proves the user-entered hectare area independently.
 
 ### Scientific calculation layer
 
@@ -42,17 +44,17 @@ The backend contains separate integrations for:
 - Open-Meteo Historical precipitation.
 - Copernicus Data Space STAC discovery for Sentinel-1 GRD and Sentinel-2 L2A.
 
-The Copernicus integration currently discovers acquisition metadata; it does not yet process Sentinel-2 bands into NDVI/NDMI or Sentinel-1 data into calibrated backscatter or soil-moisture proxies. Successful retrieval is not validation of the scientific accuracy of the product. Raw precipitation is not effective rainfall.
+The Copernicus integration discovers acquisition metadata. A Sentinel-2 calculator now summarizes NDVI/NDMI only from already calibrated, co-registered reflectance arrays and SCL masks; it does not yet download assets, perform atmospheric calibration, or resample bands. A Sentinel-1 summary accepts only externally processed RTC backscatter with declared Sigma0/Gamma0 calibration and terrain correction; it does not calibrate raw GRD. Neither index nor backscatter is a direct root-zone moisture measurement. Raw precipitation is not effective rainfall.
 
 ### Backend API
 
-A FastAPI rainfall and Earth-observation API exists with documented request contracts, request identifiers, bounded date ranges, and bearer-token protection for protected endpoints. The service has not been deployed. A single static shared API token must not be embedded in the Android APK; secure app authentication and backend-mediated credentials are required before production connectivity.
+A FastAPI API now exposes rainfall retrieval, weather forecast, monthly FAO AGLW effective-rainfall estimate, Copernicus STAC search, and stateless plot-geometry validation. Weather forecast responses use a SQLite cache (3-hour freshness window, up to 24-hour stale fallback explicitly marked STALE). The monthly effective-rainfall method is not a daily model and is limited to slopes up to 5%. The API service has not been deployed. Its shared Bearer token must not be embedded in an Android APK; secure app authentication and backend-mediated credentials are required before production connectivity.
 
 ## Current CI evidence
 
 Latest merged-main CI evidence: [run 48456442409](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/48456442409), commit `18c3e4d0056dde31e42eb0f7b82285678cde9f85`, completed with conclusion `success` on 2026-12-10. The Android Unit Tests and APK Build check passed, including unit tests, Debug APK assembly, Gradle verification, and artifact upload. The emulator instrumentation job was removed from this workflow; SQLite repository coverage now runs with Robolectric on the JVM. A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
 
-The backend test suite previously recorded 74 passing tests. Re-run it against the current branch before treating that count as current evidence.
+The backend test suite is being expanded to cover forecast validation/cache behavior, effective-rainfall bounds, plot geometry validation, and Sentinel-1/2 quality gates. Treat only the latest green backend workflow on the final PR head as current evidence.
 
 ## Architecture and data-quality rules
 
