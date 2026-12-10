@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -13,12 +15,22 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
+import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
 
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Arabic-first RootPulse home screen with local farm list.
+ * Arabic-first RootPulse home screen with offline farms, forecast retrieval,
+ * and an optional public backend health check.
  */
 public final class MainActivity extends Activity {
 
@@ -28,9 +40,14 @@ public final class MainActivity extends Activity {
     private static final int COLOR_MUTED = Color.rgb(102, 113, 106);
     private static final int COLOR_CARD = Color.WHITE;
 
+    private final ExecutorService networkExecutor =
+            Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
     private FarmRepository farmRepository;
     private LinearLayout farmListContainer;
     private TextView emptyState;
+    private TextView apiStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +56,9 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(22, 64, 47));
         setContentView(createContentView());
         farmRepository = new FarmRepository(this);
+        if (!BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()) {
+            checkRootPulseApi();
+        }
     }
 
     @Override
@@ -49,6 +69,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        networkExecutor.shutdownNow();
         if (farmRepository != null) {
             farmRepository.close();
             farmRepository = null;
@@ -82,12 +103,26 @@ public final class MainActivity extends Activity {
 
         LinearLayout statusCard = card();
         statusCard.addView(text("حالة النظام", 14, COLOR_MUTED, true));
-        TextView status = text("نسخة تطوير — إدارة المزارع تعمل دون اتصال", 16, COLOR_PRIMARY, true);
+        TextView status = text(
+                "إدارة المزارع محلية وتعمل دون اتصال",
+                16, COLOR_PRIMARY, true);
         status.setPadding(0, dp(8), 0, dp(4));
         statusCard.addView(status);
         statusCard.addView(text(
-                "يمكنك حفظ بيانات المزرعة محلياً. لم يتم تفعيل توصيات الري التشغيلية بعد.",
+                "بيانات الطقس المعروضة توقعات تقديرية. لا تصدر هذه الشاشة توصية ري تشغيلية.",
                 13, COLOR_TEXT, false));
+        apiStatus = text(
+                BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()
+                        ? "خادم RootPulse: لم يضبط عنوان الخدمة بعد."
+                        : "خادم RootPulse: جارٍ فحص الاتصال...",
+                13, COLOR_MUTED, false);
+        apiStatus.setPadding(0, dp(10), 0, dp(4));
+        statusCard.addView(apiStatus);
+
+        Button checkApi = new Button(this);
+        checkApi.setText("فحص اتصال خادم RootPulse");
+        checkApi.setOnClickListener(v -> checkRootPulseApi());
+        statusCard.addView(checkApi);
         page.addView(statusCard);
 
         TextView farmsTitle = text("مزارعي", 21, COLOR_TEXT, true);
@@ -119,12 +154,12 @@ public final class MainActivity extends Activity {
         page.addView(farmListContainer);
 
         TextView note = text(
-                "البيانات الاختيارية التي لم تدخلها ستبقى غير معروفة؛ لا يستبدل التطبيق القيم المفقودة بتخمينات.",
+                "ET0 التقديري والمطر الخام لا يكفيان وحدهما لتحديد كمية الري. المطر الخام ليس مطرًا فعالًا، وخصائص التربة غير الموثقة لا تُعامل كقياسات.",
                 12, COLOR_MUTED, false);
         note.setPadding(dp(4), dp(22), dp(4), 0);
         page.addView(note);
 
-        TextView footer = text("الإصدار 0.2.0 • قيد التطوير", 12, COLOR_MUTED, false);
+        TextView footer = text("الإصدار 0.3.0 • قيد التطوير", 12, COLOR_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(24), 0, 0);
         page.addView(footer);
@@ -139,7 +174,6 @@ public final class MainActivity extends Activity {
         farmListContainer.removeAllViews();
         List<FarmProfile> farms = farmRepository.getAll();
         emptyState.setVisibility(farms.isEmpty() ? View.VISIBLE : View.GONE);
-
         for (FarmProfile farm : farms) {
             farmListContainer.addView(createFarmCard(farm));
         }
@@ -185,7 +219,161 @@ public final class MainActivity extends Activity {
                     "التدفق: " + farm.getFlowRateM3PerHour() + " م³/ساعة",
                     13, COLOR_MUTED, false));
         }
+
+        TextView weatherResult = text(
+                farm.getLatitude() == null
+                        ? "أدخل إحداثيات المزرعة لجلب الطقس."
+                        : "لم يتم جلب بيانات الطقس بعد.",
+                13, COLOR_TEXT, false);
+        weatherResult.setPadding(0, dp(10), 0, dp(4));
+        layout.addView(weatherResult);
+
+        Button weatherButton = new Button(this);
+        weatherButton.setText("جلب توقعات الطقس لهذه المزرعة");
+        weatherButton.setEnabled(farm.getLatitude() != null
+                && farm.getLongitude() != null);
+        weatherButton.setOnClickListener(v ->
+                loadFarmWeather(farm, weatherResult, weatherButton));
+        layout.addView(weatherButton);
+
         return layout;
+    }
+
+    private void loadFarmWeather(
+            FarmProfile farm,
+            TextView resultView,
+            Button button
+    ) {
+        if (farm.getLatitude() == null || farm.getLongitude() == null) {
+            resultView.setText("لا يمكن جلب الطقس دون إحداثيات معروفة.");
+            return;
+        }
+
+        button.setEnabled(false);
+        resultView.setText("جارٍ الاتصال بمصدر الطقس Open-Meteo...");
+        networkExecutor.execute(() -> {
+            String result;
+            try {
+                OpenMeteoForecastClient client =
+                        new OpenMeteoForecastClient();
+                OpenMeteoForecastClient.ForecastResponse response =
+                        client.fetchForecast(
+                                farm.getLatitude(),
+                                farm.getLongitude()
+                        );
+
+                TimeZone farmTimeZone =
+                        TimeZone.getTimeZone(response.getTimezone());
+                Calendar calendar = Calendar.getInstance(farmTimeZone);
+                String targetDate = new SimpleDateFormat(
+                        "yyyy-MM-dd", Locale.ROOT
+                ) {{
+                    setTimeZone(farmTimeZone);
+                }}.format(calendar.getTime());
+
+                OpenMeteoEt0Adapter.DailyWeatherEvidence evidence =
+                        OpenMeteoEt0Adapter.select(
+                                response, targetDate, System.currentTimeMillis());
+
+                OpenMeteoForecastClient.DailyForecast daily = null;
+                for (OpenMeteoForecastClient.DailyForecast record
+                        : response.getDailyForecasts()) {
+                    if (targetDate.equals(record.getDate())) {
+                        daily = record;
+                        break;
+                    }
+                }
+
+                StringBuilder display = new StringBuilder();
+                display.append("التاريخ المحلي: ").append(targetDate).append("\n");
+                display.append("ET0: ")
+                        .append(format(evidence.getEt0MmPerDay()))
+                        .append(" مم/يوم — تقدير توقعات، وليس قياسًا ميدانيًا.\n");
+
+                if (evidence.getRawPrecipitationMm() == null) {
+                    display.append("المطر الخام: غير متاح.\n");
+                } else {
+                    display.append("المطر الخام: ")
+                            .append(format(evidence.getRawPrecipitationMm()))
+                            .append(" مم — ليس مطرًا فعالًا.\n");
+                }
+
+                if (daily != null && daily.hasTemperatureRange()) {
+                    display.append("الحرارة: ")
+                            .append(format(daily.getTemperatureMinC()))
+                            .append(" إلى ")
+                            .append(format(daily.getTemperatureMaxC()))
+                            .append(" °م.\n");
+                }
+                display.append("المصدر: Open-Meteo Forecast API.\n");
+                display.append("هذه البيانات لا تنتج كمية ري أو مدة تشغيل مضخة.");
+                result = display.toString();
+            } catch (Exception exception) {
+                result = "تعذر جلب التوقعات أو التحقق منها: "
+                        + safeMessage(exception);
+            }
+
+            final String finalResult = result;
+            mainHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                resultView.setText(finalResult);
+                button.setEnabled(true);
+            });
+        });
+    }
+
+    private void checkRootPulseApi() {
+        if (apiStatus == null) {
+            return;
+        }
+        String baseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        if (baseUrl.isEmpty()) {
+            apiStatus.setText(
+                    "خادم RootPulse: لم يضبط عنوان HTTPS. خدمة الخادم لم يثبت نشرها بعد."
+            );
+            return;
+        }
+
+        apiStatus.setText("خادم RootPulse: جارٍ فحص /healthz...");
+        networkExecutor.execute(() -> {
+            String message;
+            try {
+                RootPulseApiClient.HealthStatus health =
+                        new RootPulseApiClient(baseUrl).fetchHealth();
+                message = "خادم RootPulse متصل. المصادقة الخادمية: "
+                        + (health.isAuthenticationConfigured()
+                        ? "مهيأة" : "غير مهيأة")
+                        + ". المطر الفعال: غير محسوب.";
+            } catch (Exception exception) {
+                message = "تعذر تأكيد اتصال خادم RootPulse: "
+                        + safeMessage(exception);
+            }
+
+            final String finalMessage = message;
+            mainHandler.post(() -> {
+                if (!isFinishing() && !isDestroyed() && apiStatus != null) {
+                    apiStatus.setText(finalMessage);
+                }
+            });
+        });
+    }
+
+    private String safeMessage(Exception exception) {
+        String message = exception.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? exception.getClass().getSimpleName()
+                : message;
+    }
+
+    private String format(Double value) {
+        return value == null ? "غير متاح"
+                : String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    private String format(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     private LinearLayout card() {
