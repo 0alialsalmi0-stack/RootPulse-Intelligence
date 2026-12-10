@@ -601,3 +601,11 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 
 
 يجب كذلك ضبط \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\` كقائمة معرفات مراجعين معتمدين على الخادم. التوقيع الصادر من معرف غير موجود في القائمة يُرفض حتى لو كان HMAC صحيحًا. يعرّف Render المتغيرين كقيم سرية تُدخل يدويًا ولا يولدهما العميل.
+
+
+## 16. كتالوجا التربة ونظم الري
+
+- **GET** \`/v1/reference/soil\`: يعيد أصناف التربة المرجعية ويفصل خصائص الخرائط عن خصائص FC/WP التي تتطلب قياسًا ميدانيًا أو مخبريًا.
+- **GET** \`/v1/reference/irrigation\`: يعيد نظم الري ومصادرها ومتطلبات القياس الهيدروليكي، ويعرض الفواصل التاريخية في حضرموت بوسم \`HISTORICAL_DOCUMENTED_PRACTICE_NOT_A_RECOMMENDATION\`.
+
+الكتالوجان \`operational_use_allowed=false\`. لا تُستخدم كفاءة طريقة ري منشورة أو وصف تاريخي بدل قياس كفاءة نظام المزرعة وتصريفه ومعدل تطبيقه.
