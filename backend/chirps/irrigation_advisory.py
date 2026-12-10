@@ -252,7 +252,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
         raise IrrigationAdvisoryError("evidence_quality must be an object.")
 
     required_quality = {
-        "et0": {"FIELD_MEASURED", "LOCALLY_VALIDATED"},
+        "et0": {"LOCALLY_VALIDATED"},
         "kc": {"LOCALLY_VALIDATED"},
         "p": {"FAO_REFERENCE_REVIEWED", "LOCALLY_VALIDATED"},
         "soil_water": {"LAB_MEASURED", "FIELD_MEASURED"},
