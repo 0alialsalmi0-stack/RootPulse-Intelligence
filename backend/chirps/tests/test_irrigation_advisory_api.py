@@ -1,0 +1,108 @@
+from fastapi.testclient import TestClient
+
+import api
+
+
+client = TestClient(api.app)
+
+
+def advisory_payload():
+    return {
+        "et0_mm_day": 5.0,
+        "kc": 1.0,
+        "p_at_et0_5": 0.5,
+        "field_capacity": 0.30,
+        "wilting_point": 0.15,
+        "effective_root_depth_m": 0.8,
+        "effective_soil_depth_m": 1.0,
+        "field_area_ha": 1.0,
+        "previous_depletion_mm": 35.0,
+        "effective_rainfall_mm": 0.0,
+        "net_irrigation_applied_mm": 0.0,
+        "application_efficiency": 0.85,
+        "infiltration_rate_mm_hour": 20.0,
+        "application_rate_mm_hour": 10.0,
+        "total_flow_rate_m3_hour": 10.0,
+        "freshness": "FRESH",
+        "evidence_quality": {
+            "et0": "FIELD_MEASURED",
+            "kc": "LOCALLY_VALIDATED",
+            "soil_water": "LAB_MEASURED",
+            "root_depth": "FIELD_MEASURED",
+            "initial_depletion": "CONTINUOUS_BALANCE_TRACKED",
+            "effective_rainfall": "MEASURED_EFFECTIVE",
+            "field_area": "SURVEYED",
+            "application_efficiency": "FIELD_MEASURED",
+            "infiltration_rate": "FIELD_MEASURED",
+            "application_rate": "FIELD_MEASURED",
+            "flow_rate": "FIELD_MEASURED",
+            "salinity": "ASSESSED",
+            "drainage": "ADEQUATE_ASSESSED",
+        },
+        "source_ids": {
+            "et0": "farm_weather_station_01",
+            "crop_coefficient": "local_extension_validation_2026",
+            "soil": "soil_lab_report_001",
+            "root_depth": "field_profile_001",
+            "initial_depletion": "soil_moisture_log_001",
+            "effective_rainfall": "rain_gauge_runoff_balance_001",
+            "field_area": "survey_001",
+            "irrigation_system": "flow_test_001",
+            "salinity": "water_soil_lab_001",
+            "drainage": "field_drainage_assessment_001",
+        },
+    }
+
+
+def test_daily_advisory_api_returns_instruction_only_with_validated_evidence(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    response = client.post(
+        "/v1/agronomy/irrigation-advisory/daily",
+        json=advisory_payload(),
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["operational_recommendation_allowed"] is True
+    assert data["recommendation_status"] == "IRRIGATION_REQUIRED"
+    assert data["irrigation"]["runtime_hours"] is not None
+
+
+def test_daily_advisory_api_blocks_forecast_et0(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = advisory_payload()
+    payload["evidence_quality"]["et0"] = "ESTIMATED"
+    response = client.post(
+        "/v1/agronomy/irrigation-advisory/daily",
+        json=payload,
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["operational_recommendation_allowed"] is False
+    assert data["recommendation_status"] == "BLOCKED_BY_EVIDENCE"
+    assert data["irrigation"]["runtime_hours"] is None
+
+
+def test_daily_advisory_api_rejects_root_depth_beyond_soil_depth(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = advisory_payload()
+    payload["effective_root_depth_m"] = 1.5
+    response = client.post(
+        "/v1/agronomy/irrigation-advisory/daily",
+        json=payload,
+    )
+    assert response.status_code == 422
+
+
+def test_daily_advisory_api_rejects_unexpected_fields(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    payload = advisory_payload()
+    payload["guess_efficiency"] = 0.9
+    response = client.post(
+        "/v1/agronomy/irrigation-advisory/daily",
+        json=payload,
+    )
+    assert response.status_code == 422
