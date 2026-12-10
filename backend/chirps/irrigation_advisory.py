@@ -127,7 +127,7 @@ def _verify_evidence_attestation(
         return False
 
     required_fields = {
-        "et0", "kc", "soil_water", "root_depth", "initial_depletion",
+        "et0", "kc", "p", "soil_water", "root_depth", "initial_depletion",
         "effective_rainfall", "field_area", "application_efficiency",
         "depletion_fraction", "infiltration_rate", "application_rate", "salinity", "drainage",
     }
