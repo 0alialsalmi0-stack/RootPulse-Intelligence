@@ -42,7 +42,7 @@ public class FarmDataReadinessTest {
         assertTrue(report.contains("تاريخ الزراعة مسجل"));
         assertTrue(report.contains("مدخلة لكنها غير متحققة مستقلًا"));
         assertTrue(report.contains("لا تُعامل كقياسات مخبرية مؤكدة"));
-        assertTrue(report.contains("لا توجد عمليات ري مسجلة حتى الآن"));
+        assertTrue(report.contains("لا تظهر عملية ري ضمن أحدث السجلات المعروضة"));
         assertTrue(report.contains("لا يمكن تقدير زمن تشغيل المضخة")
                 == false);
     }
