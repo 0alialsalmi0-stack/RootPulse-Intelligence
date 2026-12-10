@@ -15,6 +15,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -288,8 +290,10 @@ public final class MainActivity extends Activity {
                         ? daily.getTemperatureMinC() : null;
                 Double maximumTemperature = daily != null && daily.hasTemperatureRange()
                         ? daily.getTemperatureMaxC() : null;
+                String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
                 result = FarmWeatherNarrative.build(
                         farm.getCropCode(),
+                        cropNameArabic,
                         targetDate,
                         evidence.getEt0MmPerDay(),
                         evidence.getRawPrecipitationMm(),
@@ -310,6 +314,24 @@ public final class MainActivity extends Activity {
                 button.setEnabled(true);
             });
         });
+    }
+
+    private String resolveCropNameArabic(String cropCode) {
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), "crop_reference_catalog.json"
+            );
+            CropReferenceCatalog.CropReferenceRecord crop =
+                    catalog.findCrop(cropCode);
+            if (crop != null && crop.getNameArabic() != null
+                    && !crop.getNameArabic().trim().isEmpty()) {
+                return crop.getNameArabic();
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Keep the registered crop code as a safe fallback if reference
+            // metadata cannot be loaded; weather retrieval remains available.
+        }
+        return cropCode;
     }
 
     private void checkRootPulseApi() {
