@@ -27,6 +27,14 @@ def main() -> int:
     if len(secret.encode("utf-8")) < 32:
         parser.error("ROOTPULSE_EVIDENCE_SIGNING_SECRET must contain at least 32 bytes.")
 
+    approved_issuers = {
+        item.strip()
+        for item in os.getenv("ROOTPULSE_EVIDENCE_APPROVED_ISSUERS", "").split(",")
+        if item.strip()
+    }
+    if args.issuer_id not in approved_issuers:
+        parser.error("issuer-id must be listed in ROOTPULSE_EVIDENCE_APPROVED_ISSUERS.")
+
     payload_path = Path(args.payload_json)
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc)
