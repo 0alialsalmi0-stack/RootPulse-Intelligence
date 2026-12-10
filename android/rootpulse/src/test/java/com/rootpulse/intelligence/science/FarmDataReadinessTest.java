@@ -1,6 +1,7 @@
 package com.rootpulse.intelligence.science;
 
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
