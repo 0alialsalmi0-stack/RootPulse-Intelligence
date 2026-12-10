@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
 }
 
+val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
+val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.rootpulse.intelligence"
     compileSdk = 35
@@ -17,9 +20,7 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val apiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
-        val escapedApiBaseUrl = apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "ROOTPULSE_API_BASE_URL", "\"$escapedApiBaseUrl\"")
+        buildConfigField("String", "ROOTPULSE_API_BASE_URL", "\"$escapedRootPulseApiBaseUrl\"")
     }
 
     compileOptions {
