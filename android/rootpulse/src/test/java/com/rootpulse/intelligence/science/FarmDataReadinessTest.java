@@ -23,7 +23,7 @@ public class FarmDataReadinessTest {
         assertTrue(report.contains("FC وWP) غير متوفرة"));
         assertTrue(report.contains("طريقة الري غير محددة"));
         assertTrue(report.contains("معدل تدفق شبكة الري غير مسجل"));
-        assertTrue(report.contains("لم تُربط بعد بملف المزرعة"));
+        assertTrue(report.contains("لا توجد عمليات ري مسجلة حتى الآن"));
         assertTrue(report.contains("ليس حكمًا على صحة المحصول"));
     }
 
@@ -42,7 +42,7 @@ public class FarmDataReadinessTest {
         assertTrue(report.contains("تاريخ الزراعة مسجل"));
         assertTrue(report.contains("مدخلة لكنها غير متحققة مستقلًا"));
         assertTrue(report.contains("لا تُعامل كقياسات مخبرية مؤكدة"));
-        assertTrue(report.contains("سجل كميات ومواعيد الري"));
+        assertTrue(report.contains("لا توجد عمليات ري مسجلة حتى الآن"));
         assertTrue(report.contains("لا يمكن تقدير زمن تشغيل المضخة")
                 == false);
     }
