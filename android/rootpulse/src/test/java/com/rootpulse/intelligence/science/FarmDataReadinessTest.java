@@ -23,7 +23,7 @@ public class FarmDataReadinessTest {
         assertTrue(report.contains("FC وWP) غير متوفرة"));
         assertTrue(report.contains("طريقة الري غير محددة"));
         assertTrue(report.contains("معدل تدفق شبكة الري غير مسجل"));
-        assertTrue(report.contains("لا توجد عمليات ري مسجلة حتى الآن"));
+        assertTrue(report.contains("لا تظهر عملية ري ضمن أحدث السجلات المعروضة"));
         assertTrue(report.contains("ليس حكمًا على صحة المحصول"));
     }
 
@@ -71,9 +71,9 @@ public class FarmDataReadinessTest {
 
         String report = FarmDataReadiness.build(farm, operations);
 
-        assertTrue(report.contains("سجل عمليات الري موجود"));
+        assertTrue(report.contains("تظهر عملية ري ضمن أحدث السجلات المعروضة"));
         assertTrue(report.contains("أساس الكمية ومصدرها"));
-        assertTrue(report.contains("توجد سجلات أمطار مرصودة"));
+        assertTrue(report.contains("تظهر أمطار مرصودة ضمن أحدث السجلات"));
         assertTrue(report.contains("قياسات رطوبة منطقة الجذور المباشرة غير مرتبطة"));
     }
 
