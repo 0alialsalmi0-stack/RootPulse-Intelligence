@@ -9,6 +9,11 @@ effective rainfall.
 from __future__ import annotations
 
 import math
+import hashlib
+import hmac
+import json
+import os
+from datetime import datetime, timedelta, timezone
 
 
 FAO56_REV1_2025 = "FAO56_REV1_2025"
@@ -37,6 +42,116 @@ def _required_source(source_ids: dict, key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise IrrigationAdvisoryError(f"source_ids.{key} is required.")
     return value.strip()
+
+
+
+def _canonical_json(value: dict) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
+
+def _evidence_subject(payload: dict, source_ids: dict) -> dict:
+    fields = (
+        "et0_mm_day", "kc", "p_at_et0_5", "field_capacity",
+        "wilting_point", "effective_root_depth_m", "effective_soil_depth_m",
+        "field_area_ha", "previous_depletion_mm", "effective_rainfall_mm",
+        "net_irrigation_applied_mm", "application_efficiency",
+        "infiltration_rate_mm_hour", "application_rate_mm_hour",
+        "total_flow_rate_m3_hour", "freshness",
+    )
+    return {
+        "values": {key: payload.get(key, 0.0 if key == "net_irrigation_applied_mm" else None)
+                   for key in fields},
+        "evidence_quality": payload.get("evidence_quality") or {},
+        "source_ids": source_ids,
+    }
+
+
+def create_evidence_attestation(
+    payload: dict,
+    issuer_id: str,
+    issued_at_utc: str,
+    expires_at_utc: str,
+    secret: str,
+) -> dict:
+    """Create an admin-side HMAC attestation; never expose the secret to clients."""
+    if not isinstance(secret, str) or len(secret.encode("utf-8")) < 32:
+        raise IrrigationAdvisoryError("Evidence signing secret must contain at least 32 bytes.")
+    source_ids = payload.get("source_ids") or {}
+    subject = _evidence_subject(payload, source_ids)
+    required_fields = [
+        "et0", "kc", "soil_water", "root_depth", "initial_depletion",
+        "effective_rainfall", "field_area", "application_efficiency",
+        "infiltration_rate", "application_rate", "salinity", "drainage",
+    ]
+    body = {
+        "issuer_id": issuer_id,
+        "issued_at_utc": issued_at_utc,
+        "expires_at_utc": expires_at_utc,
+        "approved_fields": required_fields,
+        "subject_sha256": hashlib.sha256(_canonical_json(subject)).hexdigest(),
+    }
+    signature = hmac.new(
+        secret.encode("utf-8"), _canonical_json(body), hashlib.sha256
+    ).hexdigest()
+    return {**body, "signature": signature}
+
+
+def _verify_evidence_attestation(
+    payload: dict,
+    source_ids: dict,
+) -> bool:
+    secret = os.getenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", "")
+    attestation = payload.get("evidence_attestation")
+    if len(secret.encode("utf-8")) < 32 or not isinstance(attestation, dict):
+        return False
+
+    required_keys = {
+        "issuer_id", "issued_at_utc", "expires_at_utc",
+        "approved_fields", "subject_sha256", "signature",
+    }
+    if set(attestation) != required_keys:
+        return False
+    if not isinstance(attestation.get("issuer_id"), str) or not attestation["issuer_id"].strip():
+        return False
+
+    required_fields = {
+        "et0", "kc", "soil_water", "root_depth", "initial_depletion",
+        "effective_rainfall", "field_area", "application_efficiency",
+        "infiltration_rate", "application_rate", "salinity", "drainage",
+    }
+    approved = attestation.get("approved_fields")
+    if not isinstance(approved, list) or not required_fields.issubset(set(approved)):
+        return False
+
+    try:
+        issued = datetime.fromisoformat(attestation["issued_at_utc"].replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(attestation["expires_at_utc"].replace("Z", "+00:00"))
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if issued.tzinfo is None or expires.tzinfo is None:
+        return False
+    now = datetime.now(timezone.utc)
+    if issued > now or expires <= now or expires <= issued:
+        return False
+    if expires - issued > timedelta(days=365):
+        return False
+
+    subject = _evidence_subject(payload, source_ids)
+    expected_subject = hashlib.sha256(_canonical_json(subject)).hexdigest()
+    if not hmac.compare_digest(
+        str(attestation.get("subject_sha256", "")), expected_subject
+    ):
+        return False
+
+    body = {key: value for key, value in attestation.items() if key != "signature"}
+    expected_signature = hmac.new(
+        secret.encode("utf-8"), _canonical_json(body), hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(
+        str(attestation.get("signature", "")), expected_signature
+    )
 
 
 def calculate_daily_irrigation_advisory(payload: dict) -> dict:
@@ -146,6 +261,9 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     normalized_sources = {
         key: _required_source(source_ids, key) for key in required_sources
     }
+    attestation_verified = _verify_evidence_attestation(payload, normalized_sources)
+    if not attestation_verified:
+        reasons.append("trusted_server_side_evidence_attestation_missing_or_invalid")
 
     flow = payload.get("total_flow_rate_m3_hour")
     flow_quality = quality.get("flow_rate")
@@ -218,6 +336,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             "source_ids": normalized_sources,
             "evidence_quality": quality,
             "freshness": payload.get("freshness"),
+            "trusted_attestation_verified": attestation_verified,
         },
         "limitations": [
             "Single-Kc daily approximation; it does not separate soil evaporation from crop transpiration.",
