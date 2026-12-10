@@ -15,6 +15,7 @@ SECRET = "rootpulse-test-signing-secret-32-bytes-minimum"
 @pytest.fixture(autouse=True)
 def configure_evidence_signing(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_APPROVED_ISSUERS", "authorized-agronomist-test,authorized-agronomist-api-test")
 
 
 def valid_payload():
@@ -247,3 +248,17 @@ def test_extreme_depletion_cannot_remove_more_water_than_remains_in_root_zone():
     assert result["root_zone"]["total_available_water_mm"] == pytest.approx(0.5)
     assert result["root_zone"]["end_of_day_depletion_mm"] <= 0.5
     assert result["crop_water"]["etc_actual_mm_day"] <= 0.01 + 1e-9
+
+
+def test_unapproved_issuer_cannot_release_operational_advice():
+    payload = valid_payload()
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="unapproved-user",
+        issued_at_utc=datetime.now(timezone.utc).isoformat(),
+        expires_at_utc=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+    assert "trusted_server_side_evidence_attestation_missing_or_invalid" in result["blocking_reasons"]
