@@ -7,6 +7,7 @@ on:
       - fix/rootpulse-science-ci-2026-12-10
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/daily-irrigation-advisory-engine
+      - feat/android-weather-and-api-health-integration
 
   pull_request:
     branches:
