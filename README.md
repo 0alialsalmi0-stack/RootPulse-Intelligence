@@ -8,7 +8,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Verified implementation status
 
-PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment work is being developed separately and is not yet merged.
+PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through a separate pull request.
 
 ### Android application
 
@@ -19,7 +19,7 @@ Implemented on the development branch:
 - Create, read, list, and delete operations in the local farm repository.
 - Schema version 2 migration that preserves legacy soil values as unverified.
 - Explicit missing-value handling and provenance for user-entered soil water-retention values.
-- Java unit tests and Android instrumentation tests for local persistence.
+- Java unit tests and Robolectric-backed JVM tests for local persistence.
 
 Current boundary: farm records are not yet connected end-to-end to live weather, satellite-derived indicators, daily water-balance updates, or farmer-facing irrigation advice. Editing farms, multiple field polygons, GPS capture, mapping, import/export, event history, and secure synchronization remain outstanding.
 
@@ -27,7 +27,7 @@ Current boundary: farm records are not yet connected end-to-end to live weather,
 
 Implemented components include FAO-56 Penman–Monteith reference evapotranspiration, crop evapotranspiration, crop coefficient and depletion-fraction resolvers, root-zone water-balance calculations, and a reference-driven assessment layer.
 
-The reference-driven assessment deliberately does not authorize operational irrigation recommendations. Soil water-retention values, selected root depth, crop stage, crop management scenario, and rainfall semantics must be supported by evidence. A value entered by a user remains unverified unless a separate verification process proves otherwise.
+The reference-driven assessment deliberately does not authorize operational irrigation recommendations. `WeatherDrivenCropAssessment` now passes validated Open-Meteo forecast ET0 evidence into the existing ETc and root-zone balance engines when the caller separately supplies effective rainfall and net irrigation. It exposes raw precipitation for traceability but never substitutes it for effective rainfall. This is a calculation bridge only, not a farmer-facing recommendation or a field-validated workflow. Soil water-retention values, selected root depth, crop stage, crop management scenario, and rainfall semantics must be supported by evidence. A value entered by a user remains unverified unless a separate verification process proves otherwise.
 
 ### Agricultural reference data
 
@@ -72,8 +72,8 @@ The backend test suite previously recorded 74 passing tests. Re-run it against t
 The authoritative task-by-task register is [docs/IMPLEMENTATION_GAP_REGISTER_AR.md](docs/IMPLEMENTATION_GAP_REGISTER_AR.md). The major workstreams are:
 
 1. Extend farm/field data workflows, validation, editing, mapping, and offline export/import.
-2. Implement a typed, provenance-preserving weather ingestion and cache layer.
-3. Connect weather inputs to ET0 and the scientific assessment through explicit quality gates; the Open-Meteo forecast adapter exists, but an end-to-end farmer workflow does not.
+2. Implement a typed, provenance-preserving weather ingestion and cache layer with caching, retries, and explicit offline/stale states.
+3. Complete quality-gated integration from weather evidence through plot-level assessment; the Open-Meteo-to-ETc/root-zone calculation bridge is implemented on the active feature branch, but plot UI, full provenance bundle, and farmer workflow remain outstanding.
 5. Implement documented Sentinel-2 band access, cloud/shadow masking, NDVI/NDMI, and quality-aware time series.
 6. Implement Sentinel-1 processing only with a documented calibration, terrain-correction, and interpretation pipeline.
 7. Review every crop/soil/irrigation reference entry and close unsupported or ambiguous values.
@@ -89,7 +89,7 @@ The CI workflow is the current authoritative build path. Typical local Gradle co
 ./gradlew :android:rootpulse:testDebugUnitTest
 ./gradlew :android:rootpulse:assembleDebug
 ./gradlew :android:rootpulse:check
-./gradlew :android:rootpulse:connectedDebugAndroidTest
+./gradlew :android:rootpulse:testDebugUnitTest
 ```
 
 Backend tests (from `backend/chirps`):
