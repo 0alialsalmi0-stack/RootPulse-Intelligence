@@ -39,6 +39,7 @@ from weather_forecast import (
     get_forecast,
 )
 from effective_rainfall import estimate_monthly_effective_rainfall
+from irrigation_advisory import calculate_daily_irrigation_advisory
 from plot_validation import validate_plot_geometry
 
 
@@ -791,3 +792,84 @@ async def validate_plot(payload: PlotValidationRequest, request: Request):
             },
         ) from exc
 
+
+
+class DailyIrrigationAdvisoryRequest(BaseModel):
+    """Evidence-rich daily FAO-56 root-zone advisory request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    et0_mm_day: float = Field(ge=0, le=25)
+    kc: float = Field(ge=0, le=2.5)
+    p_at_et0_5: float = Field(ge=0.1, le=0.8)
+    field_capacity: float = Field(ge=0, le=1)
+    wilting_point: float = Field(ge=0, le=1)
+    effective_root_depth_m: float = Field(gt=0, le=5)
+    effective_soil_depth_m: float = Field(gt=0, le=10)
+    field_area_ha: float = Field(gt=0, le=100000)
+    previous_depletion_mm: float = Field(ge=0, le=1000)
+    effective_rainfall_mm: float = Field(ge=0, le=500)
+    net_irrigation_applied_mm: float = Field(default=0, ge=0, le=500)
+    application_efficiency: float = Field(gt=0, le=1)
+    infiltration_rate_mm_hour: float = Field(gt=0, le=500)
+    application_rate_mm_hour: float = Field(gt=0, le=500)
+    total_flow_rate_m3_hour: float | None = Field(default=None, gt=0, le=1000000)
+    freshness: str = Field(min_length=1, max_length=32)
+    evidence_quality: dict[str, str]
+    source_ids: dict[str, str]
+
+    @field_validator(
+        "et0_mm_day", "kc", "p_at_et0_5", "field_capacity",
+        "wilting_point", "effective_root_depth_m", "effective_soil_depth_m",
+        "field_area_ha", "previous_depletion_mm", "effective_rainfall_mm",
+        "net_irrigation_applied_mm", "application_efficiency",
+        "infiltration_rate_mm_hour", "application_rate_mm_hour",
+    )
+    @classmethod
+    def validate_finite_advisory_values(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Advisory values must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_water_capacity(self):
+        if self.field_capacity <= self.wilting_point:
+            raise ValueError("field_capacity must exceed wilting_point.")
+        if self.effective_root_depth_m > self.effective_soil_depth_m:
+            raise ValueError("Effective root depth cannot exceed effective soil depth.")
+        return self
+
+
+@app.post(
+    "/v1/agronomy/irrigation-advisory/daily",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def daily_irrigation_advisory(
+    payload: DailyIrrigationAdvisoryRequest,
+    request: Request,
+):
+    """Calculate a daily root-zone advisory with strict evidence release gates."""
+
+    request_id = get_request_id(request)
+    try:
+        result = calculate_daily_irrigation_advisory(payload.model_dump())
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "The calculation uses the FAO-56 single-Kc daily approximation. "
+                "Operational instructions are returned only when all required "
+                "field evidence, freshness, infiltration, salinity and drainage "
+                "gates pass. Forecast/reference-only inputs remain blocked."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_daily_irrigation_advisory",
+                "detail": str(exc),
+            },
+        ) from exc
