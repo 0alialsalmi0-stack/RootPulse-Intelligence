@@ -43,6 +43,7 @@ def valid_payload():
         "evidence_quality": {
             "et0": "FIELD_MEASURED",
             "kc": "LOCALLY_VALIDATED",
+            "p": "FAO_REFERENCE_REVIEWED",
             "soil_water": "LAB_MEASURED",
             "root_depth": "FIELD_MEASURED",
             "initial_depletion": "CONTINUOUS_BALANCE_TRACKED",
@@ -58,6 +59,7 @@ def valid_payload():
         "source_ids": {
             "et0": "farm_weather_station_01",
             "crop_coefficient": "local_extension_validation_2026",
+            "depletion_fraction": "FAO56_REV1_2025_TABLE_8_1",
             "soil": "soil_lab_report_001",
             "root_depth": "field_profile_001",
             "initial_depletion": "soil_moisture_log_001",
@@ -66,6 +68,8 @@ def valid_payload():
             "irrigation_system": "flow_test_001",
             "salinity": "water_soil_lab_001",
             "drainage": "field_drainage_assessment_001",
+            "flow_rate": "flow_test_001",
+            "flow_rate": "flow_test_001",
         },
     }
     now = datetime.now(timezone.utc)
