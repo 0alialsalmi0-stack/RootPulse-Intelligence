@@ -40,6 +40,7 @@ from weather_forecast import (
 )
 from effective_rainfall import estimate_monthly_effective_rainfall
 from irrigation_advisory import calculate_daily_irrigation_advisory
+from crop_reference_catalog import list_crop_references
 from plot_validation import validate_plot_geometry
 
 
@@ -799,6 +800,11 @@ class DailyIrrigationAdvisoryRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    crop_code: str = Field(min_length=1, max_length=64)
+    cultivar: str = Field(default="", max_length=100)
+    growth_stage_code: str = Field(min_length=1, max_length=32)
+    management_scenario_id: str = Field(default="", max_length=64)
+    management_context: dict = Field(default_factory=dict)
     et0_mm_day: float = Field(ge=0, le=25)
     kc: float = Field(ge=0, le=2.5)
     p_at_et0_5: float = Field(ge=0.1, le=0.8)
@@ -873,4 +879,20 @@ async def daily_irrigation_advisory(
                 "error": "invalid_daily_irrigation_advisory",
                 "detail": str(exc),
             },
+        ) from exc
+
+
+@app.get(
+    "/v1/reference/crops",
+    tags=["reference"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_crop_reference_catalog():
+    """Return the versioned FAO-56 crop reference catalogue and scenarios."""
+    try:
+        return list_crop_references()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": "crop_reference_catalog_unavailable", "detail": str(exc)},
         ) from exc
