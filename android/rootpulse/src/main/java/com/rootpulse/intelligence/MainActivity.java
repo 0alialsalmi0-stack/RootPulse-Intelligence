@@ -15,10 +15,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
+import com.rootpulse.intelligence.science.FarmWeatherNarrative;
+import com.rootpulse.intelligence.science.FarmDataReadiness;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -220,6 +224,10 @@ public final class MainActivity extends Activity {
                     13, COLOR_MUTED, false));
         }
 
+        layout.addView(text(
+                FarmDataReadiness.build(farm),
+                13, COLOR_MUTED, false));
+
         TextView weatherResult = text(
                 farm.getLatitude() == null
                         ? "أدخل إحداثيات المزرعة لجلب الطقس."
@@ -283,30 +291,20 @@ public final class MainActivity extends Activity {
                     }
                 }
 
-                StringBuilder display = new StringBuilder();
-                display.append("التاريخ المحلي: ").append(targetDate).append("\n");
-                display.append("ET0: ")
-                        .append(format(evidence.getEt0MmPerDay()))
-                        .append(" مم/يوم — تقدير توقعات، وليس قياسًا ميدانيًا.\n");
-
-                if (evidence.getRawPrecipitationMm() == null) {
-                    display.append("المطر الخام: غير متاح.\n");
-                } else {
-                    display.append("المطر الخام: ")
-                            .append(format(evidence.getRawPrecipitationMm()))
-                            .append(" مم — ليس مطرًا فعالًا.\n");
-                }
-
-                if (daily != null && daily.hasTemperatureRange()) {
-                    display.append("الحرارة: ")
-                            .append(format(daily.getTemperatureMinC()))
-                            .append(" إلى ")
-                            .append(format(daily.getTemperatureMaxC()))
-                            .append(" °م.\n");
-                }
-                display.append("المصدر: Open-Meteo Forecast API.\n");
-                display.append("هذه البيانات لا تنتج كمية ري أو مدة تشغيل مضخة.");
-                result = display.toString();
+                Double minimumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMinC() : null;
+                Double maximumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMaxC() : null;
+                String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
+                result = FarmWeatherNarrative.build(
+                        farm.getCropCode(),
+                        cropNameArabic,
+                        targetDate,
+                        evidence.getEt0MmPerDay(),
+                        evidence.getRawPrecipitationMm(),
+                        minimumTemperature,
+                        maximumTemperature
+                );
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
@@ -321,6 +319,24 @@ public final class MainActivity extends Activity {
                 button.setEnabled(true);
             });
         });
+    }
+
+    private String resolveCropNameArabic(String cropCode) {
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), "crop_reference_catalog.json"
+            );
+            CropReferenceCatalog.CropReferenceRecord crop =
+                    catalog.findCrop(cropCode);
+            if (crop != null && crop.getNameArabic() != null
+                    && !crop.getNameArabic().trim().isEmpty()) {
+                return crop.getNameArabic();
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Keep the registered crop code as a safe fallback if reference
+            // metadata cannot be loaded; weather retrieval remains available.
+        }
+        return cropCode;
     }
 
     private void checkRootPulseApi() {
