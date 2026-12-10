@@ -139,3 +139,6 @@ These define the evidence needed to validate local crop, soil, ET0, effective-ra
 
 
 Reference data APIs now include \`GET /v1/reference/crops\`, \`GET /v1/reference/soil\`, and \`GET /v1/reference/irrigation\`. All three remain reference-only until local field validation.
+
+
+The daily advisory response includes Arabic farmer-facing status, blocking explanations, gross depth and water volume, and measured-flow runtime when all evidence gates pass. Blocked responses return no operational instruction.
