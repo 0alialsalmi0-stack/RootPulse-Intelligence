@@ -26,6 +26,8 @@ def _numeric_values(value, label):
             values.append(float(value["value"]))
         if "values" in value:
             values.extend(float(item) for item in value["values"])
+        if "range" in value:
+            values.extend(float(item) for item in value["range"])
         if "min" in value:
             values.append(float(value["min"]))
         if "max" in value:
@@ -80,13 +82,45 @@ def audit_reference_catalogues(asset_directory: str | Path | None = None) -> dic
             errors.append(f"{code}: source references are missing.")
         elif any(reference not in source_ids for reference in refs):
             errors.append(f"{code}: one or more source IDs are unresolved.")
+        scenarios = item.get("management_scenarios") or []
         for field in ("kc_ini", "kc_mid", "kc_end"):
+            raw = item.get(field)
+            if raw is None:
+                # Explicit null is permitted where a management-specific
+                # scenario is required or no defensible reference exists.
+                if scenarios:
+                    continue
+                warnings.append(f"{code}.{field}: intentionally unresolved (null).")
+                continue
             try:
-                values = _numeric_values(item.get(field), f"{code}.{field}")
+                values = _numeric_values(raw, f"{code}.{field}")
                 if any(value < 0 or value > 2 for value in values):
                     errors.append(f"{code}.{field}: Kc value is outside [0, 2].")
             except (TypeError, ValueError, KeyError) as exc:
                 errors.append(str(exc))
+
+        if scenarios:
+            scenario_ids = set()
+            for scenario in scenarios:
+                scenario_id = scenario.get("id")
+                if not scenario_id or scenario_id in scenario_ids:
+                    errors.append(f"{code}: missing or duplicate management scenario ID.")
+                scenario_ids.add(scenario_id)
+                if scenario.get("source_id") not in source_ids:
+                    errors.append(f"{code}.{scenario_id}: unresolved source_id.")
+                for field in ("kc_ini", "kc_mid", "kc_end"):
+                    try:
+                        values = _numeric_values(
+                            scenario.get(field),
+                            f"{code}.{scenario_id}.{field}",
+                        )
+                        if any(value < 0 or value > 2 for value in values):
+                            errors.append(
+                                f"{code}.{scenario_id}.{field}: Kc value is outside [0, 2]."
+                            )
+                    except (TypeError, ValueError, KeyError) as exc:
+                        errors.append(str(exc))
+
         try:
             root_depth = item.get("root_depth_m")
             if root_depth is not None:
@@ -97,6 +131,8 @@ def audit_reference_catalogues(asset_directory: str | Path | None = None) -> dic
                     root_depth.get("min", 0) > root_depth.get("max", float("inf"))
                 ):
                     errors.append(f"{code}: root-depth range is inverted.")
+            else:
+                warnings.append(f"{code}: effective root depth remains unknown.")
         except (TypeError, ValueError, KeyError) as exc:
             errors.append(str(exc))
         p = item.get("p_at_etc_5")
@@ -105,6 +141,8 @@ def audit_reference_catalogues(asset_directory: str | Path | None = None) -> dic
             or not math.isfinite(float(p)) or not 0 <= float(p) <= 1
         ):
             errors.append(f"{code}: depletion fraction p is outside [0, 1].")
+        elif p is None:
+            warnings.append(f"{code}: depletion fraction p remains unknown.")
 
     if soil.get("policy", {}).get("no_default_field_capacity") is not True:
         errors.append("Soil catalogue must not define a default field capacity.")
