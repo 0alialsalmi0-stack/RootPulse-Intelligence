@@ -609,3 +609,6 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 - **GET** \`/v1/reference/irrigation\`: يعيد نظم الري ومصادرها ومتطلبات القياس الهيدروليكي، ويعرض الفواصل التاريخية في حضرموت بوسم \`HISTORICAL_DOCUMENTED_PRACTICE_NOT_A_RECOMMENDATION\`.
 
 الكتالوجان \`operational_use_allowed=false\`. لا تُستخدم كفاءة طريقة ري منشورة أو وصف تاريخي بدل قياس كفاءة نظام المزرعة وتصريفه ومعدل تطبيقه.
+
+
+تعيد الاستجابة كذلك \`recommendation_status_ar\` و\`blocking_reasons_ar\` و\`blocking_message_ar\`. عند السماح بالتشغيل، تكون \`instruction\` باللغة العربية وتتضمن عمق التطبيق الإجمالي والحجم بالمتر المكعب، ومدة التشغيل إذا توفر تدفق مقاس. عند حجب التوصية تكون \`instruction=null\` وتظهر أسباب الحجب بالعربية.
