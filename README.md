@@ -124,3 +124,6 @@ This branch is a calculation/API foundation. It is not yet a locally field-valid
 ### FAO-56 station ET0
 
 Added \`POST /v1/weather/et0/fao56\` to calculate daily grass-reference ET0 from station Tmax/Tmin, RHmax/RHmin, 2 m wind, incoming solar radiation, elevation and latitude. The result remains non-operational until local validation; it does not by itself authorize irrigation advice.
+
+
+Operational evidence release requires both server-side secrets/configuration: \`ROOTPULSE_EVIDENCE_SIGNING_SECRET\` and an explicit \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\` allowlist. Both are configured outside the repository and never shipped to Android.
