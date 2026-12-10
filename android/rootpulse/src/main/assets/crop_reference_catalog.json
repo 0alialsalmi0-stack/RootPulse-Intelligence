@@ -314,7 +314,10 @@
           "kc_end": {
             "value": 0.85
           },
-          "crop_height_m": 0.6,
+          "crop_height_m": {
+            "min": 0.6,
+            "max": 0.6
+          },
           "source_id": "FAO56_REV1_2025"
         },
         {
@@ -330,7 +333,10 @@
           "kc_end": {
             "value": 1
           },
-          "crop_height_m": 0.6,
+          "crop_height_m": {
+            "min": 0.6,
+            "max": 0.6
+          },
           "source_id": "FAO56_REV1_2025"
         },
         {
@@ -346,7 +352,10 @@
           "kc_end": {
             "value": 0.9
           },
-          "crop_height_m": 1.5,
+          "crop_height_m": {
+            "min": 1.5,
+            "max": 1.5
+          },
           "source_id": "FAO56_REV1_2025"
         }
       ]
