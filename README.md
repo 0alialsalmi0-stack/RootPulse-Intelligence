@@ -8,7 +8,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Verified implementation status
 
-The current stabilization and science-integration work is being developed on `fix/rootpulse-science-ci-2026-12-10` through [PR #6](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6). The PR remains open as a draft and has not been merged into `main`.
+PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment work is being developed separately and is not yet merged.
 
 ### Android application
 
@@ -50,15 +50,7 @@ A FastAPI rainfall and Earth-observation API exists with documented request cont
 
 ## Current CI evidence
 
-The most recent inspected run for PR #6 is [48455326637](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/48455326637). It was cancelled during Android SDK setup, before Gradle unit tests, APK assembly, or Gradle verification began. Therefore this run provides no passing build/test evidence.
-
-The workflow has since been changed to use the maintained Android SDK setup action and install the exact compile SDK/build-tools packages before running:
-- Java unit tests, including Robolectric-backed SQLite repository tests.
-- Debug APK assembly.
-- Gradle verification.
-- Debug APK artifact upload.
-
-These steps must complete successfully on the current PR head before the Android branch can be marked CI-verified. A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
+Latest merged-main CI evidence: [run 48456442409](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/48456442409), commit `18c3e4d0056dde31e42eb0f7b82285678cde9f85`, completed with conclusion `success` on 2026-12-10. The Android Unit Tests and APK Build check passed, including unit tests, Debug APK assembly, Gradle verification, and artifact upload. The emulator instrumentation job was removed from this workflow; SQLite repository coverage now runs with Robolectric on the JVM. A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
 
 The backend test suite previously recorded 74 passing tests. Re-run it against the current branch before treating that count as current evidence.
 
@@ -79,10 +71,9 @@ The backend test suite previously recorded 74 passing tests. Re-run it against t
 
 The authoritative task-by-task register is [docs/IMPLEMENTATION_GAP_REGISTER_AR.md](docs/IMPLEMENTATION_GAP_REGISTER_AR.md). The major workstreams are:
 
-1. Finish and verify Android emulator persistence tests.
-2. Complete farm/field data workflows, validation, editing, mapping, and offline export/import.
-3. Implement a typed, provenance-preserving weather ingestion and cache layer.
-4. Connect weather inputs to ET0 and the scientific assessment through explicit quality gates.
+1. Extend farm/field data workflows, validation, editing, mapping, and offline export/import.
+2. Implement a typed, provenance-preserving weather ingestion and cache layer.
+3. Connect weather inputs to ET0 and the scientific assessment through explicit quality gates; the Open-Meteo forecast adapter exists, but an end-to-end farmer workflow does not.
 5. Implement documented Sentinel-2 band access, cloud/shadow masking, NDVI/NDMI, and quality-aware time series.
 6. Implement Sentinel-1 processing only with a documented calibration, terrain-correction, and interpretation pipeline.
 7. Review every crop/soil/irrigation reference entry and close unsupported or ambiguous values.
