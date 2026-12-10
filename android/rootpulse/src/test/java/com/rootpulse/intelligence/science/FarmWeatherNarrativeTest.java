@@ -23,6 +23,18 @@ public class FarmWeatherNarrativeTest {
     }
 
     @Test
+    public void displaysArabicCropNameWithoutApplyingUnverifiedCropCoefficients() {
+        String report = FarmWeatherNarrative.build(
+                "TOMATO", "الطماطم", "2026-12-10",
+                5.2, 0.0, 21.0, 32.0
+        );
+
+        assertTrue(report.contains("المحصول المسجل: الطماطم (TOMATO)"));
+        assertTrue(report.contains("لم تُستخدم معاملات الكتالوج لحساب توصية ري"));
+        assertTrue(report.contains("درجة الثقة: محدودة"));
+    }
+
+    @Test
     public void handlesMissingWeatherValuesWithoutInventingDefaults() {
         String report = FarmWeatherNarrative.build(
                 "WHEAT", "2026-12-10", null, null, null, null
