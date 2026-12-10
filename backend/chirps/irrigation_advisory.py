@@ -287,6 +287,8 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     normalized_sources = {
         key: _required_source(source_ids, key) for key in required_sources
     }
+    if "flow_rate" in source_ids:
+        normalized_sources["flow_rate"] = _required_source(source_ids, "flow_rate")
     attestation_verified = _verify_evidence_attestation(payload, normalized_sources)
     if not attestation_verified:
         reasons.append("trusted_server_side_evidence_attestation_missing_or_invalid")
