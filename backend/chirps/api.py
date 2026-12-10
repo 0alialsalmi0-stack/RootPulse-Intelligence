@@ -588,3 +588,125 @@ async def get_chirps_v3_rainfall(
                 ),
             },
         ) from exc
+
+
+class WeatherForecastRequest(BaseModel):
+    """Point forecast request for the RootPulse/Genoua integration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    forecast_days: int = Field(default=7, ge=1, le=7)
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite numbers.")
+        return value
+
+
+@app.post(
+    "/v1/weather/forecast",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_weather_forecast(
+    payload: WeatherForecastRequest,
+    request: Request,
+):
+    """Return forecast ET0 and raw weather with explicit freshness/provenance."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            get_forecast,
+            payload.latitude,
+            payload.longitude,
+            payload.forecast_days,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "Open-Meteo ET0 and precipitation are forecast estimates. "
+                "Raw precipitation is not effective rainfall. Stale cache "
+                "responses are explicitly flagged and must not drive "
+                "operational irrigation decisions."
+            ),
+        }
+    except (ValueError, WeatherForecastError) as exc:
+        logger.warning(
+            "Weather forecast unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=(
+                status.HTTP_422_UNPROCESSABLE_ENTITY
+                if isinstance(exc, ValueError)
+                else status.HTTP_502_BAD_GATEWAY
+            ),
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_request" if isinstance(exc, ValueError)
+                else "weather_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+class EffectiveRainfallRequest(BaseModel):
+    """Monthly-only FAO AGLW estimate; never a daily rainfall conversion."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    raw_precipitation_mm: float = Field(ge=0, le=5000)
+    slope_percent: float = Field(ge=0, le=5)
+    method: Literal["FAO_AGLW_MONTHLY"] = "FAO_AGLW_MONTHLY"
+
+    @field_validator("raw_precipitation_mm", "slope_percent")
+    @classmethod
+    def validate_finite_values(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Values must be finite numbers.")
+        return value
+
+
+@app.post(
+    "/v1/agronomy/effective-rainfall/monthly",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def calculate_monthly_effective_rainfall(
+    payload: EffectiveRainfallRequest,
+    request: Request,
+):
+    """Estimate monthly effective rainfall using the documented FAO method."""
+
+    request_id = get_request_id(request)
+    try:
+        result = estimate_monthly_effective_rainfall(
+            payload.raw_precipitation_mm,
+            payload.slope_percent,
+            payload.method,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "Monthly empirical estimate only. It is not a daily "
+                "root-zone water-balance observation or operational advice."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_effective_rainfall_request",
+                "detail": str(exc),
+            },
+        ) from exc
+
