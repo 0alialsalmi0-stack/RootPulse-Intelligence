@@ -14,10 +14,13 @@ import rasterio
 from processor import ChirpsProcessingError, extract_raster
 
 
+# Official CHC daily-final archive layout:
+# /daily/final/{product}/{year}/chirps-v3.0.{product}.{YYYY.MM.DD}.tif
+# The .tif assets are Cloud Optimized GeoTIFFs; there is no /cogs/ directory.
 CHIRPS_V3_BASE = (
     "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/"
-    "daily/final/{product}/cogs/{year}/"
-    "chirps-v3.0.{product}.{date}.cog"
+    "daily/final/{product}/{year}/"
+    "chirps-v3.0.{product}.{date}.tif"
 )
 MAX_DAYS_PER_REQUEST = 31
 
