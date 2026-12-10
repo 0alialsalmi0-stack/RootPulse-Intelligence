@@ -6,6 +6,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
 
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
 
 import org.junit.After;
 import org.junit.Before;
@@ -178,6 +179,78 @@ public class FarmRepositoryTest {
             );
         }
         upgraded.close();
+    }
+
+    @Test
+    public void storesAndListsFarmOperationsWithEvidenceProvenance() {
+        FarmProfile farm = FarmProfile.create(
+                "Operation log farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+
+        FarmOperation irrigation = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.IRRIGATION,
+                1765000000000L, 8.0,
+                FarmOperation.QuantityBasis.MEASURED,
+                "Flow meter", "Irrigation event"
+        );
+        FarmOperation rainfall = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.OBSERVED_RAINFALL,
+                1765001000000L, 3.5,
+                FarmOperation.QuantityBasis.ESTIMATED,
+                "Farmer field estimate", "Observed rainfall"
+        );
+        FarmOperation observation = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.FIELD_OBSERVATION,
+                1765002000000L, null,
+                FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "Leaves inspected after irrigation"
+        );
+
+        repository.insertOperation(irrigation);
+        repository.insertOperation(rainfall);
+        repository.insertOperation(observation);
+
+        List<FarmOperation> operations =
+                repository.getRecentOperationsForFarm(farm.getFarmId(), 10);
+
+        assertEquals(3, operations.size());
+        assertEquals(observation.getOperationId(),
+                operations.get(0).getOperationId());
+        assertEquals(FarmOperation.Type.FIELD_OBSERVATION,
+                operations.get(0).getType());
+        assertEquals(rainfall.getOperationId(),
+                operations.get(1).getOperationId());
+        assertEquals(FarmOperation.QuantityBasis.ESTIMATED,
+                operations.get(1).getQuantityBasis());
+        assertEquals(8.0, operations.get(2).getWaterDepthMm(), 0.000001);
+        assertEquals("Flow meter", operations.get(2).getSourceDescription());
+
+        assertEquals(1, repository.deleteOperation(rainfall.getOperationId()));
+        assertEquals(2,
+                repository.getRecentOperationsForFarm(farm.getFarmId(), 10).size());
+    }
+
+    @Test
+    public void deletingFarmCascadesToItsOperationHistory() {
+        FarmProfile farm = FarmProfile.create(
+                "Cascade farm", null, null, 1.0, "WHEAT_SPRING",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+        repository.insertOperation(FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.FIELD_OBSERVATION,
+                1765000000000L, null,
+                FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "Observed crop condition"
+        ));
+
+        assertEquals(1, repository.delete(farm.getFarmId()));
+        assertTrue(repository.getRecentOperationsForFarm(
+                farm.getFarmId(), 10).isEmpty());
     }
 
     @Test
