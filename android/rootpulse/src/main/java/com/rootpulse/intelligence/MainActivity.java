@@ -22,6 +22,7 @@ import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
 import com.rootpulse.intelligence.science.FarmWeatherNarrative;
+import com.rootpulse.intelligence.science.FarmDataReadiness;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -222,6 +223,10 @@ public final class MainActivity extends Activity {
                     "التدفق: " + farm.getFlowRateM3PerHour() + " م³/ساعة",
                     13, COLOR_MUTED, false));
         }
+
+        layout.addView(text(
+                FarmDataReadiness.build(farm),
+                13, COLOR_MUTED, false));
 
         TextView weatherResult = text(
                 farm.getLatitude() == null
