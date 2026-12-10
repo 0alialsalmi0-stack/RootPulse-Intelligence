@@ -108,7 +108,12 @@ jobs:
             "build-tools;35.0.0" \
             "system-images;android-30;google_apis;x86_64"
 
-          echo "KVM device:"
+          echo "KVM device before permission adjustment:"
+          ls -l /dev/kvm
+          # GitHub-hosted runner user is not always in the kvm group.
+          # The runner is ephemeral, so grant the job process access only for this VM.
+          sudo chmod 666 /dev/kvm
+          echo "KVM device after permission adjustment:"
           ls -l /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
