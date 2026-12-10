@@ -17,7 +17,7 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-public class FarmRepositoryInstrumentedTest {
+public class FarmRepositoryTest {
 
     private Context context;
     private FarmRepository repository;
