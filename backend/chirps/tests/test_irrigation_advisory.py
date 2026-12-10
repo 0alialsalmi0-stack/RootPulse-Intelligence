@@ -19,6 +19,11 @@ def configure_evidence_signing(monkeypatch):
 
 def valid_payload():
     payload = {
+        "crop_code": "TOMATO",
+        "cultivar": "local-test-cultivar",
+        "growth_stage_code": "MID_SEASON",
+        "management_scenario_id": "fresh_market",
+        "management_context": {"crop_height_m": 0.6},
         "et0_mm_day": 5.0,
         "kc": 1.0,
         "p_at_et0_5": 0.5,
