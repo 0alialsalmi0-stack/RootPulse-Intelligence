@@ -283,30 +283,18 @@ public final class MainActivity extends Activity {
                     }
                 }
 
-                StringBuilder display = new StringBuilder();
-                display.append("التاريخ المحلي: ").append(targetDate).append("\n");
-                display.append("ET0: ")
-                        .append(format(evidence.getEt0MmPerDay()))
-                        .append(" مم/يوم — تقدير توقعات، وليس قياسًا ميدانيًا.\n");
-
-                if (evidence.getRawPrecipitationMm() == null) {
-                    display.append("المطر الخام: غير متاح.\n");
-                } else {
-                    display.append("المطر الخام: ")
-                            .append(format(evidence.getRawPrecipitationMm()))
-                            .append(" مم — ليس مطرًا فعالًا.\n");
-                }
-
-                if (daily != null && daily.hasTemperatureRange()) {
-                    display.append("الحرارة: ")
-                            .append(format(daily.getTemperatureMinC()))
-                            .append(" إلى ")
-                            .append(format(daily.getTemperatureMaxC()))
-                            .append(" °م.\n");
-                }
-                display.append("المصدر: Open-Meteo Forecast API.\n");
-                display.append("هذه البيانات لا تنتج كمية ري أو مدة تشغيل مضخة.");
-                result = display.toString();
+                Double minimumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMinC() : null;
+                Double maximumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMaxC() : null;
+                result = FarmWeatherNarrative.build(
+                        farm.getCropCode(),
+                        targetDate,
+                        evidence.getEt0MmPerDay(),
+                        evidence.getRawPrecipitationMm(),
+                        minimumTemperature,
+                        maximumTemperature
+                );
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
