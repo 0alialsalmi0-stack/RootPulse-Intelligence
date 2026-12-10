@@ -1,13 +1,24 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from irrigation_advisory import (
     IrrigationAdvisoryError,
     calculate_daily_irrigation_advisory,
+    create_evidence_attestation,
 )
 
 
+SECRET = "rootpulse-test-signing-secret-32-bytes-minimum"
+
+
+@pytest.fixture(autouse=True)
+def configure_evidence_signing(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
+
+
 def valid_payload():
-    return {
+    payload = {
         "et0_mm_day": 5.0,
         "kc": 1.0,
         "p_at_et0_5": 0.5,
@@ -52,22 +63,32 @@ def valid_payload():
             "drainage": "field_drainage_assessment_001",
         },
     }
+    now = datetime.now(timezone.utc)
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=now.isoformat(),
+        expires_at_utc=(now + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
+    return payload
 
 
-def test_validated_inputs_produce_operational_irrigation_instruction():
+def test_validated_inputs_and_signed_attestation_produce_operational_instruction():
     result = calculate_daily_irrigation_advisory(valid_payload())
     assert result["operational_recommendation_allowed"] is True
     assert result["recommendation_status"] == "IRRIGATION_REQUIRED"
     assert result["root_zone"]["total_available_water_mm"] == pytest.approx(120.0)
     assert result["root_zone"]["readily_available_water_mm"] == pytest.approx(60.0)
     assert result["root_zone"]["end_of_day_depletion_mm"] == pytest.approx(60.0)
-    assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(40.0)
+    assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(60.0)
     assert result["irrigation"]["gross_application_depth_mm"] == pytest.approx(60 / 0.85)
     assert result["irrigation"]["gross_volume_m3"] == pytest.approx((60 / 0.85) * 10)
     assert result["irrigation"]["runtime_hours"] == pytest.approx((60 / 0.85) * 10 / 10)
+    assert result["provenance"]["trusted_attestation_verified"] is True
 
 
-def test_reference_or_forecast_inputs_are_not_released_as_operational():
+def test_forecast_or_reference_inputs_break_signed_evidence_subject():
     payload = valid_payload()
     payload["evidence_quality"]["et0"] = "ESTIMATED"
     payload["evidence_quality"]["kc"] = "REFERENCE"
@@ -85,7 +106,7 @@ def test_stale_data_blocks_operational_instruction():
     assert "weather_or_input_freshness_not_fresh" in result["blocking_reasons"]
 
 
-def test_raw_rainfall_is_rejected_as_effective_rainfall_evidence():
+def test_raw_rainfall_is_not_accepted_as_effective_rainfall_evidence():
     payload = valid_payload()
     payload["evidence_quality"]["effective_rainfall"] = "RAW_PRECIPITATION"
     result = calculate_daily_irrigation_advisory(payload)
@@ -110,6 +131,13 @@ def test_root_depth_cannot_exceed_effective_soil_depth():
 def test_adjusted_p_and_stress_coefficient_follow_fao56():
     payload = valid_payload()
     payload["previous_depletion_mm"] = 90.0
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=datetime.now(timezone.utc).isoformat(),
+        expires_at_utc=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
     result = calculate_daily_irrigation_advisory(payload)
     assert result["root_zone"]["adjusted_depletion_fraction_p"] == pytest.approx(0.5)
     assert result["crop_water"]["ks_water_stress"] == pytest.approx(0.5)
@@ -148,5 +176,39 @@ def test_missing_evidence_blocks_operational_release():
 def test_flow_runtime_is_not_exposed_without_measured_flow():
     payload = valid_payload()
     payload["evidence_quality"]["flow_rate"] = "USER_ENTERED_UNVERIFIED"
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=datetime.now(timezone.utc).isoformat(),
+        expires_at_utc=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
     result = calculate_daily_irrigation_advisory(payload)
     assert result["irrigation"]["runtime_hours"] is None
+
+
+def test_missing_or_forged_attestation_never_releases_operational_instruction(monkeypatch):
+    payload = valid_payload()
+    payload["evidence_attestation"]["signature"] = "0" * 64
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+    assert "trusted_server_side_evidence_attestation_missing_or_invalid" in result["blocking_reasons"]
+
+    monkeypatch.delenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET")
+    payload = valid_payload()
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_attestation_expires():
+    payload = valid_payload()
+    old = datetime.now(timezone.utc) - timedelta(days=3)
+    payload["evidence_attestation"] = create_evidence_attestation(
+        payload,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=(old - timedelta(days=30)).isoformat(),
+        expires_at_utc=(old - timedelta(days=1)).isoformat(),
+        secret=SECRET,
+    )
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["operational_recommendation_allowed"] is False
