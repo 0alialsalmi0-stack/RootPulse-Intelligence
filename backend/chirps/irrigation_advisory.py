@@ -113,8 +113,14 @@ def _verify_evidence_attestation(
     source_ids: dict,
 ) -> bool:
     secret = os.getenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", "")
+    approved_issuers = {
+        item.strip()
+        for item in os.getenv("ROOTPULSE_EVIDENCE_APPROVED_ISSUERS", "").split(",")
+        if item.strip()
+    }
     attestation = payload.get("evidence_attestation")
-    if len(secret.encode("utf-8")) < 32 or not isinstance(attestation, dict):
+    if (len(secret.encode("utf-8")) < 32 or not approved_issuers
+            or not isinstance(attestation, dict)):
         return False
 
     required_keys = {
@@ -123,7 +129,8 @@ def _verify_evidence_attestation(
     }
     if set(attestation) != required_keys:
         return False
-    if not isinstance(attestation.get("issuer_id"), str) or not attestation["issuer_id"].strip():
+    if (not isinstance(attestation.get("issuer_id"), str)
+            or attestation["issuer_id"].strip() not in approved_issuers):
         return False
 
     required_fields = {
