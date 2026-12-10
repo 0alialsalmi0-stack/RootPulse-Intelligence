@@ -99,8 +99,17 @@ def _finite_number(value, name, minimum=None, maximum=None):
 
 
 def _validate_coordinates(latitude: float, longitude: float):
-    latitude = _finite_number(latitude, "latitude", -90, 90)
-    longitude = _finite_number(longitude, "longitude", -180, 180)
+    if isinstance(latitude, bool) or isinstance(longitude, bool):
+        raise ValueError("Coordinates must be numeric, not boolean.")
+    try:
+        latitude = float(latitude)
+        longitude = float(longitude)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Coordinates must be numeric.") from exc
+    if not math.isfinite(latitude) or not -90 <= latitude <= 90:
+        raise ValueError("Latitude must be finite and within [-90, 90].")
+    if not math.isfinite(longitude) or not -180 <= longitude <= 180:
+        raise ValueError("Longitude must be finite and within [-180, 180].")
     return latitude, longitude
 
 
