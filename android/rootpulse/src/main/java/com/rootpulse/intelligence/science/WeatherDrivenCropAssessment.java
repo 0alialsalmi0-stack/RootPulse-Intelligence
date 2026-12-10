@@ -3,6 +3,9 @@ package com.rootpulse.intelligence.science;
 import com.rootpulse.intelligence.models.CropProfile;
 import com.rootpulse.intelligence.models.SoilProfile;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Connects a validated Open-Meteo daily ET0 estimate to the existing
  * crop ETc and root-zone water-balance engines.
@@ -102,4 +105,52 @@ public final class WeatherDrivenCropAssessment {
 
         return new Result(weather, assessment);
     }
+
+    /**
+     * Routes the weather ET0 evidence into the existing plot-level
+     * recommendation quality gate. Because Open-Meteo ET0 is ESTIMATED,
+     * the existing policy must block quantitative operational advice.
+     *
+     * The supplied evidence bundle must not already contain an ET0 record.
+     */
+    public static ValidatedCropPlotRecommendation.Result evaluatePlotRecommendation(
+            OpenMeteoEt0Adapter.DailyWeatherEvidence weather,
+            CropPlotIrrigationEngine.Input input,
+            PlotRecommendationService.PlotEvidenceBundle evidence
+    ) {
+        if (weather == null || input == null || evidence == null) {
+            throw new IllegalArgumentException(
+                    "Weather, plot calculation input, and evidence bundle are required."
+            );
+        }
+        if (Math.abs(input.et0MmPerDay - weather.getEt0MmPerDay()) > 1.0e-9) {
+            throw new IllegalArgumentException(
+                    "Plot ET0 input does not match the selected weather evidence."
+            );
+        }
+
+        List<PlotEvidenceRecord> records =
+                new ArrayList<>(evidence.getRecords());
+        for (PlotEvidenceRecord record : records) {
+            if (PlotRecommendationService.ET0.equals(record.getVariableCode())) {
+                throw new IllegalArgumentException(
+                        "Evidence bundle already contains an ET0 record."
+                );
+            }
+        }
+        records.add(new PlotEvidenceRecord(
+                evidence.getPlotId(),
+                weather.getEt0Provenance(),
+                weather.getEt0MmPerDay()
+        ));
+
+        return PlotRecommendationService.evaluate(
+                input,
+                new PlotRecommendationService.PlotEvidenceBundle(
+                        evidence.getPlotId(),
+                        records
+                )
+        );
+    }
+
 }
