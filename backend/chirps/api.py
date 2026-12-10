@@ -39,6 +39,7 @@ from weather_forecast import (
     get_forecast,
 )
 from effective_rainfall import estimate_monthly_effective_rainfall
+from plot_validation import validate_plot_geometry
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -711,6 +712,81 @@ async def calculate_monthly_effective_rainfall(
             detail={
                 "request_id": request_id,
                 "error": "invalid_effective_rainfall_request",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class PlotValidationRequest(BaseModel):
+    """Stateless validation request for a farm plot before satellite queries."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    plot_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=100)
+    geometry: dict
+    area_hectares: float = Field(gt=0, le=100000)
+    crop_code: str = Field(min_length=1, max_length=64)
+    cultivar: str = Field(default="", max_length=100)
+    planting_date: calendar_date | None = None
+    crop_stage_code: str = Field(default="", max_length=64)
+    field_capacity: float | None = Field(default=None, ge=0, le=1)
+    wilting_point: float | None = Field(default=None, ge=0, le=1)
+    soil_parameter_source: str = Field(default="", max_length=500)
+    soil_parameter_quality: Literal[
+        "UNKNOWN", "USER_ENTERED_UNVERIFIED"
+    ] = "UNKNOWN"
+    irrigation_efficiency: float | None = Field(default=None, gt=0, le=1)
+    flow_rate_m3_per_hour: float | None = Field(default=None, gt=0, le=1000000)
+
+    @model_validator(mode="after")
+    def validate_soil_evidence(self):
+        if (self.field_capacity is None) != (self.wilting_point is None):
+            raise ValueError("Field capacity and wilting point must both be supplied or both be unknown.")
+        if self.field_capacity is None:
+            if self.soil_parameter_source or self.soil_parameter_quality != "UNKNOWN":
+                raise ValueError("Unknown soil values must not carry a measurement source or verified quality.")
+        else:
+            if self.field_capacity <= self.wilting_point:
+                raise ValueError("Field capacity must exceed wilting point.")
+            if not self.soil_parameter_source.strip():
+                raise ValueError("A source description is required for user-entered soil values.")
+            if self.soil_parameter_quality != "USER_ENTERED_UNVERIFIED":
+                raise ValueError("User-entered soil values must remain unverified.")
+        return self
+
+
+@app.post(
+    "/v1/plots/validate",
+    tags=["plots"],
+    dependencies=[Depends(authenticate)],
+)
+async def validate_plot(payload: PlotValidationRequest, request: Request):
+    """Validate plot geometry and metadata without persisting farmer data."""
+
+    request_id = get_request_id(request)
+    try:
+        geometry = validate_plot_geometry(payload.geometry)
+        return {
+            "request_id": request_id,
+            "plot_id": payload.plot_id,
+            "farm_id": payload.farm_id,
+            "validation_status": "VALIDATED_GEOMETRY_AND_INPUT_SHAPE",
+            "geometry": geometry,
+            "area_hectares": payload.area_hectares,
+            "area_source": "USER_PROVIDED_NOT_GEODESICALLY_VERIFIED",
+            "soil_parameter_quality": payload.soil_parameter_quality,
+            "operational_recommendation_allowed": False,
+            "persistence": "NOT_STORED",
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_plot_geometry_or_metadata",
                 "detail": str(exc),
             },
         ) from exc
