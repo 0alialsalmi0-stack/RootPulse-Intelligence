@@ -16,3 +16,5 @@ services:
         value: production
       - key: ROOTPULSE_API_TOKEN
         generateValue: true
+      - key: ROOTPULSE_EVIDENCE_SIGNING_SECRET
+        sync: false
