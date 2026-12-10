@@ -46,6 +46,36 @@ public class FarmDataReadinessTest {
                 == false);
     }
 
+    @Test
+    public void reportsPresenceOfObservedOperationsWithoutTreatingThemAsVerified() {
+        FarmProfile farm = FarmProfile.create(
+                "مزرعة الوادي", null, null, 1.0, "DATE_PALM",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        java.util.List<FarmOperation> operations = java.util.Arrays.asList(
+                FarmOperation.create(
+                        farm.getFarmId(), FarmOperation.Type.IRRIGATION,
+                        1765000000000L, 6.0,
+                        FarmOperation.QuantityBasis.ESTIMATED,
+                        "تقدير المزارع", ""
+                ),
+                FarmOperation.create(
+                        farm.getFarmId(), FarmOperation.Type.OBSERVED_RAINFALL,
+                        1765001000000L, 4.0,
+                        FarmOperation.QuantityBasis.MEASURED,
+                        "مقياس مطر", ""
+                )
+        );
+
+        String report = FarmDataReadiness.build(farm, operations);
+
+        assertTrue(report.contains("سجل عمليات الري موجود"));
+        assertTrue(report.contains("أساس الكمية ومصدرها"));
+        assertTrue(report.contains("توجد سجلات أمطار مرصودة"));
+        assertTrue(report.contains("قياسات رطوبة منطقة الجذور المباشرة غير مرتبطة"));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNullFarmProfile() {
         FarmDataReadiness.build(null);
