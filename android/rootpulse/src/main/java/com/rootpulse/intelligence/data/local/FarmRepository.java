@@ -181,7 +181,7 @@ public final class FarmRepository implements AutoCloseable {
         );
         Double depth = cursor.isNull(depthIndex)
                 ? null : cursor.getDouble(depthIndex);
-        return new FarmOperation(
+        return FarmOperation.restore(
                 cursor.getString(cursor.getColumnIndexOrThrow(
                         FarmDatabaseHelper.COL_OPERATION_ID)),
                 cursor.getString(cursor.getColumnIndexOrThrow(
