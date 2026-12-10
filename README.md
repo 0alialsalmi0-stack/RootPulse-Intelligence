@@ -108,3 +108,14 @@ https://github.com/0alialsalmi0-stack/RootPulse-Intelligence
 ## Project status
 
 Active development. Not production-ready. Not field-validated. No operational irrigation recommendations are currently authorized.
+
+
+## Daily irrigation advisory engine — active development
+
+The stacked branch \`feat/daily-irrigation-advisory-engine\` adds:
+- \`POST /v1/agronomy/irrigation-advisory/daily\`: FAO-56 Rev.1 daily single-Kc root-zone calculation, including adjusted depletion fraction, water-stress coefficient, daily depletion, net/gross refill, volume, and measured-flow runtime.
+- \`GET /v1/reference/crops\`: versioned FAO-56 Rev.1 2025 crop and management-scenario catalogue.
+- Server-side HMAC evidence attestation. Operational instructions remain blocked unless the signed evidence covers fresh, field-measured/locally validated inputs, soil, crop stage/scenario, effective rainfall, field area, irrigation efficiency, infiltration, salinity and drainage.
+- Forecast ET0 and raw satellite/weather precipitation remain non-operational evidence. No secret is placed in the Android client.
+
+This branch is a calculation/API foundation. It is not yet a locally field-validated production irrigation service; see \`docs/SCIENTIFIC_MODEL_AND_YEMEN_REFERENCE_BASIS_AR.md\`.
