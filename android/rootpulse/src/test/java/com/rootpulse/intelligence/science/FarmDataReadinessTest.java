@@ -19,7 +19,7 @@ public class FarmDataReadinessTest {
 
         assertTrue(report.contains("الموقع غير مسجل"));
         assertTrue(report.contains("تاريخ الزراعة غير مسجل"));
-        assertTrue(report.contains("FC وWP غير متوفرة"));
+        assertTrue(report.contains("FC وWP) غير متوفرة"));
         assertTrue(report.contains("طريقة الري غير محددة"));
         assertTrue(report.contains("معدل تدفق شبكة الري غير مسجل"));
         assertTrue(report.contains("لم تُربط بعد بملف المزرعة"));
