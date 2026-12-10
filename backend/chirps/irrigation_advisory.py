@@ -312,15 +312,58 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             runtime_hours = gross_volume / flow
 
     operational = not reasons
+    status_labels_ar = {
+        "IRRIGATION_REQUIRED": "الري مطلوب",
+        "NO_IRRIGATION_REQUIRED": "لا يلزم بدء الري اليوم",
+        "BLOCKED_BY_EVIDENCE": "تعليمات الري محجوبة لعدم كفاية الأدلة",
+    }
+    reason_labels_ar = {
+        "et0_evidence_not_operationally_valid": "البخر-نتح المرجعي ET0 لم يجتز التحقق المحلي.",
+        "kc_evidence_not_operationally_valid": "معامل المحصول Kc غير معتمد محليًا لهذه المرحلة.",
+        "p_evidence_not_operationally_valid": "معامل استنزاف الماء p أو مصدره غير موثق.",
+        "soil_water_evidence_not_operationally_valid": "قيم السعة الحقلية ونقطة الذبول ليست من تحليل أو قياس موثق.",
+        "root_depth_evidence_not_operationally_valid": "عمق الجذور الفعال غير موثق ميدانيًا.",
+        "initial_depletion_evidence_not_operationally_valid": "حالة استنزاف الماء السابقة غير مقاسة أو غير متتبعة باستمرار.",
+        "effective_rainfall_evidence_not_operationally_valid": "المطر الفعّال غير مقاس أو غير متحقق محليًا.",
+        "field_area_evidence_not_operationally_valid": "مساحة القطعة غير ممسوحة أو غير متحققة جيوديسيًا.",
+        "application_efficiency_evidence_not_operationally_valid": "كفاءة تطبيق نظام الري غير مقاسة أو غير معتمدة.",
+        "infiltration_rate_evidence_not_operationally_valid": "معدل تسرب التربة غير مقاس أو غير معتمد.",
+        "application_rate_evidence_not_operationally_valid": "معدل تطبيق مياه الري غير مقاس أو غير معتمد.",
+        "salinity_evidence_not_operationally_valid": "حالة ملوحة التربة ومياه الري غير مقيمة.",
+        "drainage_evidence_not_operationally_valid": "حالة الصرف غير مقيمة.",
+        "weather_or_input_freshness_not_fresh": "بعض بيانات الطقس أو المدخلات قديمة.",
+        "application_rate_exceeds_measured_infiltration_rate": "معدل تطبيق الري أعلى من معدل تسرب التربة المقاس.",
+        "trusted_server_side_evidence_attestation_missing_or_invalid": "اعتماد المختص الموثق أو توقيعه الرقمي مفقود أو غير صالح.",
+    }
+    blocking_reasons_ar = [
+        reason_labels_ar.get(reason, "تعذر التحقق من أحد مدخلات التقييم.")
+        for reason in reasons
+    ]
+
     if operational and irrigation_triggered:
         status = "IRRIGATION_REQUIRED"
-        instruction = (
-            "Irrigate using the calculated gross depth and volume; "
-            "verify field distribution during application."
-        )
+        if runtime_available and runtime_hours is not None:
+            duration_minutes = runtime_hours * 60.0
+            instruction = (
+                f"حان موعد الري وفق ميزان الماء اليومي. طبّق عمقًا إجماليًا قدره "
+                f"{gross_depth:.1f} mm، بما يعادل {gross_volume:.1f} m³ "
+                f"على مساحة {area:.3f} ha. زمن التشغيل التقديري وفق التدفق المقاس: "
+                f"{runtime_hours:.2f} ساعة ({duration_minutes:.0f} دقيقة). "
+                "راقب انتظام التوزيع أثناء التشغيل."
+            )
+        else:
+            instruction = (
+                f"حان موعد الري وفق ميزان الماء اليومي. كمية التطبيق الإجمالية "
+                f"{gross_depth:.1f} mm، بما يعادل {gross_volume:.1f} m³ "
+                f"على مساحة {area:.3f} ha. لا يمكن تحديد زمن تشغيل المضخة "
+                "دون وجود تصريف كلي مقاس وموثق."
+            )
     elif operational:
         status = "NO_IRRIGATION_REQUIRED"
-        instruction = "No irrigation is triggered by this daily root-zone balance."
+        instruction = (
+            "لا يبدأ الري اليوم وفق ميزان الماء المتاح في منطقة الجذور. "
+            "استمر في تسجيل الطقس والمطر والري ورطوبة التربة وأعد التقييم في اليوم التالي."
+        )
     else:
         status = "BLOCKED_BY_EVIDENCE"
         instruction = None
@@ -331,8 +374,11 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
         "crop_reference_context": crop_reference,
         "operational_recommendation_allowed": operational,
         "recommendation_status": status,
+        "recommendation_status_ar": status_labels_ar[status],
         "instruction": instruction,
         "blocking_reasons": reasons,
+        "blocking_reasons_ar": blocking_reasons_ar,
+        "blocking_message_ar": None if operational else "لا تعتمد أي كمية أو مدة ري قبل استكمال الأدلة التالية: " + " ".join(blocking_reasons_ar),
         "units": {
             "water_depth": "mm",
             "area": "ha",
