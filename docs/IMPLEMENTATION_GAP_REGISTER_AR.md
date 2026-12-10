@@ -227,3 +227,42 @@
 ### مرجع المطر الفعّال
 
 FAO, *Irrigation Water Management Training Manual*, Chapter 4, Sections 4.2–4.3: https://www.fao.org/4/S2022E/s2022e08.htm. يوضح المرجع أن المطر الفعال هو ما يبقى في منطقة الجذور بعد خسائر الجريان والتبخر والتسرب العميق، وأن الصيغة المبسطة المذكورة شهرية ومحدودة الميل؛ لا يجوز تحويلها إلى تقدير يومي آلي.
+
+
+## 9. Daily advisory engine — implementation update
+
+**Branch:** \`feat/daily-irrigation-advisory-engine\` (stacked on PR #7; not merged).
+
+Implemented in code:
+1. \`backend/chirps/irrigation_advisory.py\`: daily FAO-56 single-Kc calculation with ETc potential, p adjustment, Ks, actual ETc bounded by remaining root-zone water, daily depletion, irrigation trigger, net/gross refill, volumes and optional measured-flow runtime.
+2. \`backend/chirps/crop_reference_catalog.py\`: reads the versioned Android FAO56 Rev.1 2025 crop catalogue, validates growth stage and explicit management scenario, and checks tree-crop age/canopy/height/density context against the selected scenario.
+3. \`POST /v1/agronomy/irrigation-advisory/daily\` and \`GET /v1/reference/crops\`.
+4. HMAC attestation covers the exact numeric inputs, crop/stage/management context, quality flags and source identifiers. Backend secret must be injected through \`ROOTPULSE_EVIDENCE_SIGNING_SECRET\`; it is never sent to the Android client. A trusted admin signer script is provided.
+5. Tests cover water balance, stress coefficient, crop scenarios, invalid values, stale/estimated inputs, forged/missing signatures, flow evidence and API contracts.
+
+Not yet complete:
+- The advisory API is not yet wired into the Android farmer workflow or the Genoua app.
+- A trusted agronomist approval process and secure secret provisioning must be configured before any signed evidence is issued.
+- There are no independent Hadramout field datasets in the repository to locally validate Kc, ET0, soil water retention, effective rainfall, efficiency or irrigation hydraulics.
+- No multi-day forecast simulation, dual-Kc evaporation model, salinity leaching calculation, capillary rise, detailed runoff/deep-percolation model, or Sentinel image processing chain is claimed.
+- CI on the latest branch head must pass before considering this implementation validated as software.
+
+The daily calculation can provide an auditable advisory result, but the absence of local field validation means it must not be presented as an operationally approved irrigation instruction yet.
+
+
+## 10. محطة الطقس وحساب ET0
+
+أضيفت وحدة FAO-56 Penman-Monteith اليومية ونقطة API لحساب ET0 من مدخلات محطة الطقس. الوحدة تتحقق من الوحدات، التناسق الفيزيائي، وقت الرصد، ارتفاع الرياح 2m، واليوم المحلي من السنة. ET0 الناتج من قياسات المحطة لا يمر إلى محرك الري إلا بعد تحقق محلي مستقل واعتماد موثق. ما زال الربط بمحطة فعلية وتحققها المحلي غير منفذ.
+
+
+تضيف بوابة التوقيع قائمة مراجعين مخولين عبر \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\`. لا يكفي وجود سر HMAC وحده؛ يجب أن يكون مصدر الاعتماد ضمن القائمة المحددة في بيئة الخادم.
+
+
+## 11. بروتوكول جمع البيانات المحلية
+
+أضيف بروتوكول عربي لجمع قياسات حضرموت وقالب CSV موحد. يغطي التربة وFC/WP وعمق الجذور والمحصول ومراحل النمو وET0 والمطر الفعّال والتدفق والكفاءة والتسرب والملوحة ورطوبة التربة. لم تُجمع بيانات ميدانية فعلية بعد؛ القالب فارغ ولا يمثل قياسات.
+
+
+## 12. واجهات الكتالوجات
+
+أضيفت واجهات GET لكتالوجات المحاصيل والتربة والري، مع إبقاء كل الكتالوجات في حالة reference-only. ما زال مطلوبًا ربطها بواجهة جنوة، وإدخال القياسات الفعلية للقطعة، واعتماد المعاملات محليًا.

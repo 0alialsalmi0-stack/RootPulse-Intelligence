@@ -6,10 +6,12 @@ on:
       - main
       - fix/rootpulse-science-ci-2026-12-10
       - feat/weather-irrigation-assessment-2026-12-10
+      - feat/daily-irrigation-advisory-engine
 
   pull_request:
     branches:
       - main
+      - feat/weather-irrigation-assessment-2026-12-10
 
   workflow_dispatch:
 

@@ -16,31 +16,53 @@
       "code": "GROUNDWATER_WELL",
       "name_ar": "المياه الجوفية والآبار",
       "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
-      "required_data": ["well_yield", "water_level", "water_ec", "pump_flow_rate"]
+      "required_data": [
+        "well_yield",
+        "water_level",
+        "water_ec",
+        "pump_flow_rate"
+      ]
     },
     {
       "code": "SPATE_FLOOD",
       "name_ar": "مياه السيول",
       "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
-      "required_data": ["flood_access", "flood_frequency", "field_inlet", "soil_infiltration"]
+      "required_data": [
+        "flood_access",
+        "flood_frequency",
+        "field_inlet",
+        "soil_infiltration"
+      ]
     },
     {
       "code": "SPRING_GHAYL",
       "name_ar": "الغيول والعيون والجداول",
       "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
-      "required_data": ["source_flow", "seasonal_reliability", "water_ec"]
+      "required_data": [
+        "source_flow",
+        "seasonal_reliability",
+        "water_ec"
+      ]
     },
     {
       "code": "RAIN_FED",
       "name_ar": "الأمطار",
       "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
-      "required_data": ["rainfall", "runoff", "soil_infiltration"]
+      "required_data": [
+        "rainfall",
+        "runoff",
+        "soil_infiltration"
+      ]
     },
     {
       "code": "DAM_BARRIER",
       "name_ar": "السدود والحواجز المائية",
       "evidence_status": "DOCUMENTED_LOCAL_WATER_SOURCE",
-      "required_data": ["storage", "release_schedule", "conveyance_loss"]
+      "required_data": [
+        "storage",
+        "release_schedule",
+        "conveyance_loss"
+      ]
     }
   ],
   "irrigation_methods": [
@@ -52,7 +74,12 @@
       "local_prevalence": "VARIES_BY_WADI_AND_FARM",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["field_inlet_flow", "irrigation_duration", "field_area", "infiltration_rate"],
+      "required_data": [
+        "field_inlet_flow",
+        "irrigation_duration",
+        "field_area",
+        "infiltration_rate"
+      ],
       "notes": "تتغير كمية المياه وتوزيعها حسب السيل والمنشآت ومسار الوادي."
     },
     {
@@ -63,7 +90,12 @@
       "local_prevalence": "FARM_LEVEL_CONFIRMATION_REQUIRED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["field_inlet_flow", "irrigation_duration", "basin_area", "soil_infiltration"]
+      "required_data": [
+        "field_inlet_flow",
+        "irrigation_duration",
+        "basin_area",
+        "soil_infiltration"
+      ]
     },
     {
       "code": "FURROW",
@@ -73,7 +105,12 @@
       "local_prevalence": "NOT_QUANTIFIED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["furrow_length", "furrow_spacing", "inlet_flow", "soil_infiltration"]
+      "required_data": [
+        "furrow_length",
+        "furrow_spacing",
+        "inlet_flow",
+        "soil_infiltration"
+      ]
     },
     {
       "code": "GRAVITY_CHANNEL",
@@ -83,7 +120,12 @@
       "local_prevalence": "VARIES_BY_WADI_AND_FARM",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["channel_flow", "channel_length", "conveyance_losses", "delivery_schedule"]
+      "required_data": [
+        "channel_flow",
+        "channel_length",
+        "conveyance_losses",
+        "delivery_schedule"
+      ]
     },
     {
       "code": "WELL_PUMP",
@@ -93,7 +135,12 @@
       "local_prevalence": "FARM_LEVEL_CONFIRMATION_REQUIRED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["measured_pump_flow", "pump_head", "operating_pressure", "energy_source"]
+      "required_data": [
+        "measured_pump_flow",
+        "pump_head",
+        "operating_pressure",
+        "energy_source"
+      ]
     },
     {
       "code": "DRIP",
@@ -103,7 +150,12 @@
       "local_prevalence": "NOT_QUANTIFIED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["emitter_discharge", "emitter_spacing", "operating_pressure", "distribution_uniformity"]
+      "required_data": [
+        "emitter_discharge",
+        "emitter_spacing",
+        "operating_pressure",
+        "distribution_uniformity"
+      ]
     },
     {
       "code": "SPRINKLER",
@@ -113,7 +165,12 @@
       "local_prevalence": "NOT_QUANTIFIED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["sprinkler_discharge", "operating_pressure", "spacing", "wind_speed"]
+      "required_data": [
+        "sprinkler_discharge",
+        "operating_pressure",
+        "spacing",
+        "wind_speed"
+      ]
     },
     {
       "code": "MICRO_SPRINKLER",
@@ -123,7 +180,11 @@
       "local_prevalence": "NOT_QUANTIFIED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["nozzle_discharge", "operating_pressure", "wetted_area"]
+      "required_data": [
+        "nozzle_discharge",
+        "operating_pressure",
+        "wetted_area"
+      ]
     },
     {
       "code": "SUBSURFACE_DRIP",
@@ -133,7 +194,12 @@
       "local_prevalence": "NOT_QUANTIFIED",
       "efficiency": null,
       "flow_rate_m3_hour": null,
-      "required_data": ["line_depth", "emitter_discharge", "soil_texture", "root_depth"]
+      "required_data": [
+        "line_depth",
+        "emitter_discharge",
+        "soil_texture",
+        "root_depth"
+      ]
     }
   ],
   "required_operational_measurements": [
@@ -168,16 +234,16 @@
   ],
   "sources": [
     {
-      "id": "YEMEN_SPATE_IRRIGATION_2012",
-      "citation": "Yemen Groundwater and Soil Conservation Project, 2012; documentation on spate irrigation and traditional water-distribution structures.",
-      "url": null,
-      "scope": "Yemen context; verify report pages and local applicability before assigning farm-level parameters."
-    },
-    {
       "id": "FAO_IRRIGATION_AND_DRAINAGE",
       "citation": "FAO Irrigation and Drainage guidance and irrigation water management resources.",
       "url": "https://www.fao.org/land-water/water/water-management/en/",
       "scope": "General irrigation principles; not a measured efficiency for a Hadramout farm."
+    },
+    {
+      "id": "HADRAMOUT_TRADITIONAL_IRRIGATION_2011",
+      "citation": "Baquhaizel, S.A., Saeed, I.A. & bin Ghouth, M.S. Documentary Study on Models of Traditional Irrigation Systems & Methods of Water Harvesting in Hadramout & Shabwah Governorates. Original study 1996; English/Arabic edition 2011.",
+      "url": "https://www.hydrology.nl/images/docs/dutch/yemen/Traditional_irrigation_systems_water_harvesting.pdf",
+      "scope": "Historical qualitative documentation of traditional local irrigation and water distribution practices. It is not a current farm survey and supplies no measured farm-level flow, efficiency, or operational irrigation interval."
     }
   ],
   "validation_rules": [
@@ -186,6 +252,25 @@
     "Do not calculate pump runtime without a measured total flow rate.",
     "Do not infer drip or sprinkler prevalence from the existence of these method definitions.",
     "Do not assume that all farms in one wadi use the same irrigation method.",
-    "Spate irrigation scheduling must account for flood availability and field-level access."
+    "Spate irrigation scheduling must account for flood availability and field-level access.",
+    "Historical irrigation intervals are contextual evidence only and must never be used as automatic irrigation schedules."
+  ],
+  "historical_observed_intervals": [
+    {
+      "crop_group": "palms",
+      "interval_days_min": 45,
+      "interval_days_max": 52,
+      "evidence_status": "HISTORICAL_DOCUMENTED_PRACTICE_NOT_A_RECOMMENDATION",
+      "source_id": "HADRAMOUT_TRADITIONAL_IRRIGATION_2011",
+      "note_ar": "فاصل تاريخي موثق في الدراسة؛ لا يستخدم كجدول ري تلقائي أو توصية حالية."
+    },
+    {
+      "crop_group": "other_crops",
+      "interval_days_min": 10,
+      "interval_days_max": 15,
+      "evidence_status": "HISTORICAL_DOCUMENTED_PRACTICE_NOT_A_RECOMMENDATION",
+      "source_id": "HADRAMOUT_TRADITIONAL_IRRIGATION_2011",
+      "note_ar": "فاصل تاريخي موثق في الدراسة؛ لا يعمم على جميع المحاصيل أو المزارع."
+    }
   ]
 }

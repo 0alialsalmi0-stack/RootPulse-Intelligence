@@ -108,3 +108,37 @@ https://github.com/0alialsalmi0-stack/RootPulse-Intelligence
 ## Project status
 
 Active development. Not production-ready. Not field-validated. No operational irrigation recommendations are currently authorized.
+
+
+## Daily irrigation advisory engine — active development
+
+The stacked branch \`feat/daily-irrigation-advisory-engine\` adds:
+- \`POST /v1/agronomy/irrigation-advisory/daily\`: FAO-56 Rev.1 daily single-Kc root-zone calculation, including adjusted depletion fraction, water-stress coefficient, daily depletion, net/gross refill, volume, and measured-flow runtime.
+- \`GET /v1/reference/crops\`: versioned FAO-56 Rev.1 2025 crop and management-scenario catalogue.
+- Server-side HMAC evidence attestation. Operational instructions remain blocked unless the signed evidence covers fresh, field-measured/locally validated inputs, soil, crop stage/scenario, effective rainfall, field area, irrigation efficiency, infiltration, salinity and drainage.
+- Forecast ET0 and raw satellite/weather precipitation remain non-operational evidence. No secret is placed in the Android client.
+
+This branch is a calculation/API foundation. It is not yet a locally field-validated production irrigation service; see \`docs/SCIENTIFIC_MODEL_AND_YEMEN_REFERENCE_BASIS_AR.md\`.
+
+
+### FAO-56 station ET0
+
+Added \`POST /v1/weather/et0/fao56\` to calculate daily grass-reference ET0 from station Tmax/Tmin, RHmax/RHmin, 2 m wind, incoming solar radiation, elevation and latitude. The result remains non-operational until local validation; it does not by itself authorize irrigation advice.
+
+
+Operational evidence release requires both server-side secrets/configuration: \`ROOTPULSE_EVIDENCE_SIGNING_SECRET\` and an explicit \`ROOTPULSE_EVIDENCE_APPROVED_ISSUERS\` allowlist. Both are configured outside the repository and never shipped to Android.
+
+
+### Hadramout field validation
+
+The field measurement protocol and dataset template are now available:
+- \`docs/HADRAMOUT_FIELD_VALIDATION_PROTOCOL_AR.md\`
+- \`data/field_validation_template.csv\`
+
+These define the evidence needed to validate local crop, soil, ET0, effective-rainfall and irrigation-hydraulic parameters. They do not contain fabricated field measurements.
+
+
+Reference data APIs now include \`GET /v1/reference/crops\`, \`GET /v1/reference/soil\`, and \`GET /v1/reference/irrigation\`. All three remain reference-only until local field validation.
+
+
+The daily advisory response includes Arabic farmer-facing status, blocking explanations, gross depth and water volume, and measured-flow runtime when all evidence gates pass. Blocked responses return no operational instruction.
