@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/weather-irrigation-assessment-2026-12-10
+      - feat/daily-irrigation-advisory-engine
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
@@ -13,6 +14,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/weather-irrigation-assessment-2026-12-10
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
