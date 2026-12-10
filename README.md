@@ -119,3 +119,8 @@ The stacked branch \`feat/daily-irrigation-advisory-engine\` adds:
 - Forecast ET0 and raw satellite/weather precipitation remain non-operational evidence. No secret is placed in the Android client.
 
 This branch is a calculation/API foundation. It is not yet a locally field-validated production irrigation service; see \`docs/SCIENTIFIC_MODEL_AND_YEMEN_REFERENCE_BASIS_AR.md\`.
+
+
+### FAO-56 station ET0
+
+Added \`POST /v1/weather/et0/fao56\` to calculate daily grass-reference ET0 from station Tmax/Tmin, RHmax/RHmin, 2 m wind, incoming solar radiation, elevation and latitude. The result remains non-operational until local validation; it does not by itself authorize irrigation advice.
