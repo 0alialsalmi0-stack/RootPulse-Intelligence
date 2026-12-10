@@ -13,6 +13,8 @@ import hashlib
 import hmac
 import json
 import os
+
+from crop_reference_catalog import validate_crop_context
 from datetime import datetime, timedelta, timezone
 
 
@@ -58,7 +60,8 @@ def _evidence_subject(payload: dict, source_ids: dict) -> dict:
         "field_area_ha", "previous_depletion_mm", "effective_rainfall_mm",
         "net_irrigation_applied_mm", "application_efficiency",
         "infiltration_rate_mm_hour", "application_rate_mm_hour",
-        "total_flow_rate_m3_hour", "freshness",
+        "total_flow_rate_m3_hour", "freshness", "crop_code", "cultivar",
+        "growth_stage_code", "management_scenario_id", "management_context",
     )
     return {
         "values": {key: payload.get(key, 0.0 if key == "net_irrigation_applied_mm" else None)
@@ -163,6 +166,16 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     """
     if not isinstance(payload, dict):
         raise IrrigationAdvisoryError("Payload must be an object.")
+
+    try:
+        crop_reference = validate_crop_context(
+            payload.get("crop_code", ""),
+            payload.get("growth_stage_code", ""),
+            payload.get("management_scenario_id", ""),
+            payload.get("management_context") or {},
+        )
+    except ValueError as exc:
+        raise IrrigationAdvisoryError(str(exc)) from exc
 
     et0 = _number(payload.get("et0_mm_day"), "et0_mm_day", 0.0, 25.0)
     kc = _number(payload.get("kc"), "kc", 0.0, 2.5)
@@ -292,6 +305,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     return {
         "model": "ROOTPULSE_FAO56_DAILY_SINGLE_KC_V1",
         "reference_method": FAO56_REV1_2025,
+        "crop_reference_context": crop_reference,
         "operational_recommendation_allowed": operational,
         "recommendation_status": status,
         "instruction": instruction,
