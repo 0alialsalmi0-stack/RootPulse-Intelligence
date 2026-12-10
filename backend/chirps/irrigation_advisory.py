@@ -54,6 +54,12 @@ def _canonical_json(value: dict) -> bytes:
 
 
 def _evidence_subject(payload: dict, source_ids: dict) -> dict:
+    source_keys = (
+        "et0", "crop_coefficient", "depletion_fraction", "soil", "root_depth",
+        "initial_depletion", "effective_rainfall", "field_area",
+        "irrigation_system", "salinity", "drainage", "flow_rate",
+    )
+    normalized_sources = {key: source_ids[key] for key in source_keys if key in source_ids}
     fields = (
         "et0_mm_day", "kc", "p_at_et0_5", "field_capacity",
         "wilting_point", "effective_root_depth_m", "effective_soil_depth_m",
@@ -67,7 +73,7 @@ def _evidence_subject(payload: dict, source_ids: dict) -> dict:
         "values": {key: payload.get(key, 0.0 if key == "net_irrigation_applied_mm" else None)
                    for key in fields},
         "evidence_quality": payload.get("evidence_quality") or {},
-        "source_ids": source_ids,
+        "source_ids": normalized_sources,
     }
 
 
@@ -86,6 +92,8 @@ def create_evidence_attestation(
     required_fields = [
         "et0", "kc", "soil_water", "root_depth", "initial_depletion",
         "effective_rainfall", "field_area", "application_efficiency",
+        "depletion_fraction",
+        "depletion_fraction",
         "infiltration_rate", "application_rate", "salinity", "drainage",
     ]
     body = {
@@ -215,7 +223,12 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             1.0,
             max(0.0, (taw - previous_depletion) / denominator),
         )
-    etc_actual = ks * etc_potential
+    available_for_et = max(
+        0.0,
+        taw - previous_depletion + effective_rain + net_irrigation_applied,
+    )
+    etc_actual = min(ks * etc_potential, available_for_et)
+    crop_water_stress_deficit = max(0.0, etc_potential - etc_actual)
 
     unbounded_depletion = (
         previous_depletion
@@ -242,6 +255,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     required_quality = {
         "et0": {"FIELD_MEASURED", "LOCALLY_VALIDATED"},
         "kc": {"LOCALLY_VALIDATED"},
+        "p": {"FAO_REFERENCE_REVIEWED", "LOCALLY_VALIDATED"},
         "soil_water": {"LAB_MEASURED", "FIELD_MEASURED"},
         "root_depth": {"FIELD_MEASURED", "LOCALLY_VALIDATED"},
         "initial_depletion": {"FIELD_MEASURED", "CONTINUOUS_BALANCE_TRACKED"},
@@ -284,7 +298,8 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     runtime_hours = None
     if flow is not None:
         flow = _number(flow, "total_flow_rate_m3_hour", 0.01, 1000000.0)
-        if flow_quality in {"FIELD_MEASURED", "LOCALLY_VALIDATED"}:
+        if (flow_quality in {"FIELD_MEASURED", "LOCALLY_VALIDATED"}
+                and normalized_sources.get("flow_rate")):
             runtime_available = True
             runtime_hours = gross_volume / flow
 
@@ -323,6 +338,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             "etc_potential_mm_day": etc_potential,
             "ks_water_stress": ks,
             "etc_actual_mm_day": etc_actual,
+            "crop_water_stress_deficit_mm_day": crop_water_stress_deficit,
         },
         "root_zone": {
             "total_available_water_mm": taw,
