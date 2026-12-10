@@ -8,7 +8,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Verified implementation status
 
-The active development branch is `work/android-application-foundation`. The work is proposed through [PR #1](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/1); it has not been merged into `main`.
+The current stabilization and science-integration work is being developed on `fix/rootpulse-science-ci-2026-12-10` through [PR #6](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6). The PR remains open as a draft and has not been merged into `main`.
 
 ### Android application
 
@@ -50,15 +50,15 @@ A FastAPI rainfall and Earth-observation API exists with documented request cont
 
 ## Current CI evidence
 
-The latest recorded Android workflow run is [47608053966](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/47608053966).
+The most recent inspected run for PR #6 is [48455326637](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/48455326637). It was cancelled during Android SDK setup, before Gradle unit tests, APK assembly, or Gradle verification began. Therefore this run provides no passing build/test evidence.
 
-- Java unit tests: passed.
-- Debug APK assembly: passed.
-- Gradle verification: passed.
-- Debug APK artifact upload: passed.
-- SQLite emulator instrumentation test job: was still running at the last status inspection; consult the Actions run for its final conclusion.
+The workflow has since been changed to use the maintained Android SDK setup action and install the exact compile SDK/build-tools packages before running:
+- Java unit tests, including Robolectric-backed SQLite repository tests.
+- Debug APK assembly.
+- Gradle verification.
+- Debug APK artifact upload.
 
-A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
+These steps must complete successfully on the current PR head before the Android branch can be marked CI-verified. A successful Debug APK build does not mean the application is release-signed, production-ready, or field-validated.
 
 The backend test suite previously recorded 74 passing tests. Re-run it against the current branch before treating that count as current evidence.
 
