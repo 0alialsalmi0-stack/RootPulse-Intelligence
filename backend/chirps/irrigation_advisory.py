@@ -90,9 +90,8 @@ def create_evidence_attestation(
     source_ids = payload.get("source_ids") or {}
     subject = _evidence_subject(payload, source_ids)
     required_fields = [
-        "et0", "kc", "soil_water", "root_depth", "initial_depletion",
+        "et0", "kc", "p", "soil_water", "root_depth", "initial_depletion",
         "effective_rainfall", "field_area", "application_efficiency",
-        "depletion_fraction",
         "depletion_fraction",
         "infiltration_rate", "application_rate", "salinity", "drainage",
     ]
@@ -130,7 +129,7 @@ def _verify_evidence_attestation(
     required_fields = {
         "et0", "kc", "soil_water", "root_depth", "initial_depletion",
         "effective_rainfall", "field_area", "application_efficiency",
-        "infiltration_rate", "application_rate", "salinity", "drainage",
+        "depletion_fraction", "infiltration_rate", "application_rate", "salinity", "drainage",
     }
     approved = attestation.get("approved_fields")
     if not isinstance(approved, list) or not required_fields.issubset(set(approved)):
@@ -281,7 +280,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     if not isinstance(source_ids, dict):
         raise IrrigationAdvisoryError("source_ids must be an object.")
     required_sources = [
-        "et0", "crop_coefficient", "soil", "root_depth",
+        "et0", "crop_coefficient", "depletion_fraction", "soil", "root_depth",
         "initial_depletion", "effective_rainfall", "field_area",
         "irrigation_system", "salinity", "drainage",
     ]
