@@ -54,7 +54,16 @@ public final class FarmWeatherNarrative {
 
         StringBuilder report = new StringBuilder();
         report.append("قراءة الطقس للمزرعة\n");
-        report.append("المحصول المسجل: ").append(crop).append("\n");
+        String displayCropName = cropNameArabic == null || cropNameArabic.trim().isEmpty()
+                ? crop : cropNameArabic.trim();
+        report.append("المحصول المسجل: ").append(displayCropName);
+        if (!displayCropName.equals(crop)) {
+            report.append(" (").append(crop).append(")");
+        }
+        report.append("\n");
+        if (!displayCropName.equals(crop)) {
+            report.append("اسم المحصول العربي من كتالوج المراجع؛ لم تُستخدم معاملات الكتالوج لحساب توصية ري في هذا التقييم.\n");
+        }
         report.append("التاريخ المحلي: ").append(date).append("\n\n");
         report.append("ماذا تخبرنا البيانات؟\n");
 
