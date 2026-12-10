@@ -131,6 +131,24 @@ public final class FarmOperation {
         );
     }
 
+    public static FarmOperation restore(
+            String operationId,
+            String farmId,
+            Type type,
+            long occurredAtEpochMillis,
+            Double waterDepthMm,
+            QuantityBasis quantityBasis,
+            String sourceDescription,
+            String notes,
+            long createdAtEpochMillis
+    ) {
+        return new FarmOperation(
+                operationId, farmId, type, occurredAtEpochMillis,
+                waterDepthMm, quantityBasis, sourceDescription, notes,
+                createdAtEpochMillis
+        );
+    }
+
     public String getOperationId() { return operationId; }
     public String getFarmId() { return farmId; }
     public Type getType() { return type; }
