@@ -18,3 +18,5 @@ services:
         generateValue: true
       - key: ROOTPULSE_EVIDENCE_SIGNING_SECRET
         sync: false
+      - key: ROOTPULSE_EVIDENCE_APPROVED_ISSUERS
+        sync: false
