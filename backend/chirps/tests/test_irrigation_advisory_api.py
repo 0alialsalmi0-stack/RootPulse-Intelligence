@@ -144,8 +144,14 @@ def test_crop_reference_catalog_endpoint_returns_versioned_fao_data(monkeypatch)
 
 
 def fao56_et0_payload(observed_at=None, local_validation_id=""):
-    from datetime import datetime, timezone
+    from datetime import datetime, timezone, timedelta
 
+    observed = (
+        datetime.fromisoformat(observed_at)
+        if observed_at
+        else datetime.now(timezone.utc)
+    )
+    local_observation = observed.astimezone(timezone.utc) + timedelta(minutes=180)
     return {
         "tmax_c": 30.0,
         "tmin_c": 20.0,
@@ -155,13 +161,13 @@ def fao56_et0_payload(observed_at=None, local_validation_id=""):
         "solar_radiation_mj_m2_day": 20.0,
         "elevation_m": 50.0,
         "latitude_deg": 15.3,
-        "day_of_year": 180,
+        "day_of_year": local_observation.timetuple().tm_yday,
+        "station_utc_offset_minutes": 180,
         "source_id": "hadramout_station_01",
-        "observed_at_utc": observed_at or datetime.now(timezone.utc).isoformat(),
+        "observed_at_utc": observed.astimezone(timezone.utc).isoformat(),
         "weather_input_quality": "FIELD_MEASURED",
         "local_validation_id": local_validation_id,
     }
-
 
 def test_fao56_et0_api_marks_unvalidated_station_calculation_non_operational(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
