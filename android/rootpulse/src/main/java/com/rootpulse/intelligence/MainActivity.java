@@ -451,7 +451,7 @@ public final class MainActivity extends Activity {
             label.append(" — المصدر: ").append(operation.getSourceDescription());
         }
         if (!operation.getNotes().isEmpty()) {
-            label.append("\\n").append(operation.getNotes());
+            label.append("\n").append(operation.getNotes());
         }
         return label.toString();
     }
