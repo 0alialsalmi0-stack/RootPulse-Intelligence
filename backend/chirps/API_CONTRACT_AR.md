@@ -407,3 +407,65 @@ See `docs/STEP_09_CHIRPS_V3_DIRECT_AR.md`.
 - `copernicus_dataspace_stac` — Sentinel-1/Sentinel-2 catalogue metadata.
 
 The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not silently substituted for CHIRPS v3.
+
+
+---
+
+## 9. توقعات الطقس اليومية — Open-Meteo Forecast
+
+**Method:** POST  
+**Path:** `/v1/weather/forecast`  
+**Authentication:** Bearer Token مطلوب.
+
+مثال الطلب:
+
+```json
+{
+  "latitude": 15.3,
+  "longitude": 49.1,
+  "forecast_days": 7
+}
+```
+
+تعيد الخدمة ET0 التقديري، والمطر الخام، والحرارة، والرطوبة، والرياح، والإشعاع اليومي، مع الوحدات وحالة التخزين المؤقت ومصدر البيانات.
+
+حقول الحماية الأساسية:
+- `et0_quality = ESTIMATED`
+- `precipitation_quality = ESTIMATED`
+- `freshness = FRESH | STALE`
+- `cache_status = NETWORK | FRESH_CACHE | STALE_CACHE`
+- `operational_recommendation_allowed = false`
+
+تخزن الخدمة نتيجة الطلب لمدة ثلاث ساعات. إذا تعذر المزود، يمكن إرجاع نسخة مخزنة حتى 24 ساعة مع وسمها `STALE` ومنع استخدامها لتوصية تشغيلية. بعد ذلك يعاد خطأ المزود بدلاً من تقديم بيانات قديمة.
+
+## 10. تقدير المطر الفعّال الشهري
+
+**Method:** POST  
+**Path:** `/v1/agronomy/effective-rainfall/monthly`  
+**Authentication:** Bearer Token مطلوب.
+
+مثال الطلب:
+
+```json
+{
+  "raw_precipitation_mm": 90,
+  "slope_percent": 2,
+  "method": "FAO_AGLW_MONTHLY"
+}
+```
+
+تستخدم الطريقة الشهرية:
+- إذا كان (P \leq 75): (Pe = max(0, 0.6P - 10))
+- إذا كان (P > 75): (Pe = max(0, 0.8P - 25))
+
+الناتج تقديري، ويُرفض المنحدر الأكبر من 5% في هذا التطبيق. هذه الطريقة ليست يومية ولا تحل محل ميزان مياه منطقة الجذور. لا توزع قيمة المطر الفعّال الشهرية تلقائيًا على الأيام.
+
+**المرجع:** FAO, Irrigation Water Management Training Manual, Chapter 4, Sections 4.2–4.3: https://www.fao.org/4/S2022E/s2022e08.htm
+
+## 11. حدود معالجة الأقمار الصناعية
+
+- `/v1/earth-observation/search` يكتشف مشاهد Sentinel ويعيد بيانات STAC الوصفية فقط.
+- وحدة Sentinel-2 الجديدة تحسب ملخص NDVI/NDMI فقط عندما تكون انعكاسية L2A معايرة ومحاذاة مسبقًا، مع استبعاد فئات السحب والظلال والمياه.
+- وحدة Sentinel-1 الجديدة ترفض GRD الخام، وتقبل فقط مدخلات RTC موثقة بمعايرة Sigma0 أو Gamma0 وتصحيح تضاريسي مؤكد.
+- لا توجد حاليًا خدمة تنزيل أصول Sentinel تلقائيًا أو إعادة إسقاط/معايرة/تصحيح تضاريسي كاملة داخل API.
+- NDVI/NDMI أو backscatter ليست قياسًا مباشرًا لرطوبة منطقة الجذور، ولا تسمح وحدها بتوصية ري تشغيلية.
