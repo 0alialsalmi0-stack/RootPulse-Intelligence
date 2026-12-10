@@ -262,3 +262,21 @@ def test_unapproved_issuer_cannot_release_operational_advice():
     result = calculate_daily_irrigation_advisory(payload)
     assert result["operational_recommendation_allowed"] is False
     assert "trusted_server_side_evidence_attestation_missing_or_invalid" in result["blocking_reasons"]
+
+
+def test_farmer_instruction_is_arabic_and_contains_depth_volume_and_runtime():
+    result = calculate_daily_irrigation_advisory(valid_payload())
+    assert "حان موعد الري" in result["instruction"]
+    assert "mm" in result["instruction"]
+    assert "m³" in result["instruction"]
+    assert "ساعة" in result["instruction"]
+    assert result["recommendation_status_ar"] == "الري مطلوب"
+
+
+def test_blocked_advisory_has_arabic_explanation_and_no_instruction():
+    payload = valid_payload()
+    payload["evidence_quality"]["et0"] = "ESTIMATED"
+    result = calculate_daily_irrigation_advisory(payload)
+    assert result["instruction"] is None
+    assert result["blocking_message_ar"].startswith("لا تعتمد أي كمية أو مدة ري")
+    assert result["blocking_reasons_ar"]
