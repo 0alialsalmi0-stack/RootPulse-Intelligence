@@ -220,6 +220,7 @@ public final class FarmRepository implements AutoCloseable {
         values.put(FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE, farm.getSoilParameterSource());
         values.put(FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY, farm.getSoilParameterQuality());
         values.put(FarmDatabaseHelper.COL_IRRIGATION_METHOD, farm.getIrrigationMethod());
+        values.put(FarmDatabaseHelper.COL_WATER_SOURCE, farm.getWaterSource());
         putNullable(values, FarmDatabaseHelper.COL_FLOW_RATE, farm.getFlowRateM3PerHour());
         putNullable(values, FarmDatabaseHelper.COL_APPLICATION_EFFICIENCY, farm.getApplicationEfficiency());
         values.put(FarmDatabaseHelper.COL_LOCATION_SOURCE, farm.getLocationSource());
@@ -255,6 +256,7 @@ public final class FarmRepository implements AutoCloseable {
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_IRRIGATION_METHOD)),
+                cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_WATER_SOURCE)),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_FLOW_RATE),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_APPLICATION_EFFICIENCY),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_LOCATION_SOURCE)),
