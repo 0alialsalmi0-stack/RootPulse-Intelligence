@@ -231,4 +231,37 @@ public class GuidedFarmSetupActivityTest {
         assertEquals("12.5", MainActivity.normalizeNumericInput("۱۲,۵"));
         assertEquals("1234", MainActivity.normalizeNumericInput("١٬٢٣٤"));
     }
+
+    @Test
+    public void savesManuallyEnteredFarmCoordinatesWithManualProvenance() {
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class)
+                        .setup()
+                        .get();
+
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: مزرعة الوادي").setText("Manual location farm");
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 1.5").setText("1.25");
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694").setText("15.3694");
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 49.1659").setText("49.1659");
+        findButton(activity.getWindow().getDecorView(), "احفظ المزرعة").performClick();
+
+        FarmRepository verifyRepository =
+                new FarmRepository(RuntimeEnvironment.getApplication());
+        try {
+            assertEquals(1, verifyRepository.getAll().size());
+            FarmProfile saved = verifyRepository.getAll().get(0);
+            assertEquals(15.3694, saved.getLatitude(), 0.000001);
+            assertEquals(49.1659, saved.getLongitude(), 0.000001);
+            assertEquals(FarmProfile.LOCATION_MANUAL, saved.getLocationSource());
+        } finally {
+            verifyRepository.close();
+        }
+    }
 }
