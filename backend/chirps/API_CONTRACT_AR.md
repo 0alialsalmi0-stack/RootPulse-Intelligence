@@ -653,3 +653,22 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 - ERA5 hourly data on single levels, ECMWF/Copernicus: https://doi.org/10.24381/cds.adbb2d47
 - FAO-56 Penman-Monteith, Eq. 2.4: https://www.fao.org/4/X0490E/x0490e06.htm
 
+
+
+### متطلبات ترخيص الوصول إلى Open-Meteo
+
+قبل تشغيل أي من نقاط Forecast أو Historical أو Archive، يجب ضبط أحد الوضعين صراحةً على الخادم:
+
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL`: يستخدم النطاقات العامة المجانية، ولا يجوز اختياره إلا إذا كان استخدام التطبيق غير تجاري وفق تعريف المزود.
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE=COMMERCIAL`: يتطلب `ROOTPULSE_OPEN_METEO_API_KEY` و `ROOTPULSE_OPEN_METEO_API_PLAN`. يستخدم نطاقات customer الرسمية، ولا يرسل المفتاح إلى العميل أو APK.
+- توقعات الطقس التجارية تتطلب خطة Standard أو أعلى في التحقق البرمجي.
+- Historical/Archive التجاري يتطلب Professional أو Enterprise في التحقق البرمجي.
+- إذا لم يحدد وضع الاستخدام، أو لم تكتمل بيانات الخطة التجارية، يرفض الموصل الطلب بدلاً من استخدام النطاق المجاني تلقائياً.
+- أضف إسناداً مرئياً: **Weather data by Open-Meteo.com**، مع الإشارة إلى أي معالجة أو تحويل.
+
+**تنبيه ترخيصي:** يعرّف Open-Meteo الاستخدام التجاري بأنه قد يشمل التطبيقات التي تدعم منتجاً أو خدمة تجارية حتى لو لم يدفع المستخدم النهائي مقابل البيانات. كما أن الاستخدام المجاني مخصص لغير التجاري وبحدود طلبات معلنة. يجب مراجعة الشروط والخطة الحالية قبل نشر التطبيق أو تشغيله لجهة تجارية.
+
+المراجع الرسمية:
+- Terms: https://open-meteo.com/en/terms
+- Pricing: https://open-meteo.com/en/pricing
+- Data licence CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
