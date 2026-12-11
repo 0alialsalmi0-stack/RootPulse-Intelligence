@@ -21,6 +21,7 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 /**
  * UI smoke tests for the farmer-facing onboarding entry step.
