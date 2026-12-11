@@ -33,6 +33,8 @@ import com.rootpulse.intelligence.science.FarmDataReadiness;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -59,6 +61,9 @@ public final class MainActivity extends Activity {
     private LinearLayout farmListContainer;
     private TextView emptyState;
     private TextView apiStatus;
+    private final Map<String, Long> automaticWeatherFetchAt = new HashMap<>();
+    private static final long AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS =
+            30L * 60L * 1000L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -259,7 +264,9 @@ public final class MainActivity extends Activity {
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
-        if (farm.getLatitude() != null && farm.getLongitude() != null) {
+        if (farm.getLatitude() != null && farm.getLongitude() != null
+                && shouldAutomaticallyRefreshWeather(farm.getFarmId(),
+                System.currentTimeMillis())) {
             loadFarmWeather(farm, weatherResult, weatherButton);
         }
         Button manageButton = new Button(this);
@@ -561,6 +568,16 @@ public final class MainActivity extends Activity {
             label.append("\n").append(operation.getNotes());
         }
         return label.toString();
+    }
+
+    private boolean shouldAutomaticallyRefreshWeather(String farmId, long nowMillis) {
+        Long previousAttempt = automaticWeatherFetchAt.get(farmId);
+        if (previousAttempt != null
+                && nowMillis - previousAttempt < AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS) {
+            return false;
+        }
+        automaticWeatherFetchAt.put(farmId, nowMillis);
+        return true;
     }
 
     private void loadFarmWeather(
