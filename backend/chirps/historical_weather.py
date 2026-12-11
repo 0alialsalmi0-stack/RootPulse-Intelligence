@@ -47,6 +47,20 @@ EXPECTED_UNITS = {
     "shortwave_radiation_sum": "MJ/m²",
 }
 
+NORMALIZED_UNITS = {
+    "temperature_2m_mean": "°C",
+    "temperature_2m_max": "°C",
+    "temperature_2m_min": "°C",
+    "precipitation_sum": "mm/day",
+    "et0_fao_evapotranspiration": "mm/day",
+    "relative_humidity_2m_mean": "%",
+    "relative_humidity_2m_max": "%",
+    "relative_humidity_2m_min": "%",
+    "wind_speed_10m_mean": "m/s",
+    "wind_speed_10m_max": "m/s",
+    "shortwave_radiation_sum": "MJ/m²/day",
+}
+
 BOUNDS = {
     "temperature_2m_mean": (-70.0, 65.0),
     "temperature_2m_max": (-60.0, 65.0),
@@ -336,7 +350,8 @@ def fetch_historical_weather(
         "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
         "publication_delay_days": REANALYSIS_PUBLICATION_DELAY_DAYS,
         "recency_status": recency_status,
-        "units": EXPECTED_UNITS,
+        "provider_units": EXPECTED_UNITS,
+        "units": NORMALIZED_UNITS,
         "records": records,
         "missing_dates": missing_dates,
         "missing_variables": sorted(missing_variables),
