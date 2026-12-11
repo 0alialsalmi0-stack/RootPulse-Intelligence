@@ -704,7 +704,7 @@ public final class MainActivity extends Activity {
                 Double maximumTemperature = daily != null && daily.hasTemperatureRange()
                         ? daily.getTemperatureMaxC() : null;
                 String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
-                result = FarmWeatherNarrative.build(
+                result = withOpenMeteoAttribution(FarmWeatherNarrative.build(
                         farm.getCropCode(),
                         cropNameArabic,
                         targetDate,
@@ -712,11 +712,7 @@ public final class MainActivity extends Activity {
                         evidence.getRawPrecipitationMm(),
                         minimumTemperature,
                         maximumTemperature
-                ) + "\\n\\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
-                        + "— ترخيص البيانات: CC BY 4.0 "
-                        + "(https://creativecommons.org/licenses/by/4.0/). "
-                        + "تم تنسيق القيم وعرضها في ملخص زراعي؛ وهي تقديرات نموذجية "
-                        + "وليست قياسات ميدانية.";
+                ));
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
@@ -751,6 +747,18 @@ public final class MainActivity extends Activity {
             // metadata cannot be loaded; weather retrieval remains available.
         }
         return cropCode;
+    }
+
+    static String withOpenMeteoAttribution(String narrative) {
+        if (narrative == null || narrative.trim().isEmpty()) {
+            throw new IllegalArgumentException("Weather narrative is required.");
+        }
+        return narrative
+                + "\\n\\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
+                + "— ترخيص البيانات: CC BY 4.0 "
+                + "(https://creativecommons.org/licenses/by/4.0/). "
+                + "تم تنسيق القيم وعرضها في ملخص زراعي؛ وهي تقديرات نموذجية "
+                + "وليست قياسات ميدانية.";
     }
 
     private void checkRootPulseApi() {
