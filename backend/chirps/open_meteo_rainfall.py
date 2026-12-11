@@ -153,6 +153,7 @@ def fetch_daily_rainfall(
         "records": [by_date[day.isoformat()] for day in expected],
         "api_usage_mode": access["usage_mode"],
         "attribution": access["attribution"],
+        "data_license": access["data_license"],
         "provenance_note": (
             "Independent gridded weather reanalysis/model data. "
             "This is not CHIRPS and must never be labelled "
