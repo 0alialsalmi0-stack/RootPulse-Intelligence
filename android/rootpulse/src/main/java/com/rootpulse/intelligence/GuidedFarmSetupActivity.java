@@ -33,6 +33,8 @@ import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
 
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -518,13 +520,29 @@ public final class GuidedFarmSetupActivity extends Activity {
         try {
             String name = requiredText(nameField, "اسم المزرعة");
             double area = requiredNumber(areaField, "المساحة");
+            if (name.length() > 100) {
+                throw new IllegalArgumentException("اسم المزرعة يجب ألا يتجاوز 100 حرف.");
+            }
+            if (area > 100000.0) {
+                throw new IllegalArgumentException("المساحة يجب ألا تتجاوز 100,000 هكتار.");
+            }
             String cropCode = selectedCropCode();
+            String plantingDate = normalizeDigits(value(plantingDateField));
+            if (!plantingDate.isEmpty() && !isValidIsoDate(plantingDate)) {
+                throw new IllegalArgumentException(
+                        "تاريخ الزراعة غير صالح. استخدم الصيغة YYYY-MM-DD.");
+            }
 
             Double fieldCapacity = optionalNumber(fieldCapacityField, "FC");
             Double wiltingPoint = optionalNumber(wiltingPointField, "WP");
             if ((fieldCapacity == null) != (wiltingPoint == null)) {
                 throw new IllegalArgumentException(
                         "إذا أدخلت بيانات التربة، أدخل القيمتين FC وWP معاً.");
+            }
+            if (fieldCapacity != null && (wiltingPoint < 0.0
+                    || fieldCapacity > 1.0 || fieldCapacity <= wiltingPoint)) {
+                throw new IllegalArgumentException(
+                        "تحقق من القيم: يجب أن تكون 0 ≤ WP < FC ≤ 1 بوحدة م³/م³.");
             }
             String soilSource = value(soilSourceField);
             if (fieldCapacity != null && soilSource.isEmpty()) {
@@ -536,7 +554,16 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
 
             Double flowRate = optionalNumber(flowRateField, "تدفق الماء");
+            if (flowRate != null && (flowRate <= 0.0 || flowRate > 1000000.0)) {
+                throw new IllegalArgumentException(
+                        "معدل التدفق يجب أن يكون أكبر من صفر ولا يتجاوز 1,000,000 م³/ساعة.");
+            }
             Double efficiencyPercent = optionalNumber(efficiencyField, "كفاءة الري");
+            if (efficiencyPercent != null
+                    && (efficiencyPercent <= 0.0 || efficiencyPercent > 100.0)) {
+                throw new IllegalArgumentException(
+                        "كفاءة الري يجب أن تكون أكبر من صفر وحتى 100%.");
+            }
             Double efficiency = efficiencyPercent == null
                     ? null : efficiencyPercent / 100.0;
 
@@ -545,6 +572,12 @@ public final class GuidedFarmSetupActivity extends Activity {
             if ((manualLatitude == null) != (manualLongitude == null)) {
                 throw new IllegalArgumentException(
                         "أدخل خط العرض وخط الطول معًا، أو اتركهما فارغين.");
+            }
+            if (manualLatitude != null && (manualLatitude < -90.0
+                    || manualLatitude > 90.0 || manualLongitude < -180.0
+                    || manualLongitude > 180.0)) {
+                throw new IllegalArgumentException(
+                        "خط العرض يجب أن يكون بين -90 و90، وخط الطول بين -180 و180.");
             }
             Double savedLatitude = latitude;
             Double savedLongitude = longitude;
@@ -560,7 +593,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 farm = FarmProfile.create(
                         name, savedLatitude, savedLongitude, area, cropCode,
                         value(cultivarField),
-                        normalizeDigits(value(plantingDateField)),
+                        plantingDate,
                         value(soilTypeField),
                         fieldCapacity, wiltingPoint, soilSource,
                         value(irrigationMethodField), flowRate, efficiency,
@@ -570,7 +603,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             } else {
                 farm = new FarmProfile(
                         editingFarm.getFarmId(), name, savedLatitude, savedLongitude, area, cropCode,
-                        value(cultivarField), normalizeDigits(value(plantingDateField)),
+                        value(cultivarField), plantingDate,
                         value(soilTypeField), fieldCapacity, wiltingPoint, soilSource,
                         fieldCapacity == null ? "UNKNOWN" : "USER_ENTERED_UNVERIFIED",
                         value(irrigationMethodField), flowRate, efficiency,
@@ -878,6 +911,14 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
         }
         return output.toString();
+    }
+
+    private boolean isValidIsoDate(String value) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setLenient(false);
+        ParsePosition position = new ParsePosition(0);
+        return format.parse(value, position) != null
+                && position.getIndex() == value.length();
     }
 
     private int decimalInput() {
