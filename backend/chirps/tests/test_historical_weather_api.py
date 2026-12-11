@@ -30,7 +30,7 @@ def test_historical_weather_endpoint_returns_model_evidence_without_operational_
             "operational_recommendation_allowed": False,
         }
 
-    monkeypatch.setattr(api, "get_historical_weather", fake_fetch)
+    monkeypatch.setattr(api, "fetch_historical_weather", fake_fetch)
     response = client.post(
         "/v1/weather/historical",
         json={
