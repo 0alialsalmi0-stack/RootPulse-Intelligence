@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 
 from fao56_pm import Fao56Et0Error, calculate_fao56_et0_daily
+from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
 
 
 HISTORICAL_WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -195,6 +196,11 @@ def fetch_historical_weather(
     if end_date > now.astimezone(timezone.utc).date():
         raise ValueError("Historical weather end_date cannot be in the future.")
 
+    try:
+        access = resolve_open_meteo_access("historical")
+    except OpenMeteoAccessError as exc:
+        raise HistoricalWeatherError(str(exc)) from exc
+
     client = session or requests.Session()
     params = {
         "latitude": latitude,
@@ -208,9 +214,10 @@ def fetch_historical_weather(
         "temperature_unit": "celsius",
         "models": MODEL_ID,
     }
+    params.update(access["params"])
     try:
         response = client.get(
-            HISTORICAL_WEATHER_URL,
+            access["url"],
             params=params,
             timeout=(15, 45),
             headers={
@@ -352,6 +359,8 @@ def fetch_historical_weather(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
+        "api_usage_mode": access["usage_mode"],
+        "attribution": access["attribution"],
         "publication_delay_days": REANALYSIS_PUBLICATION_DELAY_DAYS,
         "recency_status": recency_status,
         "provider_units": EXPECTED_UNITS,
