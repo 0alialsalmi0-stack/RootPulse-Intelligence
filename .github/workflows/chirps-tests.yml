@@ -101,7 +101,6 @@ jobs:
           manual_keys = (
               "ROOTPULSE_EVIDENCE_SIGNING_SECRET",
               "ROOTPULSE_EVIDENCE_APPROVED_ISSUERS",
-              "ROOTPULSE_OPEN_METEO_ACCESS_MODE",
               "ROOTPULSE_OPEN_METEO_API_KEY",
               "ROOTPULSE_OPEN_METEO_API_PLAN",
           )
@@ -111,5 +110,9 @@ jobs:
               if env_vars[key].get("sync") is not False:
                   raise SystemExit(f"{key} must remain manually configured (sync: false)")
 
-          print("Render Blueprint parsed; service and manual secret/config gates passed.")
+          open_meteo_mode = env_vars.get("ROOTPULSE_OPEN_METEO_ACCESS_MODE", {})
+          if open_meteo_mode.get("value") != "NON_COMMERCIAL" or open_meteo_mode.get("sync") is not None:
+              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must be explicitly NON_COMMERCIAL in the Blueprint")
+
+          print("Render Blueprint parsed; non-commercial access mode and manual secret gates passed.")
           PY
