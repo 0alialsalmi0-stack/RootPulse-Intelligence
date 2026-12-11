@@ -1,5 +1,7 @@
 package com.rootpulse.intelligence;
 
+import android.text.method.LinkMovementMethod;
+import android.text.util.Linkify;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -710,7 +712,11 @@ public final class MainActivity extends Activity {
                         evidence.getRawPrecipitationMm(),
                         minimumTemperature,
                         maximumTemperature
-                );
+                ) + "\\n\\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
+                        + "— ترخيص البيانات: CC BY 4.0 "
+                        + "(https://creativecommons.org/licenses/by/4.0/). "
+                        + "تم تنسيق القيم وعرضها في ملخص زراعي؛ وهي تقديرات نموذجية "
+                        + "وليست قياسات ميدانية.";
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
@@ -722,6 +728,8 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 resultView.setText(finalResult);
+                Linkify.addLinks(resultView, Linkify.WEB_URLS);
+                resultView.setMovementMethod(LinkMovementMethod.getInstance());
                 button.setEnabled(true);
             });
         });
