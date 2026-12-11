@@ -1,5 +1,6 @@
 package com.rootpulse.intelligence.data.remote;
 
+import com.rootpulse.intelligence.BuildConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -59,6 +60,14 @@ public final class OpenMeteoForecastClient {
 
         validateCoordinates(latitude, longitude);
 
+        if (!isDirectAccessEnabled()) {
+            throw new IOException(
+                    "Direct Open-Meteo access is disabled for this build. "
+                            + "Enable it only for a verified non-commercial release; "
+                            + "commercial access must use an authenticated server gateway."
+            );
+        }
+
         String url = buildForecastUrl(latitude, longitude);
 
         HttpURLConnection connection = null;
@@ -105,6 +114,15 @@ public final class OpenMeteoForecastClient {
                 connection.disconnect();
             }
         }
+    }
+
+    /**
+     * Direct access to the public Open-Meteo endpoint is permitted only in a
+     * build explicitly marked NON_COMMERCIAL. Commercial credentials must
+     * remain on the server and must never be embedded in the APK.
+     */
+    public static boolean isDirectAccessEnabled() {
+        return "NON_COMMERCIAL".equals(BuildConfig.OPEN_METEO_DIRECT_ACCESS_MODE);
     }
 
     /**
