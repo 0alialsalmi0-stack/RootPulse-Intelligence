@@ -341,7 +341,7 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void buildStepThree(LinearLayout panel) {
         addStepHeading(panel, "٣ من ٣ — أين تقع المزرعة؟",
-                "يمكنك تحديد نقطة داخل المزرعة تلقائياً، أو تخطي هذه الخطوة.");
+                "يمكنك تحديد نقطة داخل المزرعة تلقائياً، أو إدخال الإحداثيات يدويًا، أو تخطي هذه الخطوة.");
         Button locate = actionButton("📍 حدّد موقعي داخل المزرعة", true);
         locate.setOnClickListener(v -> requestFarmLocation());
         panel.addView(locate);
