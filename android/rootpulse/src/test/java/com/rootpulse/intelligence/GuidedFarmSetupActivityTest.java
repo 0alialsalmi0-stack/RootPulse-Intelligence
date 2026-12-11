@@ -1,8 +1,10 @@
 package com.rootpulse.intelligence;
 
+import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import org.junit.Test;
@@ -10,6 +12,10 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.RuntimeEnvironment;
+
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.models.FarmProfile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -101,6 +107,70 @@ public class GuidedFarmSetupActivityTest {
             ViewGroup group = (ViewGroup) root;
             for (int i = 0; i < group.getChildCount(); i++) {
                 TextView result = findTextContaining(group.getChildAt(i), fragment);
+                if (result != null) {
+                    return result;
+                }
+            }
+        }
+        return null;
+    }
+ 
+    @Test
+    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() {
+        FarmRepository seedRepository = new FarmRepository(RuntimeEnvironment.getApplication());
+        FarmProfile original = FarmProfile.create(
+                "Original farm", null, null, 2.0, "TOMATO",
+                "Roma", "2026-03-10", "", null, null, "", "",
+                null, null, FarmProfile.LOCATION_UNKNOWN
+        );
+        seedRepository.insert(original);
+        seedRepository.close();
+
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(),
+                GuidedFarmSetupActivity.class);
+        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class, intent)
+                        .setup()
+                        .get();
+
+        assertNotNull(findText(activity.getWindow().getDecorView(),
+                "تعديل بيانات المزرعة"));
+        EditText name = findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: مزرعة الوادي");
+        assertNotNull(name);
+        name.setText("Updated farm");
+
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        Button save = findButton(activity.getWindow().getDecorView(), "احفظ التعديلات");
+        assertNotNull(save);
+        save.performClick();
+
+        FarmRepository verifyRepository =
+                new FarmRepository(RuntimeEnvironment.getApplication());
+        try {
+            assertEquals(1, verifyRepository.getAll().size());
+            FarmProfile updated = verifyRepository.getById(original.getFarmId());
+            assertNotNull(updated);
+            assertEquals("Updated farm", updated.getName());
+            assertEquals(original.getFarmId(), updated.getFarmId());
+            assertEquals(original.getCreatedAtEpochMillis(),
+                    updated.getCreatedAtEpochMillis());
+        } finally {
+            verifyRepository.close();
+        }
+    }
+
+    private static EditText findEditTextByHint(View root, String hint) {
+        if (root instanceof EditText
+                && hint.contentEquals(((EditText) root).getHint())) {
+            return (EditText) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                EditText result = findEditTextByHint(group.getChildAt(i), hint);
                 if (result != null) {
                     return result;
                 }
