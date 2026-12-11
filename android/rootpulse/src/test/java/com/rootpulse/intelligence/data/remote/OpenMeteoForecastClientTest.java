@@ -40,14 +40,8 @@ public class OpenMeteoForecastClientTest {
             + "}";
 
     @Test
-    public void directFreeTierAccessIsDisabledByDefaultBuildConfiguration() {
-        assertFalse(OpenMeteoForecastClient.isDirectAccessEnabled());
-        try {
-            new OpenMeteoForecastClient().fetchForecast(15.5, 49.1);
-            fail("Default commercial-safe build must not call the public free endpoint.");
-        } catch (IOException expected) {
-            assertTrue(expected.getMessage().contains("غير تجاري"));
-        }
+    public void directFreeTierAccessIsEnabledByDefaultForConfirmedNonCommercialApp() {
+        assertTrue(OpenMeteoForecastClient.isDirectAccessEnabled());
     }
 
     @Test
