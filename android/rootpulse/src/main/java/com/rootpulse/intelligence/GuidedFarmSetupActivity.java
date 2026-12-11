@@ -438,7 +438,8 @@ public final class GuidedFarmSetupActivity extends Activity {
                     });
             for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
                 labels.add(cropEmoji(crop.getCode()) + " "
-                        + crop.getNameArabic() + " — " + crop.getNameEnglish());
+                        + (crop.getNameArabic() == null
+                        ? crop.getCode() : crop.getNameArabic()));
                 cropCodes.add(crop.getCode());
             }
         } catch (Exception exception) {
@@ -538,7 +539,6 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
         } catch (IllegalArgumentException exception) {
             errorText.setText(exception.getMessage());
-            speak(exception.getMessage());
         }
     }
 
