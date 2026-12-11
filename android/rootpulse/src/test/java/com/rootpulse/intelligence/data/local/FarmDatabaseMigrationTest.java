@@ -72,7 +72,7 @@ public class FarmDatabaseMigrationTest {
         FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
         SQLiteDatabase upgraded = helper.getWritableDatabase();
         try {
-            assertEquals(4, upgraded.getVersion());
+            assertEquals(5, upgraded.getVersion());
             assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_FARMS));
             assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_PLOTS));
             assertTrue(tableExists(upgraded, FarmDatabaseHelper.TABLE_OPERATIONS));
