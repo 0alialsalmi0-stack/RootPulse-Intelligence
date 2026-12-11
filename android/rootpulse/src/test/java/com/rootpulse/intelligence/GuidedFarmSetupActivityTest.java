@@ -1,6 +1,8 @@
 package com.rootpulse.intelligence;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.location.Location;
 import android.view.View;
 import android.view.ViewGroup;
@@ -344,5 +346,32 @@ public class GuidedFarmSetupActivityTest {
         assertEquals("49.1659",
                 findEditTextByHint(restored.getWindow().getDecorView(),
                         "مثال: 49.1659").getText().toString());
+    }
+
+    @Test
+    public void permissionDenialLeavesManualAndNoLocationPathsAvailable() {
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class)
+                        .setup()
+                        .get();
+
+        activity.onRequestPermissionsResult(
+                741,
+                new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                },
+                new int[]{
+                        PackageManager.PERMISSION_DENIED,
+                        PackageManager.PERMISSION_DENIED
+                }
+        );
+
+        assertNotNull(findTextContaining(activity.getWindow().getDecorView(),
+                "لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده."));
+        assertNotNull(findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694"));
+        assertNotNull(findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 49.1659"));
     }
 }
