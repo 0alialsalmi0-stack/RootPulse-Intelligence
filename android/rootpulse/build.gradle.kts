@@ -4,7 +4,7 @@ plugins {
 
 val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
 val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
-val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("DISABLED").get().trim().uppercase()
+val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("NON_COMMERCIAL").get().trim().uppercase()
 if (openMeteoDirectAccessMode !in setOf("DISABLED", "NON_COMMERCIAL")) {
     throw GradleException("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE must be DISABLED or NON_COMMERCIAL.")
 }
