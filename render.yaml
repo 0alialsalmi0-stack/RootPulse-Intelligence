@@ -21,7 +21,7 @@ services:
       - key: ROOTPULSE_EVIDENCE_APPROVED_ISSUERS
         sync: false
       - key: ROOTPULSE_OPEN_METEO_ACCESS_MODE
-        sync: false
+        value: NON_COMMERCIAL
       - key: ROOTPULSE_OPEN_METEO_API_KEY
         sync: false
       - key: ROOTPULSE_OPEN_METEO_API_PLAN
