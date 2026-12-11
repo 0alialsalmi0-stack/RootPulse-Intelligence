@@ -88,6 +88,7 @@ public final class FarmDataBundleCodec {
                         string(o, "soilType"), nullableDouble(o, "fieldCapacity"),
                         nullableDouble(o, "wiltingPoint"), string(o, "soilParameterSource"),
                         string(o, "soilParameterQuality"), string(o, "irrigationMethod"),
+                        string(o, "waterSource"),
                         nullableDouble(o, "flowRateM3PerHour"),
                         nullableDouble(o, "applicationEfficiency"),
                         string(o, "locationSource"), longNumber(o, "createdAtEpochMillis")
