@@ -16,13 +16,13 @@ from historical_weather import (
     DAILY_VARIABLES,
     EXPECTED_UNITS,
     NORMALIZED_UNITS,
-    MAX_INTERVAL_DAYS,
 )
 from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
 
 
 HISTORICAL_FORECAST_START = date(2022, 11, 7)
 MODEL_ID = "ecmwf_ifs"
+MAX_INTERVAL_DAYS = 31
 
 
 class HistoricalForecastError(RuntimeError):
@@ -229,6 +229,9 @@ def fetch_historical_forecast(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
+        "provider_billing_call_equivalent_estimate": round(
+            interval_days / 14.0 * len(DAILY_VARIABLES) / 10.0, 3
+        ),
         "provider_units": EXPECTED_UNITS,
         "units": NORMALIZED_UNITS,
         "records": records,
