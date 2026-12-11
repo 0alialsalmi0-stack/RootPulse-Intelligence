@@ -6,6 +6,7 @@ on:
       - main
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/daily-irrigation-advisory-engine
+      - feat/farmer-guided-onboarding
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
