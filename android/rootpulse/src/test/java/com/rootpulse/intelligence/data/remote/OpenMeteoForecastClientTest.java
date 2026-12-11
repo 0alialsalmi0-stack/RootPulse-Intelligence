@@ -40,6 +40,11 @@ public class OpenMeteoForecastClientTest {
             + "}";
 
     @Test
+    public void directFreeTierAccessIsEnabledByDefaultForConfirmedNonCommercialApp() {
+        assertTrue(OpenMeteoForecastClient.isDirectAccessEnabled());
+    }
+
+    @Test
     public void parsesValidDailyForecast() throws Exception {
 
         OpenMeteoForecastClient.ForecastResponse response =

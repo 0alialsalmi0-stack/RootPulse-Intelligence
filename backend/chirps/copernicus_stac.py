@@ -86,8 +86,17 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
     if not isinstance(properties, dict) or not isinstance(assets, dict):
         raise CopernicusStacError("STAC item is missing properties or assets.")
     acquired = properties.get("datetime")
-    if not isinstance(acquired, str) or not acquired:
-        raise CopernicusStacError("STAC item is missing acquisition datetime.")
+    try:
+        acquired_dt = _parse_datetime(acquired, "STAC item datetime")
+    except ValueError as exc:
+        raise CopernicusStacError(str(exc)) from exc
+
+    geometry = item.get("geometry")
+    if geometry is not None:
+        try:
+            _validate_geometry(geometry)
+        except ValueError as exc:
+            raise CopernicusStacError("STAC item has invalid WGS84 geometry.") from exc
 
     cloud_cover = _optional_finite_number(
         properties.get("eo:cloud_cover"),
@@ -106,6 +115,20 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
             raise CopernicusStacError("STAC item has invalid bbox.") from exc
         if not all(math.isfinite(value) for value in bbox):
             raise CopernicusStacError("STAC item bbox contains non-finite values.")
+        if len(bbox) == 4:
+            west, south, east, north = bbox
+        else:
+            west, south, min_z, east, north, max_z = bbox
+            if min_z > max_z:
+                raise CopernicusStacError("STAC item bbox vertical bounds are reversed.")
+        if (
+            west < -180 or west > 180 or east < -180 or east > 180
+            or south < -90 or south > 90 or north < -90 or north > 90
+            or west > east or south > north
+        ):
+            raise CopernicusStacError(
+                "STAC item bbox must be ordered within WGS84 longitude/latitude bounds."
+            )
 
     self_link = None
     links = item.get("links", [])
@@ -118,7 +141,7 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
     return {
         "item_id": item_id,
         "collection": collection,
-        "acquired_at": acquired,
+        "acquired_at": acquired_dt.isoformat().replace("+00:00", "Z"),
         "cloud_cover_percent": cloud_cover,
         "ground_sample_distance_m": gsd,
         "platform": properties.get("platform"),
@@ -208,10 +231,31 @@ def search_items(
     if not isinstance(features, list):
         raise CopernicusStacError("Copernicus STAC response lacks a features array.")
 
+    if len(features) > limit:
+        raise CopernicusStacError(
+            "Copernicus returned more STAC items than the requested limit."
+        )
     normalized = [
         _normalize_item(item, collection)
         for item in features
     ]
+    for normalized_item in normalized:
+        acquired = _parse_datetime(
+            normalized_item["acquired_at"], "STAC item datetime"
+        )
+        if acquired < start or acquired > end:
+            raise CopernicusStacError(
+                "Copernicus returned an item outside the requested datetime interval."
+            )
+        item_cloud = normalized_item["cloud_cover_percent"]
+        if (
+            cloud_cover_max is not None
+            and item_cloud is not None
+            and item_cloud > cloud_cover_max
+        ):
+            raise CopernicusStacError(
+                "Copernicus returned an item above the requested cloud-cover limit."
+            )
     next_link = None
     links = body.get("links", [])
     if isinstance(links, list):

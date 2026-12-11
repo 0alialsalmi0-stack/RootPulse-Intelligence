@@ -17,7 +17,9 @@ public class FarmWeatherNarrativeTest {
         assertTrue(report.contains("ليس كمية الماء التي يحتاجها محصولك مباشرة"));
         assertTrue(report.contains("4.5 مم"));
         assertTrue(report.contains("ليست"));
-        assertTrue(report.contains("رطوبة التربة في منطقة جذور المحصول"));
+        assertTrue(report.contains("لا تتوفر في هذا التقييم قراءة مباشرة لرطوبة منطقة الجذور"));
+        assertTrue(report.contains("لا تحتاج إلى إدخال قياسات علمية"));
+        assertFalse(report.contains("بالحساس"));
         assertTrue(report.contains("درجة الثقة: محدودة"));
         assertTrue(report.contains("لا يمكن تحديد كمية الري"));
     }

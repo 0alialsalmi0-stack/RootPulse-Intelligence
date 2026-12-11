@@ -53,6 +53,7 @@ public class FarmRepositoryTest {
                 0.15,
                 "Soil report SOIL-001; user-entered and not independently verified",
                 "DRIP",
+                "WELL",
                 2.5,
                 0.85,
                 FarmProfile.LOCATION_MANUAL
@@ -78,6 +79,7 @@ public class FarmRepositoryTest {
                 loaded.getSoilParameterSource()
         );
         assertEquals(2.5, loaded.getFlowRateM3PerHour(), 0.000001);
+        assertEquals("WELL", loaded.getWaterSource());
     }
 
     @Test
@@ -140,6 +142,7 @@ public class FarmRepositoryTest {
 
         boolean hasSource = false;
         boolean hasQuality = false;
+        boolean hasWaterSource = false;
         try (android.database.Cursor cursor =
                      database.rawQuery(
                              "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")",
@@ -150,10 +153,12 @@ public class FarmRepositoryTest {
                 String column = cursor.getString(nameIndex);
                 hasSource |= FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE.equals(column);
                 hasQuality |= FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY.equals(column);
+                hasWaterSource |= FarmDatabaseHelper.COL_WATER_SOURCE.equals(column);
             }
         }
         assertTrue(hasSource);
         assertTrue(hasQuality);
+        assertTrue(hasWaterSource);
 
         try (android.database.Cursor operationsTable = database.rawQuery(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -283,5 +288,31 @@ public class FarmRepositoryTest {
         assertEquals(1, repository.delete(first.getFarmId()));
         assertNull(repository.getById(first.getFarmId()));
         assertEquals(1, repository.getAll().size());
+    }
+
+    @Test
+    public void updatesExistingFarmWithoutChangingItsIdentityOrCreationTime() {
+        FarmProfile original = FarmProfile.create(
+                "Before update", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(original);
+        FarmProfile updated = new FarmProfile(
+                original.getFarmId(), "After update", null, null, 2.5, "TOMATO",
+                "Roma", "2026-04-15", "", null, null, "", "UNKNOWN",
+                "DRIP", 3.0, 0.8, FarmProfile.LOCATION_UNKNOWN,
+                original.getCreatedAtEpochMillis()
+        );
+
+        assertEquals(1, repository.update(updated));
+        FarmProfile loaded = repository.getById(original.getFarmId());
+        assertNotNull(loaded);
+        assertEquals("After update", loaded.getName());
+        assertEquals(2.5, loaded.getAreaHectares(), 0.000001);
+        assertEquals(original.getFarmId(), loaded.getFarmId());
+        assertEquals(original.getCreatedAtEpochMillis(),
+                loaded.getCreatedAtEpochMillis());
+        assertEquals("Roma", loaded.getCultivar());
     }
 }

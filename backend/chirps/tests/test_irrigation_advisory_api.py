@@ -79,6 +79,7 @@ def test_daily_advisory_api_returns_instruction_only_with_validated_and_signed_e
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_APPROVED_ISSUERS", "authorized-agronomist-api-test")
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     response = TestClient(api.app).post(
         "/v1/agronomy/irrigation-advisory/daily",
         json=advisory_payload(),
@@ -94,6 +95,7 @@ def test_daily_advisory_api_blocks_forecast_et0(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = advisory_payload()
     payload["evidence_quality"]["et0"] = "ESTIMATED"
     response = TestClient(api.app).post(
@@ -111,6 +113,7 @@ def test_daily_advisory_api_rejects_root_depth_beyond_soil_depth(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = advisory_payload()
     payload["effective_root_depth_m"] = 1.5
     response = TestClient(api.app).post(
@@ -124,6 +127,7 @@ def test_daily_advisory_api_rejects_unexpected_fields(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_EVIDENCE_SIGNING_SECRET", SECRET)
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = advisory_payload()
     payload["guess_efficiency"] = 0.9
     response = TestClient(api.app).post(
@@ -136,6 +140,7 @@ def test_daily_advisory_api_rejects_unexpected_fields(monkeypatch):
 def test_crop_reference_catalog_endpoint_returns_versioned_fao_data(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     response = TestClient(api.app).get("/v1/reference/crops")
     assert response.status_code == 200
     data = response.json()
@@ -173,6 +178,7 @@ def fao56_et0_payload(observed_at=None, local_validation_id=""):
 def test_fao56_et0_api_marks_unvalidated_station_calculation_non_operational(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = fao56_et0_payload()
     response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
     assert response.status_code == 200
@@ -186,6 +192,7 @@ def test_fao56_et0_api_marks_unvalidated_station_calculation_non_operational(mon
 def test_fao56_et0_api_requires_local_validation_for_advisory_eligibility(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = fao56_et0_payload(local_validation_id="ET0-CAL-2026-001")
     response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
     assert response.status_code == 200
@@ -199,6 +206,7 @@ def test_fao56_et0_api_marks_old_observations_stale(monkeypatch):
 
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
     payload = fao56_et0_payload(observed_at=old, local_validation_id="ET0-CAL-2026-001")
     response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)
@@ -210,6 +218,7 @@ def test_fao56_et0_api_marks_old_observations_stale(monkeypatch):
 def test_fao56_et0_api_rejects_estimated_weather_claiming_local_measurement_validation(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     payload = fao56_et0_payload(local_validation_id="ET0-CAL-2026-001")
     payload["weather_input_quality"] = "ESTIMATED"
     response = TestClient(api.app).post("/v1/weather/et0/fao56", json=payload)

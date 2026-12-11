@@ -1,9 +1,17 @@
+import pytest
 from fastapi.testclient import TestClient
 
 import api
 
 
 client = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def allow_local_dev(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
 
 POLYGON = {
     "type": "Polygon",

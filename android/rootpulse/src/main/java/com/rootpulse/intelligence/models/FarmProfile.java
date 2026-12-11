@@ -17,6 +17,7 @@ public final class FarmProfile {
     public static final String LOCATION_UNKNOWN = "UNKNOWN";
     public static final String LOCATION_MANUAL = "MANUAL";
     public static final String LOCATION_GPS = "GPS";
+    public static final String LOCATION_DEVICE = "DEVICE";
 
     private final String farmId;
     private final String name;
@@ -32,6 +33,7 @@ public final class FarmProfile {
     private final String soilParameterSource;
     private final String soilParameterQuality;
     private final String irrigationMethod;
+    private final String waterSource;
     private final Double flowRateM3PerHour;
     private final Double applicationEfficiency;
     private final String locationSource;
@@ -52,6 +54,34 @@ public final class FarmProfile {
             String soilParameterSource,
             String soilParameterQuality,
             String irrigationMethod,
+            Double flowRateM3PerHour,
+            Double applicationEfficiency,
+            String locationSource,
+            long createdAtEpochMillis
+    ) {
+        this(farmId, name, latitude, longitude, areaHectares, cropCode, cultivar,
+                plantingDateIso, soilType, fieldCapacity, wiltingPoint,
+                soilParameterSource, soilParameterQuality, irrigationMethod, "",
+                flowRateM3PerHour, applicationEfficiency, locationSource,
+                createdAtEpochMillis);
+    }
+
+    public FarmProfile(
+            String farmId,
+            String name,
+            Double latitude,
+            Double longitude,
+            double areaHectares,
+            String cropCode,
+            String cultivar,
+            String plantingDateIso,
+            String soilType,
+            Double fieldCapacity,
+            Double wiltingPoint,
+            String soilParameterSource,
+            String soilParameterQuality,
+            String irrigationMethod,
+            String waterSource,
             Double flowRateM3PerHour,
             Double applicationEfficiency,
             String locationSource,
@@ -96,9 +126,10 @@ public final class FarmProfile {
                 );
             }
         } else if (!LOCATION_MANUAL.equals(cleanLocationSource)
-                && !LOCATION_GPS.equals(cleanLocationSource)) {
+                && !LOCATION_GPS.equals(cleanLocationSource)
+                && !LOCATION_DEVICE.equals(cleanLocationSource)) {
             throw new IllegalArgumentException(
-                    "Coordinates require MANUAL or GPS location provenance."
+                    "Coordinates require MANUAL, GPS, or DEVICE location provenance."
             );
         }
 
@@ -158,6 +189,7 @@ public final class FarmProfile {
         this.soilParameterSource = cleanSoilSource;
         this.soilParameterQuality = cleanSoilQuality;
         this.irrigationMethod = clean(irrigationMethod);
+        this.waterSource = clean(waterSource);
         this.flowRateM3PerHour = flowRateM3PerHour;
         this.applicationEfficiency = applicationEfficiency;
         this.locationSource = cleanLocationSource;
@@ -181,6 +213,30 @@ public final class FarmProfile {
             Double applicationEfficiency,
             String locationSource
     ) {
+        return create(name, latitude, longitude, areaHectares, cropCode, cultivar,
+                plantingDateIso, soilType, fieldCapacity, wiltingPoint,
+                soilParameterSource, irrigationMethod, "", flowRateM3PerHour,
+                applicationEfficiency, locationSource);
+    }
+
+    public static FarmProfile create(
+            String name,
+            Double latitude,
+            Double longitude,
+            double areaHectares,
+            String cropCode,
+            String cultivar,
+            String plantingDateIso,
+            String soilType,
+            Double fieldCapacity,
+            Double wiltingPoint,
+            String soilParameterSource,
+            String irrigationMethod,
+            String waterSource,
+            Double flowRateM3PerHour,
+            Double applicationEfficiency,
+            String locationSource
+    ) {
         return new FarmProfile(
                 UUID.randomUUID().toString(),
                 name,
@@ -198,6 +254,7 @@ public final class FarmProfile {
                         ? "UNKNOWN"
                         : "USER_ENTERED_UNVERIFIED",
                 irrigationMethod,
+                waterSource,
                 flowRateM3PerHour,
                 applicationEfficiency,
                 locationSource,
@@ -281,6 +338,7 @@ public final class FarmProfile {
     public String getSoilParameterSource() { return soilParameterSource; }
     public String getSoilParameterQuality() { return soilParameterQuality; }
     public String getIrrigationMethod() { return irrigationMethod; }
+    public String getWaterSource() { return waterSource; }
     public Double getFlowRateM3PerHour() { return flowRateM3PerHour; }
     public Double getApplicationEfficiency() { return applicationEfficiency; }
     public String getLocationSource() { return locationSource; }

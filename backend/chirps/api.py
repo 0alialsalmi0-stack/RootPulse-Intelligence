@@ -48,6 +48,15 @@ from reference_catalogs import (
     get_irrigation_reference_catalog,
 )
 from plot_validation import validate_plot_geometry
+from historical_weather import HistoricalWeatherError, fetch_historical_weather
+from historical_forecast import HistoricalForecastError, fetch_historical_forecast
+from weather_comparison import WeatherComparisonError, compare_weather_products
+
+from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
+from bounded_water_balance import (
+    BoundedWaterBalanceError,
+    analyze_bounded_root_zone_balance,
+)
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -126,7 +135,12 @@ def authenticate(
     )
 
     if not expected_token:
-        if production:
+        # Protected endpoints fail closed unless local development is
+        # explicitly opted in. Production never permits this bypass.
+        allow_dev = os.getenv(
+            "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
+        ).strip().lower() in {"1", "true", "yes"}
+        if production or not allow_dev:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="API authentication is not configured.",
@@ -225,10 +239,28 @@ async def list_providers():
                 "dataset": (
                     "Historical Weather API precipitation_sum"
                 ),
-                "lineage": (
-                    "Best Match; exact model not pinned"
-                ),
+                "lineage": "ERA5; pinned model",
                 "role": "independent gridded weather comparison",
+                "substitution_allowed": False,
+            },
+            {
+                "id": "open_meteo_ecmwf_ifs_historical_forecast",
+                "provider": "Open-Meteo / ECMWF",
+                "dataset": "Historical Forecast API",
+                "lineage": "ECMWF IFS 0.4 degree; fixed model selection; archive from 2022-11-07",
+                "role": "recent archived operational forecast-model output for model disagreement analysis",
+                "evidence_class": "MODEL_ESTIMATE",
+                "not_field_measurement": True,
+                "substitution_allowed": False,
+            },
+            {
+                "id": "open_meteo_era5_seamless_reanalysis",
+                "provider": "Open-Meteo / ECMWF",
+                "dataset": "ERA5-Seamless historical weather reanalysis (ERA5 + ERA5-Land)",
+                "lineage": "ERA5-Seamless; fixed model selection; variable-dependent ERA5/ERA5-Land grids",
+                "role": "historical gridded meteorological evidence and climate context",
+                "evidence_class": "MODEL_ESTIMATE",
+                "not_field_measurement": True,
                 "substitution_allowed": False,
             },
             {
@@ -1069,4 +1101,312 @@ async def get_irrigation_catalog():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"error": "irrigation_reference_catalog_unavailable", "detail": str(exc)},
+        ) from exc
+
+
+
+class EvidenceSensitivityRequest(BaseModel):
+    """Context-bound evidence fusion and non-operational water-balance sensitivity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    crop_code: str = Field(min_length=1, max_length=64)
+    growth_stage_code: str = Field(min_length=1, max_length=32)
+    valid_date: calendar_date
+    soil_layer_top_cm: float = Field(ge=0, le=500)
+    soil_layer_bottom_cm: float = Field(gt=0, le=500)
+    evidence_records: list[dict] = Field(min_length=1, max_length=250)
+
+    @field_validator("soil_layer_top_cm", "soil_layer_bottom_cm")
+    @classmethod
+    def validate_finite_soil_depth(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Soil layer depths must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_soil_layer(self):
+        if self.soil_layer_bottom_cm <= self.soil_layer_top_cm:
+            raise ValueError("soil_layer_bottom_cm must exceed soil_layer_top_cm.")
+        return self
+
+
+@app.post(
+    "/v1/agronomy/evidence/sensitivity",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_evidence_sensitivity(
+    payload: EvidenceSensitivityRequest,
+    request: Request,
+):
+    """Fuse context-matched evidence and run bounded sensitivity only.
+
+    This endpoint never emits an irrigation depth, volume, runtime, or
+    operational instruction. It is an evidence-assessment integration path,
+    not an automatic ingestion service or field-validation attestation.
+    """
+    request_id = get_request_id(request)
+    expected_context = {
+        "farm_id": payload.farm_id.strip(),
+        "crop_code": payload.crop_code.strip(),
+        "growth_stage_code": payload.growth_stage_code.strip(),
+        "valid_date": payload.valid_date.isoformat(),
+        "soil_layer_top_cm": payload.soil_layer_top_cm,
+        "soil_layer_bottom_cm": payload.soil_layer_bottom_cm,
+    }
+    try:
+        fusion = fuse_parameter_ranges(
+            payload.evidence_records,
+            expected_context=expected_context,
+        )
+        required_parameters = (
+            "et0_mm_day",
+            "kc",
+            "p_at_et0_5",
+            "field_capacity",
+            "wilting_point",
+            "effective_root_depth_m",
+            "effective_soil_depth_m",
+            "previous_depletion_mm",
+            "effective_rainfall_mm",
+            "net_irrigation_applied_mm",
+        )
+        missing = [
+            name for name in required_parameters
+            if name not in fusion["parameter_ranges"]
+        ]
+        if fusion["conflicted_parameters"]:
+            return {
+                "request_id": request_id,
+                "assessment_status": "BLOCKED_BY_CONFLICTED_EVIDENCE",
+                "context": expected_context,
+                "evidence_fusion": fusion,
+                "missing_parameters": missing,
+                "sensitivity": None,
+                "operational_recommendation_allowed": False,
+                "instruction": None,
+            }
+        if missing:
+            return {
+                "request_id": request_id,
+                "assessment_status": "EVIDENCE_INCOMPLETE",
+                "context": expected_context,
+                "evidence_fusion": fusion,
+                "missing_parameters": missing,
+                "sensitivity": None,
+                "operational_recommendation_allowed": False,
+                "instruction": None,
+            }
+
+        sensitivity = await run_in_threadpool(
+            analyze_bounded_root_zone_balance,
+            fusion["parameter_ranges"],
+        )
+        return {
+            "request_id": request_id,
+            "assessment_status": "SENSITIVITY_ASSESSED_NON_OPERATIONAL",
+            "context": expected_context,
+            "evidence_fusion": fusion,
+            "missing_parameters": [],
+            "sensitivity": sensitivity,
+            "operational_recommendation_allowed": False,
+            "instruction": None,
+            "scientific_note": (
+                "The output is a deterministic low/mid/high sensitivity grid, "
+                "not a probability or confidence interval. It does not "
+                "authorize irrigation and does not replace local field validation."
+            ),
+        }
+    except (EvidenceFusionError, BoundedWaterBalanceError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_evidence_sensitivity_request",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class HistoricalWeatherRequest(BaseModel):
+    """Daily ERA5 reanalysis request for a farm coordinate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    start_date: calendar_date
+    end_date: calendar_date
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_historical_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_historical_interval(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must not be earlier than start_date.")
+        if (self.end_date - self.start_date).days + 1 > 366:
+            raise ValueError("Historical weather interval must not exceed 366 days.")
+        return self
+
+
+@app.post(
+    "/v1/weather/historical",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_historical_weather_endpoint(
+    payload: HistoricalWeatherRequest,
+    request: Request,
+):
+    """Return ERA5 reanalysis, retaining model provenance and missing data."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            fetch_historical_weather,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "ERA5 is gridded reanalysis, not a local weather-station "
+                "measurement. Raw precipitation is not effective rainfall. "
+                "The daily FAO-56 ET0 recalculation is diagnostic only and "
+                "does not constitute independent validation or authorize "
+                "an operational irrigation recommendation."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_historical_weather_request",
+                "detail": str(exc),
+            },
+        ) from exc
+    except HistoricalWeatherError as exc:
+        logger.warning(
+            "Historical weather unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "historical_weather_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class WeatherModelComparisonRequest(BaseModel):
+    """Compare archived ECMWF IFS forecasts with ERA5-Seamless reanalysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    start_date: calendar_date
+    end_date: calendar_date
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_comparison_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_comparison_interval(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must not be earlier than start_date.")
+        if self.start_date < calendar_date(2022, 11, 7):
+            raise ValueError("ECMWF IFS historical forecast archive starts on 2022-11-07.")
+        if (self.end_date - self.start_date).days + 1 > 31:
+            raise ValueError("Weather comparison interval must not exceed 31 days.")
+        return self
+
+
+@app.post(
+    "/v1/weather/model-comparison",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def compare_weather_models_endpoint(
+    payload: WeatherModelComparisonRequest,
+    request: Request,
+):
+    """Compare ECMWF IFS archived model output against ERA5-Seamless reanalysis.
+
+    The difference metrics are model disagreement, not measured forecast error.
+    No bias correction, averaging, or operational irrigation release is applied.
+    """
+    request_id = get_request_id(request)
+    try:
+        historical_forecast = await run_in_threadpool(
+            fetch_historical_forecast,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        reanalysis = await run_in_threadpool(
+            fetch_historical_weather,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        comparison = compare_weather_products(historical_forecast, reanalysis)
+        return {
+            "request_id": request_id,
+            "data": {
+                "historical_forecast": historical_forecast,
+                "reanalysis": reanalysis,
+                "comparison": comparison,
+            },
+            "scientific_note": (
+                "ECMWF IFS historical forecast output and ERA5-Seamless "
+                "reanalysis are both model products. Their differences are "
+                "not measured forecast error, confidence intervals, or a "
+                "validated bias correction."
+            ),
+            "operational_recommendation_allowed": False,
+        }
+    except (HistoricalForecastError, HistoricalWeatherError) as exc:
+        logger.warning(
+            "Weather model comparison provider unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "weather_model_comparison_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    except (ValueError, WeatherComparisonError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_model_comparison_request",
+                "detail": str(exc),
+            },
         ) from exc

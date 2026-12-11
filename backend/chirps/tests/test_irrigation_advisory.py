@@ -280,3 +280,49 @@ def test_blocked_advisory_has_arabic_explanation_and_no_instruction():
     assert result["instruction"] is None
     assert result["blocking_message_ar"].startswith("لا تعتمد أي كمية أو مدة ري")
     assert result["blocking_reasons_ar"]
+
+
+
+def test_recommended_refill_advances_next_day_depletion_without_double_counting():
+    from irrigation_advisory import next_previous_depletion_mm
+
+    day1 = calculate_daily_irrigation_advisory(valid_payload())
+    root = day1["root_zone"]
+    assert root["irrigation_triggered"] is True
+    next_depletion = next_previous_depletion_mm(
+        root["end_of_day_depletion_before_recommended_irrigation_mm"],
+        day1["irrigation"]["net_refill_depth_mm"],
+        root["total_available_water_mm"],
+    )
+    assert next_depletion == pytest.approx(0.0)
+
+    day2 = valid_payload()
+    day2["previous_depletion_mm"] = next_depletion
+    day2["et0_mm_day"] = 5.0
+    result = calculate_daily_irrigation_advisory(day2)
+    assert result["root_zone"]["irrigation_triggered"] is False
+    assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(0.0)
+
+
+def test_no_applied_irrigation_does_not_reduce_next_day_depletion():
+    from irrigation_advisory import next_previous_depletion_mm
+
+    day1 = calculate_daily_irrigation_advisory(valid_payload())
+    root = day1["root_zone"]
+    next_depletion = next_previous_depletion_mm(
+        root["end_of_day_depletion_before_recommended_irrigation_mm"],
+        0.0,
+        root["total_available_water_mm"],
+    )
+    assert next_depletion == pytest.approx(
+        root["end_of_day_depletion_before_recommended_irrigation_mm"]
+    )
+
+
+def test_next_day_depletion_helper_rejects_invalid_values():
+    from irrigation_advisory import next_previous_depletion_mm
+
+    with pytest.raises(IrrigationAdvisoryError):
+        next_previous_depletion_mm(-1.0, 0.0, 120.0)
+    with pytest.raises(IrrigationAdvisoryError):
+        next_previous_depletion_mm(60.0, "invalid", 120.0)
