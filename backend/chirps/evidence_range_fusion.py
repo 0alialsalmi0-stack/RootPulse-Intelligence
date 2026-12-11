@@ -39,7 +39,8 @@ PARAMETER_CONTEXT_KEYS = {
     "field_capacity": ("farm_id", "soil_layer_top_cm", "soil_layer_bottom_cm"),
     "wilting_point": ("farm_id", "soil_layer_top_cm", "soil_layer_bottom_cm"),
     "effective_root_depth_m": (
-        "farm_id", "crop_code", "growth_stage_code", "soil_layer_bottom_cm"
+        "farm_id", "crop_code", "growth_stage_code",
+        "soil_layer_top_cm", "soil_layer_bottom_cm"
     ),
     "effective_soil_depth_m": (
         "farm_id", "soil_layer_top_cm", "soil_layer_bottom_cm"
