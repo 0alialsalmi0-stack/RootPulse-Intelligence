@@ -40,7 +40,7 @@
 
 - ET0: مقارنة قيمة مزود الطقس بقيمة FAO-56 Penman–Monteith المحسوبة عندما تتوفر متغيرات الطقس اللازمة، ثم حفظ فرق المصدرين كتباين لا كمتوسط مخفي.
 - Kc: اختيار مرجع يطابق المحصول والغرض والصنف والمرحلة، مع تصحيح المناخ وفق المرجع حيث تنطبق شروطه. إذا لم يتطابق، يتسع النطاق أو تُحجب التوصية.
-- FC/WP والتسرب: SoilGrids والـ pedotransfer functions يمكن أن تولد prior/range فقط بعد تحديد المنتج والعمق والوحدات والمعادلة ومجال صلاحيتها. تبقى أدنى من القياس الحقلي/المخبري.
+- FC/WP والتسرب: SoilGrids والـ pedotransfer functions يمكن أن تولد prior/range فقط بعد تحديد المنتج والعمق والوحدات والمعادلة ومجال صلاحيتها. تبقى أدنى من القياس الحقلي/المخبري. يجب حفظ حدود التنبؤ Q0.05 وQ0.95 عند توافرها وعدم تحويلها إلى يقين قياسي. صفحة ISRIC الرسمية تشير حالياً إلى تعليق REST API مؤقتاً؛ لذلك لا يجوز جعل تشغيل المنظومة معتمداً على REST، ويجب تقييم WMS/WebDAV أو تنزيل البيانات وإدارتها محلياً مع احترام الترخيص وحدود الاستخدام.
 - عمق الجذور: يبدأ من نطاق مرجعي خاص بالمحصول، ثم يقيّد بعمق التربة الفعال والعوائق والمرحلة/العمر، ولا يُفترض أن أقصى عمق جذري مرجعي تحقق فعلاً.
 - المطر الفعال: لا يساوي المطر الخام. يلزم نموذج ميزانية سطحية يراعي الجريان والتسرب والتخزين/الصرف أو قياس محلي؛ إذا غابت هذه الأدلة، يعرض النظام المطر المتوقع فقط ولا يخصمه كأنه مطر فعال مؤكد.
 - كفاءة الري والتدفق: لا تُستنتج من «تنقيط/رش» وحدها. يلزم اختبار/مصدر موثق، وإلا لا يظهر زمن تشغيل.
@@ -145,6 +145,7 @@
 - Open-Meteo Historical Forecast archive: https://open-meteo.com/en/docs/historical-forecast-api
 - Copernicus Sentinel-2 L2A products, surface reflectance and SCL: https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a
 - ISRIC SoilGrids: https://soilgrids.org/
+- ISRIC SoilGrids documentation and current access status (REST API paused; alternatives documented): https://docs.isric.org/globaldata/soilgrids/
 
 ## 12. الوضع التنفيذي الحالي
 
