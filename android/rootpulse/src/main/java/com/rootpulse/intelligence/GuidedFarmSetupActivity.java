@@ -218,7 +218,6 @@ public final class GuidedFarmSetupActivity extends Activity {
                     ? "الموقع غير محدد."
                     : "تم تحميل نقطة الموقع المحفوظة. اضغط تحديد الموقع لاستبدالها.");
         }
-        page.getChildAt(1).setVisibility(View.GONE);
     }
 
     @Override
