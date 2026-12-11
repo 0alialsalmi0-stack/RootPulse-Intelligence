@@ -673,3 +673,40 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 - Terms: https://open-meteo.com/en/terms
 - Pricing: https://open-meteo.com/en/pricing
 - Data licence CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+
+## 18. مقارنة نموذج الطقس التاريخي مع إعادة التحليل
+
+**Method:** POST  
+**Path:** `/v1/weather/model-comparison`  
+**Authentication:** Bearer Token مطلوب.
+
+مثال الطلب:
+
+```json
+{
+  "latitude": 15.3,
+  "longitude": 49.1,
+  "start_date": "2026-11-01",
+  "end_date": "2026-11-30"
+}
+```
+
+ينفذ الطلب استعلامين منفصلين:
+1. أرشيف التوقعات التاريخية ECMWF IFS `ecmwf_ifs` بدقة 0.4 درجة، وتغطية هذا النموذج تبدأ من 2022-11-07.
+2. إعادة تحليل ERA5-Seamless.
+
+ثم يقارن المتغيرات اليومية المتطابقة فقط بعد التحقق من تطابق الإحداثيات المطلوبة والمنطقة الزمنية والوحدات. يخرج الفرق اليومي، والانحياز المتوسط، ومتوسط الفرق المطلق، وRMSE، وأقصى فرق مطلق. لا يدمج المصدرين ولا يحسب متوسطاً بينهما ولا يطبق تصحيح انحياز.
+
+**التفسير العلمي:** هذا قياس اختلاف بين منتجين نموذجيين، وليس دقة توقعات مقابل محطة رصد. أرشيف Historical Forecast يربط الساعات الأولى من تحديثات تشغيلية متعاقبة؛ لذلك لا يمثل سلسلة ذات lead time ثابت. لتقييم مهارة التنبؤ عند مهلة يوم/يومين/أكثر يجب استخدام Previous Runs API أو أرشيف التشغيلات الفردية، ثم المقارنة مع قياسات أرضية موثوقة.
+
+الحدود:
+- أقصى فترة 31 يوماً لكل طلب.
+- لا توجد عتبات قبول/رفض عامة أو معايرة تلقائية.
+- لا تتحول الفروق إلى احتمالات أو حدود ثقة.
+- `operational_recommendation_allowed = false`.
+- كلا المصدرين يصنفان `MODEL_ESTIMATE`.
+
+المراجع الرسمية:
+- Open-Meteo Historical Forecast API: https://open-meteo.com/en/docs/historical-forecast-api
+- Open-Meteo Previous Runs / Single Runs: https://open-meteo.com/en/docs/single-runs-api
