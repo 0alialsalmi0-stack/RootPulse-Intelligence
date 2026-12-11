@@ -24,6 +24,7 @@ def test_commercial_historical_mode_requires_professional_plan_and_key(monkeypat
     assert access["url"] == "https://customer-archive-api.open-meteo.com/v1/archive"
     assert access["params"] == {"apikey": "test-key"}
     assert access["usage_mode"] == "COMMERCIAL_PROFESSIONAL_CUSTOMER_API"
+    assert access["data_license"] == "CC BY 4.0"
 
 
 def test_commercial_historical_mode_rejects_standard_plan(monkeypatch):
