@@ -244,6 +244,16 @@ async def list_providers():
                 "substitution_allowed": False,
             },
             {
+                "id": "open_meteo_ecmwf_ifs_historical_forecast",
+                "provider": "Open-Meteo / ECMWF",
+                "dataset": "Historical Forecast API",
+                "lineage": "ECMWF IFS 0.4 degree; fixed model selection; archive from 2022-11-07",
+                "role": "recent archived operational forecast-model output for model disagreement analysis",
+                "evidence_class": "MODEL_ESTIMATE",
+                "not_field_measurement": True,
+                "substitution_allowed": False,
+            },
+            {
                 "id": "open_meteo_era5_seamless_reanalysis",
                 "provider": "Open-Meteo / ECMWF",
                 "dataset": "ERA5-Seamless historical weather reanalysis (ERA5 + ERA5-Land)",
