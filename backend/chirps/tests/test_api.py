@@ -102,6 +102,14 @@ def test_provider_catalog_keeps_sources_separate():
     assert providers[1]["id"] == "open_meteo_archive"
     assert providers[1]["substitution_allowed"] is False
 
+    ecmwf = next(
+        item for item in providers
+        if item["id"] == "open_meteo_ecmwf_ifs_historical_forecast"
+    )
+    assert ecmwf["evidence_class"] == "MODEL_ESTIMATE"
+    assert ecmwf["not_field_measurement"] is True
+    assert ecmwf["substitution_allowed"] is False
+
     era5 = next(item for item in providers if item["id"] == "open_meteo_era5_seamless_reanalysis")
     assert era5["evidence_class"] == "MODEL_ESTIMATE"
     assert era5["not_field_measurement"] is True
