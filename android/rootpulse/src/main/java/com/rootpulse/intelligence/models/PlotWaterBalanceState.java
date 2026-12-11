@@ -1,7 +1,7 @@
 package com.rootpulse.intelligence.models;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.text.ParsePosition;
@@ -272,7 +272,26 @@ public final class PlotWaterBalanceState {
             if (!element.isJsonObject()) {
                 throw new IllegalArgumentException("Provenance must be a JSON object.");
             }
-        } catch (IllegalStateException ex) {
+            JsonElement method = element.getAsJsonObject().get("method");
+            JsonElement sourceIds = element.getAsJsonObject().get("source_ids");
+            if (method == null || !method.isJsonPrimitive()
+                    || method.getAsString().trim().isEmpty()
+                    || sourceIds == null || !sourceIds.isJsonArray()
+                    || sourceIds.getAsJsonArray().size() == 0) {
+                throw new IllegalArgumentException(
+                        "Provenance must include a method and at least one source ID."
+                );
+            }
+            JsonArray ids = sourceIds.getAsJsonArray();
+            for (JsonElement sourceId : ids) {
+                if (!sourceId.isJsonPrimitive()
+                        || !sourceId.getAsJsonPrimitive().isString()
+                        || sourceId.getAsString().trim().isEmpty()) {
+                    throw new IllegalArgumentException("Every provenance source ID must be a non-empty string.");
+                }
+            }
+        } catch (RuntimeException ex) {
+            if (ex instanceof IllegalArgumentException) throw ex;
             throw new IllegalArgumentException("Provenance must be a valid JSON object.", ex);
         }
     }
