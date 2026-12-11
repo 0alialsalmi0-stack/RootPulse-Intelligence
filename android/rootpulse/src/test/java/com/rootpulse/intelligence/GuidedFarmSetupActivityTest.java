@@ -35,6 +35,25 @@ import static org.junit.Assert.assertFalse;
 public class GuidedFarmSetupActivityTest {
 
     @Test
+    public void automaticVoiceGuidanceCanBeMutedAndReenabled() {
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class)
+                        .setup()
+                        .get();
+
+        Button voice = findButton(activity.getWindow().getDecorView(),
+                "🔊 الشرح الصوتي التلقائي: يعمل");
+        assertNotNull(voice);
+        voice.performClick();
+        assertNotNull(findButton(activity.getWindow().getDecorView(),
+                "🔇 الشرح الصوتي التلقائي: متوقف"));
+        findButton(activity.getWindow().getDecorView(),
+                "🔇 الشرح الصوتي التلقائي: متوقف").performClick();
+        assertNotNull(findButton(activity.getWindow().getDecorView(),
+                "🔊 الشرح الصوتي التلقائي: يعمل"));
+    }
+
+    @Test
     public void rendersArabicFirstOnboardingAndThreeStepProgress() {
         GuidedFarmSetupActivity activity =
                 Robolectric.buildActivity(GuidedFarmSetupActivity.class)
@@ -127,7 +146,7 @@ public class GuidedFarmSetupActivityTest {
         FarmProfile original = FarmProfile.create(
                 "Original farm", null, null, 2.0, "TOMATO",
                 "Roma", "2026-03-10", "", null, null, "", "",
-                null, null, FarmProfile.LOCATION_UNKNOWN
+                "WELL", null, null, FarmProfile.LOCATION_UNKNOWN
         );
         seedRepository.insert(original);
         seedRepository.close();
@@ -163,6 +182,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(original.getFarmId(), updated.getFarmId());
             assertEquals(original.getCreatedAtEpochMillis(),
                     updated.getCreatedAtEpochMillis());
+            assertEquals("WELL", updated.getWaterSource());
         } finally {
             verifyRepository.close();
         }
