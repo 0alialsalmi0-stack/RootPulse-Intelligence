@@ -14,6 +14,7 @@ on:
     branches:
       - main
       - feat/weather-irrigation-assessment-2026-12-10
+      - feat/farm-operation-log
 
   workflow_dispatch:
 
