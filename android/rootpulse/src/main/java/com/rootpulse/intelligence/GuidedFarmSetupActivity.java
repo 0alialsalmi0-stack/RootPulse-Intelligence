@@ -72,6 +72,8 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private EditText nameField;
     private EditText areaField;
+    private EditText latitudeField;
+    private EditText longitudeField;
     private Spinner cropSelector;
     private EditText cultivarField;
     private EditText plantingDateField;
@@ -129,6 +131,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         super.onSaveInstanceState(outState);
         saveField(outState, "farm_name", nameField);
         saveField(outState, "farm_area", areaField);
+        saveField(outState, "latitude", latitudeField);
+        saveField(outState, "longitude", longitudeField);
         saveField(outState, "cultivar", cultivarField);
         saveField(outState, "planting_date", plantingDateField);
         saveField(outState, "soil_type", soilTypeField);
@@ -156,6 +160,8 @@ public final class GuidedFarmSetupActivity extends Activity {
     private void restoreScreenState(Bundle state) {
         restoreField(state, "farm_name", nameField);
         restoreField(state, "farm_area", areaField);
+        restoreField(state, "latitude", latitudeField);
+        restoreField(state, "longitude", longitudeField);
         restoreField(state, "cultivar", cultivarField);
         restoreField(state, "planting_date", plantingDateField);
         restoreField(state, "soil_type", soilTypeField);
@@ -216,6 +222,10 @@ public final class GuidedFarmSetupActivity extends Activity {
         latitude = editingFarm.getLatitude();
         longitude = editingFarm.getLongitude();
         locationSource = editingFarm.getLocationSource();
+        if (FarmProfile.LOCATION_MANUAL.equals(locationSource)) {
+            latitudeField.setText(Double.toString(latitude));
+            longitudeField.setText(Double.toString(longitude));
+        }
         if (locationStatus != null) {
             locationStatus.setText(latitude == null
                     ? "الموقع غير محدد."
@@ -340,6 +350,24 @@ public final class GuidedFarmSetupActivity extends Activity {
                 15, COLOR_MUTED, false);
         locationStatus.setPadding(0, dp(8), 0, dp(12));
         panel.addView(locationStatus);
+        panel.addView(text("أو أدخل إحداثيات المزرعة يدويًا (اختياري)", 16,
+                COLOR_TEXT, true));
+        latitudeField = addInput(panel, "خط العرض Latitude", "مثال: 15.3694",
+                decimalInput());
+        longitudeField = addInput(panel, "خط الطول Longitude", "مثال: 49.1659",
+                decimalInput());
+        latitudeField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        longitudeField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        Button clearLocation = actionButton("مسح نقطة الموقع", false);
+        clearLocation.setOnClickListener(v -> {
+            latitude = null;
+            longitude = null;
+            locationSource = FarmProfile.LOCATION_UNKNOWN;
+            latitudeField.setText("");
+            longitudeField.setText("");
+            locationStatus.setText("تم مسح نقطة الموقع. يمكنك المتابعة دون موقع.");
+        });
+        panel.addView(clearLocation);
         TextView locationNote = text(
                 "مهم: هذا يحدد نقطة واحدة للموقع فقط، ولا يرسم حدود الأرض. لا تحفظ هاتفك في مكان بعيد عن المزرعة عند تحديد الموقع.",
                 13, COLOR_MUTED, false);
@@ -512,26 +540,41 @@ public final class GuidedFarmSetupActivity extends Activity {
             Double efficiency = efficiencyPercent == null
                     ? null : efficiencyPercent / 100.0;
 
+            Double manualLatitude = optionalNumber(latitudeField, "خط العرض");
+            Double manualLongitude = optionalNumber(longitudeField, "خط الطول");
+            if ((manualLatitude == null) != (manualLongitude == null)) {
+                throw new IllegalArgumentException(
+                        "أدخل خط العرض وخط الطول معًا، أو اتركهما فارغين.");
+            }
+            Double savedLatitude = latitude;
+            Double savedLongitude = longitude;
+            String savedLocationSource = locationSource;
+            if (manualLatitude != null) {
+                savedLatitude = manualLatitude;
+                savedLongitude = manualLongitude;
+                savedLocationSource = FarmProfile.LOCATION_MANUAL;
+            }
+
             FarmProfile farm;
             if (editingFarm == null) {
                 farm = FarmProfile.create(
-                        name, latitude, longitude, area, cropCode,
+                        name, savedLatitude, savedLongitude, area, cropCode,
                         value(cultivarField),
                         normalizeDigits(value(plantingDateField)),
                         value(soilTypeField),
                         fieldCapacity, wiltingPoint, soilSource,
                         value(irrigationMethodField), flowRate, efficiency,
-                        locationSource
+                        savedLocationSource
                 );
                 repository.insert(farm);
             } else {
                 farm = new FarmProfile(
-                        editingFarm.getFarmId(), name, latitude, longitude, area, cropCode,
+                        editingFarm.getFarmId(), name, savedLatitude, savedLongitude, area, cropCode,
                         value(cultivarField), normalizeDigits(value(plantingDateField)),
                         value(soilTypeField), fieldCapacity, wiltingPoint, soilSource,
                         fieldCapacity == null ? "UNKNOWN" : "USER_ENTERED_UNVERIFIED",
                         value(irrigationMethodField), flowRate, efficiency,
-                        locationSource, editingFarm.getCreatedAtEpochMillis()
+                        savedLocationSource, editingFarm.getCreatedAtEpochMillis()
                 );
                 if (repository.update(farm) != 1) {
                     throw new IllegalStateException("لم يتم تحديث سجل المزرعة.");
@@ -631,6 +674,10 @@ public final class GuidedFarmSetupActivity extends Activity {
         latitude = location.getLatitude();
         longitude = location.getLongitude();
         locationSource = FarmProfile.LOCATION_DEVICE;
+        if (latitudeField != null) {
+            latitudeField.setText("");
+            longitudeField.setText("");
+        }
         locationStatus.setText("تم تحديد نقطة داخل المزرعة. دقة الجهاز التقريبية: "
                 + Math.round(location.getAccuracy()) + " متر.");
         speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
