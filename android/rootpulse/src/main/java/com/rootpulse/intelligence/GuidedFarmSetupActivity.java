@@ -64,6 +64,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private FarmProfile editingFarm;
     private TextToSpeech textToSpeech;
     private boolean speechReady;
+    private boolean saving;
     private int step = 0;
 
     private LinearLayout page;
@@ -521,6 +522,11 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void saveFarm() {
+        if (saving) {
+            return;
+        }
+        saving = true;
+        nextButton.setEnabled(false);
         try {
             String name = requiredText(nameField, "اسم المزرعة");
             double area = requiredNumber(areaField, "المساحة");
@@ -625,9 +631,13 @@ public final class GuidedFarmSetupActivity extends Activity {
             setResult(RESULT_OK);
             finish();
         } catch (IllegalArgumentException exception) {
+            saving = false;
+            nextButton.setEnabled(true);
             errorText.setText(exception.getMessage());
             speak(exception.getMessage());
         } catch (Exception exception) {
+            saving = false;
+            nextButton.setEnabled(true);
             errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مرة أخرى.");
         }
     }
