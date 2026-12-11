@@ -36,6 +36,7 @@ def resolve_open_meteo_access(service: str) -> dict:
             "params": {},
             "usage_mode": "NON_COMMERCIAL_FREE_API",
             "attribution": "Weather data by Open-Meteo.com",
+            "data_license": "CC BY 4.0",
         }
 
     if mode != "COMMERCIAL":
