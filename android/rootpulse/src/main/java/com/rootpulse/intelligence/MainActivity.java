@@ -1,7 +1,5 @@
 package com.rootpulse.intelligence;
 
-import android.text.method.LinkMovementMethod;
-import android.text.util.Linkify;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -12,6 +10,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.text.InputType;
+import android.text.method.LinkMovementMethod;
+import android.text.util.Linkify;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -754,7 +754,7 @@ public final class MainActivity extends Activity {
             throw new IllegalArgumentException("Weather narrative is required.");
         }
         return narrative
-                + "\\n\\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
+                + "\n\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
                 + "— ترخيص البيانات: CC BY 4.0 "
                 + "(https://creativecommons.org/licenses/by/4.0/). "
                 + "تم تنسيق القيم وعرضها في ملخص زراعي؛ وهي تقديرات نموذجية "
