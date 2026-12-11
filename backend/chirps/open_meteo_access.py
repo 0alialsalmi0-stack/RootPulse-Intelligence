@@ -16,11 +16,13 @@ class OpenMeteoAccessError(RuntimeError):
 FREE_ENDPOINTS = {
     "forecast": "https://api.open-meteo.com/v1/forecast",
     "historical": "https://archive-api.open-meteo.com/v1/archive",
+    "historical_forecast": "https://historical-forecast-api.open-meteo.com/v1/forecast",
     "archive": "https://archive-api.open-meteo.com/v1/archive",
 }
 CUSTOMER_ENDPOINTS = {
     "forecast": "https://customer-api.open-meteo.com/v1/forecast",
     "historical": "https://customer-archive-api.open-meteo.com/v1/archive",
+    "historical_forecast": "https://customer-historical-forecast-api.open-meteo.com/v1/forecast",
     "archive": "https://customer-archive-api.open-meteo.com/v1/archive",
 }
 
@@ -52,12 +54,12 @@ def resolve_open_meteo_access(service: str) -> dict:
         )
 
     plan = os.getenv("ROOTPULSE_OPEN_METEO_API_PLAN", "").strip().upper()
-    if service in {"historical", "archive"}:
+    if service in {"historical", "archive", "historical_forecast"}:
         allowed_plans = {"PROFESSIONAL", "ENTERPRISE"}
     else:
         allowed_plans = {"STANDARD", "PROFESSIONAL", "ENTERPRISE"}
     if plan not in allowed_plans:
-        required = "PROFESSIONAL or ENTERPRISE" if service in {"historical", "archive"} else (
+        required = "PROFESSIONAL or ENTERPRISE" if service in {"historical", "archive", "historical_forecast"} else (
             "STANDARD, PROFESSIONAL or ENTERPRISE"
         )
         raise OpenMeteoAccessError(
