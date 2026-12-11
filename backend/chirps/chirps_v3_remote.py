@@ -14,10 +14,13 @@ import rasterio
 from processor import ChirpsProcessingError, extract_raster
 
 
+# Official CHC daily-final archive layout:
+# /daily/final/{product}/{year}/chirps-v3.0.{product}.{YYYY.MM.DD}.tif
+# The .tif assets are Cloud Optimized GeoTIFFs; there is no /cogs/ directory.
 CHIRPS_V3_BASE = (
     "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/"
-    "daily/final/{product}/cogs/{year}/"
-    "chirps-v3.0.{product}.{date}.cog"
+    "daily/final/{product}/{year}/"
+    "chirps-v3.0.{product}.{date}.tif"
 )
 MAX_DAYS_PER_REQUEST = 31
 
@@ -92,10 +95,14 @@ def fetch_daily_geometry(
                         geometry_wgs84,
                     )
                 except ChirpsProcessingError as exc:
+                    detail = str(exc).strip().replace("\\n", " ")
                     raise ChirpsV3RemoteError(
                         "Unable to read CHIRPS v3 COG for "
-                        f"{day.isoformat()} ({product}). The date may not "
-                        "be published, or the remote COG service may be unavailable."
+                        f"{day.isoformat()} ({product}); "
+                        f"GDAL/Rasterio reported {type(exc).__name__}: "
+                        f"{detail[:500] or 'no diagnostic message'}. "
+                        "Check the CHC asset availability, HTTP range support, "
+                        "TLS/network access, and GeoTIFF readability."
                     ) from exc
 
                 records.append({

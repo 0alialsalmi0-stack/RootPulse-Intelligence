@@ -11,6 +11,13 @@ on:
       - "backend/chirps/**"
       - ".github/workflows/chirps-real-data.yml"
 
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "backend/chirps/**"
+      - ".github/workflows/chirps-real-data.yml"
+
 permissions:
   contents: read
 

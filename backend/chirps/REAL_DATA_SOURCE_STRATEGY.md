@@ -1,56 +1,50 @@
-
 # RootPulse Rainfall Data Sources
 
-## Primary CHIRPS access without Google
+## Primary CHIRPS v3 access without Google
 
-The live integration test uses the SERVIR ClimateSERV
-public API.
+The primary direct rainfall integration reads the Climate Hazards Center
+(CHC) CHIRPS v3 daily-final raster archive using GDAL /vsicurl/ range reads.
+The official daily archive layout is:
 
-Its regular catalog identifies datatype 0 as UCSB
-CHIRPS daily rainfall, available from 1981 to
-near-present.
+`daily/final/{rnl|sat}/{year}/chirps-v3.0.{product}.{YYYY.MM.DD}.tif`
 
-Requests are submitted asynchronously, progress is
-polled, and daily records are retrieved by job ID.
+The .tif files are Cloud Optimized GeoTIFFs. There is no `cogs/` path segment
+in the official daily-final URL layout.
 
-ClimateSERV does not expose a dependable dataset
-version field in every response.
+The two daily allocation products are kept separate:
+- `rnl`: ERA5-based allocation of CHIRPS v3 pentadal totals.
+- `sat`: IMERG Late V07-based allocation of CHIRPS v3 pentadal totals.
 
-The endpoint lineage is documented as CHIRPS v2.0.
-RootPulse must not label these records as CHIRPS v3.
+CHIRPS v3 daily values are disaggregated from pentadal totals and are not
+independent daily gauge-blended observations. Prefer pentadal or monthly
+aggregations where the scientific question permits.
 
-## Independent comparison source
+## Independent comparison sources
 
-Open-Meteo Historical Weather API is queried
-separately for daily precipitation_sum.
+ClimateSERV is retained as a separate legacy CHIRPS v2-lineage provider.
+Open-Meteo Historical is a separate gridded weather/reanalysis comparison
+source, not CHIRPS.
 
-It is gridded weather reanalysis/model data,
-not CHIRPS.
-
-It is retained as a comparison source and is never
-silently substituted into a CHIRPS record.
+Neither provider is silently substituted for CHIRPS v3. A comparison provider
+passing does not make the direct CHIRPS v3 integration pass.
 
 ## Scientific and operational controls
 
-- Preserve provider, dataset, endpoint lineage,
-  date range, coordinates, units, missing values,
-  and request identifier.
+- Preserve provider, dataset, endpoint lineage, date range, coordinates, units,
+  missing values, and request identifier.
 - Preserve missing values as null.
 - Never convert NoData into zero rainfall.
-- Reject non-finite and negative rainfall values,
-  except documented NoData sentinels.
+- Reject non-finite and negative rainfall values, except documented NoData sentinels.
 - Require complete daily date coverage.
-- Do not treat different rainfall products as
-  identical observations.
-- The current live test validates one Hadramout
-  point and a short historical interval.
-- It does not validate all of Hadramout, polygon
-  aggregation, CHIRPS v3, or field-gauge accuracy.
-- The existing GeoTIFF processor remains separate
-  and unchanged.
+- Do not treat different rainfall products as identical observations.
+- The live smoke test validates only the specific location and period it requests.
+- It does not validate all of Hadramout, polygon aggregation, or field-gauge accuracy.
+- CHIRPS v3 catalogue access does not prove that every requested daily asset is published.
 - No Google Earth Engine credentials are required.
 
 ## GitHub Actions
 
-No Google Cloud project, service account,
-Earth Engine API, or GitHub Secrets are required.
+The real-data workflow first runs the full deterministic unit/adapter suite,
+then performs independent live checks for CHIRPS v3, ClimateSERV v2,
+Open-Meteo, and Copernicus STAC. The generated JSON report preserves the
+status of each source separately.
