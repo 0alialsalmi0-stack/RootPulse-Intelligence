@@ -71,7 +71,7 @@ def fetch_daily_rainfall(
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
         raise OpenMeteoError(
-            f"Open-Meteo archive request failed ({type(exc).__name__}).
+            f"Open-Meteo archive request failed ({type(exc).__name__})."
         ) from exc
 
     if not isinstance(payload, dict) or not isinstance(payload.get("daily"), dict):
