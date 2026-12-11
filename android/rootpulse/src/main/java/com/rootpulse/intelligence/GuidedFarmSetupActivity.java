@@ -78,6 +78,13 @@ public final class GuidedFarmSetupActivity extends Activity {
     private EditText latitudeField;
     private EditText longitudeField;
     private Spinner cropSelector;
+    private Spinner waterSourceSelector;
+    private Spinner irrigationMethodSelector;
+    private final List<String> waterSourceValues = new ArrayList<>();
+    private final List<String> irrigationMethodValues = new ArrayList<>();
+    private Button speechToggle;
+    private boolean speechEnabled = true;
+    private int lastSpokenStep = -1;
     private EditText cultivarField;
     private EditText plantingDateField;
     private TextView locationStatus;
@@ -116,6 +123,9 @@ public final class GuidedFarmSetupActivity extends Activity {
                 int languageStatus = engine.setLanguage(new Locale("ar"));
                 speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA
                         && languageStatus != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (speechReady) {
+                    speakCurrentStepIfNeeded();
+                }
             }
         });
         setContentView(createScreen());
@@ -154,6 +164,12 @@ public final class GuidedFarmSetupActivity extends Activity {
             outState.putDouble("longitude", longitude);
         }
         outState.putString("location_source", locationSource);
+        outState.putBoolean("speech_enabled", speechEnabled);
+        outState.putInt("last_spoken_step", lastSpokenStep);
+        outState.putInt("water_source_position",
+                waterSourceSelector == null ? 0 : waterSourceSelector.getSelectedItemPosition());
+        outState.putInt("irrigation_method_position",
+                irrigationMethodSelector == null ? 0 : irrigationMethodSelector.getSelectedItemPosition());
     }
 
     private void saveField(Bundle state, String key, EditText field) {
@@ -189,6 +205,21 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         locationSource = state.getString("location_source",
                 FarmProfile.LOCATION_UNKNOWN);
+        speechEnabled = state.getBoolean("speech_enabled", true);
+        lastSpokenStep = state.getInt("last_spoken_step", -1);
+        if (waterSourceSelector != null) {
+            int position = state.getInt("water_source_position", 0);
+            if (position >= 0 && position < waterSourceValues.size()) {
+                waterSourceSelector.setSelection(position);
+            }
+        }
+        if (irrigationMethodSelector != null) {
+            int position = state.getInt("irrigation_method_position", 0);
+            if (position >= 0 && position < irrigationMethodValues.size()) {
+                irrigationMethodSelector.setSelection(position);
+            }
+        }
+        updateSpeechToggle();
         if (locationStatus != null) {
             locationStatus.setText(latitude == null
                     ? "لم يتم تحديد الموقع. يمكنك المتابعة بدونه."
@@ -205,34 +236,21 @@ public final class GuidedFarmSetupActivity extends Activity {
     private void populateExistingFarm() {
         nameField.setText(editingFarm.getName());
         areaField.setText(Double.toString(editingFarm.getAreaHectares()));
-        cultivarField.setText(editingFarm.getCultivar());
-        plantingDateField.setText(editingFarm.getPlantingDateIso());
-        soilTypeField.setText(editingFarm.getSoilType());
-        fieldCapacityField.setText(editingFarm.getFieldCapacity() == null
-                ? "" : Double.toString(editingFarm.getFieldCapacity()));
-        wiltingPointField.setText(editingFarm.getWiltingPoint() == null
-                ? "" : Double.toString(editingFarm.getWiltingPoint()));
-        soilSourceField.setText(editingFarm.getSoilParameterSource());
-        irrigationMethodField.setText(editingFarm.getIrrigationMethod());
-        flowRateField.setText(editingFarm.getFlowRateM3PerHour() == null
-                ? "" : Double.toString(editingFarm.getFlowRateM3PerHour()));
-        efficiencyField.setText(editingFarm.getApplicationEfficiency() == null
-                ? "" : Double.toString(editingFarm.getApplicationEfficiency() * 100.0));
         int cropPosition = cropCodes.indexOf(editingFarm.getCropCode());
         if (cropPosition > 0) {
             cropSelector.setSelection(cropPosition);
         }
+        selectSpinnerValue(waterSourceSelector, waterSourceValues,
+                editingFarm.getWaterSource());
+        selectSpinnerValue(irrigationMethodSelector, irrigationMethodValues,
+                editingFarm.getIrrigationMethod());
         latitude = editingFarm.getLatitude();
         longitude = editingFarm.getLongitude();
         locationSource = editingFarm.getLocationSource();
-        if (FarmProfile.LOCATION_MANUAL.equals(locationSource)) {
-            latitudeField.setText(Double.toString(latitude));
-            longitudeField.setText(Double.toString(longitude));
-        }
         if (locationStatus != null) {
             locationStatus.setText(latitude == null
-                    ? "الموقع غير محدد."
-                    : "تم تحميل نقطة الموقع المحفوظة. اضغط تحديد الموقع لاستبدالها.");
+                    ? "لم يتم تحديد الموقع. يمكنك المتابعة دون موقع."
+                    : "تم تحميل موقع المزرعة. يمكنك تحديثه أو المتابعة.");
         }
     }
 
@@ -281,6 +299,20 @@ public final class GuidedFarmSetupActivity extends Activity {
         intro.setPadding(0, dp(8), 0, dp(14));
         page.addView(intro);
 
+        speechToggle = actionButton("🔊 الشرح الصوتي التلقائي: يعمل", false);
+        speechToggle.setOnClickListener(v -> {
+            speechEnabled = !speechEnabled;
+            if (!speechEnabled && textToSpeech != null) {
+                textToSpeech.stop();
+            }
+            updateSpeechToggle();
+            if (speechEnabled) {
+                lastSpokenStep = -1;
+                speakCurrentStepIfNeeded();
+            }
+        });
+        page.addView(speechToggle);
+
         progress = text("", 16, COLOR_PRIMARY, true);
         progress.setPadding(0, dp(4), 0, dp(12));
         page.addView(progress);
@@ -320,95 +352,55 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void buildStepOne(LinearLayout panel) {
-        addStepHeading(panel, "١ من ٣ — اسم المزرعة ومساحتها",
-                "مثال: مزرعة الوادي. إذا لم تعرف المساحة بدقة، استخدم أقرب تقدير موثوق لديك.");
-        nameField = addInput(panel, "ما اسم مزرعتك؟", "مثال: مزرعة الوادي");
-        areaField = addInput(panel, "كم مساحة المزرعة بالهكتار؟",
+        addStepHeading(panel, "١ من ٣ — عرّف مزرعتك",
+                "ابدأ باسم بسيط للمزرعة، ثم أدخل مساحتها التقريبية إذا كانت معروفة.");
+        nameField = addInput(panel, "اسم المزرعة", "مثال: مزرعة الوادي");
+        areaField = addInput(panel, "المساحة التقريبية (هكتار)",
                 "مثال: 1.5", decimalInput());
         addSpeakButton(panel,
-                "اكتب اسم المزرعة، ثم اكتب مساحتها بالهكتار. يمكنك طلب المساعدة من أحد أفراد الأسرة إذا لم تعرف المساحة.");
+                "اكتب اسم المزرعة والمساحة التقريبية. المساحة تساعد في حساب إجمالي كمية المياه، ويجب ألا تدخل رقماً تخمينياً.");
     }
 
     private void buildStepTwo(LinearLayout panel) {
-        addStepHeading(panel, "٢ من ٣ — ماذا تزرع؟",
-                "اختر المحصول الذي تزرعه في هذه المزرعة.");
+        addStepHeading(panel, "٢ من ٣ — ماذا تزرع وكيف تروي؟",
+                "اختر ما تعرفه من القوائم. لا نطلب منك قياسات أو مصطلحات علمية.");
         addCropSelector(panel);
-        cultivarField = addInput(panel, "اسم الصنف (اختياري)",
-                "اتركه فارغاً إذا لم تعرف اسم الصنف.");
-        plantingDateField = addInput(panel, "متى زرعت؟ (اختياري)",
-                "السنة-الشهر-اليوم، مثال 2026-10-15");
-        plantingDateField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        waterSourceSelector = addChoiceSpinner(panel, "من أين تحصل على الماء؟",
+                new String[]{"اختر مصدر المياه", "بئر", "قناة أو شبكة", "مياه أمطار مجمعة", "مصدر آخر"},
+                new String[]{"", "WELL", "CANAL_OR_NETWORK", "RAINWATER", "OTHER"},
+                waterSourceValues);
+        irrigationMethodSelector = addChoiceSpinner(panel, "كيف تروي مزرعتك؟",
+                new String[]{"اختر طريقة الري", "تنقيط", "غمر", "رش", "طريقة أخرى"},
+                new String[]{"", "DRIP", "FLOOD", "SPRINKLER", "OTHER"},
+                irrigationMethodValues);
         addSpeakButton(panel,
-                "اختر اسم المحصول من القائمة. إذا كنت لا تعرف الصنف أو تاريخ الزراعة، اتركهما فارغين.");
+                "اختر المحصول، ثم مصدر المياه وطريقة الري. إذا لم تعرف أحد الاختيارات، اتركه دون تحديد.");
     }
 
     private void buildStepThree(LinearLayout panel) {
-        addStepHeading(panel, "٣ من ٣ — أين تقع المزرعة؟",
-                "يمكنك تحديد نقطة داخل المزرعة تلقائياً، أو إدخال الإحداثيات يدويًا، أو تخطي هذه الخطوة.");
+        addStepHeading(panel, "٣ من ٣ — موقع المزرعة",
+                "حدد موقعاً داخل المزرعة حتى نربطها بالطقس والبيانات الجغرافية. يمكنك تخطي ذلك والعودة إليه لاحقاً.");
         Button locate = actionButton("📍 حدّد موقعي داخل المزرعة", true);
         locate.setOnClickListener(v -> requestFarmLocation());
         panel.addView(locate);
         locationStatus = text(
-                "لم يتم تحديد الموقع. يمكنك المتابعة بدونه.",
+                "لم يتم تحديد الموقع. يمكنك المتابعة دون موقع.",
                 15, COLOR_MUTED, false);
-        locationStatus.setPadding(0, dp(8), 0, dp(12));
+        locationStatus.setPadding(0, dp(10), 0, dp(12));
         panel.addView(locationStatus);
-        panel.addView(text("أو أدخل إحداثيات المزرعة يدويًا (اختياري)", 16,
-                COLOR_TEXT, true));
-        latitudeField = addInput(panel, "خط العرض Latitude", "مثال: 15.3694",
-                decimalInput());
-        longitudeField = addInput(panel, "خط الطول Longitude", "مثال: 49.1659",
-                decimalInput());
-        latitudeField.setTextDirection(View.TEXT_DIRECTION_LTR);
-        longitudeField.setTextDirection(View.TEXT_DIRECTION_LTR);
-        Button clearLocation = actionButton("مسح نقطة الموقع", false);
+        Button clearLocation = actionButton("تخطي / مسح الموقع", false);
         clearLocation.setOnClickListener(v -> {
             latitude = null;
             longitude = null;
             locationSource = FarmProfile.LOCATION_UNKNOWN;
-            latitudeField.setText("");
-            longitudeField.setText("");
-            locationStatus.setText("تم مسح نقطة الموقع. يمكنك المتابعة دون موقع.");
+            locationStatus.setText("لم يتم حفظ موقع. يمكنك إضافته لاحقاً.");
         });
         panel.addView(clearLocation);
-        TextView locationNote = text(
-                "مهم: هذا يحدد نقطة واحدة للموقع فقط، ولا يرسم حدود الأرض. لا تحفظ هاتفك في مكان بعيد عن المزرعة عند تحديد الموقع.",
-                13, COLOR_MUTED, false);
-        panel.addView(locationNote);
-
-        Button advanced = actionButton("بيانات إضافية (اختيارية لمن يعرفها)", false);
-        advanced.setOnClickListener(v -> {
-            View details = panel.findViewWithTag("advanced-fields");
-            if (details != null) {
-                details.setVisibility(details.getVisibility() == View.VISIBLE
-                        ? View.GONE : View.VISIBLE);
-            }
-        });
-        panel.addView(advanced);
-
-        LinearLayout details = panel();
-        details.setTag("advanced-fields");
-        details.setVisibility(View.GONE);
-        details.addView(text(
-                "لا تدخل أرقاماً من التخمين. اترك الحقول فارغة إذا لم تكن لديك نتائج تحليل أو قياس.",
+        panel.addView(text(
+                "سيُستخدم الموقع لربط المزرعة بمصادر الطقس والبيانات الفضائية المتاحة. تحديد نقطة واحدة لا يرسم حدود الحقل؛ تحليل صور الأقمار على مستوى الحقل يحتاج حدوداً موثقة.",
                 14, COLOR_MUTED, false));
-        soilTypeField = addInput(details, "نوع التربة (إن كنت تعرفه)",
-                "مثال: رملية أو طينية");
-        fieldCapacityField = addInput(details, "السعة الحقلية FC (م³/م³، اختياري)",
-                "قيمة من تحليل التربة", decimalInput());
-        wiltingPointField = addInput(details, "نقطة الذبول WP (م³/م³، اختياري)",
-                "قيمة من تحليل التربة", decimalInput());
-        soilSourceField = addInput(details, "مصدر تحليل التربة",
-                "مثال: تقرير المختبر أو تاريخ القياس");
-        irrigationMethodField = addInput(details, "طريقة الري",
-                "مثال: تنقيط أو غمر أو رش");
-        flowRateField = addInput(details, "تدفق الماء (متر مكعب/ساعة)",
-                "لا تدخل قيمة إلا إذا كانت مقاسة", decimalInput());
-        efficiencyField = addInput(details, "كفاءة الري (%)",
-                "اتركها فارغة إذا لم تكن معروفة", decimalInput());
-        panel.addView(details);
         addSpeakButton(panel,
-                "اضغط على تحديد موقعي وأنت داخل المزرعة. البيانات الإضافية اختيارية، ولا تكتب قيمة لا تعرف مصدرها.");
+                "حدد موقعاً داخل المزرعة إذا أمكن. لا حاجة إلى إدخال خطوط الطول والعرض. يمكنك تخطي تحديد الموقع.");
     }
 
     private void addCropSelector(LinearLayout parent) {
@@ -470,6 +462,41 @@ public final class GuidedFarmSetupActivity extends Activity {
                 13, COLOR_MUTED, false));
     }
 
+    private Spinner addChoiceSpinner(
+            LinearLayout parent,
+            String title,
+            String[] labels,
+            String[] values,
+            List<String> valueStore
+    ) {
+        parent.addView(text(title, 17, COLOR_TEXT, true));
+        Spinner spinner = new Spinner(this);
+        spinner.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        spinner.setMinimumHeight(dp(58));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        valueStore.clear();
+        Collections.addAll(valueStore, values);
+        parent.addView(spinner);
+        return spinner;
+    }
+
+    private void selectSpinnerValue(
+            Spinner spinner, List<String> values, String value
+    ) {
+        if (spinner == null || value == null) return;
+        int position = values.indexOf(value);
+        if (position >= 0) spinner.setSelection(position);
+    }
+
+    private String selectedSpinnerValue(Spinner spinner, List<String> values) {
+        int position = spinner == null ? 0 : spinner.getSelectedItemPosition();
+        return position < 0 || position >= values.size() ? "" : values.get(position);
+    }
+
+
     private void addStepHeading(LinearLayout parent, String title, String help) {
         parent.addView(text(title, 21, COLOR_PRIMARY, true));
         TextView description = text(help, 17, COLOR_TEXT, false);
@@ -493,13 +520,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 ? (editingFarm == null ? "احفظ المزرعة" : "احفظ التعديلات")
                 : "التالي");
         errorText.setText("");
-        if (step == 0) {
-            speak("الخطوة الأولى. اكتب اسم المزرعة ومساحتها.");
-        } else if (step == 1) {
-            speak("الخطوة الثانية. اختر المحصول الذي تزرعه.");
-        } else {
-            speak("الخطوة الثالثة. حدد موقع المزرعة إذا أردت، ثم احفظ.");
-        }
+        speakCurrentStepIfNeeded();
     }
 
     private void advance() {
@@ -522,14 +543,12 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void saveFarm() {
-        if (saving) {
-            return;
-        }
+        if (saving) return;
         saving = true;
         nextButton.setEnabled(false);
         try {
             String name = requiredText(nameField, "اسم المزرعة");
-            double area = requiredNumber(areaField, "المساحة");
+            double area = requiredNumber(areaField, "المساحة التقريبية");
             if (name.length() > 100) {
                 throw new IllegalArgumentException("اسم المزرعة يجب ألا يتجاوز 100 حرف.");
             }
@@ -537,86 +556,42 @@ public final class GuidedFarmSetupActivity extends Activity {
                 throw new IllegalArgumentException("المساحة يجب ألا تتجاوز 100,000 هكتار.");
             }
             String cropCode = selectedCropCode();
-            String plantingDate = normalizeDigits(value(plantingDateField));
-            if (!plantingDate.isEmpty() && !isValidIsoDate(plantingDate)) {
-                throw new IllegalArgumentException(
-                        "تاريخ الزراعة غير صالح. استخدم الصيغة YYYY-MM-DD.");
-            }
-
-            Double fieldCapacity = optionalNumber(fieldCapacityField, "FC");
-            Double wiltingPoint = optionalNumber(wiltingPointField, "WP");
-            if ((fieldCapacity == null) != (wiltingPoint == null)) {
-                throw new IllegalArgumentException(
-                        "إذا أدخلت بيانات التربة، أدخل القيمتين FC وWP معاً.");
-            }
-            if (fieldCapacity != null && (wiltingPoint < 0.0
-                    || fieldCapacity > 1.0 || fieldCapacity <= wiltingPoint)) {
-                throw new IllegalArgumentException(
-                        "تحقق من القيم: يجب أن تكون 0 ≤ WP < FC ≤ 1 بوحدة م³/م³.");
-            }
-            String soilSource = value(soilSourceField);
-            if (fieldCapacity != null && soilSource.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "اكتب مصدر قيم التربة، أو اترك قيم FC وWP فارغة.");
-            }
-            if (fieldCapacity == null) {
-                soilSource = "";
-            }
-
-            Double flowRate = optionalNumber(flowRateField, "تدفق الماء");
-            if (flowRate != null && (flowRate <= 0.0 || flowRate > 1000000.0)) {
-                throw new IllegalArgumentException(
-                        "معدل التدفق يجب أن يكون أكبر من صفر ولا يتجاوز 1,000,000 م³/ساعة.");
-            }
-            Double efficiencyPercent = optionalNumber(efficiencyField, "كفاءة الري");
-            if (efficiencyPercent != null
-                    && (efficiencyPercent <= 0.0 || efficiencyPercent > 100.0)) {
-                throw new IllegalArgumentException(
-                        "كفاءة الري يجب أن تكون أكبر من صفر وحتى 100%.");
-            }
-            Double efficiency = efficiencyPercent == null
-                    ? null : efficiencyPercent / 100.0;
-
-            Double manualLatitude = optionalNumber(latitudeField, "خط العرض");
-            Double manualLongitude = optionalNumber(longitudeField, "خط الطول");
-            if ((manualLatitude == null) != (manualLongitude == null)) {
-                throw new IllegalArgumentException(
-                        "أدخل خط العرض وخط الطول معًا، أو اتركهما فارغين.");
-            }
-            if (manualLatitude != null && (manualLatitude < -90.0
-                    || manualLatitude > 90.0 || manualLongitude < -180.0
-                    || manualLongitude > 180.0)) {
-                throw new IllegalArgumentException(
-                        "خط العرض يجب أن يكون بين -90 و90، وخط الطول بين -180 و180.");
-            }
             Double savedLatitude = latitude;
             Double savedLongitude = longitude;
             String savedLocationSource = locationSource;
-            if (manualLatitude != null) {
-                savedLatitude = manualLatitude;
-                savedLongitude = manualLongitude;
-                savedLocationSource = FarmProfile.LOCATION_MANUAL;
-            }
+
+            // Preserve legacy scientific metadata on edits. The farmer-facing
+            // onboarding no longer asks for laboratory or engineering values.
+            String cultivar = editingFarm == null ? "" : editingFarm.getCultivar();
+            String plantingDate = editingFarm == null ? "" : editingFarm.getPlantingDateIso();
+            String soilType = editingFarm == null ? "" : editingFarm.getSoilType();
+            Double fieldCapacity = editingFarm == null ? null : editingFarm.getFieldCapacity();
+            Double wiltingPoint = editingFarm == null ? null : editingFarm.getWiltingPoint();
+            String soilSource = editingFarm == null ? "" : editingFarm.getSoilParameterSource();
+            String irrigationMethod = selectedSpinnerValue(
+                    irrigationMethodSelector, irrigationMethodValues);
+            String waterSource = selectedSpinnerValue(
+                    waterSourceSelector, waterSourceValues);
+            Double flowRate = editingFarm == null ? null : editingFarm.getFlowRateM3PerHour();
+            Double efficiency = editingFarm == null ? null : editingFarm.getApplicationEfficiency();
 
             FarmProfile farm;
             if (editingFarm == null) {
                 farm = FarmProfile.create(
                         name, savedLatitude, savedLongitude, area, cropCode,
-                        value(cultivarField),
-                        plantingDate,
-                        value(soilTypeField),
+                        cultivar, plantingDate, soilType,
                         fieldCapacity, wiltingPoint, soilSource,
-                        value(irrigationMethodField), flowRate, efficiency,
+                        irrigationMethod, waterSource, flowRate, efficiency,
                         savedLocationSource
                 );
                 repository.insert(farm);
             } else {
                 farm = new FarmProfile(
-                        editingFarm.getFarmId(), name, savedLatitude, savedLongitude, area, cropCode,
-                        value(cultivarField), plantingDate,
-                        value(soilTypeField), fieldCapacity, wiltingPoint, soilSource,
+                        editingFarm.getFarmId(), name, savedLatitude, savedLongitude,
+                        area, cropCode, cultivar, plantingDate, soilType,
+                        fieldCapacity, wiltingPoint, soilSource,
                         fieldCapacity == null ? "UNKNOWN" : "USER_ENTERED_UNVERIFIED",
-                        value(irrigationMethodField), flowRate, efficiency,
+                        irrigationMethod, waterSource, flowRate, efficiency,
                         savedLocationSource, editingFarm.getCreatedAtEpochMillis()
                 );
                 if (repository.update(farm) != 1) {
@@ -626,15 +601,12 @@ public final class GuidedFarmSetupActivity extends Activity {
             Toast.makeText(this, editingFarm == null
                     ? "تم حفظ المزرعة على الهاتف" : "تم تحديث بيانات المزرعة",
                     Toast.LENGTH_LONG).show();
-            speak(editingFarm == null
-                    ? "تم حفظ المزرعة بنجاح." : "تم تحديث المزرعة بنجاح.");
             setResult(RESULT_OK);
             finish();
         } catch (IllegalArgumentException exception) {
             saving = false;
             nextButton.setEnabled(true);
             errorText.setText(exception.getMessage());
-            speak(exception.getMessage());
         } catch (Exception exception) {
             saving = false;
             nextButton.setEnabled(true);
@@ -727,7 +699,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         locationStatus.setText("تم تحديد نقطة داخل المزرعة. دقة الجهاز التقريبية: "
                 + Math.round(location.getAccuracy()) + " متر.");
-        speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
+
     }
 
     static boolean isAcceptableLocation(Location location, long maximumAgeMillis) {
@@ -782,14 +754,36 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
     }
 
-    private void speak(String message) {
-        if (message == null || message.trim().isEmpty()) {
+    private void speakCurrentStepIfNeeded() {
+        if (!speechEnabled || !speechReady || textToSpeech == null
+                || lastSpokenStep == step || isFinishing() || isDestroyed()) {
             return;
         }
-        if (speechReady && textToSpeech != null) {
-            textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rootpulse-guide");
+        String prompt;
+        if (step == 0) {
+            prompt = "الخطوة الأولى. اكتب اسم المزرعة ومساحتها التقريبية.";
+        } else if (step == 1) {
+            prompt = "الخطوة الثانية. اختر المحصول ومصدر المياه وطريقة الري.";
         } else {
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            prompt = "الخطوة الثالثة. حدد موقع المزرعة أو تخط هذه الخطوة.";
+        }
+        lastSpokenStep = step;
+        textToSpeech.speak(prompt, TextToSpeech.QUEUE_FLUSH, null,
+                "rootpulse-step-" + step);
+    }
+
+    private void updateSpeechToggle() {
+        if (speechToggle != null) {
+            speechToggle.setText(speechEnabled
+                    ? "🔊 الشرح الصوتي التلقائي: يعمل"
+                    : "🔇 الشرح الصوتي التلقائي: متوقف");
+        }
+    }
+
+    private void speak(String message) {
+        if (message == null || message.trim().isEmpty()) return;
+        if (speechEnabled && speechReady && textToSpeech != null) {
+            textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rootpulse-guide");
         }
     }
 
