@@ -463,13 +463,13 @@ public final class MainActivity extends Activity {
         StringBuilder normalized = new StringBuilder();
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
-            if (c >= '\\u0660' && c <= '\\u0669') {
-                normalized.append((char) ('0' + c - '\\u0660'));
-            } else if (c >= '\\u06F0' && c <= '\\u06F9') {
-                normalized.append((char) ('0' + c - '\\u06F0'));
-            } else if (c == '\\u066B' || c == ',') {
+            if (c >= '\u0660' && c <= '\u0669') {
+                normalized.append((char) ('0' + c - '\u0660'));
+            } else if (c >= '\u06F0' && c <= '\u06F9') {
+                normalized.append((char) ('0' + c - '\u06F0'));
+            } else if (c == '\u066B' || c == ',') {
                 normalized.append('.');
-            } else if (c != '\\u066C' && !Character.isWhitespace(c)) {
+            } else if (c != '\u066C' && !Character.isWhitespace(c)) {
                 normalized.append(c);
             }
         }
