@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import org.junit.Test;
@@ -244,6 +245,7 @@ public class GuidedFarmSetupActivityTest {
         findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 1.5").setText("1.25");
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
 
         findEditTextByHint(activity.getWindow().getDecorView(),
@@ -263,5 +265,21 @@ public class GuidedFarmSetupActivityTest {
         } finally {
             verifyRepository.close();
         }
+    }
+
+    private static Spinner findSpinner(View root) {
+        if (root instanceof Spinner) {
+            return (Spinner) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Spinner result = findSpinner(group.getChildAt(i));
+                if (result != null) {
+                    return result;
+                }
+            }
+        }
+        return null;
     }
 }
