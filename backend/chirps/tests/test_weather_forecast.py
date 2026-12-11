@@ -76,6 +76,8 @@ def test_forecast_network_result_preserves_estimated_provenance_and_nulls(tmp_pa
     assert result["freshness"] == "FRESH"
     assert result["et0_quality"] == "ESTIMATED"
     assert result["operational_recommendation_allowed"] is False
+    assert result["api_usage_mode"] == "NON_COMMERCIAL_FREE_API"
+    assert result["data_license"] == "CC BY 4.0"
     assert result["records"][0]["et0_fao_evapotranspiration"] == 5.2
     assert result["records"][1]["precipitation_sum"] is None
     assert "precipitation_sum" in result["missing_variables"]
