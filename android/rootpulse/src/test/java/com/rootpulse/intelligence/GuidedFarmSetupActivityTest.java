@@ -282,4 +282,33 @@ public class GuidedFarmSetupActivityTest {
         }
         return null;
     }
+
+    @Test
+    public void rejectsManualLocationWhenOnlyOneCoordinateIsProvided() {
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class)
+                        .setup()
+                        .get();
+
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: مزرعة الوادي").setText("Incomplete coordinates");
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 1.5").setText("1.0");
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694").setText("15.3694");
+        findButton(activity.getWindow().getDecorView(), "احفظ المزرعة").performClick();
+
+        assertNotNull(findTextContaining(activity.getWindow().getDecorView(),
+                "أدخل خط العرض وخط الطول معًا"));
+        FarmRepository verifyRepository =
+                new FarmRepository(RuntimeEnvironment.getApplication());
+        try {
+            assertTrue(verifyRepository.getAll().isEmpty());
+        } finally {
+            verifyRepository.close();
+        }
+    }
 }
