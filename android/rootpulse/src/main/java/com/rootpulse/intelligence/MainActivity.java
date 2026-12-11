@@ -265,8 +265,8 @@ public final class MainActivity extends Activity {
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
         if (farm.getLatitude() != null && farm.getLongitude() != null
-                && shouldAutomaticallyRefreshWeather(farm.getFarmId(),
-                System.currentTimeMillis())) {
+                && shouldAutomaticallyRefreshWeather(automaticWeatherFetchAt,
+                farm.getFarmId(), System.currentTimeMillis())) {
             loadFarmWeather(farm, weatherResult, weatherButton);
         }
         Button manageButton = new Button(this);
@@ -570,13 +570,18 @@ public final class MainActivity extends Activity {
         return label.toString();
     }
 
-    private boolean shouldAutomaticallyRefreshWeather(String farmId, long nowMillis) {
-        Long previousAttempt = automaticWeatherFetchAt.get(farmId);
+    static boolean shouldAutomaticallyRefreshWeather(
+            Map<String, Long> attempts, String farmId, long nowMillis
+    ) {
+        if (attempts == null || farmId == null || farmId.trim().isEmpty()) {
+            return false;
+        }
+        Long previousAttempt = attempts.get(farmId);
         if (previousAttempt != null
                 && nowMillis - previousAttempt < AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS) {
             return false;
         }
-        automaticWeatherFetchAt.put(farmId, nowMillis);
+        attempts.put(farmId, nowMillis);
         return true;
     }
 
