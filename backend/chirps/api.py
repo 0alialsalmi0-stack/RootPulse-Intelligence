@@ -49,6 +49,8 @@ from reference_catalogs import (
 )
 from plot_validation import validate_plot_geometry
 from historical_weather import HistoricalWeatherError, fetch_historical_weather
+from historical_forecast import HistoricalForecastError, fetch_historical_forecast
+from weather_comparison import WeatherComparisonError, compare_weather_products
 
 from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
 from bounded_water_balance import (
@@ -1295,6 +1297,106 @@ async def get_historical_weather_endpoint(
             detail={
                 "request_id": request_id,
                 "error": "historical_weather_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class WeatherModelComparisonRequest(BaseModel):
+    """Compare archived ECMWF IFS forecasts with ERA5-Seamless reanalysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    start_date: calendar_date
+    end_date: calendar_date
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_comparison_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_comparison_interval(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must not be earlier than start_date.")
+        if self.start_date < date(2022, 11, 7):
+            raise ValueError("ECMWF IFS historical forecast archive starts on 2022-11-07.")
+        if (self.end_date - self.start_date).days + 1 > 31:
+            raise ValueError("Weather comparison interval must not exceed 31 days.")
+        return self
+
+
+@app.post(
+    "/v1/weather/model-comparison",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def compare_weather_models_endpoint(
+    payload: WeatherModelComparisonRequest,
+    request: Request,
+):
+    """Compare ECMWF IFS archived model output against ERA5-Seamless reanalysis.
+
+    The difference metrics are model disagreement, not measured forecast error.
+    No bias correction, averaging, or operational irrigation release is applied.
+    """
+    request_id = get_request_id(request)
+    try:
+        historical_forecast = await run_in_threadpool(
+            fetch_historical_forecast,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        reanalysis = await run_in_threadpool(
+            fetch_historical_weather,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        comparison = compare_weather_products(historical_forecast, reanalysis)
+        return {
+            "request_id": request_id,
+            "data": {
+                "historical_forecast": historical_forecast,
+                "reanalysis": reanalysis,
+                "comparison": comparison,
+            },
+            "scientific_note": (
+                "ECMWF IFS historical forecast output and ERA5-Seamless "
+                "reanalysis are both model products. Their differences are "
+                "not measured forecast error, confidence intervals, or a "
+                "validated bias correction."
+            ),
+            "operational_recommendation_allowed": False,
+        }
+    except (HistoricalForecastError, HistoricalWeatherError) as exc:
+        logger.warning(
+            "Weather model comparison provider unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "weather_model_comparison_provider_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    except (ValueError, WeatherComparisonError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_model_comparison_request",
                 "detail": str(exc),
             },
         ) from exc
