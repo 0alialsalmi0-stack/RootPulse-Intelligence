@@ -1,6 +1,6 @@
-"""Historical ERA5 weather evidence with explicit model provenance.
+"""Historical ERA5-Seamless weather evidence with explicit model provenance.
 
-ERA5 is a gridded reanalysis product, not an in-field weather-station
+ERA5-Seamless is a gridded reanalysis product, not an in-field weather-station
 measurement. The adapter preserves missing values and never labels raw
 precipitation as effective rainfall.
 """
@@ -174,7 +174,7 @@ def fetch_historical_weather(
     session=None,
     now: datetime | None = None,
 ):
-    """Fetch ERA5 daily reanalysis and a transparent daily FAO-56 cross-check.
+    """Fetch ERA5-Seamless daily reanalysis and a transparent daily FAO-56 cross-check.
 
     The FAO-56 recalculation uses daily aggregated reanalysis inputs and is
     diagnostic only. It is not independent ground truth and is not a local
@@ -361,7 +361,7 @@ def fetch_historical_weather(
         "missing_variables": sorted(missing_variables),
         "raw_precipitation_is_effective_rainfall": False,
         "et0_cross_check_semantics": (
-            "FAO56 recomputation from daily ERA5 aggregates is a diagnostic "
+            "FAO56 recomputation from daily ERA5-Seamless aggregates is a diagnostic "
             "comparison, not independent validation or field measurement."
         ),
         "operational_recommendation_allowed": False,
