@@ -17,6 +17,7 @@ public final class FarmProfile {
     public static final String LOCATION_UNKNOWN = "UNKNOWN";
     public static final String LOCATION_MANUAL = "MANUAL";
     public static final String LOCATION_GPS = "GPS";
+    public static final String LOCATION_DEVICE = "DEVICE";
 
     private final String farmId;
     private final String name;
@@ -96,7 +97,8 @@ public final class FarmProfile {
                 );
             }
         } else if (!LOCATION_MANUAL.equals(cleanLocationSource)
-                && !LOCATION_GPS.equals(cleanLocationSource)) {
+                && !LOCATION_GPS.equals(cleanLocationSource)
+                && !LOCATION_DEVICE.equals(cleanLocationSource)) {
             throw new IllegalArgumentException(
                     "Coordinates require MANUAL or GPS location provenance."
             );
