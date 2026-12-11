@@ -105,6 +105,9 @@ public final class FarmRepository implements AutoCloseable {
         if (operation == null) {
             throw new IllegalArgumentException("Farm operation is required.");
         }
+        if (operation.getPlotId() != null) {
+            requirePlotBelongsToFarm(operation.getPlotId(), operation.getFarmId());
+        }
         databaseHelper.getWritableDatabase().insertOrThrow(
                 FarmDatabaseHelper.TABLE_OPERATIONS,
                 null,
@@ -143,6 +146,36 @@ public final class FarmRepository implements AutoCloseable {
         return result;
     }
 
+    public List<FarmOperation> getRecentOperationsForPlot(
+            String plotId,
+            int limit
+    ) {
+        if (plotId == null || plotId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Plot ID is required.");
+        }
+        if (limit <= 0 || limit > 100) {
+            throw new IllegalArgumentException("Operation limit must be from 1 to 100.");
+        }
+
+        List<FarmOperation> result = new ArrayList<>();
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_OPERATIONS,
+                null,
+                FarmDatabaseHelper.COL_OPERATION_PLOT_ID + " = ?",
+                new String[]{plotId.trim()},
+                null,
+                null,
+                FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT + " DESC, "
+                        + FarmDatabaseHelper.COL_OPERATION_CREATED_AT + " DESC",
+                String.valueOf(limit)
+        )) {
+            while (cursor.moveToNext()) {
+                result.add(operationFromCursor(cursor));
+            }
+        }
+        return result;
+    }
+
     public int deleteOperation(String operationId) {
         if (operationId == null || operationId.trim().isEmpty()) {
             throw new IllegalArgumentException("Operation ID is required.");
@@ -154,12 +187,34 @@ public final class FarmRepository implements AutoCloseable {
         );
     }
 
+    private void requirePlotBelongsToFarm(String plotId, String farmId) {
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_PLOTS,
+                new String[]{FarmDatabaseHelper.COL_PLOT_ID},
+                FarmDatabaseHelper.COL_PLOT_ID + " = ? AND "
+                        + FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                new String[]{plotId.trim(), farmId.trim()},
+                null,
+                null,
+                null,
+                "1"
+        )) {
+            if (!cursor.moveToFirst()) {
+                throw new IllegalArgumentException(
+                        "The selected plot does not belong to the supplied farm."
+                );
+            }
+        }
+    }
+
     private static ContentValues toOperationContentValues(
             FarmOperation operation
     ) {
         ContentValues values = new ContentValues();
         values.put(FarmDatabaseHelper.COL_OPERATION_ID, operation.getOperationId());
         values.put(FarmDatabaseHelper.COL_OPERATION_FARM_ID, operation.getFarmId());
+        putNullable(values, FarmDatabaseHelper.COL_OPERATION_PLOT_ID,
+                operation.getPlotId());
         values.put(FarmDatabaseHelper.COL_OPERATION_TYPE, operation.getType().name());
         values.put(FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT,
                 operation.getOccurredAtEpochMillis());
@@ -181,6 +236,32 @@ public final class FarmRepository implements AutoCloseable {
         );
         Double depth = cursor.isNull(depthIndex)
                 ? null : cursor.getDouble(depthIndex);
+        String plotId = cursor.getString(cursor.getColumnIndexOrThrow(
+                FarmDatabaseHelper.COL_OPERATION_PLOT_ID));
+        if (plotId != null) {
+            return FarmOperation.restoreForPlot(
+                    cursor.getString(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_ID)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_FARM_ID)),
+                    plotId,
+                    FarmOperation.Type.valueOf(cursor.getString(
+                            cursor.getColumnIndexOrThrow(
+                                    FarmDatabaseHelper.COL_OPERATION_TYPE))),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT)),
+                    depth,
+                    FarmOperation.QuantityBasis.valueOf(cursor.getString(
+                            cursor.getColumnIndexOrThrow(
+                                    FarmDatabaseHelper.COL_OPERATION_QUANTITY_BASIS))),
+                    cursor.getString(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_SOURCE)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_NOTES)),
+                    cursor.getLong(cursor.getColumnIndexOrThrow(
+                            FarmDatabaseHelper.COL_OPERATION_CREATED_AT))
+            );
+        }
         return FarmOperation.restore(
                 cursor.getString(cursor.getColumnIndexOrThrow(
                         FarmDatabaseHelper.COL_OPERATION_ID)),
