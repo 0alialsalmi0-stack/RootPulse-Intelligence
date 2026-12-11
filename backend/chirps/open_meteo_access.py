@@ -69,4 +69,5 @@ def resolve_open_meteo_access(service: str) -> dict:
         "params": {"apikey": api_key},
         "usage_mode": f"COMMERCIAL_{plan}_CUSTOMER_API",
         "attribution": "Weather data by Open-Meteo.com",
+        "data_license": "CC BY 4.0",
     }
