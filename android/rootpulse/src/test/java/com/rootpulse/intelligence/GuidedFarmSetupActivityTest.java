@@ -237,36 +237,50 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void savesManuallyEnteredFarmCoordinatesWithManualProvenance() {
+    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() {
         GuidedFarmSetupActivity activity =
                 Robolectric.buildActivity(GuidedFarmSetupActivity.class)
                         .setup()
                         .get();
 
         findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: مزرعة الوادي").setText("Manual location farm");
+                "مثال: مزرعة الوادي").setText("Simple farm");
         findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 1.5").setText("1.25");
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
-        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
+
+        findSpinnerAt(activity.getWindow().getDecorView(), 0).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 1).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 2).setSelection(1);
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
 
-        findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 15.3694").setText("15.3694");
-        findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 49.1659").setText("49.1659");
-        Button save = findButton(activity.getWindow().getDecorView(), "احفظ المزرعة");
-        save.performClick();
-        save.performClick();
+        assertNotNull(findButton(activity.getWindow().getDecorView(),
+                "📍 حدّد موقعي داخل المزرعة"));
+        assertNotNull(findButton(activity.getWindow().getDecorView(),
+                "تخطي / مسح الموقع"));
+        assertTrue(findTextContaining(activity.getWindow().getDecorView(),
+                "لا يرسم حدود الحقل") != null);
+        assertTrue(findTextContaining(activity.getWindow().getDecorView(),
+                "FC") == null);
+        assertTrue(findTextContaining(activity.getWindow().getDecorView(),
+                "WP") == null);
+        assertTrue(findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694") == null);
+
+        findButton(activity.getWindow().getDecorView(), "احفظ المزرعة").performClick();
 
         FarmRepository verifyRepository =
                 new FarmRepository(RuntimeEnvironment.getApplication());
         try {
             assertEquals(1, verifyRepository.getAll().size());
             FarmProfile saved = verifyRepository.getAll().get(0);
-            assertEquals(15.3694, saved.getLatitude(), 0.000001);
-            assertEquals(49.1659, saved.getLongitude(), 0.000001);
-            assertEquals(FarmProfile.LOCATION_MANUAL, saved.getLocationSource());
+            assertEquals("Simple farm", saved.getName());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
+            assertEquals("WELL", saved.getWaterSource());
+            assertEquals("DRIP", saved.getIrrigationMethod());
+            assertEquals("", saved.getSoilParameterSource());
+            assertEquals(null, saved.getFieldCapacity());
+            assertEquals(null, saved.getWiltingPoint());
         } finally {
             verifyRepository.close();
         }
@@ -288,37 +302,53 @@ public class GuidedFarmSetupActivityTest {
         return null;
     }
 
+    private static Spinner findSpinnerAt(View root, int targetIndex) {
+        java.util.List<Spinner> spinners = new java.util.ArrayList<>();
+        collectSpinners(root, spinners);
+        return targetIndex >= 0 && targetIndex < spinners.size()
+                ? spinners.get(targetIndex) : null;
+    }
+
+    private static void collectSpinners(View root, java.util.List<Spinner> out) {
+        if (root instanceof Spinner) out.add((Spinner) root);
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectSpinners(group.getChildAt(i), out);
+            }
+        }
+    }
+
     @Test
-    public void rejectsManualLocationWhenOnlyOneCoordinateIsProvided() {
+    public void canSkipLocationAndStillCreateOfflineFarm() {
         GuidedFarmSetupActivity activity =
                 Robolectric.buildActivity(GuidedFarmSetupActivity.class)
                         .setup()
                         .get();
 
         findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: مزرعة الوادي").setText("Incomplete coordinates");
+                "مثال: مزرعة الوادي").setText("No location farm");
         findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 1.5").setText("1.0");
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
-        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 0).setSelection(1);
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
-        findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 15.3694").setText("15.3694");
+        findButton(activity.getWindow().getDecorView(), "تخطي / مسح الموقع").performClick();
         findButton(activity.getWindow().getDecorView(), "احفظ المزرعة").performClick();
 
-        assertNotNull(findTextContaining(activity.getWindow().getDecorView(),
-                "أدخل خط العرض وخط الطول معًا"));
         FarmRepository verifyRepository =
                 new FarmRepository(RuntimeEnvironment.getApplication());
         try {
-            assertTrue(verifyRepository.getAll().isEmpty());
+            assertEquals(1, verifyRepository.getAll().size());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN,
+                    verifyRepository.getAll().get(0).getLocationSource());
         } finally {
             verifyRepository.close();
         }
     }
 
     @Test
-    public void preservesGuidedFormValuesAndCurrentStepAcrossActivityRecreation() {
+    public void preservesGuidedFormValuesAndSelectionsAcrossActivityRecreation() {
         ActivityController<GuidedFarmSetupActivity> controller =
                 Robolectric.buildActivity(GuidedFarmSetupActivity.class).setup();
         GuidedFarmSetupActivity activity = controller.get();
@@ -328,12 +358,10 @@ public class GuidedFarmSetupActivityTest {
         findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 1.5").setText("1.5");
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
-        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 0).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 1).setSelection(1);
+        findSpinnerAt(activity.getWindow().getDecorView(), 2).setSelection(1);
         findButton(activity.getWindow().getDecorView(), "التالي").performClick();
-        findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 15.3694").setText("15.3694");
-        findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 49.1659").setText("49.1659");
 
         controller.recreate();
         GuidedFarmSetupActivity restored = controller.get();
@@ -342,12 +370,10 @@ public class GuidedFarmSetupActivityTest {
         assertEquals("Lifecycle farm",
                 findEditTextByHint(restored.getWindow().getDecorView(),
                         "مثال: مزرعة الوادي").getText().toString());
-        assertEquals("15.3694",
-                findEditTextByHint(restored.getWindow().getDecorView(),
-                        "مثال: 15.3694").getText().toString());
-        assertEquals("49.1659",
-                findEditTextByHint(restored.getWindow().getDecorView(),
-                        "مثال: 49.1659").getText().toString());
+        assertEquals(1, findSpinnerAt(restored.getWindow().getDecorView(), 1)
+                .getSelectedItemPosition());
+        assertEquals(1, findSpinnerAt(restored.getWindow().getDecorView(), 2)
+                .getSelectedItemPosition());
     }
 
     @Test
@@ -371,10 +397,10 @@ public class GuidedFarmSetupActivityTest {
 
         assertNotNull(findTextContaining(activity.getWindow().getDecorView(),
                 "لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده."));
-        assertNotNull(findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 15.3694"));
-        assertNotNull(findEditTextByHint(activity.getWindow().getDecorView(),
-                "مثال: 49.1659"));
+        assertNotNull(findButton(activity.getWindow().getDecorView(),
+                "تخطي / مسح الموقع"));
+        assertTrue(findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694") == null);
     }
 
     @Test
