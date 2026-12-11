@@ -21,12 +21,14 @@ import android.widget.Toast;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
 import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
+import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
 import com.rootpulse.intelligence.science.FarmWeatherNarrative;
 import com.rootpulse.intelligence.science.FarmDataReadiness;
@@ -58,6 +60,7 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private FarmRepository farmRepository;
+    private PlotRepository plotRepository;
     private LinearLayout farmListContainer;
     private TextView emptyState;
     private TextView apiStatus;
@@ -72,6 +75,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(22, 64, 47));
         setContentView(createContentView());
         farmRepository = new FarmRepository(this);
+        plotRepository = new PlotRepository(this);
         if (!BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()) {
             checkRootPulseApi();
         }
@@ -89,6 +93,10 @@ public final class MainActivity extends Activity {
         if (farmRepository != null) {
             farmRepository.close();
             farmRepository = null;
+        }
+        if (plotRepository != null) {
+            plotRepository.close();
+            plotRepository = null;
         }
         super.onDestroy();
     }
@@ -433,6 +441,34 @@ public final class MainActivity extends Activity {
             form.addView(sourceInput);
         }
 
+        List<PlotProfile> farmPlots = plotRepository.getByFarmId(farm.getFarmId());
+        List<String> plotLabels = new java.util.ArrayList<>();
+        plotLabels.add("المزرعة بالكامل — لا يُنسب لقطعة محددة");
+        for (PlotProfile plot : farmPlots) {
+            plotLabels.add(plot.getName());
+        }
+        TextView plotLabel = text(
+                "القطعة المرتبطة بالسجل (اختياري)",
+                13, COLOR_TEXT, true
+        );
+        form.addView(plotLabel);
+        Spinner plotSpinner = new Spinner(this);
+        ArrayAdapter<String> plotAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                plotLabels
+        );
+        plotAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+        plotSpinner.setAdapter(plotAdapter);
+        form.addView(plotSpinner);
+        TextView plotNote = text(
+                "السجلات غير المرتبطة بقطعة لا تُستخدم لتحديث ميزان الماء لأي قطعة.",
+                11, COLOR_MUTED, false
+        );
+        form.addView(plotNote);
+
         EditText notesInput = new EditText(this);
         notesInput.setMinLines(2);
         notesInput.setMaxLines(4);
@@ -489,15 +525,31 @@ public final class MainActivity extends Activity {
                     }
                 }
 
-                FarmOperation operation = FarmOperation.create(
-                        farm.getFarmId(),
-                        type,
-                        System.currentTimeMillis(),
-                        depthMm,
-                        basis,
-                        source,
-                        notesInput.getText().toString()
-                );
+                int selectedPlotIndex = plotSpinner.getSelectedItemPosition();
+                FarmOperation operation;
+                if (selectedPlotIndex > 0) {
+                    PlotProfile selectedPlot = farmPlots.get(selectedPlotIndex - 1);
+                    operation = FarmOperation.createForPlot(
+                            farm.getFarmId(),
+                            selectedPlot.getPlotId(),
+                            type,
+                            System.currentTimeMillis(),
+                            depthMm,
+                            basis,
+                            source,
+                            notesInput.getText().toString()
+                    );
+                } else {
+                    operation = FarmOperation.create(
+                            farm.getFarmId(),
+                            type,
+                            System.currentTimeMillis(),
+                            depthMm,
+                            basis,
+                            source,
+                            notesInput.getText().toString()
+                    );
+                }
                 farmRepository.insertOperation(operation);
                 dialog.dismiss();
                 refreshFarmList();
@@ -550,6 +602,14 @@ public final class MainActivity extends Activity {
 
         StringBuilder label = new StringBuilder();
         label.append("• ").append(date).append(" — ").append(typeLabel);
+        if (operation.getPlotId() != null && plotRepository != null) {
+            PlotProfile plot = plotRepository.getById(operation.getPlotId());
+            if (plot != null) {
+                label.append(" — القطعة: ").append(plot.getName());
+            }
+        } else {
+            label.append(" — سجل على مستوى المزرعة");
+        }
         if (operation.getWaterDepthMm() == null) {
             label.append(" — الكمية غير مقاسة");
         } else {
