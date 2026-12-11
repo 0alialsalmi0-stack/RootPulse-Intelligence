@@ -53,6 +53,7 @@ public class FarmRepositoryTest {
                 0.15,
                 "Soil report SOIL-001; user-entered and not independently verified",
                 "DRIP",
+                "WELL",
                 2.5,
                 0.85,
                 FarmProfile.LOCATION_MANUAL
@@ -78,6 +79,7 @@ public class FarmRepositoryTest {
                 loaded.getSoilParameterSource()
         );
         assertEquals(2.5, loaded.getFlowRateM3PerHour(), 0.000001);
+        assertEquals("WELL", loaded.getWaterSource());
     }
 
     @Test
@@ -140,6 +142,7 @@ public class FarmRepositoryTest {
 
         boolean hasSource = false;
         boolean hasQuality = false;
+        boolean hasWaterSource = false;
         try (android.database.Cursor cursor =
                      database.rawQuery(
                              "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")",
@@ -150,10 +153,12 @@ public class FarmRepositoryTest {
                 String column = cursor.getString(nameIndex);
                 hasSource |= FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE.equals(column);
                 hasQuality |= FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY.equals(column);
+                hasWaterSource |= FarmDatabaseHelper.COL_WATER_SOURCE.equals(column);
             }
         }
         assertTrue(hasSource);
         assertTrue(hasQuality);
+        assertTrue(hasWaterSource);
 
         try (android.database.Cursor operationsTable = database.rawQuery(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
