@@ -46,7 +46,7 @@ public class OpenMeteoForecastClientTest {
             new OpenMeteoForecastClient().fetchForecast(15.5, 49.1);
             fail("Default commercial-safe build must not call the public free endpoint.");
         } catch (IOException expected) {
-            assertTrue(expected.getMessage().contains("non-commercial"));
+            assertTrue(expected.getMessage().contains("غير تجاري"));
         }
     }
 
