@@ -53,6 +53,7 @@ def fetch_daily_rainfall(
         "daily": "precipitation_sum",
         "timezone": "UTC",
         "precipitation_unit": "mm",
+        "models": "era5",
     }
     params.update(access["params"])
 
@@ -142,7 +143,7 @@ def fetch_daily_rainfall(
     return {
         "provider": "Open-Meteo",
         "dataset": "Historical Weather API precipitation_sum",
-        "model": "Best Match; exact model not pinned",
+        "model": "ERA5; pinned model",
         "dataset_version": None,
         "longitude": payload.get("longitude", longitude),
         "latitude": payload.get("latitude", latitude),
