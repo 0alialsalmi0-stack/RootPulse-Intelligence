@@ -141,14 +141,14 @@ public final class MainActivity extends Activity {
         page.addView(farmsTitle);
 
         Button addFarm = new Button(this);
-        addFarm.setText("إضافة مزرعة جديدة");
+        addFarm.setText("إضافة مزرعة — خطوات مبسطة");
         addFarm.setTextSize(15);
         addFarm.setTextColor(Color.WHITE);
         addFarm.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(COLOR_PRIMARY)
         );
         addFarm.setOnClickListener(v ->
-                startActivity(new Intent(this, FarmFormActivity.class))
+                startActivity(new Intent(this, GuidedFarmSetupActivity.class))
         );
         page.addView(addFarm);
 
