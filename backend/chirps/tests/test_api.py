@@ -19,6 +19,7 @@ def reset_environment(monkeypatch):
         "APP_ENV",
         raising=False,
     )
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
 
 
 def make_payload(**overrides):
