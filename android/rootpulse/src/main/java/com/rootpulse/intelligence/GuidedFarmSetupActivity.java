@@ -272,9 +272,24 @@ public final class GuidedFarmSetupActivity extends Activity {
                     getAssets(), HadramoutReferenceDataRepository.CROP_ASSET);
             List<CropReferenceCatalog.CropReferenceRecord> crops =
                     new ArrayList<>(catalog.getCrops().values());
-            Collections.sort(crops, Comparator.comparing(
-                    CropReferenceCatalog.CropReferenceRecord::getNameArabic,
-                    Comparator.nullsLast(String::compareToIgnoreCase)));
+            Collections.sort(crops,
+                    new Comparator<CropReferenceCatalog.CropReferenceRecord>() {
+                        @Override
+                        public int compare(
+                                CropReferenceCatalog.CropReferenceRecord first,
+                                CropReferenceCatalog.CropReferenceRecord second
+                        ) {
+                            String firstName = first.getNameArabic();
+                            String secondName = second.getNameArabic();
+                            if (firstName == null) {
+                                return secondName == null ? 0 : 1;
+                            }
+                            if (secondName == null) {
+                                return -1;
+                            }
+                            return firstName.compareToIgnoreCase(secondName);
+                        }
+                    });
             for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
                 labels.add(cropEmoji(crop.getCode()) + " "
                         + crop.getNameArabic() + " — " + crop.getNameEnglish());
