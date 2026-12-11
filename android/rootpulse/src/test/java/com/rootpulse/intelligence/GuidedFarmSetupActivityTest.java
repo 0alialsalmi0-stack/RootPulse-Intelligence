@@ -224,4 +224,11 @@ public class GuidedFarmSetupActivityTest {
         valid.setTime(System.currentTimeMillis());
         assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L));
     }
+
+    @Test
+    public void normalizesArabicNumeralsAndDecimalSeparatorsForOperationDepth() {
+        assertEquals("12.5", MainActivity.normalizeNumericInput("١٢٫٥"));
+        assertEquals("12.5", MainActivity.normalizeNumericInput("۱۲,۵"));
+        assertEquals("1234", MainActivity.normalizeNumericInput("١٬٢٣٤"));
+    }
 }
