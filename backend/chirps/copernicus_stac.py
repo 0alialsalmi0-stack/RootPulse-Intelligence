@@ -115,7 +115,12 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
             raise CopernicusStacError("STAC item has invalid bbox.") from exc
         if not all(math.isfinite(value) for value in bbox):
             raise CopernicusStacError("STAC item bbox contains non-finite values.")
-        west, south, east, north = bbox[:4]
+        if len(bbox) == 4:
+            west, south, east, north = bbox
+        else:
+            west, south, min_z, east, north, max_z = bbox
+            if min_z > max_z:
+                raise CopernicusStacError("STAC item bbox vertical bounds are reversed.")
         if (
             west < -180 or west > 180 or east < -180 or east > 180
             or south < -90 or south > 90 or north < -90 or north > 90
@@ -124,8 +129,6 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
             raise CopernicusStacError(
                 "STAC item bbox must be ordered within WGS84 longitude/latitude bounds."
             )
-        if len(bbox) == 6 and bbox[4] > bbox[5]:
-            raise CopernicusStacError("STAC item bbox vertical bounds are reversed.")
 
     self_link = None
     links = item.get("links", [])
