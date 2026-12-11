@@ -27,6 +27,19 @@ def test_commercial_historical_mode_requires_professional_plan_and_key(monkeypat
     assert access["data_license"] == "CC BY 4.0"
 
 
+def test_commercial_historical_forecast_uses_customer_archive_host(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_ACCESS_MODE", "COMMERCIAL")
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_API_KEY", "test-key")
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_API_PLAN", "PROFESSIONAL")
+
+    access = resolve_open_meteo_access("historical_forecast")
+
+    assert access["url"] == (
+        "https://customer-historical-forecast-api.open-meteo.com/v1/forecast"
+    )
+    assert access["params"] == {"apikey": "test-key"}
+
+
 def test_commercial_historical_mode_rejects_standard_plan(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_OPEN_METEO_ACCESS_MODE", "COMMERCIAL")
     monkeypatch.setenv("ROOTPULSE_OPEN_METEO_API_KEY", "test-key")
