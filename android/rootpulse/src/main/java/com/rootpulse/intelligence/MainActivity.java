@@ -291,7 +291,7 @@ public final class MainActivity extends Activity {
     private void confirmDeleteFarm(FarmProfile farm) {
         new AlertDialog.Builder(this)
                 .setTitle("حذف المزرعة؟")
-                .setMessage("سيؤدي الحذف إلى إزالة ملف المزرعة وسجل عملياتها المحلي المرتبط بها. لا يمكن التراجع عن ذلك.")
+                .setMessage("سيؤدي الحذف إلى إزالة ملف المزرعة والقطع الزراعية وسجل العمليات المحلي المرتبط بها. لا يمكن التراجع عن ذلك.")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حذف نهائي", (dialog, which) -> {
                     try {
