@@ -105,8 +105,10 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
         }
         textToSpeech = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS) {
-                int languageStatus = textToSpeech.setLanguage(new Locale("ar"));
+            TextToSpeech engine = textToSpeech;
+            if (status == TextToSpeech.SUCCESS && engine != null
+                    && !isFinishing() && !isDestroyed()) {
+                int languageStatus = engine.setLanguage(new Locale("ar"));
                 speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA
                         && languageStatus != TextToSpeech.LANG_NOT_SUPPORTED;
             }
