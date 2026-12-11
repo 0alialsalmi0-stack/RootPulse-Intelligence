@@ -237,9 +237,7 @@ async def list_providers():
                 "dataset": (
                     "Historical Weather API precipitation_sum"
                 ),
-                "lineage": (
-                    "Best Match; exact model not pinned"
-                ),
+                "lineage": "ERA5; pinned model",
                 "role": "independent gridded weather comparison",
                 "substitution_allowed": False,
             },
