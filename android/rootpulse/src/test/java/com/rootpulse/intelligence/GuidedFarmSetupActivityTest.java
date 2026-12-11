@@ -374,4 +374,41 @@ public class GuidedFarmSetupActivityTest {
         assertNotNull(findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 49.1659"));
     }
+
+    @Test
+    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() {
+        FarmRepository seedRepository =
+                new FarmRepository(RuntimeEnvironment.getApplication());
+        FarmProfile original = FarmProfile.create(
+                "Legacy crop farm", null, null, 1.0, "LEGACY_UNLISTED_CROP",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        seedRepository.insert(original);
+        seedRepository.close();
+
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(),
+                GuidedFarmSetupActivity.class);
+        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
+        GuidedFarmSetupActivity activity =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class, intent)
+                        .setup()
+                        .get();
+
+        assertTrue(findSpinner(activity.getWindow().getDecorView())
+                .getSelectedItem().toString().contains("LEGACY_UNLISTED_CROP"));
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findButton(activity.getWindow().getDecorView(), "احفظ التعديلات").performClick();
+
+        FarmRepository verifyRepository =
+                new FarmRepository(RuntimeEnvironment.getApplication());
+        try {
+            FarmProfile saved = verifyRepository.getById(original.getFarmId());
+            assertNotNull(saved);
+            assertEquals("LEGACY_UNLISTED_CROP", saved.getCropCode());
+        } finally {
+            verifyRepository.close();
+        }
+    }
 }
