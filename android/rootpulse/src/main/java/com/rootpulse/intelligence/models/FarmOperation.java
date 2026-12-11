@@ -180,7 +180,6 @@ public final class FarmOperation {
         );
     }
 
-    public String getOperationId() { return operationId; }
     public static FarmOperation restoreForPlot(
             String operationId,
             String farmId,
@@ -200,6 +199,7 @@ public final class FarmOperation {
         );
     }
 
+    public String getOperationId() { return operationId; }
     public String getFarmId() { return farmId; }
     public String getPlotId() { return plotId; }
     public Type getType() { return type; }
