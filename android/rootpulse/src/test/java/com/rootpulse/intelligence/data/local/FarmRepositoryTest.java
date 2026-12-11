@@ -284,4 +284,30 @@ public class FarmRepositoryTest {
         assertNull(repository.getById(first.getFarmId()));
         assertEquals(1, repository.getAll().size());
     }
+
+    @Test
+    public void updatesExistingFarmWithoutChangingItsIdentityOrCreationTime() {
+        FarmProfile original = FarmProfile.create(
+                "Before update", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(original);
+        FarmProfile updated = new FarmProfile(
+                original.getFarmId(), "After update", null, null, 2.5, "TOMATO",
+                "Roma", "2026-04-15", "", null, null, "", "UNKNOWN",
+                "DRIP", 3.0, 0.8, FarmProfile.LOCATION_UNKNOWN,
+                original.getCreatedAtEpochMillis()
+        );
+
+        assertEquals(1, repository.update(updated));
+        FarmProfile loaded = repository.getById(original.getFarmId());
+        assertNotNull(loaded);
+        assertEquals("After update", loaded.getName());
+        assertEquals(2.5, loaded.getAreaHectares(), 0.000001);
+        assertEquals(original.getFarmId(), loaded.getFarmId());
+        assertEquals(original.getCreatedAtEpochMillis(),
+                loaded.getCreatedAtEpochMillis());
+        assertEquals("Roma", loaded.getCultivar());
+    }
 }
