@@ -126,7 +126,12 @@ def authenticate(
     )
 
     if not expected_token:
-        if production:
+        # Protected endpoints fail closed unless local development is
+        # explicitly opted in. Production never permits this bypass.
+        allow_dev = os.getenv(
+            "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
+        ).strip().lower() in {"1", "true", "yes"}
+        if production or not allow_dev:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="API authentication is not configured.",
