@@ -11,6 +11,7 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.text.InputType;
@@ -54,6 +55,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private static final int REQUEST_LOCATION = 741;
 
     private final List<String> cropCodes = new ArrayList<>();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private FarmRepository repository;
     private TextToSpeech textToSpeech;
     private boolean speechReady;
@@ -83,6 +85,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private Double longitude;
     private String locationSource = FarmProfile.LOCATION_UNKNOWN;
     private LocationListener pendingLocationListener;
+    private Runnable locationTimeout;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +100,15 @@ public final class GuidedFarmSetupActivity extends Activity {
         });
         setContentView(createScreen());
         showStep(0);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (step > 0) {
+            showStep(step - 1);
+        } else {
+            super.onBackPressed();
+        }
     }
 
     @Override
@@ -417,6 +429,7 @@ public final class GuidedFarmSetupActivity extends Activity {
 
             Location last = manager.getLastKnownLocation(provider);
             if (last != null
+                    && System.currentTimeMillis() >= last.getTime()
                     && System.currentTimeMillis() - last.getTime() <= 300000L
                     && last.getAccuracy() <= 1000f) {
                 acceptLocation(last);
@@ -438,6 +451,11 @@ public final class GuidedFarmSetupActivity extends Activity {
                 @Override public void onStatusChanged(String name, int status, Bundle extras) { }
             };
             manager.requestSingleUpdate(provider, pendingLocationListener, Looper.getMainLooper());
+            locationTimeout = () -> {
+                removePendingLocationUpdate();
+                locationStatus.setText("لم نتمكن من تحديد الموقع خلال الوقت المحدد. حاول في مكان مفتوح أو تابع دون موقع.");
+            };
+            mainHandler.postDelayed(locationTimeout, 20000L);
         } catch (SecurityException exception) {
             locationStatus.setText("لم يسمح الهاتف بتحديد الموقع. تحقق من إذن الموقع.");
         } catch (Exception exception) {
@@ -446,6 +464,12 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void acceptLocation(Location location) {
+        if (location == null || !Double.isFinite(location.getLatitude())
+                || !Double.isFinite(location.getLongitude())
+                || location.getAccuracy() > 1000f) {
+            locationStatus.setText("إشارة الموقع ضعيفة جداً. انتقل إلى مكان مفتوح وحاول مرة أخرى.");
+            return;
+        }
         latitude = location.getLatitude();
         longitude = location.getLongitude();
         locationSource = FarmProfile.LOCATION_GPS;
@@ -455,6 +479,10 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void removePendingLocationUpdate() {
+        if (locationTimeout != null) {
+            mainHandler.removeCallbacks(locationTimeout);
+            locationTimeout = null;
+        }
         if (pendingLocationListener == null) {
             return;
         }
