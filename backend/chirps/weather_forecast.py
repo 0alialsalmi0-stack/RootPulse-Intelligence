@@ -235,6 +235,7 @@ def _fetch(latitude: float, longitude: float, days: int, session=None, now=None,
     result = _normalize_payload(payload, latitude, longitude, now or datetime.now(timezone.utc))
     result["api_usage_mode"] = access["usage_mode"]
     result["attribution"] = access["attribution"]
+    result["data_license"] = access["data_license"]
     return result
 
 
