@@ -213,8 +213,11 @@ public final class FarmRepository implements AutoCloseable {
         ContentValues values = new ContentValues();
         values.put(FarmDatabaseHelper.COL_OPERATION_ID, operation.getOperationId());
         values.put(FarmDatabaseHelper.COL_OPERATION_FARM_ID, operation.getFarmId());
-        putNullable(values, FarmDatabaseHelper.COL_OPERATION_PLOT_ID,
-                operation.getPlotId());
+        if (operation.getPlotId() == null) {
+            values.putNull(FarmDatabaseHelper.COL_OPERATION_PLOT_ID);
+        } else {
+            values.put(FarmDatabaseHelper.COL_OPERATION_PLOT_ID, operation.getPlotId());
+        }
         values.put(FarmDatabaseHelper.COL_OPERATION_TYPE, operation.getType().name());
         values.put(FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT,
                 operation.getOccurredAtEpochMillis());
