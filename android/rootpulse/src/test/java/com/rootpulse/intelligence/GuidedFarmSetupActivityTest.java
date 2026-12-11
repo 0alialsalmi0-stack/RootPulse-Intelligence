@@ -255,7 +255,9 @@ public class GuidedFarmSetupActivityTest {
                 "مثال: 15.3694").setText("15.3694");
         findEditTextByHint(activity.getWindow().getDecorView(),
                 "مثال: 49.1659").setText("49.1659");
-        findButton(activity.getWindow().getDecorView(), "احفظ المزرعة").performClick();
+        Button save = findButton(activity.getWindow().getDecorView(), "احفظ المزرعة");
+        save.performClick();
+        save.performClick();
 
         FarmRepository verifyRepository =
                 new FarmRepository(RuntimeEnvironment.getApplication());
