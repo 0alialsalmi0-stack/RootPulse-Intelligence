@@ -1,9 +1,17 @@
 from fastapi.testclient import TestClient
 
+import pytest
 import api
 
 
 client = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def configure_test_auth(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
 
 
 def _record(parameter, unit, lower, upper, source_id, context, evidence_class="MEASURED"):
@@ -63,7 +71,6 @@ def _complete_evidence():
 
 
 def test_evidence_sensitivity_endpoint_fuses_all_inputs_and_returns_non_operational_grid(monkeypatch):
-    monkeypatch.setenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", "1")
     response = client.post(
         "/v1/agronomy/evidence/sensitivity",
         json={**_context(), "evidence_records": _complete_evidence()},
