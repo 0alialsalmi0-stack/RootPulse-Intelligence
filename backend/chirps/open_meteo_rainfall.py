@@ -7,6 +7,8 @@ from datetime import date, timedelta
 
 import requests
 
+from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
+
 
 class OpenMeteoError(RuntimeError):
     pass
@@ -41,7 +43,12 @@ def fetch_daily_rainfall(
                 "daily": "precipitation_sum",
                 "timezone": "UTC",
                 "precipitation_unit": "mm"
-            },
+            }
+    params.update(access["params"])
+    try:
+        response = client.get(
+            access["url"],
+            params=params,
             timeout=(15, 45),
             headers={
                 "Accept": "application/json",
@@ -140,6 +147,8 @@ def fetch_daily_rainfall(
             by_date[day.isoformat()]
             for day in expected
         ],
+        "api_usage_mode": access["usage_mode"],
+        "attribution": access["attribution"],
         "provenance_note": (
             "Independent gridded weather reanalysis/model data. "
             "This is not CHIRPS and must never be labelled "
