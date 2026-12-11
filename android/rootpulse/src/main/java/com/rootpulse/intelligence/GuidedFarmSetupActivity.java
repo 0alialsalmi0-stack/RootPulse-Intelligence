@@ -479,8 +479,8 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void acceptLocation(Location location) {
-        if (location == null || !Double.isFinite(location.getLatitude())
-                || !Double.isFinite(location.getLongitude())
+        if (location == null || !isFinite(location.getLatitude())
+                || !isFinite(location.getLongitude())
                 || location.getAccuracy() > 1000f) {
             locationStatus.setText("إشارة الموقع ضعيفة جداً. انتقل إلى مكان مفتوح وحاول مرة أخرى.");
             return;
@@ -678,6 +678,10 @@ public final class GuidedFarmSetupActivity extends Activity {
         return InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_FLAG_DECIMAL
                 | InputType.TYPE_NUMBER_FLAG_SIGNED;
+    }
+
+    private static boolean isFinite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 
     private int dp(int value) {
