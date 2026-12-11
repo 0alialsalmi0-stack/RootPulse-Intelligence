@@ -361,7 +361,11 @@ def fetch_historical_weather(
         "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
         "api_usage_mode": access["usage_mode"],
         "attribution": access["attribution"],
+        "data_license": access["data_license"],
         "publication_delay_days": REANALYSIS_PUBLICATION_DELAY_DAYS,
+        "provider_billing_call_equivalent_estimate": round(
+            interval_days / 14.0 * len(DAILY_VARIABLES) / 10.0, 3
+        ),
         "recency_status": recency_status,
         "provider_units": EXPECTED_UNITS,
         "units": NORMALIZED_UNITS,
