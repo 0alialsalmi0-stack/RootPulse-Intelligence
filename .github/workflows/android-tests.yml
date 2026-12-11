@@ -8,6 +8,7 @@ on:
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/daily-irrigation-advisory-engine
       - feat/android-weather-and-api-health-integration
+      - feat/farmer-guided-onboarding
 
   pull_request:
     branches:
