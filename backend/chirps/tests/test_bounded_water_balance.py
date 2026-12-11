@@ -98,6 +98,27 @@ def test_invalid_or_non_finite_ranges_are_rejected(name, value):
         analyze_bounded_root_zone_balance(ranges)
 
 
+def test_full_ten_parameter_low_mid_high_grid_fits_supported_limit():
+    ranges = parameter_ranges(
+        et0_mm_day=(3.0, 7.0),
+        kc=(0.7, 1.2),
+        p_at_et0_5=(0.3, 0.7),
+        field_capacity=(0.25, 0.35),
+        wilting_point=(0.10, 0.20),
+        effective_root_depth_m=(0.5, 1.0),
+        effective_soil_depth_m=(1.0, 1.5),
+        previous_depletion_mm=(10.0, 50.0),
+        effective_rainfall_mm=(0.0, 5.0),
+        net_irrigation_applied_mm=(0.0, 5.0),
+    )
+
+    result = analyze_bounded_root_zone_balance(ranges)
+
+    assert result["scenario_count"] == 59049
+    assert result["valid_scenario_count"] > 0
+    assert result["operational_recommendation_allowed"] is False
+
+
 def test_scenario_explosion_is_bounded():
     ranges = parameter_ranges(
         et0_mm_day=(1.0, 8.0),
