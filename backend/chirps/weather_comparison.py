@@ -69,6 +69,26 @@ def compare_weather_products(historical_forecast: dict, reanalysis: dict) -> dic
     if reanalysis.get("evidence_class") != "MODEL_ESTIMATE":
         raise WeatherComparisonError("Reanalysis must be labelled MODEL_ESTIMATE.")
 
+    for coordinate in ("requested_latitude", "requested_longitude"):
+        left = historical_forecast.get(coordinate)
+        right = reanalysis.get(coordinate)
+        if left is None or right is None or abs(_number(left, coordinate) - _number(right, coordinate)) > 1e-6:
+            raise WeatherComparisonError("Weather products must refer to the same requested coordinates.")
+    if historical_forecast.get("timezone") != reanalysis.get("timezone"):
+        raise WeatherComparisonError("Weather products must use the same timezone.")
+    for product_name, product in (
+        ("historical_forecast", historical_forecast),
+        ("reanalysis", reanalysis),
+    ):
+        units = product.get("units")
+        if not isinstance(units, dict):
+            raise WeatherComparisonError(f"{product_name}.units is required.")
+        for variable, expected_unit in COMPARABLE_VARIABLES.items():
+            if units.get(variable) != expected_unit:
+                raise WeatherComparisonError(
+                    f"{product_name}.{variable} must use {expected_unit!r}."
+                )
+
     forecast_records = _records_by_date(historical_forecast, "historical_forecast")
     reanalysis_records = _records_by_date(reanalysis, "reanalysis")
     common_dates = sorted(set(forecast_records) & set(reanalysis_records))
