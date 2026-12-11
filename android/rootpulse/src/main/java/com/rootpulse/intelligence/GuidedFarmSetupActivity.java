@@ -824,7 +824,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 output.append((char) ('0' + c - '\u06F0'));
             } else if (c == '\u066B' || c == ',') {
                 output.append('.');
-            } else if (!Character.isWhitespace(c)) {
+            } else if (c != '\u066C' && !Character.isWhitespace(c)) {
                 output.append(c);
             }
         }
