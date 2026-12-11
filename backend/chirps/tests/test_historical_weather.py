@@ -74,6 +74,9 @@ def test_fetches_era5_and_preserves_provenance_missing_values_and_et0_cross_chec
     assert result["evidence_class"] == "MODEL_ESTIMATE"
     assert result["model_id"] == "era5"
     assert result["raw_precipitation_is_effective_rainfall"] is False
+    assert result["provider_units"]["et0_fao_evapotranspiration"] == "mm"
+    assert result["units"]["et0_fao_evapotranspiration"] == "mm/day"
+    assert result["units"]["precipitation_sum"] == "mm/day"
     assert result["records"][0]["et0_fao56_daily_aggregates_mm_day"] is not None
     assert result["records"][0]["et0_comparison_status"] == "DIFFERENCE_REPORTED_NOT_VALIDATION"
     assert result["records"][1]["precipitation_sum"] is None
