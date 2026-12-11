@@ -211,3 +211,141 @@ def test_exposes_pagination_without_following_untrusted_next_link():
     assert result["has_more_results"] is True
     assert result["next_link"] == "https://untrusted.invalid/next"
     assert len(session.calls) == 1
+
+
+@pytest.mark.parametrize("bbox", [
+    [48.0, 14.0, 181.0, 14.1],
+    [48.0, -91.0, 48.1, 14.1],
+    [49.0, 14.0, 48.0, 14.1],
+    [48.0, 15.0, 48.1, 14.0],
+    [48.0, 14.0, 48.1, 14.1, 20.0, 10.0],
+    [48.0, 14.0, float("nan"), 14.1],
+])
+def test_rejects_invalid_wgs84_item_bbox(bbox):
+    item = valid_item()
+    item["bbox"] = bbox
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+
+
+@pytest.mark.parametrize("acquired_at", [
+    "not-a-date",
+    "2025-11-02T07:15:00",
+    "",
+    None,
+])
+def test_rejects_invalid_or_timezone_naive_item_datetime(acquired_at):
+    item = valid_item()
+    item["properties"]["datetime"] = acquired_at
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+
+
+def test_normalizes_item_datetime_to_utc():
+    item = valid_item()
+    item["properties"]["datetime"] = "2025-11-02T10:15:00+03:00"
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    result = search_items(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        session=session,
+    )
+    assert result["items"][0]["acquired_at"] == "2025-11-02T07:15:00Z"
+
+
+def test_rejects_item_outside_requested_datetime_interval():
+    item = valid_item()
+    item["properties"]["datetime"] = "2025-12-02T07:15:00Z"
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError, match="outside the requested"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+
+
+def test_rejects_item_above_requested_cloud_cover_limit():
+    item = valid_item()
+    item["properties"]["eo:cloud_cover"] = 25
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError, match="above the requested"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            cloud_cover_max=20,
+            session=session,
+        )
+
+
+def test_rejects_response_larger_than_requested_limit():
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [valid_item(), valid_item()],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError, match="more STAC items"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            limit=1,
+            session=session,
+        )
+
+
+def test_rejects_invalid_item_geometry_when_present():
+    item = valid_item()
+    item["geometry"] = {
+        "type": "Polygon",
+        "coordinates": [[
+            [181, 14], [182, 14], [182, 15], [181, 15], [181, 14]
+        ]],
+    }
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    with pytest.raises(CopernicusStacError, match="invalid WGS84 geometry"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
