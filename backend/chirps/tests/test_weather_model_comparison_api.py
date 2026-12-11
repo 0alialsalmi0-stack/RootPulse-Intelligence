@@ -22,6 +22,21 @@ def _product(source_id, model_id, dataset, et0):
         "model_id": model_id,
         "dataset": dataset,
         "evidence_class": "MODEL_ESTIMATE",
+        "requested_latitude": 15.3,
+        "requested_longitude": 49.1,
+        "timezone": "Asia/Aden",
+        "units": {
+            "et0_fao_evapotranspiration": "mm/day",
+            "precipitation_sum": "mm/day",
+            "temperature_2m_max": "°C",
+            "temperature_2m_min": "°C",
+            "relative_humidity_2m_mean": "%",
+            "relative_humidity_2m_max": "%",
+            "relative_humidity_2m_min": "%",
+            "wind_speed_10m_mean": "m/s",
+            "wind_speed_10m_max": "m/s",
+            "shortwave_radiation_sum": "MJ/m²/day",
+        },
         "records": [
             {
                 "date": "2026-11-30",
