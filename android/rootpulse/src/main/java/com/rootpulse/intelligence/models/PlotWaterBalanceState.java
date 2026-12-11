@@ -275,6 +275,7 @@ public final class PlotWaterBalanceState {
             JsonElement method = element.getAsJsonObject().get("method");
             JsonElement sourceIds = element.getAsJsonObject().get("source_ids");
             if (method == null || !method.isJsonPrimitive()
+                    || !method.getAsJsonPrimitive().isString()
                     || method.getAsString().trim().isEmpty()
                     || sourceIds == null || !sourceIds.isJsonArray()
                     || sourceIds.getAsJsonArray().size() == 0) {
