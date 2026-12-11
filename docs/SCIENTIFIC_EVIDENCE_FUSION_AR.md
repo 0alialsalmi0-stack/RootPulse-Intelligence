@@ -172,3 +172,17 @@
 - Open-Meteo Historical Weather API: https://open-meteo.com/en/docs/historical-weather-api
 - ERA5 dataset: https://doi.org/10.24381/cds.adbb2d47
 - FAO-56 Penman-Monteith: https://www.fao.org/4/X0490E/x0490e06.htm
+
+
+### بوابة ترخيص مزود الطقس
+
+أضيفت وحدة `open_meteo_access.py` لتمنع الاستخدام الضمني للنطاق المجاني:
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE` يجب أن يحدد صراحةً `NON_COMMERCIAL` أو `COMMERCIAL`.
+- الاستخدام التجاري يتطلب API key على الخادم فقط، والخطة المناسبة؛ Historical/Archive تتطلب Professional أو Enterprise بحسب متطلبات المزود الحالية.
+- لا يرسل المفتاح إلى Android ولا يطبع في سجلات أخطاء HTTP.
+- يضاف إسناد Open-Meteo للبيانات.
+- لا يُختار الوضع غير التجاري إلا بعد التحقق من أن نشاط التطبيق يطابق تعريف المزود لغير التجاري. التطبيق الزراعي الذي يدعم خدمة/منتجاً تجارياً قد يحتاج خطة تجارية حتى لو كان مجانياً للمزارع.
+
+مراجع الترخيص والتسعير:
+- https://open-meteo.com/en/terms
+- https://open-meteo.com/en/pricing
