@@ -15,6 +15,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -310,5 +311,38 @@ public class GuidedFarmSetupActivityTest {
         } finally {
             verifyRepository.close();
         }
+    }
+
+    @Test
+    public void preservesGuidedFormValuesAndCurrentStepAcrossActivityRecreation() {
+        ActivityController<GuidedFarmSetupActivity> controller =
+                Robolectric.buildActivity(GuidedFarmSetupActivity.class).setup();
+        GuidedFarmSetupActivity activity = controller.get();
+
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: مزرعة الوادي").setText("Lifecycle farm");
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 1.5").setText("1.5");
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findSpinner(activity.getWindow().getDecorView()).setSelection(1);
+        findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 15.3694").setText("15.3694");
+        findEditTextByHint(activity.getWindow().getDecorView(),
+                "مثال: 49.1659").setText("49.1659");
+
+        controller.recreate();
+        GuidedFarmSetupActivity restored = controller.get();
+
+        assertNotNull(findText(restored.getWindow().getDecorView(), "الخطوة 3 من 3"));
+        assertEquals("Lifecycle farm",
+                findEditTextByHint(restored.getWindow().getDecorView(),
+                        "مثال: مزرعة الوادي").getText().toString());
+        assertEquals("15.3694",
+                findEditTextByHint(restored.getWindow().getDecorView(),
+                        "مثال: 15.3694").getText().toString());
+        assertEquals("49.1659",
+                findEditTextByHint(restored.getWindow().getDecorView(),
+                        "مثال: 49.1659").getText().toString());
     }
 }
