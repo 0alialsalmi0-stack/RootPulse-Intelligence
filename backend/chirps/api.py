@@ -48,6 +48,8 @@ from reference_catalogs import (
     get_irrigation_reference_catalog,
 )
 from plot_validation import validate_plot_geometry
+from historical_weather import HistoricalWeatherError, fetch_historical_weather
+
 from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
 from bounded_water_balance import (
     BoundedWaterBalanceError,
@@ -1203,6 +1205,88 @@ async def assess_evidence_sensitivity(
             detail={
                 "request_id": request_id,
                 "error": "invalid_evidence_sensitivity_request",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class HistoricalWeatherRequest(BaseModel):
+    """Daily ERA5 reanalysis request for a farm coordinate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90.0, le=90.0)
+    longitude: float = Field(ge=-180.0, le=180.0)
+    start_date: calendar_date
+    end_date: calendar_date
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_historical_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Coordinates must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_historical_interval(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must not be earlier than start_date.")
+        if (self.end_date - self.start_date).days + 1 > 366:
+            raise ValueError("Historical weather interval must not exceed 366 days.")
+        return self
+
+
+@app.post(
+    "/v1/weather/historical",
+    tags=["weather"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_historical_weather_endpoint(
+    payload: HistoricalWeatherRequest,
+    request: Request,
+):
+    """Return ERA5 reanalysis, retaining model provenance and missing data."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            fetch_historical_weather,
+            payload.latitude,
+            payload.longitude,
+            payload.start_date,
+            payload.end_date,
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "ERA5 is gridded reanalysis, not a local weather-station "
+                "measurement. Raw precipitation is not effective rainfall. "
+                "The daily FAO-56 ET0 recalculation is diagnostic only and "
+                "does not constitute independent validation or authorize "
+                "an operational irrigation recommendation."
+            ),
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_historical_weather_request",
+                "detail": str(exc),
+            },
+        ) from exc
+    except HistoricalWeatherError as exc:
+        logger.warning(
+            "Historical weather unavailable request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "historical_weather_provider_unavailable",
                 "detail": str(exc),
             },
         ) from exc
