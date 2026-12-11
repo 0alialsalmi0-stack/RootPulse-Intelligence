@@ -328,6 +328,7 @@ def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
     assert "not CHIRPS" in result["provenance_note"]
     assert result["records"][1]["precipitation_mm"] == pytest.approx(2.4)
     assert session.calls[0][1]["timezone"] == "UTC"
+    assert session.calls[0][1]["models"] == "era5"
 
 
 def test_open_meteo_rejects_inconsistent_arrays():
