@@ -251,6 +251,33 @@ public class PlotWaterBalanceStateRepositoryTest {
     }
 
     @Test
+    public void rejectsPlotOperationAssignedToAnotherFarm() {
+        String plotId = createPlot();
+        FarmProfile otherFarm = FarmProfile.create(
+                "Other farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        farms.insert(otherFarm);
+
+        try {
+            farms.insertOperation(FarmOperation.createForPlot(
+                    otherFarm.getFarmId(),
+                    plotId,
+                    FarmOperation.Type.IRRIGATION,
+                    1765000000000L,
+                    5.0,
+                    FarmOperation.QuantityBasis.MEASURED,
+                    "Flow meter",
+                    "Cross-farm operation must be rejected"
+            ));
+            fail("A plot must not accept an operation from another farm.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("does not belong"));
+        }
+    }
+
+    @Test
     public void migrationFromVersionFiveAddsPlotOperationAndStateTables() {
         SQLiteDatabase legacy = SQLiteDatabase.openOrCreateDatabase(
                 context.getDatabasePath(FarmDatabaseHelper.DATABASE_NAME), null
