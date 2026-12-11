@@ -229,7 +229,9 @@ def _fetch(latitude: float, longitude: float, days: int, session=None, now=None,
         response.raise_for_status()
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise WeatherForecastError(f"Open-Meteo forecast request failed: {exc}") from exc
+        raise WeatherForecastError(
+            f"Open-Meteo forecast request failed ({type(exc).__name__})."
+        ) from exc
     result = _normalize_payload(payload, latitude, longitude, now or datetime.now(timezone.utc))
     result["api_usage_mode"] = access["usage_mode"]
     result["attribution"] = access["attribution"]
