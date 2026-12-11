@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
         indicators.setOrientation(LinearLayout.HORIZONTAL);
         indicators.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         indicators.setWeightSum(3f);
-        indicators.addView(summaryTile("🌤️", "الطقس", "يُحدّث من المصدر"));
+        indicators.addView(summaryTile("🌤️", "الطقس", "حسب الموقع"));
         indicators.addView(summaryTile("🛰️", "الأقمار", "بانتظار تحليل الصور"));
         indicators.addView(summaryTile("🟫", "التربة", "لا توجد قراءة مباشرة"));
         page.addView(indicators);
@@ -245,25 +245,6 @@ public final class MainActivity extends Activity {
                         : "آخر العمليات المسجلة: " + recentOperations.size(),
                 13, COLOR_MUTED, false));
 
-        Button editFarmButton = new Button(this);
-        editFarmButton.setText("تعديل بيانات المزرعة");
-        editFarmButton.setOnClickListener(v -> {
-            Intent intent = new Intent(this, GuidedFarmSetupActivity.class);
-            intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, farm.getFarmId());
-            startActivity(intent);
-        });
-        layout.addView(editFarmButton);
-
-        Button deleteFarmButton = new Button(this);
-        deleteFarmButton.setText("حذف المزرعة");
-        deleteFarmButton.setOnClickListener(v -> confirmDeleteFarm(farm));
-        layout.addView(deleteFarmButton);
-
-        Button operationButton = new Button(this);
-        operationButton.setText("تسجيل عملية أو ملاحظة حقلية");
-        operationButton.setOnClickListener(v -> showOperationTypeChooser(farm));
-        layout.addView(operationButton);
-
         TextView weatherResult = text(
                 farm.getLatitude() == null
                         ? "حدد موقع المزرعة لعرض الطقس المحلي."
@@ -278,7 +259,6 @@ public final class MainActivity extends Activity {
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
-        layout.addView(weatherButton);
         if (farm.getLatitude() != null && farm.getLongitude() != null) {
             weatherButton.post(() -> {
                 if (!isFinishing() && !isDestroyed() && weatherButton.isEnabled()) {
@@ -286,6 +266,11 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+        Button manageButton = new Button(this);
+        manageButton.setText("إدارة المزرعة");
+        manageButton.setOnClickListener(v ->
+                showFarmActions(farm, weatherResult, weatherButton));
+        layout.addView(manageButton);
         return layout;
     }
 
@@ -317,6 +302,43 @@ public final class MainActivity extends Activity {
         tile.addView(text(title, 13, COLOR_PRIMARY, true));
         tile.addView(text(value, 12, COLOR_MUTED, false));
         return tile;
+    }
+
+    private void showFarmActions(
+            FarmProfile farm,
+            TextView weatherResult,
+            Button weatherButton
+    ) {
+        String[] actions = {
+                "تعديل بيانات المزرعة",
+                "تسجيل عملية أو ملاحظة",
+                "تحديث الطقس",
+                "حذف المزرعة"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(farm.getName())
+                .setItems(actions, (dialog, index) -> {
+                    if (index == 0) {
+                        Intent intent = new Intent(this, GuidedFarmSetupActivity.class);
+                        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, farm.getFarmId());
+                        startActivity(intent);
+                    } else if (index == 1) {
+                        showOperationTypeChooser(farm);
+                    } else if (index == 2) {
+                        if (farm.getLatitude() == null || farm.getLongitude() == null) {
+                            new AlertDialog.Builder(this)
+                                    .setMessage("حدد موقع المزرعة أولاً لعرض الطقس المحلي.")
+                                    .setPositiveButton("حسناً", null)
+                                    .show();
+                        } else {
+                            loadFarmWeather(farm, weatherResult, weatherButton);
+                        }
+                    } else if (index == 3) {
+                        confirmDeleteFarm(farm);
+                    }
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private void confirmDeleteFarm(FarmProfile farm) {
