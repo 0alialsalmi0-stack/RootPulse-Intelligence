@@ -10,6 +10,13 @@ from weather_forecast import (
 )
 
 
+
+
+@pytest.fixture(autouse=True)
+def configure_open_meteo_access(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_ACCESS_MODE", "NON_COMMERCIAL")
+
+
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 
