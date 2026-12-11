@@ -75,11 +75,11 @@ public class CropCoefficientResolverTest {
             CropCoefficientResolver.resolve(
                     pendingCrop,
                     null,
-                    CropCoefficientResolver.GrowthStage.INITIAL,
+                    CropCoefficientResolver.GrowthStage.MID,
                     null,
-                    null,
-                    null,
-                    null
+                    3.0,
+                    3.0,
+                    35.0
             );
             fail("Pending reference must not be used operationally.");
         } catch (IllegalArgumentException expected) {
