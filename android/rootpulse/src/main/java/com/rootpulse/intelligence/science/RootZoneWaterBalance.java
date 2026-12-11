@@ -56,6 +56,10 @@ public final class RootZoneWaterBalance {
         public final double totalAvailableWaterMm;
         public final double readilyAvailableWaterMm;
         public final double previousDepletionMm;
+        /**
+         * Depletion before the recommended refill. The caller must subtract
+         * net irrigation actually applied before storing the next-day state.
+         */
         public final double newDepletionMm;
         public final double remainingAvailableWaterMm;
         public final double irrigationTriggerDeficitMm;
