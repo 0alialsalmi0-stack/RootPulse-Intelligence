@@ -29,11 +29,12 @@ public class GuidedFarmSetupActivityTest {
                         .setup()
                         .get();
 
-        assertNotNull(findText(activity.getWindow().getDecorView(), "نبض الجذور"));
+        TextView title = findText(activity.getWindow().getDecorView(), "نبض الجذور");
+        assertNotNull(title);
         assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 1 من 3"));
         assertEquals(
                 View.LAYOUT_DIRECTION_RTL,
-                activity.getWindow().getDecorView().getLayoutDirection()
+                ((View) title.getParent()).getLayoutDirection()
         );
     }
 
