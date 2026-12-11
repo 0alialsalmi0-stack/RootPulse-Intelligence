@@ -26,7 +26,7 @@ PARAMETER_BOUNDS = {
 }
 
 GRID_FRACTIONS = (0.0, 0.5, 1.0)
-MAX_SCENARIOS = 25000
+MAX_SCENARIOS = 60000
 
 
 class BoundedWaterBalanceError(ValueError):
