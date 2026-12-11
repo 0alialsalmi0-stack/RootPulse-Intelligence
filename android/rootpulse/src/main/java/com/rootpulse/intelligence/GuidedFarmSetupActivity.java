@@ -573,9 +573,14 @@ public final class GuidedFarmSetupActivity extends Activity {
         try {
             boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                     == PackageManager.PERMISSION_GRANTED;
-            provider = fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
-            if (!manager.isProviderEnabled(provider)) {
-                provider = manager.getBestProvider(new Criteria(), true);
+            if (fine) {
+                provider = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                        ? LocationManager.GPS_PROVIDER
+                        : manager.getBestProvider(new Criteria(), true);
+            } else {
+                // Approximate-only permission must never fall back to GPS_PROVIDER.
+                provider = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                        ? LocationManager.NETWORK_PROVIDER : null;
             }
             if (provider == null) {
                 locationStatus.setText("شغّل خدمة الموقع في الهاتف ثم حاول مرة أخرى.");
