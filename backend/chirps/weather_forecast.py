@@ -14,6 +14,8 @@ from pathlib import Path
 
 import requests
 
+from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
+
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 CACHE_TTL_SECONDS = 3 * 60 * 60
@@ -202,19 +204,22 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
     }
 
 
-def _fetch(latitude: float, longitude: float, days: int, session=None, now=None):
+def _fetch(latitude: float, longitude: float, days: int, session=None, now=None, access=None):
     http = session or requests.Session()
-    try:
-        response = http.get(
-            FORECAST_URL,
-            params={
+    access = access or resolve_open_meteo_access("forecast")
+    params = {
                 "latitude": latitude,
                 "longitude": longitude,
                 "daily": ",".join(VARIABLES),
                 "forecast_days": days,
                 "timezone": "auto",
                 "wind_speed_unit": "ms",
-            },
+            }
+    params.update(access["params"])
+    try:
+        response = http.get(
+            access["url"],
+            params=params,
             timeout=(10, 30),
             headers={
                 "Accept": "application/json",
@@ -225,7 +230,10 @@ def _fetch(latitude: float, longitude: float, days: int, session=None, now=None)
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
         raise WeatherForecastError(f"Open-Meteo forecast request failed: {exc}") from exc
-    return _normalize_payload(payload, latitude, longitude, now or datetime.now(timezone.utc))
+    result = _normalize_payload(payload, latitude, longitude, now or datetime.now(timezone.utc))
+    result["api_usage_mode"] = access["usage_mode"]
+    result["attribution"] = access["attribution"]
+    return result
 
 
 def get_forecast(
@@ -243,8 +251,13 @@ def get_forecast(
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware.")
 
+    try:
+        access = resolve_open_meteo_access("forecast")
+    except OpenMeteoAccessError as exc:
+        raise WeatherForecastError(str(exc)) from exc
+
     cache = cache or SQLiteForecastCache()
-    key = f"open-meteo:{latitude:.5f}:{longitude:.5f}:{days}"
+    key = f"open-meteo:{access['usage_mode']}:{latitude:.5f}:{longitude:.5f}:{days}"
     cached = cache.get(key)
     cached_time = None
     if cached:
@@ -266,7 +279,7 @@ def get_forecast(
             return result
 
     try:
-        result = _fetch(latitude, longitude, days, session=session, now=now)
+        result = _fetch(latitude, longitude, days, session=session, now=now, access=access)
         cache.put(key, result, now.isoformat())
         result["cache_status"] = "NETWORK"
         result["cache_age_seconds"] = 0
