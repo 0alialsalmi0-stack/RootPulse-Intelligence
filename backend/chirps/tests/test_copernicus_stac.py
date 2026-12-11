@@ -349,3 +349,22 @@ def test_rejects_invalid_item_geometry_when_present():
             "2025-11-30T23:59:59Z",
             session=session,
         )
+
+
+def test_accepts_valid_six_dimensional_wgs84_bbox():
+    item = valid_item()
+    item["bbox"] = [48.0, 14.0, 0.0, 48.1, 14.1, 100.0]
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [item],
+        "links": [],
+    })
+    result = search_items(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        session=session,
+    )
+    assert result["items"][0]["bbox_wgs84"] == [
+        48.0, 14.0, 0.0, 48.1, 14.1, 100.0
+    ]
