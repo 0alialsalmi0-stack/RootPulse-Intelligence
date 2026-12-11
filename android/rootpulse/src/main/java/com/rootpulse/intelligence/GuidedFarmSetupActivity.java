@@ -1,0 +1,643 @@
+package com.rootpulse.intelligence;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.location.Criteria;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
+import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
+import com.rootpulse.intelligence.models.FarmProfile;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Accessible, Arabic-first, three-step farm onboarding.
+ *
+ * The flow asks only for the minimum information needed to create a farm.
+ * Scientific soil and irrigation values are optional and remain unverified.
+ * GPS captures one point only; it does not draw or validate plot boundaries.
+ */
+public final class GuidedFarmSetupActivity extends Activity {
+
+    private static final int COLOR_PRIMARY = Color.rgb(32, 91, 66);
+    private static final int COLOR_TEXT = Color.rgb(35, 45, 39);
+    private static final int COLOR_MUTED = Color.rgb(102, 113, 106);
+    private static final int COLOR_BACKGROUND = Color.rgb(246, 248, 245);
+    private static final int COLOR_ERROR = Color.rgb(170, 35, 35);
+    private static final int REQUEST_LOCATION = 741;
+
+    private final List<String> cropCodes = new ArrayList<>();
+    private FarmRepository repository;
+    private TextToSpeech textToSpeech;
+    private boolean speechReady;
+    private int step = 0;
+
+    private LinearLayout page;
+    private LinearLayout[] stepPanels;
+    private TextView progress;
+    private TextView errorText;
+    private Button nextButton;
+
+    private EditText nameField;
+    private EditText areaField;
+    private Spinner cropSelector;
+    private EditText cultivarField;
+    private EditText plantingDateField;
+    private TextView locationStatus;
+    private EditText soilTypeField;
+    private EditText fieldCapacityField;
+    private EditText wiltingPointField;
+    private EditText soilSourceField;
+    private EditText irrigationMethodField;
+    private EditText flowRateField;
+    private EditText efficiencyField;
+
+    private Double latitude;
+    private Double longitude;
+    private String locationSource = FarmProfile.LOCATION_UNKNOWN;
+    private LocationListener pendingLocationListener;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        repository = new FarmRepository(this);
+        textToSpeech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int languageStatus = textToSpeech.setLanguage(new Locale("ar"));
+                speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA
+                        && languageStatus != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
+        setContentView(createScreen());
+        showStep(0);
+    }
+
+    @Override
+    protected void onDestroy() {
+        removePendingLocationUpdate();
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
+        if (repository != null) {
+            repository.close();
+            repository = null;
+        }
+        super.onDestroy();
+    }
+
+    private View createScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(COLOR_BACKGROUND);
+
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        page.setPadding(dp(20), dp(22), dp(20), dp(30));
+        scroll.addView(page);
+
+        page.addView(text("نبض الجذور", 15, COLOR_PRIMARY, true));
+        page.addView(text("أضف مزرعتك خطوة بخطوة", 27, COLOR_TEXT, true));
+        TextView intro = text(
+                "أجب عن الأسئلة السهلة فقط. لا تحتاج إلى معرفة المصطلحات الزراعية.",
+                17, COLOR_MUTED, false);
+        intro.setPadding(0, dp(8), 0, dp(14));
+        page.addView(intro);
+
+        progress = text("", 16, COLOR_PRIMARY, true);
+        progress.setPadding(0, dp(4), 0, dp(12));
+        page.addView(progress);
+
+        stepPanels = new LinearLayout[]{panel(), panel(), panel()};
+        buildStepOne(stepPanels[0]);
+        buildStepTwo(stepPanels[1]);
+        buildStepThree(stepPanels[2]);
+        for (LinearLayout panel : stepPanels) {
+            page.addView(panel);
+        }
+
+        errorText = text("", 15, COLOR_ERROR, true);
+        errorText.setPadding(0, dp(10), 0, dp(6));
+        page.addView(errorText);
+
+        nextButton = actionButton("التالي", true);
+        nextButton.setOnClickListener(v -> advance());
+        page.addView(nextButton);
+
+        Button back = actionButton("رجوع", false);
+        back.setOnClickListener(v -> {
+            if (step == 0) {
+                finish();
+            } else {
+                showStep(step - 1);
+            }
+        });
+        page.addView(back);
+
+        TextView footer = text(
+                "يمكنك ترك بيانات التربة والري غير المعروفة فارغة. لن نخمنها بدلاً عنك.",
+                13, COLOR_MUTED, false);
+        footer.setPadding(0, dp(16), 0, 0);
+        page.addView(footer);
+        return scroll;
+    }
+
+    private void buildStepOne(LinearLayout panel) {
+        addStepHeading(panel, "١ من ٣ — اسم المزرعة ومساحتها",
+                "مثال: مزرعة الوادي. إذا لم تعرف المساحة بدقة، استخدم أقرب تقدير موثوق لديك.");
+        nameField = addInput(panel, "ما اسم مزرعتك؟", "مثال: مزرعة الوادي");
+        areaField = addInput(panel, "كم مساحة المزرعة بالهكتار؟",
+                "مثال: 1.5", decimalInput());
+        addSpeakButton(panel,
+                "اكتب اسم المزرعة، ثم اكتب مساحتها بالهكتار. يمكنك طلب المساعدة من أحد أفراد الأسرة إذا لم تعرف المساحة.");
+    }
+
+    private void buildStepTwo(LinearLayout panel) {
+        addStepHeading(panel, "٢ من ٣ — ماذا تزرع؟",
+                "اختر المحصول الذي تزرعه في هذه المزرعة.");
+        addCropSelector(panel);
+        cultivarField = addInput(panel, "اسم الصنف (اختياري)",
+                "اتركه فارغاً إذا لم تعرف اسم الصنف.");
+        plantingDateField = addInput(panel, "متى زرعت؟ (اختياري)",
+                "السنة-الشهر-اليوم، مثال 2026-10-15");
+        plantingDateField.setTextDirection(View.TEXT_DIRECTION_LTR);
+        addSpeakButton(panel,
+                "اختر اسم المحصول من القائمة. إذا كنت لا تعرف الصنف أو تاريخ الزراعة، اتركهما فارغين.");
+    }
+
+    private void buildStepThree(LinearLayout panel) {
+        addStepHeading(panel, "٣ من ٣ — أين تقع المزرعة؟",
+                "يمكنك تحديد نقطة داخل المزرعة تلقائياً، أو تخطي هذه الخطوة.");
+        Button locate = actionButton("📍 حدّد موقعي داخل المزرعة", true);
+        locate.setOnClickListener(v -> requestFarmLocation());
+        panel.addView(locate);
+        locationStatus = text(
+                "لم يتم تحديد الموقع. يمكنك المتابعة بدونه.",
+                15, COLOR_MUTED, false);
+        locationStatus.setPadding(0, dp(8), 0, dp(12));
+        panel.addView(locationStatus);
+        TextView locationNote = text(
+                "مهم: هذا يحدد نقطة واحدة للموقع فقط، ولا يرسم حدود الأرض. لا تحفظ هاتفك في مكان بعيد عن المزرعة عند تحديد الموقع.",
+                13, COLOR_MUTED, false);
+        panel.addView(locationNote);
+
+        Button advanced = actionButton("بيانات إضافية (اختيارية لمن يعرفها)", false);
+        advanced.setOnClickListener(v -> {
+            View details = panel.findViewWithTag("advanced-fields");
+            if (details != null) {
+                details.setVisibility(details.getVisibility() == View.VISIBLE
+                        ? View.GONE : View.VISIBLE);
+            }
+        });
+        panel.addView(advanced);
+
+        LinearLayout details = panel();
+        details.setTag("advanced-fields");
+        details.setVisibility(View.GONE);
+        details.addView(text(
+                "لا تدخل أرقاماً من التخمين. اترك الحقول فارغة إذا لم تكن لديك نتائج تحليل أو قياس.",
+                14, COLOR_MUTED, false));
+        soilTypeField = addInput(details, "نوع التربة (إن كنت تعرفه)",
+                "مثال: رملية أو طينية");
+        fieldCapacityField = addInput(details, "السعة الحقلية FC (اختياري)",
+                "قيمة من تحليل التربة", decimalInput());
+        wiltingPointField = addInput(details, "نقطة الذبول WP (اختياري)",
+                "قيمة من تحليل التربة", decimalInput());
+        soilSourceField = addInput(details, "مصدر تحليل التربة",
+                "مثال: تقرير المختبر أو تاريخ القياس");
+        irrigationMethodField = addInput(details, "طريقة الري",
+                "مثال: تنقيط أو غمر أو رش");
+        flowRateField = addInput(details, "تدفق الماء (متر مكعب/ساعة)",
+                "لا تدخل قيمة إلا إذا كانت مقاسة", decimalInput());
+        efficiencyField = addInput(details, "كفاءة الري (%)",
+                "اتركها فارغة إذا لم تكن معروفة", decimalInput());
+        panel.addView(details);
+        addSpeakButton(panel,
+                "اضغط على تحديد موقعي وأنت داخل المزرعة. البيانات الإضافية اختيارية، ولا تكتب قيمة لا تعرف مصدرها.");
+    }
+
+    private void addCropSelector(LinearLayout parent) {
+        parent.addView(text("المحصول", 18, COLOR_TEXT, true));
+        cropSelector = new Spinner(this);
+        cropSelector.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        cropSelector.setMinimumHeight(dp(60));
+
+        List<String> labels = new ArrayList<>();
+        labels.add("🌱 اختر المحصول");
+        cropCodes.clear();
+        cropCodes.add("");
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), HadramoutReferenceDataRepository.CROP_ASSET);
+            List<CropReferenceCatalog.CropReferenceRecord> crops =
+                    new ArrayList<>(catalog.getCrops().values());
+            Collections.sort(crops, Comparator.comparing(
+                    CropReferenceCatalog.CropReferenceRecord::getNameArabic,
+                    Comparator.nullsLast(String::compareToIgnoreCase)));
+            for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
+                labels.add(cropEmoji(crop.getCode()) + " "
+                        + crop.getNameArabic() + " — " + crop.getNameEnglish());
+                cropCodes.add(crop.getCode());
+            }
+        } catch (Exception exception) {
+            cropCodes.clear();
+            cropCodes.add("");
+            labels.clear();
+            labels.add("تعذر تحميل قائمة المحاصيل");
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        cropSelector.setAdapter(adapter);
+        cropSelector.setEnabled(cropCodes.size() > 1);
+        parent.addView(cropSelector);
+        parent.addView(text(
+                "إذا لم تجد المحصول، لا تختر محصولاً مشابهاً؛ أخبر فريق الدعم باسم المحصول.",
+                13, COLOR_MUTED, false));
+    }
+
+    private void addStepHeading(LinearLayout parent, String title, String help) {
+        parent.addView(text(title, 21, COLOR_PRIMARY, true));
+        TextView description = text(help, 17, COLOR_TEXT, false);
+        description.setPadding(0, dp(8), 0, dp(14));
+        parent.addView(description);
+    }
+
+    private void addSpeakButton(LinearLayout parent, String spokenText) {
+        Button speak = actionButton("🔊 استمع إلى الشرح", false);
+        speak.setOnClickListener(v -> speak(spokenText));
+        parent.addView(speak);
+    }
+
+    private void showStep(int selectedStep) {
+        step = selectedStep;
+        for (int i = 0; i < stepPanels.length; i++) {
+            stepPanels[i].setVisibility(i == step ? View.VISIBLE : View.GONE);
+        }
+        progress.setText("الخطوة " + (step + 1) + " من 3");
+        nextButton.setText(step == 2 ? "احفظ المزرعة" : "التالي");
+        errorText.setText("");
+        if (step == 0) {
+            speak("الخطوة الأولى. اكتب اسم المزرعة ومساحتها.");
+        } else if (step == 1) {
+            speak("الخطوة الثانية. اختر المحصول الذي تزرعه.");
+        } else {
+            speak("الخطوة الثالثة. حدد موقع المزرعة إذا أردت، ثم احفظ.");
+        }
+    }
+
+    private void advance() {
+        errorText.setText("");
+        try {
+            if (step == 0) {
+                requiredText(nameField, "اسم المزرعة");
+                requiredNumber(areaField, "المساحة");
+                showStep(1);
+            } else if (step == 1) {
+                selectedCropCode();
+                showStep(2);
+            } else {
+                saveFarm();
+            }
+        } catch (IllegalArgumentException exception) {
+            errorText.setText(exception.getMessage());
+            speak(exception.getMessage());
+        }
+    }
+
+    private void saveFarm() {
+        try {
+            String name = requiredText(nameField, "اسم المزرعة");
+            double area = requiredNumber(areaField, "المساحة");
+            String cropCode = selectedCropCode();
+
+            Double fieldCapacity = optionalNumber(fieldCapacityField, "FC");
+            Double wiltingPoint = optionalNumber(wiltingPointField, "WP");
+            if ((fieldCapacity == null) != (wiltingPoint == null)) {
+                throw new IllegalArgumentException(
+                        "إذا أدخلت بيانات التربة، أدخل القيمتين FC وWP معاً.");
+            }
+            String soilSource = value(soilSourceField);
+            if (fieldCapacity != null && soilSource.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "اكتب مصدر قيم التربة، أو اترك قيم FC وWP فارغة.");
+            }
+            if (fieldCapacity == null) {
+                soilSource = "";
+            }
+
+            Double flowRate = optionalNumber(flowRateField, "تدفق الماء");
+            Double efficiencyPercent = optionalNumber(efficiencyField, "كفاءة الري");
+            Double efficiency = efficiencyPercent == null
+                    ? null : efficiencyPercent / 100.0;
+
+            FarmProfile farm = FarmProfile.create(
+                    name, latitude, longitude, area, cropCode,
+                    value(cultivarField),
+                    normalizeDigits(value(plantingDateField)),
+                    value(soilTypeField),
+                    fieldCapacity, wiltingPoint, soilSource,
+                    value(irrigationMethodField), flowRate, efficiency,
+                    locationSource
+            );
+            repository.insert(farm);
+            Toast.makeText(this, "تم حفظ المزرعة على الهاتف", Toast.LENGTH_LONG).show();
+            speak("تم حفظ المزرعة بنجاح.");
+            setResult(RESULT_OK);
+            finish();
+        } catch (IllegalArgumentException exception) {
+            errorText.setText(exception.getMessage());
+            speak(exception.getMessage());
+        } catch (Exception exception) {
+            errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مرة أخرى.");
+        }
+    }
+
+    private void requestFarmLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            }, REQUEST_LOCATION);
+            return;
+        }
+        acquireFarmLocation();
+    }
+
+    private void acquireFarmLocation() {
+        LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null) {
+            locationStatus.setText("خدمة تحديد الموقع غير متاحة على هذا الجهاز.");
+            return;
+        }
+        String provider = null;
+        try {
+            boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+            provider = fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            if (!manager.isProviderEnabled(provider)) {
+                provider = manager.getBestProvider(new Criteria(), true);
+            }
+            if (provider == null) {
+                locationStatus.setText("شغّل خدمة الموقع في الهاتف ثم حاول مرة أخرى.");
+                return;
+            }
+
+            Location last = manager.getLastKnownLocation(provider);
+            if (last != null
+                    && System.currentTimeMillis() - last.getTime() <= 300000L
+                    && last.getAccuracy() <= 1000f) {
+                acceptLocation(last);
+                return;
+            }
+
+            locationStatus.setText("جارٍ تحديد موقعك... ابقَ داخل المزرعة وانتظر.");
+            removePendingLocationUpdate();
+            pendingLocationListener = new LocationListener() {
+                @Override
+                public void onLocationChanged(Location location) {
+                    acceptLocation(location);
+                    removePendingLocationUpdate();
+                }
+                @Override public void onProviderDisabled(String name) {
+                    locationStatus.setText("تم إيقاف خدمة الموقع. يمكنك المحاولة مرة أخرى.");
+                }
+                @Override public void onProviderEnabled(String name) { }
+                @Override public void onStatusChanged(String name, int status, Bundle extras) { }
+            };
+            manager.requestSingleUpdate(provider, pendingLocationListener, Looper.getMainLooper());
+        } catch (SecurityException exception) {
+            locationStatus.setText("لم يسمح الهاتف بتحديد الموقع. تحقق من إذن الموقع.");
+        } catch (Exception exception) {
+            locationStatus.setText("تعذر تحديد الموقع الآن. يمكنك المتابعة بدونه.");
+        }
+    }
+
+    private void acceptLocation(Location location) {
+        latitude = location.getLatitude();
+        longitude = location.getLongitude();
+        locationSource = FarmProfile.LOCATION_GPS;
+        locationStatus.setText("تم تحديد نقطة داخل المزرعة. دقة الجهاز التقريبية: "
+                + Math.round(location.getAccuracy()) + " متر.");
+        speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
+    }
+
+    private void removePendingLocationUpdate() {
+        if (pendingLocationListener == null) {
+            return;
+        }
+        try {
+            LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (manager != null) {
+                manager.removeUpdates(pendingLocationListener);
+            }
+        } catch (SecurityException ignored) {
+            // Permission may have been revoked while the screen was open.
+        }
+        pendingLocationListener = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_LOCATION) {
+            boolean granted = false;
+            for (int result : grantResults) {
+                granted |= result == PackageManager.PERMISSION_GRANTED;
+            }
+            if (granted) {
+                acquireFarmLocation();
+            } else {
+                locationStatus.setText("لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده.");
+            }
+        }
+    }
+
+    private void speak(String message) {
+        if (message == null || message.trim().isEmpty()) {
+            return;
+        }
+        if (speechReady && textToSpeech != null) {
+            textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rootpulse-guide");
+        } else {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private LinearLayout panel() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        layout.setPadding(dp(16), dp(18), dp(16), dp(18));
+        layout.setBackgroundColor(Color.WHITE);
+        return layout;
+    }
+
+    private EditText addInput(LinearLayout parent, String label, String hint) {
+        return addInput(parent, label, hint, InputType.TYPE_CLASS_TEXT);
+    }
+
+    private EditText addInput(LinearLayout parent, String label, String hint, int inputType) {
+        TextView title = text(label, 17, COLOR_TEXT, true);
+        title.setPadding(0, dp(12), 0, dp(6));
+        parent.addView(title);
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setTextSize(18);
+        field.setMinHeight(dp(58));
+        field.setPadding(dp(14), dp(10), dp(14), dp(10));
+        field.setHint(hint);
+        field.setInputType(inputType);
+        field.setTextDirection(inputType == InputType.TYPE_CLASS_TEXT
+                ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        field.setContentDescription(label + ". " + hint);
+        parent.addView(field);
+        return field;
+    }
+
+    private Button actionButton(String label, boolean primary) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(17);
+        button.setMinHeight(dp(62));
+        button.setAllCaps(false);
+        button.setTextColor(primary ? Color.WHITE : COLOR_PRIMARY);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                primary ? COLOR_PRIMARY : Color.rgb(230, 244, 236)));
+        button.setContentDescription(label);
+        return button;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTextDirection(View.TEXT_DIRECTION_RTL);
+        view.setGravity(Gravity.START);
+        view.setTypeface(android.graphics.Typeface.DEFAULT,
+                bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        return view;
+    }
+
+    private String selectedCropCode() {
+        int position = cropSelector == null ? 0 : cropSelector.getSelectedItemPosition();
+        if (position <= 0 || position >= cropCodes.size()) {
+            throw new IllegalArgumentException("اختر المحصول من القائمة أولاً.");
+        }
+        return cropCodes.get(position);
+    }
+
+    private String cropEmoji(String code) {
+        switch (code) {
+            case "TOMATO": return "🍅";
+            case "ONION": return "🧅";
+            case "DATE_PALM": return "🌴";
+            case "COWPEA": return "🫘";
+            case "CORN":
+            case "MAIZE": return "🌽";
+            case "ALFALFA": return "🌿";
+            case "POTATO": return "🥔";
+            case "CUCUMBER": return "🥒";
+            case "CARROT": return "🥕";
+            default: return "🌱";
+        }
+    }
+
+    private String requiredText(EditText field, String label) {
+        String result = value(field);
+        if (result.isEmpty()) {
+            throw new IllegalArgumentException("أدخل " + label + " من فضلك.");
+        }
+        return result;
+    }
+
+    private double requiredNumber(EditText field, String label) {
+        Double result = optionalNumber(field, label);
+        if (result == null || result <= 0.0) {
+            throw new IllegalArgumentException("أدخل " + label + " أكبر من صفر.");
+        }
+        return result;
+    }
+
+    private Double optionalNumber(EditText field, String label) {
+        String raw = normalizeDigits(value(field));
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            double parsed = Double.parseDouble(raw);
+            if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+                throw new NumberFormatException("not finite");
+            }
+            return parsed;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("قيمة " + label + " غير صحيحة.");
+        }
+    }
+
+    private String value(EditText field) {
+        return field == null || field.getText() == null
+                ? "" : field.getText().toString().trim();
+    }
+
+    private String normalizeDigits(String input) {
+        StringBuilder output = new StringBuilder();
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c >= '\u0660' && c <= '\u0669') {
+                output.append((char) ('0' + c - '\u0660'));
+            } else if (c >= '\u06F0' && c <= '\u06F9') {
+                output.append((char) ('0' + c - '\u06F0'));
+            } else if (c == '\u066B' || c == ',') {
+                output.append('.');
+            } else if (!Character.isWhitespace(c)) {
+                output.append(c);
+            }
+        }
+        return output.toString();
+    }
+
+    private int decimalInput() {
+        return InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}
