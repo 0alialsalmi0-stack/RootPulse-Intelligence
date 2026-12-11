@@ -50,7 +50,8 @@ def _complete_evidence():
         "soil_layer_top_cm": c["soil_layer_top_cm"],
         "soil_layer_bottom_cm": c["soil_layer_bottom_cm"],
     }
-    root = {**crop, "soil_layer_bottom_cm": c["soil_layer_bottom_cm"]}
+    root = {**crop, "soil_layer_top_cm": c["soil_layer_top_cm"],
+            "soil_layer_bottom_cm": c["soil_layer_bottom_cm"]}
     daily = weather
     values = [
         ("et0_mm_day", "mm/day", 5.0, 5.0, "weather-01", weather),
