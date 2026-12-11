@@ -62,9 +62,9 @@ public final class OpenMeteoForecastClient {
 
         if (!isDirectAccessEnabled()) {
             throw new IOException(
-                    "Direct Open-Meteo access is disabled for this build. "
-                            + "Enable it only for a verified non-commercial release; "
-                            + "commercial access must use an authenticated server gateway."
+                    "الاتصال المباشر بمصدر Open-Meteo غير مفعّل في هذه النسخة. "
+                            + "لا تفعّله إلا بعد التحقق من أن استخدام التطبيق غير تجاري. "
+                            + "الاستخدام التجاري يتطلب بوابة خادم موثّقة، ولا يجوز وضع مفتاح المزود داخل التطبيق."
             );
         }
 
