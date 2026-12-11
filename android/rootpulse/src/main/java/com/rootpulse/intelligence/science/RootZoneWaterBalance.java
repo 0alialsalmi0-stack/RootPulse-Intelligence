@@ -57,8 +57,11 @@ public final class RootZoneWaterBalance {
         public final double readilyAvailableWaterMm;
         public final double previousDepletionMm;
         /**
-         * Depletion before the recommended refill. The caller must subtract
-         * net irrigation actually applied before storing the next-day state.
+         * End-of-day depletion after effective rainfall and the actual net
+         * irrigation supplied in Input.netIrrigationMm, but before any
+         * recommended refill is assumed to have been applied. Persist this
+         * value as the next day's starting depletion; never subtract the
+         * recommendation unless a later operation log confirms it was applied.
          */
         public final double newDepletionMm;
         public final double remainingAvailableWaterMm;
