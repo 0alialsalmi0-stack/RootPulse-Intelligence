@@ -35,6 +35,18 @@ public class MainActivityWeatherRefreshTest {
     }
 
     @Test
+    public void weatherSummaryIncludesProviderAndCcByAttributionLinks() {
+        String result = MainActivity.withOpenMeteoAttribution("ملخص الطقس");
+
+        assertTrue(result.contains("Open-Meteo"));
+        assertTrue(result.contains("https://open-meteo.com/"));
+        assertTrue(result.contains("CC BY 4.0"));
+        assertTrue(result.contains("https://creativecommons.org/licenses/by/4.0/"));
+        assertTrue(result.contains("تم تنسيق القيم"));
+        assertTrue(result.contains("ليست قياسات ميدانية"));
+    }
+
+    @Test
     public void rejectsInvalidRefreshKeysWithoutMutatingSchedule() {
         Map<String, Long> attempts = new HashMap<>();
 
