@@ -454,6 +454,10 @@ public final class GuidedFarmSetupActivity extends Activity {
             labels.clear();
             labels.add("تعذر تحميل قائمة المحاصيل");
         }
+        if (editingFarm != null && !cropCodes.contains(editingFarm.getCropCode())) {
+            labels.add("المحصول المسجل سابقًا: " + editingFarm.getCropCode());
+            cropCodes.add(editingFarm.getCropCode());
+        }
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this, android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
