@@ -302,6 +302,7 @@ def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
             "latitude": 14.5,
             "longitude": 49.1,
             "timezone": "GMT",
+            "daily_units": {"precipitation_sum": "mm"},
             "daily": {
                 "time": [
                     "2025-11-01",
@@ -332,6 +333,7 @@ def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
 def test_open_meteo_rejects_inconsistent_arrays():
     session = FakeOpenMeteoSession(
         FakeResponse({
+            "daily_units": {"precipitation_sum": "mm"},
             "daily": {
                 "time": ["2025-11-01"],
                 "precipitation_sum": []
