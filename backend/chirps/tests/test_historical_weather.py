@@ -80,6 +80,8 @@ def test_fetches_era5_and_preserves_provenance_missing_values_and_et0_cross_chec
     assert result["source_id"] == "open_meteo_era5_seamless_reanalysis"
     assert result["evidence_class"] == "MODEL_ESTIMATE"
     assert result["model_id"] == "era5_seamless"
+    assert result["data_license"] == "CC BY 4.0"
+    assert result["provider_billing_call_equivalent_estimate"] > 0
     assert result["raw_precipitation_is_effective_rainfall"] is False
     assert result["provider_units"]["et0_fao_evapotranspiration"] == "mm"
     assert result["units"]["et0_fao_evapotranspiration"] == "mm/day"
