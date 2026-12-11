@@ -1,0 +1,113 @@
+package com.rootpulse.intelligence.data.local;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.RobolectricTestRunner;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+/** Non-destructive migration coverage for intermediate local database versions. */
+@RunWith(RobolectricTestRunner.class)
+public class FarmDatabaseMigrationTest {
+
+    private Context context;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @After
+    public void tearDown() {
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @Test
+    public void upgradesVersionTwoAndPreservesFarmWhileCreatingPlotAndOperationTables() {
+        SQLiteDatabase legacy = openLegacyDatabase();
+        createMinimalFarmTable(legacy);
+        legacy.execSQL("INSERT INTO farm_profiles (farm_id, name) VALUES ('FARM-2', 'Version two farm')");
+        legacy.setVersion(2);
+        legacy.close();
+
+        FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
+        SQLiteDatabase upgraded = helper.getWritableDatabase();
+        try {
+            assertEquals(4, upgraded.getVersion());
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_FARMS));
+            assertTrue(tableExists(upgraded, FarmDatabaseHelper.TABLE_PLOTS));
+            assertTrue(tableExists(upgraded, FarmDatabaseHelper.TABLE_OPERATIONS));
+        } finally {
+            helper.close();
+        }
+    }
+
+    @Test
+    public void upgradesVersionThreeAndPreservesExistingFarmAndPlotRows() {
+        SQLiteDatabase legacy = openLegacyDatabase();
+        createMinimalFarmTable(legacy);
+        legacy.execSQL(
+                "CREATE TABLE farm_plots ("
+                        + "plot_id TEXT PRIMARY KEY NOT NULL, "
+                        + "farm_id TEXT NOT NULL, "
+                        + "FOREIGN KEY (farm_id) REFERENCES farm_profiles(farm_id) "
+                        + "ON DELETE CASCADE)"
+        );
+        legacy.execSQL("INSERT INTO farm_profiles (farm_id, name) VALUES ('FARM-3', 'Version three farm')");
+        legacy.execSQL("INSERT INTO farm_plots (plot_id, farm_id) VALUES ('PLOT-3', 'FARM-3')");
+        legacy.setVersion(3);
+        legacy.close();
+
+        FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
+        SQLiteDatabase upgraded = helper.getWritableDatabase();
+        try {
+            assertEquals(4, upgraded.getVersion());
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_FARMS));
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_PLOTS));
+            assertTrue(tableExists(upgraded, FarmDatabaseHelper.TABLE_OPERATIONS));
+        } finally {
+            helper.close();
+        }
+    }
+
+    private SQLiteDatabase openLegacyDatabase() {
+        return SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath(FarmDatabaseHelper.DATABASE_NAME),
+                null
+        );
+    }
+
+    private static void createMinimalFarmTable(SQLiteDatabase database) {
+        database.execSQL(
+                "CREATE TABLE farm_profiles ("
+                        + "farm_id TEXT PRIMARY KEY NOT NULL, "
+                        + "name TEXT NOT NULL)"
+        );
+    }
+
+    private static int countRows(SQLiteDatabase database, String table) {
+        try (Cursor cursor = database.rawQuery(
+                "SELECT COUNT(*) FROM " + table, null)) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
+    private static boolean tableExists(SQLiteDatabase database, String table) {
+        try (Cursor cursor = database.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                new String[]{table})) {
+            return cursor.moveToFirst();
+        }
+    }
+}
