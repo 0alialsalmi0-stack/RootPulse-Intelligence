@@ -126,6 +126,11 @@ public final class PlotWaterBalanceStateRepository implements AutoCloseable {
                         "Use insertInitialState when the plot has no prior state."
                 );
             }
+            if (latest.isUsableForNextDay()) {
+                throw new IllegalStateException(
+                        "Explicit reinitialization is allowed only after an unusable or conflicted state."
+                );
+            }
             if (state.getStateDateIso().compareTo(latest.getStateDateIso()) <= 0) {
                 throw new IllegalArgumentException(
                         "Reinitialized state date must be later than the previous state."
