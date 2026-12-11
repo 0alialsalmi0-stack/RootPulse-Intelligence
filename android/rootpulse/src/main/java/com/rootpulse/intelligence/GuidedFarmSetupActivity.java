@@ -53,10 +53,12 @@ public final class GuidedFarmSetupActivity extends Activity {
     private static final int COLOR_BACKGROUND = Color.rgb(246, 248, 245);
     private static final int COLOR_ERROR = Color.rgb(170, 35, 35);
     private static final int REQUEST_LOCATION = 741;
+    public static final String EXTRA_FARM_ID = "com.rootpulse.intelligence.EXTRA_FARM_ID";
 
     private final List<String> cropCodes = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private FarmRepository repository;
+    private FarmProfile editingFarm;
     private TextToSpeech textToSpeech;
     private boolean speechReady;
     private int step = 0;
@@ -91,6 +93,16 @@ public final class GuidedFarmSetupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         repository = new FarmRepository(this);
+        String requestedFarmId = getIntent().getStringExtra(EXTRA_FARM_ID);
+        if (requestedFarmId != null && !requestedFarmId.trim().isEmpty()) {
+            editingFarm = repository.getById(requestedFarmId.trim());
+            if (editingFarm == null) {
+                Toast.makeText(this, "المزرعة المطلوبة غير موجودة.", Toast.LENGTH_LONG).show();
+                setResult(RESULT_CANCELED);
+                finish();
+                return;
+            }
+        }
         textToSpeech = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 int languageStatus = textToSpeech.setLanguage(new Locale("ar"));
@@ -99,7 +111,114 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
         });
         setContentView(createScreen());
-        showStep(0);
+        if (savedInstanceState != null) {
+            restoreScreenState(savedInstanceState);
+        } else if (editingFarm != null) {
+            populateExistingFarm();
+        }
+        int initialStep = savedInstanceState == null ? 0
+                : savedInstanceState.getInt("guided_step", 0);
+        showStep(Math.max(0, Math.min(2, initialStep)));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        saveField(outState, "farm_name", nameField);
+        saveField(outState, "farm_area", areaField);
+        saveField(outState, "cultivar", cultivarField);
+        saveField(outState, "planting_date", plantingDateField);
+        saveField(outState, "soil_type", soilTypeField);
+        saveField(outState, "field_capacity", fieldCapacityField);
+        saveField(outState, "wilting_point", wiltingPointField);
+        saveField(outState, "soil_source", soilSourceField);
+        saveField(outState, "irrigation_method", irrigationMethodField);
+        saveField(outState, "flow_rate", flowRateField);
+        saveField(outState, "efficiency", efficiencyField);
+        outState.putInt("guided_step", step);
+        outState.putInt("crop_position",
+                cropSelector == null ? 0 : cropSelector.getSelectedItemPosition());
+        outState.putBoolean("has_latitude", latitude != null);
+        if (latitude != null && longitude != null) {
+            outState.putDouble("latitude", latitude);
+            outState.putDouble("longitude", longitude);
+        }
+        outState.putString("location_source", locationSource);
+    }
+
+    private void saveField(Bundle state, String key, EditText field) {
+        state.putString(key, value(field));
+    }
+
+    private void restoreScreenState(Bundle state) {
+        restoreField(state, "farm_name", nameField);
+        restoreField(state, "farm_area", areaField);
+        restoreField(state, "cultivar", cultivarField);
+        restoreField(state, "planting_date", plantingDateField);
+        restoreField(state, "soil_type", soilTypeField);
+        restoreField(state, "field_capacity", fieldCapacityField);
+        restoreField(state, "wilting_point", wiltingPointField);
+        restoreField(state, "soil_source", soilSourceField);
+        restoreField(state, "irrigation_method", irrigationMethodField);
+        restoreField(state, "flow_rate", flowRateField);
+        restoreField(state, "efficiency", efficiencyField);
+        if (cropSelector != null) {
+            int position = state.getInt("crop_position", 0);
+            if (position >= 0 && position < cropCodes.size()) {
+                cropSelector.setSelection(position);
+            }
+        }
+        if (state.getBoolean("has_latitude", false)) {
+            latitude = state.getDouble("latitude");
+            longitude = state.getDouble("longitude");
+        } else {
+            latitude = null;
+            longitude = null;
+        }
+        locationSource = state.getString("location_source",
+                FarmProfile.LOCATION_UNKNOWN);
+        if (locationStatus != null) {
+            locationStatus.setText(latitude == null
+                    ? "لم يتم تحديد الموقع. يمكنك المتابعة بدونه."
+                    : "تم الاحتفاظ بنقطة الموقع المحفوظة.");
+        }
+    }
+
+    private void restoreField(Bundle state, String key, EditText field) {
+        if (field != null) {
+            field.setText(state.getString(key, ""));
+        }
+    }
+
+    private void populateExistingFarm() {
+        nameField.setText(editingFarm.getName());
+        areaField.setText(Double.toString(editingFarm.getAreaHectares()));
+        cultivarField.setText(editingFarm.getCultivar());
+        plantingDateField.setText(editingFarm.getPlantingDateIso());
+        soilTypeField.setText(editingFarm.getSoilType());
+        fieldCapacityField.setText(editingFarm.getFieldCapacity() == null
+                ? "" : Double.toString(editingFarm.getFieldCapacity()));
+        wiltingPointField.setText(editingFarm.getWiltingPoint() == null
+                ? "" : Double.toString(editingFarm.getWiltingPoint()));
+        soilSourceField.setText(editingFarm.getSoilParameterSource());
+        irrigationMethodField.setText(editingFarm.getIrrigationMethod());
+        flowRateField.setText(editingFarm.getFlowRateM3PerHour() == null
+                ? "" : Double.toString(editingFarm.getFlowRateM3PerHour()));
+        efficiencyField.setText(editingFarm.getApplicationEfficiency() == null
+                ? "" : Double.toString(editingFarm.getApplicationEfficiency() * 100.0));
+        int cropPosition = cropCodes.indexOf(editingFarm.getCropCode());
+        if (cropPosition > 0) {
+            cropSelector.setSelection(cropPosition);
+        }
+        latitude = editingFarm.getLatitude();
+        longitude = editingFarm.getLongitude();
+        locationSource = editingFarm.getLocationSource();
+        if (locationStatus != null) {
+            locationStatus.setText(latitude == null
+                    ? "الموقع غير محدد."
+                    : "تم تحميل نقطة الموقع المحفوظة. اضغط تحديد الموقع لاستبدالها.");
+        }
+        page.getChildAt(1).setVisibility(View.GONE);
     }
 
     @Override
@@ -138,7 +257,9 @@ public final class GuidedFarmSetupActivity extends Activity {
         scroll.addView(page);
 
         page.addView(text("نبض الجذور", 15, COLOR_PRIMARY, true));
-        page.addView(text("أضف مزرعتك خطوة بخطوة", 27, COLOR_TEXT, true));
+        page.addView(text(editingFarm == null
+                ? "أضف مزرعتك خطوة بخطوة" : "تعديل بيانات المزرعة",
+                27, COLOR_TEXT, true));
         TextView intro = text(
                 "أجب عن الأسئلة السهلة فقط. لا تحتاج إلى معرفة المصطلحات الزراعية.",
                 17, COLOR_MUTED, false);
@@ -331,7 +452,9 @@ public final class GuidedFarmSetupActivity extends Activity {
             stepPanels[i].setVisibility(i == step ? View.VISIBLE : View.GONE);
         }
         progress.setText("الخطوة " + (step + 1) + " من 3");
-        nextButton.setText(step == 2 ? "احفظ المزرعة" : "التالي");
+        nextButton.setText(step == 2
+                ? (editingFarm == null ? "احفظ المزرعة" : "احفظ التعديلات")
+                : "التالي");
         errorText.setText("");
         if (step == 0) {
             speak("الخطوة الأولى. اكتب اسم المزرعة ومساحتها.");
@@ -387,18 +510,36 @@ public final class GuidedFarmSetupActivity extends Activity {
             Double efficiency = efficiencyPercent == null
                     ? null : efficiencyPercent / 100.0;
 
-            FarmProfile farm = FarmProfile.create(
-                    name, latitude, longitude, area, cropCode,
-                    value(cultivarField),
-                    normalizeDigits(value(plantingDateField)),
-                    value(soilTypeField),
-                    fieldCapacity, wiltingPoint, soilSource,
-                    value(irrigationMethodField), flowRate, efficiency,
-                    locationSource
-            );
-            repository.insert(farm);
-            Toast.makeText(this, "تم حفظ المزرعة على الهاتف", Toast.LENGTH_LONG).show();
-            speak("تم حفظ المزرعة بنجاح.");
+            FarmProfile farm;
+            if (editingFarm == null) {
+                farm = FarmProfile.create(
+                        name, latitude, longitude, area, cropCode,
+                        value(cultivarField),
+                        normalizeDigits(value(plantingDateField)),
+                        value(soilTypeField),
+                        fieldCapacity, wiltingPoint, soilSource,
+                        value(irrigationMethodField), flowRate, efficiency,
+                        locationSource
+                );
+                repository.insert(farm);
+            } else {
+                farm = new FarmProfile(
+                        editingFarm.getFarmId(), name, latitude, longitude, area, cropCode,
+                        value(cultivarField), normalizeDigits(value(plantingDateField)),
+                        value(soilTypeField), fieldCapacity, wiltingPoint, soilSource,
+                        fieldCapacity == null ? "UNKNOWN" : "USER_ENTERED_UNVERIFIED",
+                        value(irrigationMethodField), flowRate, efficiency,
+                        locationSource, editingFarm.getCreatedAtEpochMillis()
+                );
+                if (repository.update(farm) != 1) {
+                    throw new IllegalStateException("لم يتم تحديث سجل المزرعة.");
+                }
+            }
+            Toast.makeText(this, editingFarm == null
+                    ? "تم حفظ المزرعة على الهاتف" : "تم تحديث بيانات المزرعة",
+                    Toast.LENGTH_LONG).show();
+            speak(editingFarm == null
+                    ? "تم حفظ المزرعة بنجاح." : "تم تحديث المزرعة بنجاح.");
             setResult(RESULT_OK);
             finish();
         } catch (IllegalArgumentException exception) {
@@ -443,10 +584,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             }
 
             Location last = manager.getLastKnownLocation(provider);
-            if (last != null
-                    && System.currentTimeMillis() >= last.getTime()
-                    && System.currentTimeMillis() - last.getTime() <= 300000L
-                    && last.getAccuracy() <= 1000f) {
+            if (isAcceptableLocation(last, 300000L)) {
                 acceptLocation(last);
                 return;
             }
@@ -479,9 +617,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void acceptLocation(Location location) {
-        if (location == null || !isFinite(location.getLatitude())
-                || !isFinite(location.getLongitude())
-                || location.getAccuracy() > 1000f) {
+        if (!isAcceptableLocation(location, 300000L)) {
             locationStatus.setText("إشارة الموقع ضعيفة جداً. انتقل إلى مكان مفتوح وحاول مرة أخرى.");
             return;
         }
@@ -491,6 +627,20 @@ public final class GuidedFarmSetupActivity extends Activity {
         locationStatus.setText("تم تحديد نقطة داخل المزرعة. دقة الجهاز التقريبية: "
                 + Math.round(location.getAccuracy()) + " متر.");
         speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
+    }
+
+    private boolean isAcceptableLocation(Location location, long maximumAgeMillis) {
+        if (location == null || !isFinite(location.getLatitude())
+                || !isFinite(location.getLongitude())
+                || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
+                || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
+                || !location.hasAccuracy() || !isFinite(location.getAccuracy())
+                || location.getAccuracy() < 0f || location.getAccuracy() > 1000f) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        return location.getTime() > 0L && location.getTime() <= now
+                && now - location.getTime() <= maximumAgeMillis;
     }
 
     private void removePendingLocationUpdate() {
