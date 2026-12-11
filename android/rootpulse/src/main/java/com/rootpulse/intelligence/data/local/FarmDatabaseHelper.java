@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 5;
+    public static final int DATABASE_VERSION = 6;
 
     public static final String TABLE_FARMS = "farm_profiles";
     public static final String COL_FARM_ID = "farm_id";
@@ -60,6 +60,27 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_OPERATION_SOURCE = "source_description";
     public static final String COL_OPERATION_NOTES = "notes";
     public static final String COL_OPERATION_CREATED_AT = "created_at_epoch_ms";
+
+    public static final String COL_OPERATION_PLOT_ID = "plot_id";
+
+    public static final String TABLE_PLOT_WATER_BALANCE_STATES = "plot_water_balance_states";
+    public static final String COL_STATE_PLOT_ID = "plot_id";
+    public static final String COL_STATE_DATE = "state_date_iso";
+    public static final String COL_STATE_DEPLETION_MIN = "depletion_min_mm";
+    public static final String COL_STATE_DEPLETION_MAX = "depletion_max_mm";
+    public static final String COL_STATE_TAW_MIN = "taw_min_mm";
+    public static final String COL_STATE_TAW_MAX = "taw_max_mm";
+    public static final String COL_STATE_RAW_MIN = "raw_min_mm";
+    public static final String COL_STATE_RAW_MAX = "raw_max_mm";
+    public static final String COL_STATE_STATUS = "state_status";
+    public static final String COL_STATE_SCENARIO_COUNT = "scenario_count";
+    public static final String COL_STATE_VALID_SCENARIO_COUNT = "valid_scenario_count";
+    public static final String COL_STATE_MODEL_VERSION = "model_version";
+    public static final String COL_STATE_PROVENANCE_JSON = "provenance_json";
+    public static final String COL_STATE_INITIALIZATION_MODE = "initialization_mode";
+    public static final String COL_STATE_INITIALIZATION_REASON = "initialization_reason";
+    public static final String COL_STATE_SEMANTICS = "state_semantics";
+    public static final String COL_STATE_CREATED_AT = "created_at_epoch_ms";
 
     public FarmDatabaseHelper(Context context) {
         super(context.getApplicationContext(), DATABASE_NAME, null, DATABASE_VERSION);
@@ -115,6 +136,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 + TABLE_FARMS + "(" + COL_CROP_CODE + ")");
         createPlotsTable(db);
         createOperationsTable(db);
+        createPlotWaterBalanceStatesTable(db);
     }
 
     private static void createOperationsTable(SQLiteDatabase db) {
@@ -122,6 +144,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 "CREATE TABLE IF NOT EXISTS " + TABLE_OPERATIONS + " ("
                         + COL_OPERATION_ID + " TEXT PRIMARY KEY NOT NULL, "
                         + COL_OPERATION_FARM_ID + " TEXT NOT NULL, "
+                        + COL_OPERATION_PLOT_ID + " TEXT NULL, "
                         + COL_OPERATION_TYPE + " TEXT NOT NULL, "
                         + COL_OPERATION_OCCURRED_AT + " INTEGER NOT NULL, "
                         + COL_OPERATION_WATER_DEPTH_MM + " REAL NULL, "
@@ -153,11 +176,16 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                         + " IN ('MEASURED', 'ESTIMATED') AND "
                         + "length(trim(" + COL_OPERATION_SOURCE + ")) > 0))), "
                         + "FOREIGN KEY (" + COL_OPERATION_FARM_ID + ") REFERENCES "
-                        + TABLE_FARMS + "(" + COL_FARM_ID + ") ON DELETE CASCADE"
+                        + TABLE_FARMS + "(" + COL_FARM_ID + ") ON DELETE CASCADE, "
+                        + "FOREIGN KEY (" + COL_OPERATION_PLOT_ID + ") REFERENCES "
+                        + TABLE_PLOTS + "(" + COL_PLOT_ID + ") ON DELETE CASCADE"
                         + ")"
         );
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_operations_parent_date ON "
                 + TABLE_OPERATIONS + "(" + COL_OPERATION_FARM_ID + ", "
+                + COL_OPERATION_OCCURRED_AT + " DESC)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_operations_plot_date ON "
+                + TABLE_OPERATIONS + "(" + COL_OPERATION_PLOT_ID + ", "
                 + COL_OPERATION_OCCURRED_AT + " DESC)");
     }
 
@@ -202,6 +230,82 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 + "ON " + TABLE_PLOTS + "(" + COL_PLOT_CROP_CODE + ")");
     }
 
+    private static void createPlotWaterBalanceStatesTable(SQLiteDatabase db) {
+        db.execSQL(
+                "CREATE TABLE IF NOT EXISTS " + TABLE_PLOT_WATER_BALANCE_STATES + " ("
+                        + COL_STATE_PLOT_ID + " TEXT NOT NULL, "
+                        + COL_STATE_DATE + " TEXT NOT NULL, "
+                        + COL_STATE_DEPLETION_MIN + " REAL NULL, "
+                        + COL_STATE_DEPLETION_MAX + " REAL NULL, "
+                        + COL_STATE_TAW_MIN + " REAL NULL, "
+                        + COL_STATE_TAW_MAX + " REAL NULL, "
+                        + COL_STATE_RAW_MIN + " REAL NULL, "
+                        + COL_STATE_RAW_MAX + " REAL NULL, "
+                        + COL_STATE_STATUS + " TEXT NOT NULL, "
+                        + COL_STATE_SCENARIO_COUNT + " INTEGER NOT NULL CHECK ("
+                        + COL_STATE_SCENARIO_COUNT + " >= 0), "
+                        + COL_STATE_VALID_SCENARIO_COUNT + " INTEGER NOT NULL CHECK ("
+                        + COL_STATE_VALID_SCENARIO_COUNT + " >= 0 AND "
+                        + COL_STATE_VALID_SCENARIO_COUNT + " <= "
+                        + COL_STATE_SCENARIO_COUNT + "), "
+                        + COL_STATE_MODEL_VERSION + " TEXT NOT NULL, "
+                        + COL_STATE_PROVENANCE_JSON + " TEXT NOT NULL CHECK (length(trim("
+                        + COL_STATE_PROVENANCE_JSON + ")) > 0), "
+                        + COL_STATE_INITIALIZATION_MODE + " TEXT NOT NULL CHECK ("
+                        + COL_STATE_INITIALIZATION_MODE
+                        + " IN ('MEASURED_SENSOR', 'LOCALLY_VALIDATED', "
+                        + "'PHYSICAL_ENVELOPE', 'MODEL_SPINUP', 'PROPAGATED')), "
+                        + COL_STATE_INITIALIZATION_REASON + " TEXT NOT NULL DEFAULT '', "
+                        + COL_STATE_SEMANTICS + " TEXT NOT NULL DEFAULT "
+                        + "'END_OF_DAY_AFTER_ACTUAL_INPUTS_BEFORE_RECOMMENDED_REFILL', "
+                        + COL_STATE_CREATED_AT + " INTEGER NOT NULL CHECK ("
+                        + COL_STATE_CREATED_AT + " > 0), "
+                        + "CHECK (length(trim(" + COL_STATE_DATE + ")) = 10), "
+                        + "CHECK ((" + COL_STATE_DEPLETION_MIN + " IS NULL AND "
+                        + COL_STATE_DEPLETION_MAX + " IS NULL) OR ("
+                        + COL_STATE_DEPLETION_MIN + " IS NOT NULL AND "
+                        + COL_STATE_DEPLETION_MAX + " IS NOT NULL AND "
+                        + COL_STATE_DEPLETION_MIN + " >= 0 AND "
+                        + COL_STATE_DEPLETION_MAX + " >= "
+                        + COL_STATE_DEPLETION_MIN + ")), "
+                        + "CHECK ((" + COL_STATE_TAW_MIN + " IS NULL AND "
+                        + COL_STATE_TAW_MAX + " IS NULL) OR ("
+                        + COL_STATE_TAW_MIN + " IS NOT NULL AND "
+                        + COL_STATE_TAW_MAX + " IS NOT NULL AND "
+                        + COL_STATE_TAW_MIN + " > 0 AND "
+                        + COL_STATE_TAW_MAX + " >= " + COL_STATE_TAW_MIN + ")), "
+                        + "CHECK ((" + COL_STATE_RAW_MIN + " IS NULL AND "
+                        + COL_STATE_RAW_MAX + " IS NULL) OR ("
+                        + COL_STATE_RAW_MIN + " IS NOT NULL AND "
+                        + COL_STATE_RAW_MAX + " IS NOT NULL AND "
+                        + COL_STATE_RAW_MIN + " >= 0 AND "
+                        + COL_STATE_RAW_MAX + " >= " + COL_STATE_RAW_MIN + ")), "
+                        + "CHECK (" + COL_STATE_STATUS
+                        + " IN ('IRRIGATION_TRIGGERED_ACROSS_GRID', "
+                        + "'NO_IRRIGATION_TRIGGER_ACROSS_GRID', "
+                        + "'UNCERTAIN_OR_INCOMPLETE_RANGE', 'INCOMPLETE', 'CONFLICTED')), "
+                        + "CHECK (" + COL_STATE_DEPLETION_MAX + " IS NULL OR "
+                        + COL_STATE_TAW_MAX + " IS NULL OR "
+                        + COL_STATE_DEPLETION_MAX + " <= " + COL_STATE_TAW_MAX + "), "
+                        + "CHECK (" + COL_STATE_RAW_MAX + " IS NULL OR "
+                        + COL_STATE_TAW_MAX + " IS NULL OR "
+                        + COL_STATE_RAW_MAX + " <= " + COL_STATE_TAW_MAX + "), "
+                        + "CHECK (" + COL_STATE_STATUS
+                        + " NOT IN ('IRRIGATION_TRIGGERED_ACROSS_GRID', "
+                        + "'NO_IRRIGATION_TRIGGER_ACROSS_GRID') OR ("
+                        + COL_STATE_DEPLETION_MIN + " IS NOT NULL AND "
+                        + COL_STATE_TAW_MIN + " IS NOT NULL AND "
+                        + COL_STATE_VALID_SCENARIO_COUNT + " > 0)), "
+                        + "PRIMARY KEY (" + COL_STATE_PLOT_ID + ", " + COL_STATE_DATE + "), "
+                        + "FOREIGN KEY (" + COL_STATE_PLOT_ID + ") REFERENCES "
+                        + TABLE_PLOTS + "(" + COL_PLOT_ID + ") ON DELETE CASCADE"
+                        + ")"
+        );
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_plot_water_balance_state_date ON "
+                + TABLE_PLOT_WATER_BALANCE_STATES + "(" + COL_STATE_PLOT_ID + ", "
+                + COL_STATE_DATE + " DESC)");
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) {
@@ -229,7 +333,19 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                     + " ADD COLUMN " + COL_WATER_SOURCE
                     + " TEXT NOT NULL DEFAULT ''");
         }
-        if (newVersion > 5) {
+        if (oldVersion >= 4 && oldVersion < 6) {
+            db.execSQL("ALTER TABLE " + TABLE_OPERATIONS
+                    + " ADD COLUMN " + COL_OPERATION_PLOT_ID
+                    + " TEXT NULL REFERENCES " + TABLE_PLOTS
+                    + "(" + COL_PLOT_ID + ") ON DELETE CASCADE");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_farm_operations_plot_date ON "
+                    + TABLE_OPERATIONS + "(" + COL_OPERATION_PLOT_ID + ", "
+                    + COL_OPERATION_OCCURRED_AT + " DESC)");
+        }
+        if (oldVersion < 6) {
+            createPlotWaterBalanceStatesTable(db);
+        }
+        if (newVersion > 6) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion
