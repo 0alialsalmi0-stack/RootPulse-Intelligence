@@ -1,6 +1,7 @@
 package com.rootpulse.intelligence;
 
 import android.content.Intent;
+import android.location.Location;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -177,5 +178,38 @@ public class GuidedFarmSetupActivityTest {
             }
         }
         return null;
+    }
+
+    @Test
+    public void acceptsOnlyFreshAccurateAndValidLocationFixes() {
+        long now = System.currentTimeMillis();
+        Location valid = new Location("network");
+        valid.setLatitude(15.3);
+        valid.setLongitude(49.1);
+        valid.setAccuracy(80f);
+        valid.setTime(now);
+        assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L));
+
+        Location inaccurate = new Location(valid);
+        inaccurate.setAccuracy(1001f);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(inaccurate, 300000L));
+
+        Location stale = new Location(valid);
+        stale.setTime(now - 360000L);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(stale, 300000L));
+
+        Location future = new Location(valid);
+        future.setTime(now + 60000L);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(future, 300000L));
+
+        Location invalidLatitude = new Location(valid);
+        invalidLatitude.setLatitude(91.0);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(invalidLatitude, 300000L));
+
+        Location withoutAccuracy = new Location("network");
+        withoutAccuracy.setLatitude(15.3);
+        withoutAccuracy.setLongitude(49.1);
+        withoutAccuracy.setTime(now);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(withoutAccuracy, 300000L));
     }
 }
