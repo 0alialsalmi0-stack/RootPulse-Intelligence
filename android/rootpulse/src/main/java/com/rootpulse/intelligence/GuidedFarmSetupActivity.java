@@ -361,9 +361,9 @@ public final class GuidedFarmSetupActivity extends Activity {
                 14, COLOR_MUTED, false));
         soilTypeField = addInput(details, "نوع التربة (إن كنت تعرفه)",
                 "مثال: رملية أو طينية");
-        fieldCapacityField = addInput(details, "السعة الحقلية FC (اختياري)",
+        fieldCapacityField = addInput(details, "السعة الحقلية FC (م³/م³، اختياري)",
                 "قيمة من تحليل التربة", decimalInput());
-        wiltingPointField = addInput(details, "نقطة الذبول WP (اختياري)",
+        wiltingPointField = addInput(details, "نقطة الذبول WP (م³/م³، اختياري)",
                 "قيمة من تحليل التربة", decimalInput());
         soilSourceField = addInput(details, "مصدر تحليل التربة",
                 "مثال: تقرير المختبر أو تاريخ القياس");
