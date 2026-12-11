@@ -244,10 +244,10 @@ async def list_providers():
                 "substitution_allowed": False,
             },
             {
-                "id": "open_meteo_era5_reanalysis",
+                "id": "open_meteo_era5_seamless_reanalysis",
                 "provider": "Open-Meteo / ECMWF",
-                "dataset": "ERA5 historical weather reanalysis",
-                "lineage": "ERA5; fixed model selection; approximately 0.25 degree grid",
+                "dataset": "ERA5-Seamless historical weather reanalysis (ERA5 + ERA5-Land)",
+                "lineage": "ERA5-Seamless; fixed model selection; variable-dependent ERA5/ERA5-Land grids",
                 "role": "historical gridded meteorological evidence and climate context",
                 "evidence_class": "MODEL_ESTIMATE",
                 "not_field_measurement": True,
