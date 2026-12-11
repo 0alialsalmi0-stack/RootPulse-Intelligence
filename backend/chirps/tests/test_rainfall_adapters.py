@@ -16,6 +16,13 @@ from open_meteo_rainfall import (
 )
 
 
+
+
+@pytest.fixture(autouse=True)
+def configure_open_meteo_access(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_ACCESS_MODE", "NON_COMMERCIAL")
+
+
 class FakeResponse:
     def __init__(self, payload, status_code=200):
         self.payload = payload
