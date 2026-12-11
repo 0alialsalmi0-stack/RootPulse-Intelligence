@@ -244,6 +244,16 @@ async def list_providers():
                 "substitution_allowed": False,
             },
             {
+                "id": "open_meteo_era5_reanalysis",
+                "provider": "Open-Meteo / ECMWF",
+                "dataset": "ERA5 historical weather reanalysis",
+                "lineage": "ERA5; fixed model selection; approximately 0.25 degree grid",
+                "role": "historical gridded meteorological evidence and climate context",
+                "evidence_class": "MODEL_ESTIMATE",
+                "not_field_measurement": True,
+                "substitution_allowed": False,
+            },
+            {
                 "id": "chirps_v3_direct_cog",
                 "provider": "Climate Hazards Center",
                 "dataset": "CHIRPS v3 daily final COG",
