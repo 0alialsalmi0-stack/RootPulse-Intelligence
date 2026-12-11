@@ -17,7 +17,7 @@ from fao56_pm import Fao56Et0Error, calculate_fao56_et0_daily
 HISTORICAL_WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
 MAX_INTERVAL_DAYS = 366
 REANALYSIS_PUBLICATION_DELAY_DAYS = 5
-MODEL_ID = "era5"
+MODEL_ID = "era5_seamless"
 
 DAILY_VARIABLES = (
     "temperature_2m_mean",
@@ -332,9 +332,9 @@ def fetch_historical_weather(
     )
 
     return {
-        "source_id": "open_meteo_era5_reanalysis",
+        "source_id": "open_meteo_era5_seamless_reanalysis",
         "provider": "Open-Meteo",
-        "dataset": "ERA5 reanalysis",
+        "dataset": "ERA5-Seamless reanalysis (ERA5 + ERA5-Land)",
         "model_id": MODEL_ID,
         "evidence_class": "MODEL_ESTIMATE",
         "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
@@ -343,7 +343,11 @@ def fetch_historical_weather(
         "grid_cell_latitude": returned_latitude,
         "grid_cell_longitude": returned_longitude,
         "grid_elevation_m": elevation,
-        "spatial_resolution_degrees": 0.25,
+        "spatial_resolution_degrees": None,
+        "spatial_resolution_note": (
+            "ERA5-Seamless combines datasets with different grid resolutions; "
+            "there is no single resolution for all returned variables."
+        ),
         "timezone": timezone_name,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
