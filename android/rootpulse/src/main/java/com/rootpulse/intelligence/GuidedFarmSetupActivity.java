@@ -116,6 +116,19 @@ public final class GuidedFarmSetupActivity extends Activity {
                 return;
             }
         }
+        setContentView(createScreen());
+        if (savedInstanceState != null) {
+            restoreScreenState(savedInstanceState);
+        } else if (editingFarm != null) {
+            populateExistingFarm();
+        }
+        int initialStep = savedInstanceState == null ? 0
+                : savedInstanceState.getInt("guided_step", 0);
+        showStep(Math.max(0, Math.min(2, initialStep)));
+
+        // Initialize speech only after restoring the visible step. TTS may
+        // invoke its callback immediately; it must never announce step one
+        // while the user is resuming a later step.
         textToSpeech = new TextToSpeech(this, status -> {
             TextToSpeech engine = textToSpeech;
             if (status == TextToSpeech.SUCCESS && engine != null
@@ -128,15 +141,6 @@ public final class GuidedFarmSetupActivity extends Activity {
                 }
             }
         });
-        setContentView(createScreen());
-        if (savedInstanceState != null) {
-            restoreScreenState(savedInstanceState);
-        } else if (editingFarm != null) {
-            populateExistingFarm();
-        }
-        int initialStep = savedInstanceState == null ? 0
-                : savedInstanceState.getInt("guided_step", 0);
-        showStep(Math.max(0, Math.min(2, initialStep)));
     }
 
     @Override
