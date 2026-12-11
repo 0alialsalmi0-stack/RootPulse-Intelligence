@@ -51,7 +51,7 @@ public class PlotWaterBalanceStateRepositoryTest {
     private String createPlot() {
         FarmProfile farm = FarmProfile.create(
                 "State test farm", null, null, 1.0, "TOMATO",
-                "", "", "", null, null, "", "", null, null,
+                "", "", "", null, null, "", "", "", null, null,
                 FarmProfile.LOCATION_UNKNOWN
         );
         farms.insert(farm);
@@ -259,7 +259,8 @@ public class PlotWaterBalanceStateRepositoryTest {
         legacy.execSQL("CREATE TABLE farm_plots (plot_id TEXT PRIMARY KEY NOT NULL)");
         legacy.execSQL(
                 "CREATE TABLE farm_operations (operation_id TEXT PRIMARY KEY NOT NULL, "
-                        + "farm_id TEXT NOT NULL)"
+                        + "farm_id TEXT NOT NULL, occurred_at_epoch_ms INTEGER NOT NULL, "
+                        + "created_at_epoch_ms INTEGER NOT NULL)"
         );
         legacy.setVersion(5);
         legacy.close();
