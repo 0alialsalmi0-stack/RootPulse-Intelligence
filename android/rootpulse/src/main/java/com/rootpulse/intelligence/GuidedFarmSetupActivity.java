@@ -10,6 +10,7 @@ import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -638,7 +639,9 @@ public final class GuidedFarmSetupActivity extends Activity {
                 || !isFinite(location.getLongitude())
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
                 || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
-                || !location.hasAccuracy() || !isFinite(location.getAccuracy())
+                || !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? location.hasAccuracy() : location.getAccuracy() > 0f)
+                || !isFinite(location.getAccuracy())
                 || location.getAccuracy() < 0f || location.getAccuracy() > 1000f) {
             return false;
         }
