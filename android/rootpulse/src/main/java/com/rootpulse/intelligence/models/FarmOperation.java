@@ -22,6 +22,7 @@ public final class FarmOperation {
 
     private final String operationId;
     private final String farmId;
+    private final String plotId;
     private final Type type;
     private final long occurredAtEpochMillis;
     private final Double waterDepthMm;
@@ -33,6 +34,7 @@ public final class FarmOperation {
     private FarmOperation(
             String operationId,
             String farmId,
+            String plotId,
             Type type,
             long occurredAtEpochMillis,
             Double waterDepthMm,
@@ -43,6 +45,9 @@ public final class FarmOperation {
     ) {
         requireText(operationId, "Operation ID");
         requireText(farmId, "Farm ID");
+        if (plotId != null && plotId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Plot ID must be non-empty when supplied.");
+        }
         if (type == null || quantityBasis == null) {
             throw new IllegalArgumentException("Operation type and quantity basis are required.");
         }
@@ -100,6 +105,7 @@ public final class FarmOperation {
 
         this.operationId = operationId.trim();
         this.farmId = farmId.trim();
+        this.plotId = plotId == null ? null : plotId.trim();
         this.type = type;
         this.occurredAtEpochMillis = occurredAtEpochMillis;
         this.waterDepthMm = waterDepthMm;
@@ -121,6 +127,31 @@ public final class FarmOperation {
         return new FarmOperation(
                 UUID.randomUUID().toString(),
                 farmId,
+                null,
+                type,
+                occurredAtEpochMillis,
+                waterDepthMm,
+                quantityBasis,
+                sourceDescription,
+                notes,
+                System.currentTimeMillis()
+        );
+    }
+
+    public static FarmOperation createForPlot(
+            String farmId,
+            String plotId,
+            Type type,
+            long occurredAtEpochMillis,
+            Double waterDepthMm,
+            QuantityBasis quantityBasis,
+            String sourceDescription,
+            String notes
+    ) {
+        return new FarmOperation(
+                UUID.randomUUID().toString(),
+                farmId,
+                plotId,
                 type,
                 occurredAtEpochMillis,
                 waterDepthMm,
@@ -143,14 +174,34 @@ public final class FarmOperation {
             long createdAtEpochMillis
     ) {
         return new FarmOperation(
-                operationId, farmId, type, occurredAtEpochMillis,
+                operationId, farmId, null, type, occurredAtEpochMillis,
                 waterDepthMm, quantityBasis, sourceDescription, notes,
                 createdAtEpochMillis
         );
     }
 
     public String getOperationId() { return operationId; }
+    public static FarmOperation restoreForPlot(
+            String operationId,
+            String farmId,
+            String plotId,
+            Type type,
+            long occurredAtEpochMillis,
+            Double waterDepthMm,
+            QuantityBasis quantityBasis,
+            String sourceDescription,
+            String notes,
+            long createdAtEpochMillis
+    ) {
+        return new FarmOperation(
+                operationId, farmId, plotId, type, occurredAtEpochMillis,
+                waterDepthMm, quantityBasis, sourceDescription, notes,
+                createdAtEpochMillis
+        );
+    }
+
     public String getFarmId() { return farmId; }
+    public String getPlotId() { return plotId; }
     public Type getType() { return type; }
     public long getOccurredAtEpochMillis() { return occurredAtEpochMillis; }
     public Double getWaterDepthMm() { return waterDepthMm; }
