@@ -448,7 +448,7 @@ public final class MainActivity extends Activity {
             plotLabels.add(plot.getName());
         }
         TextView plotLabel = text(
-                "القطعة المرتبطة بالسجل (اختياري)",
+                "القطعة المرتبطة بالسجل",
                 13, COLOR_TEXT, true
         );
         form.addView(plotLabel);
@@ -464,7 +464,7 @@ public final class MainActivity extends Activity {
         plotSpinner.setAdapter(plotAdapter);
         form.addView(plotSpinner);
         TextView plotNote = text(
-                "السجلات غير المرتبطة بقطعة لا تُستخدم لتحديث ميزان الماء لأي قطعة.",
+                "لريّ قطعة محددة اخترها هنا. سجلات الري العامة لا تُوزّع على القطع تلقائياً.",
                 11, COLOR_MUTED, false
         );
         form.addView(plotNote);
@@ -526,6 +526,14 @@ public final class MainActivity extends Activity {
                 }
 
                 int selectedPlotIndex = plotSpinner.getSelectedItemPosition();
+                if (type == FarmOperation.Type.IRRIGATION
+                        && !farmPlots.isEmpty()
+                        && selectedPlotIndex == 0) {
+                    throw new IllegalArgumentException(
+                            "اختر القطعة التي تمت ريّها. إذا شمل الري عدة قطع، "
+                                    + "سجّل كمية كل قطعة على حدة حتى لا نوزّع المياه بالتخمين."
+                    );
+                }
                 FarmOperation operation;
                 if (selectedPlotIndex > 0) {
                     PlotProfile selectedPlot = farmPlots.get(selectedPlotIndex - 1);
