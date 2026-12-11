@@ -487,7 +487,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         latitude = location.getLatitude();
         longitude = location.getLongitude();
-        locationSource = FarmProfile.LOCATION_GPS;
+        locationSource = FarmProfile.LOCATION_DEVICE;
         locationStatus.setText("تم تحديد نقطة داخل المزرعة. دقة الجهاز التقريبية: "
                 + Math.round(location.getAccuracy()) + " متر.");
         speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
