@@ -65,8 +65,8 @@ public class CropCoefficientResolverTest {
     @Test
     public void rejectsPendingKcReferenceForOperationalResolution() {
         String pendingCatalog = CATALOG_JSON.replace(
-                "\\"kc_mid\\":{\\"value\\":1.2}",
-                "\\"kc_mid\\":{\\"value\\":1.2,\\"kind\\":\\"PENDING\\"}"
+                "\"kc_mid\":{\"value\":1.2}",
+                "\"kc_mid\":{\"value\":1.2,\"kind\":\"PENDING\"}"
         );
         CropReferenceRecord pendingCrop =
                 CropReferenceCatalog.fromJson(pendingCatalog).findCrop("MAIZE");
@@ -90,8 +90,8 @@ public class CropCoefficientResolverTest {
     @Test
     public void acceptsPublishedFao56KcReference() {
         String validatedCatalog = CATALOG_JSON.replace(
-                "\\"kc_mid\\":{\\"value\\":1.2}",
-                "\\"kc_mid\\":{\\"value\\":1.2,\\"kind\\":\\"FAO56_REV1_2025_TABLE_6_2_STANDARD\\"}"
+                "\"kc_mid\":{\"value\":1.2}",
+                "\"kc_mid\":{\"value\":1.2,\"kind\":\"FAO56_REV1_2025_TABLE_6_2_STANDARD\"}"
         );
         CropReferenceRecord validatedCrop =
                 CropReferenceCatalog.fromJson(validatedCatalog).findCrop("MAIZE");
