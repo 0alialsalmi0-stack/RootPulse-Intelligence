@@ -100,7 +100,7 @@ public final class FarmProfile {
                 && !LOCATION_GPS.equals(cleanLocationSource)
                 && !LOCATION_DEVICE.equals(cleanLocationSource)) {
             throw new IllegalArgumentException(
-                    "Coordinates require MANUAL or GPS location provenance."
+                    "Coordinates require MANUAL, GPS, or DEVICE location provenance."
             );
         }
 
