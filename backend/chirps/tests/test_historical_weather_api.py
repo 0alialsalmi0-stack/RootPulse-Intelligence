@@ -23,7 +23,7 @@ def test_historical_weather_endpoint_returns_model_evidence_without_operational_
         assert start_date == date(2026, 11, 30)
         assert end_date == date(2026, 12, 1)
         return {
-            "source_id": "open_meteo_era5_reanalysis",
+            "source_id": "open_meteo_era5_seamless_reanalysis",
             "evidence_class": "MODEL_ESTIMATE",
             "records": [{"date": "2026-11-30", "et0_fao_evapotranspiration": 4.5}],
             "raw_precipitation_is_effective_rainfall": False,
