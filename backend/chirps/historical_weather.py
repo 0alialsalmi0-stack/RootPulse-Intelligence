@@ -229,7 +229,7 @@ def fetch_historical_weather(
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
         raise HistoricalWeatherError(
-            f"Open-Meteo historical weather request failed: {exc}"
+            f"Open-Meteo historical weather request failed ({type(exc).__name__})."
         ) from exc
 
     if not isinstance(payload, dict) or not isinstance(payload.get("daily"), dict):
