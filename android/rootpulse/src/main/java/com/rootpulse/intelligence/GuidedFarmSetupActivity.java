@@ -633,7 +633,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         speak("تم تحديد موقع المزرعة. تذكر أن هذه نقطة واحدة وليست حدود الأرض.");
     }
 
-    private boolean isAcceptableLocation(Location location, long maximumAgeMillis) {
+    static boolean isAcceptableLocation(Location location, long maximumAgeMillis) {
         if (location == null || !isFinite(location.getLatitude())
                 || !isFinite(location.getLongitude())
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
