@@ -777,6 +777,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             speechToggle.setText(speechEnabled
                     ? "🔊 الشرح الصوتي التلقائي: يعمل"
                     : "🔇 الشرح الصوتي التلقائي: متوقف");
+            speechToggle.setContentDescription(speechToggle.getText());
         }
     }
 
