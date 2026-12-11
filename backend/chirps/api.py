@@ -1324,7 +1324,7 @@ class WeatherModelComparisonRequest(BaseModel):
     def validate_comparison_interval(self):
         if self.end_date < self.start_date:
             raise ValueError("end_date must not be earlier than start_date.")
-        if self.start_date < date(2022, 11, 7):
+        if self.start_date < calendar_date(2022, 11, 7):
             raise ValueError("ECMWF IFS historical forecast archive starts on 2022-11-07.")
         if (self.end_date - self.start_date).days + 1 > 31:
             raise ValueError("Weather comparison interval must not exceed 31 days.")
