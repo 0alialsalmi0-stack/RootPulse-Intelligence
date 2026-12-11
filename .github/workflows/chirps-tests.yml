@@ -81,9 +81,9 @@ jobs:
               "rootDir: backend/chirps",
               "healthCheckPath: /healthz",
               "ROOTPULSE_API_TOKEN",
-    "ROOTPULSE_OPEN_METEO_ACCESS_MODE",
-    "ROOTPULSE_OPEN_METEO_API_KEY",
-    "ROOTPULSE_OPEN_METEO_API_PLAN",
+              "ROOTPULSE_OPEN_METEO_ACCESS_MODE",
+              "ROOTPULSE_OPEN_METEO_API_KEY",
+              "ROOTPULSE_OPEN_METEO_API_PLAN",
               "generateValue: true",
               "uvicorn api:app --host 0.0.0.0 --port $PORT --workers 1",
           ]
