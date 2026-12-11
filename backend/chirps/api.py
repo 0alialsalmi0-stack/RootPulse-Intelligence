@@ -48,6 +48,11 @@ from reference_catalogs import (
     get_irrigation_reference_catalog,
 )
 from plot_validation import validate_plot_geometry
+from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
+from bounded_water_balance import (
+    BoundedWaterBalanceError,
+    analyze_bounded_root_zone_balance,
+)
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -1074,4 +1079,130 @@ async def get_irrigation_catalog():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"error": "irrigation_reference_catalog_unavailable", "detail": str(exc)},
+        ) from exc
+
+
+
+class EvidenceSensitivityRequest(BaseModel):
+    """Context-bound evidence fusion and non-operational water-balance sensitivity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    crop_code: str = Field(min_length=1, max_length=64)
+    growth_stage_code: str = Field(min_length=1, max_length=32)
+    valid_date: calendar_date
+    soil_layer_top_cm: float = Field(ge=0, le=500)
+    soil_layer_bottom_cm: float = Field(gt=0, le=500)
+    evidence_records: list[dict] = Field(min_length=1, max_length=250)
+
+    @field_validator("soil_layer_top_cm", "soil_layer_bottom_cm")
+    @classmethod
+    def validate_finite_soil_depth(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Soil layer depths must be finite.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_soil_layer(self):
+        if self.soil_layer_bottom_cm <= self.soil_layer_top_cm:
+            raise ValueError("soil_layer_bottom_cm must exceed soil_layer_top_cm.")
+        return self
+
+
+@app.post(
+    "/v1/agronomy/evidence/sensitivity",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_evidence_sensitivity(
+    payload: EvidenceSensitivityRequest,
+    request: Request,
+):
+    """Fuse context-matched evidence and run bounded sensitivity only.
+
+    This endpoint never emits an irrigation depth, volume, runtime, or
+    operational instruction. It is an evidence-assessment integration path,
+    not an automatic ingestion service or field-validation attestation.
+    """
+    request_id = get_request_id(request)
+    expected_context = {
+        "farm_id": payload.farm_id.strip(),
+        "crop_code": payload.crop_code.strip(),
+        "growth_stage_code": payload.growth_stage_code.strip(),
+        "valid_date": payload.valid_date.isoformat(),
+        "soil_layer_top_cm": payload.soil_layer_top_cm,
+        "soil_layer_bottom_cm": payload.soil_layer_bottom_cm,
+    }
+    try:
+        fusion = fuse_parameter_ranges(
+            payload.evidence_records,
+            expected_context=expected_context,
+        )
+        required_parameters = (
+            "et0_mm_day",
+            "kc",
+            "p_at_et0_5",
+            "field_capacity",
+            "wilting_point",
+            "effective_root_depth_m",
+            "effective_soil_depth_m",
+            "previous_depletion_mm",
+            "effective_rainfall_mm",
+            "net_irrigation_applied_mm",
+        )
+        missing = [
+            name for name in required_parameters
+            if name not in fusion["parameter_ranges"]
+        ]
+        if fusion["conflicted_parameters"]:
+            return {
+                "request_id": request_id,
+                "assessment_status": "BLOCKED_BY_CONFLICTED_EVIDENCE",
+                "context": expected_context,
+                "evidence_fusion": fusion,
+                "missing_parameters": missing,
+                "sensitivity": None,
+                "operational_recommendation_allowed": False,
+                "instruction": None,
+            }
+        if missing:
+            return {
+                "request_id": request_id,
+                "assessment_status": "EVIDENCE_INCOMPLETE",
+                "context": expected_context,
+                "evidence_fusion": fusion,
+                "missing_parameters": missing,
+                "sensitivity": None,
+                "operational_recommendation_allowed": False,
+                "instruction": None,
+            }
+
+        sensitivity = await run_in_threadpool(
+            analyze_bounded_root_zone_balance,
+            fusion["parameter_ranges"],
+        )
+        return {
+            "request_id": request_id,
+            "assessment_status": "SENSITIVITY_ASSESSED_NON_OPERATIONAL",
+            "context": expected_context,
+            "evidence_fusion": fusion,
+            "missing_parameters": [],
+            "sensitivity": sensitivity,
+            "operational_recommendation_allowed": False,
+            "instruction": None,
+            "scientific_note": (
+                "The output is a deterministic low/mid/high sensitivity grid, "
+                "not a probability or confidence interval. It does not "
+                "authorize irrigation and does not replace local field validation."
+            ),
+        }
+    except (EvidenceFusionError, BoundedWaterBalanceError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_evidence_sensitivity_request",
+                "detail": str(exc),
+            },
         ) from exc
