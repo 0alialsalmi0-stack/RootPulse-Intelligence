@@ -207,7 +207,7 @@ public final class MainActivity extends Activity {
 
         String location = farm.getLatitude() == null
                 ? "الموقع: غير محدد"
-                : "الموقع: " + farm.getLatitude() + ", " + farm.getLongitude();
+                : "تم حفظ نقطة موقع للمزرعة (لا تُعرض الإحداثيات هنا).";
         layout.addView(text(location, 13, COLOR_MUTED, false));
 
         if (farm.getFieldCapacity() != null) {
@@ -250,6 +250,20 @@ public final class MainActivity extends Activity {
             }
         }
 
+        Button editFarmButton = new Button(this);
+        editFarmButton.setText("تعديل بيانات المزرعة");
+        editFarmButton.setOnClickListener(v -> {
+            Intent intent = new Intent(this, GuidedFarmSetupActivity.class);
+            intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, farm.getFarmId());
+            startActivity(intent);
+        });
+        layout.addView(editFarmButton);
+
+        Button deleteFarmButton = new Button(this);
+        deleteFarmButton.setText("حذف المزرعة");
+        deleteFarmButton.setOnClickListener(v -> confirmDeleteFarm(farm));
+        layout.addView(deleteFarmButton);
+
         Button operationButton = new Button(this);
         operationButton.setText("تسجيل عملية أو ملاحظة حقلية");
         operationButton.setOnClickListener(v -> showOperationTypeChooser(farm));
@@ -272,6 +286,30 @@ public final class MainActivity extends Activity {
         layout.addView(weatherButton);
 
         return layout;
+    }
+
+    private void confirmDeleteFarm(FarmProfile farm) {
+        new AlertDialog.Builder(this)
+                .setTitle("حذف المزرعة؟")
+                .setMessage("سيؤدي الحذف إلى إزالة ملف المزرعة وسجل عملياتها المحلي المرتبط بها. لا يمكن التراجع عن ذلك.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حذف نهائي", (dialog, which) -> {
+                    try {
+                        int deleted = farmRepository.delete(farm.getFarmId());
+                        if (deleted == 1) {
+                            refreshFarmList();
+                            Toast.makeText(this, "تم حذف المزرعة وسجلها المحلي.",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, "لم يتم العثور على المزرعة لحذفها.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    } catch (Exception exception) {
+                        Toast.makeText(this, "تعذر حذف المزرعة: " + safeMessage(exception),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
     }
 
     private void showOperationTypeChooser(FarmProfile farm) {
