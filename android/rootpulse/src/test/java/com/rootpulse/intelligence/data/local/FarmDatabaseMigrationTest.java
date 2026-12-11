@@ -82,8 +82,9 @@ public class FarmDatabaseMigrationTest {
     }
 
     private SQLiteDatabase openLegacyDatabase() {
-        return SQLiteDatabase.openOrCreateDatabase(
-                context.getDatabasePath(FarmDatabaseHelper.DATABASE_NAME),
+        return context.openOrCreateDatabase(
+                FarmDatabaseHelper.DATABASE_NAME,
+                Context.MODE_PRIVATE,
                 null
         );
     }
