@@ -260,11 +260,7 @@ public final class MainActivity extends Activity {
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
         if (farm.getLatitude() != null && farm.getLongitude() != null) {
-            weatherButton.post(() -> {
-                if (!isFinishing() && !isDestroyed() && weatherButton.isEnabled()) {
-                    loadFarmWeather(farm, weatherResult, weatherButton);
-                }
-            });
+            loadFarmWeather(farm, weatherResult, weatherButton);
         }
         Button manageButton = new Button(this);
         manageButton.setText("إدارة المزرعة");
