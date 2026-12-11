@@ -70,9 +70,9 @@ def test_fetches_era5_and_preserves_provenance_missing_values_and_et0_cross_chec
         session=session, now=NOW,
     )
 
-    assert result["source_id"] == "open_meteo_era5_reanalysis"
+    assert result["source_id"] == "open_meteo_era5_seamless_reanalysis"
     assert result["evidence_class"] == "MODEL_ESTIMATE"
-    assert result["model_id"] == "era5"
+    assert result["model_id"] == "era5_seamless"
     assert result["raw_precipitation_is_effective_rainfall"] is False
     assert result["provider_units"]["et0_fao_evapotranspiration"] == "mm"
     assert result["units"]["et0_fao_evapotranspiration"] == "mm/day"
@@ -81,7 +81,7 @@ def test_fetches_era5_and_preserves_provenance_missing_values_and_et0_cross_chec
     assert result["records"][0]["et0_comparison_status"] == "DIFFERENCE_REPORTED_NOT_VALIDATION"
     assert result["records"][1]["precipitation_sum"] is None
     assert "precipitation_sum" in result["missing_variables"]
-    assert session.calls[0][1]["params"]["models"] == "era5"
+    assert session.calls[0][1]["params"]["models"] == "era5_seamless"
     assert session.calls[0][1]["params"]["wind_speed_unit"] == "ms"
 
 
