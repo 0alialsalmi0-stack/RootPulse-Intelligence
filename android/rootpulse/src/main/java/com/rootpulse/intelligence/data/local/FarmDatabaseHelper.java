@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 4;
+    public static final int DATABASE_VERSION = 5;
 
     public static final String TABLE_FARMS = "farm_profiles";
     public static final String COL_FARM_ID = "farm_id";
@@ -24,6 +24,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_SOIL_PARAMETER_SOURCE = "soil_parameter_source";
     public static final String COL_SOIL_PARAMETER_QUALITY = "soil_parameter_quality";
     public static final String COL_IRRIGATION_METHOD = "irrigation_method";
+    public static final String COL_WATER_SOURCE = "water_source";
     public static final String COL_FLOW_RATE = "flow_rate_m3_per_hour";
     public static final String COL_APPLICATION_EFFICIENCY = "application_efficiency";
     public static final String COL_LOCATION_SOURCE = "location_source";
@@ -88,6 +89,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                         + COL_SOIL_PARAMETER_SOURCE + " TEXT NOT NULL DEFAULT '', "
                         + COL_SOIL_PARAMETER_QUALITY + " TEXT NOT NULL DEFAULT 'UNKNOWN', "
                         + COL_IRRIGATION_METHOD + " TEXT NULL, "
+                        + COL_WATER_SOURCE + " TEXT NOT NULL DEFAULT '', "
                         + COL_FLOW_RATE + " REAL NULL, "
                         + COL_APPLICATION_EFFICIENCY + " REAL NULL, "
                         + COL_LOCATION_SOURCE + " TEXT NOT NULL, "
@@ -222,7 +224,12 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 4) {
             createOperationsTable(db);
         }
-        if (newVersion > 4) {
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE " + TABLE_FARMS
+                    + " ADD COLUMN " + COL_WATER_SOURCE
+                    + " TEXT NOT NULL DEFAULT ''");
+        }
+        if (newVersion > 5) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion
