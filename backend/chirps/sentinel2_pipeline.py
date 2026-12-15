@@ -154,10 +154,38 @@ def _asset_record(item: dict, key: str) -> dict:
     }
     for candidate in aliases.get(key, (key,)):
         asset = assets.get(candidate)
-        if isinstance(asset, dict) and isinstance(asset.get("href"), str):
-            _safe_asset_url(asset["href"])
-            return asset
-    raise Sentinel2ProcessingError(f"Required Sentinel-2 asset {key} is missing from this STAC item.")
+        if not isinstance(asset, dict):
+            continue
+        primary_href = asset.get("href")
+        if isinstance(primary_href, str):
+            try:
+                _safe_asset_url(primary_href)
+                return asset
+            except Sentinel2ProcessingError:
+                pass
+
+        # CDSE's current STAC catalogue can expose the primary object as an
+        # s3:// URI and publish HTTPS access paths under the STAC alternate
+        # asset extension. Prefer documented HTTPS alternatives while
+        # retaining the primary asset's raster metadata (scale/bands).
+        alternates = asset.get("alternate")
+        if isinstance(alternates, dict):
+            preferred = sorted(
+                alternates.items(),
+                key=lambda pair: (0 if str(pair[0]).lower() in {"odata", "https"} else 1, str(pair[0])),
+            )
+            for _, alternate in preferred:
+                if not isinstance(alternate, dict):
+                    continue
+                alternate_href = alternate.get("href")
+                if not isinstance(alternate_href, str):
+                    continue
+                try:
+                    _safe_asset_url(alternate_href)
+                except Sentinel2ProcessingError:
+                    continue
+                return {**asset, **alternate, "href": alternate_href}
+    raise Sentinel2ProcessingError(f"Required Sentinel-2 asset {key} is missing or has no approved HTTPS access path in this STAC item.")
 
 
 def has_required_sentinel2_assets(item: dict) -> bool:
