@@ -268,7 +268,12 @@ def _reflectance_scale(
 ) -> tuple[float, float]:
     scale = None
     offset = None
-    if isinstance(asset, dict):
+    band_calibration = calibration.get(band_key) if isinstance(calibration, dict) else None
+    if isinstance(band_calibration, dict):
+        # Product metadata is the authoritative source for L2A BOA calibration.
+        scale = band_calibration.get("scale")
+        offset = band_calibration.get("offset")
+    if scale is None and isinstance(asset, dict):
         bands = asset.get("raster:bands")
         if isinstance(bands, list) and bands and isinstance(bands[0], dict):
             scale = bands[0].get("scale")
@@ -280,13 +285,6 @@ def _reflectance_scale(
         scale = dataset.scales[0]
     if offset is None and dataset.offsets and dataset.offsets[0] != 0.0:
         offset = dataset.offsets[0]
-
-    if scale is None and isinstance(calibration, dict):
-        band_calibration = calibration.get(band_key)
-        if isinstance(band_calibration, dict):
-            scale = band_calibration.get("scale")
-            if offset is None:
-                offset = band_calibration.get("offset")
 
     if scale is None:
         raw_config = os.getenv("ROOTPULSE_S2_REFLECTANCE_METADATA_JSON", "").strip()
@@ -446,6 +444,7 @@ def process_sentinel2_item(
                 and _asset_record(item, key)["raster:bands"]
                 and isinstance(_asset_record(item, key)["raster:bands"][0], dict)
                 and _asset_record(item, key)["raster:bands"][0].get("scale") is not None
+                and _asset_record(item, key)["raster:bands"][0].get("offset") is not None
             )
             for key in ("B04", "B08", "B11")
         )
