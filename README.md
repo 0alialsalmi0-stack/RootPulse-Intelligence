@@ -44,7 +44,7 @@ The backend contains separate integrations for:
 - Open-Meteo Historical precipitation.
 - Copernicus Data Space STAC discovery for Sentinel-1 GRD and Sentinel-2 L2A.
 
-The Copernicus integration discovers acquisition metadata. A Sentinel-2 calculator now summarizes NDVI/NDMI only from already calibrated, co-registered reflectance arrays and SCL masks; it does not yet download assets, perform atmospheric calibration, or resample bands. A Sentinel-1 summary accepts only externally processed RTC backscatter with declared Sigma0/Gamma0 calibration and terrain correction; it does not calibrate raw GRD. Neither index nor backscatter is a direct root-zone moisture measurement. Raw precipitation is not effective rainfall.
+The Copernicus integration discovers acquisition metadata. A first Sentinel-2 L2A processing path now discovers a scene, retrieves B04/B08/B11/SCL GeoTIFF assets over allowlisted HTTPS hosts, validates raster metadata and reflectance scale, clips the user-supplied polygon, aligns 20 m bands to the B08 grid, applies SCL screening, and summarizes NDVI/NDMI. It is an initial processing implementation with local GeoTIFF fixture coverage; live CDSE asset-download validation, full time-series processing, visual QA, and field validation remain open. The separate Sentinel-2 index calculator accepts only calibrated, co-registered arrays. A Sentinel-1 summary accepts only externally processed RTC backscatter with declared Sigma0/Gamma0 calibration and terrain correction; it does not calibrate raw GRD. Neither index nor backscatter is a direct root-zone moisture measurement. Raw precipitation is not effective rainfall.
 
 ### Backend API
 
