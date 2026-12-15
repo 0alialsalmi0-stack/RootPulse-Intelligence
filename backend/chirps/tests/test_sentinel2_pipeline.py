@@ -99,7 +99,7 @@ def test_refuses_unscaled_integer_reflectance(tmp_path):
     _write_tif(path, np.full((3, 3), 5000), from_origin(0, 30, 10, 10), dtype="uint16")
     with rasterio.open(path) as src:
         try:
-            pipeline._reflectance_scale(src, None)
+            pipeline._reflectance_scale(src, None, "B04")
         except pipeline.Sentinel2ProcessingError as exc:
             assert "scale metadata" in str(exc)
         else:
