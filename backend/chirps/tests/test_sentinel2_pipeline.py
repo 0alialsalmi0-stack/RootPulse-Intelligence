@@ -106,6 +106,30 @@ def test_refuses_unscaled_integer_reflectance(tmp_path):
             raise AssertionError("Unscaled integer reflectance must be rejected.")
 
 
+def test_float_scale_probe_reads_only_a_bounded_window():
+    class FakeDataset:
+        dtypes = ("float32",)
+        scales = (1.0,)
+        offsets = (0.0,)
+        width = 10000
+        height = 10000
+
+        def __init__(self):
+            self.read_kwargs = None
+
+        def read(self, band, **kwargs):
+            self.read_kwargs = kwargs
+            return np.ma.array([[0.2, 0.4], [0.6, 0.8]], dtype=np.float32)
+
+    dataset = FakeDataset()
+    scale, offset = pipeline._reflectance_scale(dataset, None, "B04")
+    assert scale == 1.0
+    assert offset == 0.0
+    assert "window" in dataset.read_kwargs
+    assert dataset.read_kwargs["window"].width <= 256
+    assert dataset.read_kwargs["window"].height <= 256
+
+
 def test_requires_all_four_processing_assets():
     item = {
         "collection": "sentinel-2-l2a",
