@@ -82,6 +82,24 @@ def main() -> int:
                 for asset in selected.get("assets", {}).values()
                 if isinstance(asset, dict)
             }),
+            "metadata_assets": {
+                key: {
+                    "type": selected.get("assets", {}).get(key, {}).get("type")
+                    if isinstance(selected.get("assets", {}).get(key), dict) else None,
+                    "title": selected.get("assets", {}).get(key, {}).get("title")
+                    if isinstance(selected.get("assets", {}).get(key), dict) else None,
+                    "href_scheme": urlparse(
+                        selected.get("assets", {}).get(key, {}).get("href", "")
+                    ).scheme if isinstance(selected.get("assets", {}).get(key), dict) else None,
+                    "href_path_suffix": Path(urlparse(
+                        selected.get("assets", {}).get(key, {}).get("href", "")
+                    ).path).suffix if isinstance(selected.get("assets", {}).get(key), dict) else None,
+                    "alternate_access_methods": sorted(
+                        (selected.get("assets", {}).get(key, {}).get("alternate") or {}).keys()
+                    ) if isinstance(selected.get("assets", {}).get(key), dict) else [],
+                }
+                for key in ("product_metadata", "granule_metadata", "Product")
+            },
             "reflectance_metadata": {
                 key: {
                     "asset_key": next((
