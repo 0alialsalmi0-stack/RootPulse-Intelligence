@@ -96,6 +96,8 @@ def test_search_sends_geometry_interval_collection_and_cloud_filter():
     assert result["items"][0]["cloud_cover_percent"] == 12.5
     assert result["items"][0]["ground_sample_distance_m"] == 10
     assert result["items"][0]["asset_keys"] == ["B04", "B08"]
+    assert result["items"][0]["assets"]["B04"]["href"] == "https://example.invalid/red.tif"
+    assert result["items"][0]["assets"]["B04"]["type"] is None
     assert result["items"][0]["item_url"] == "https://example.invalid/item.json"
     assert result["has_more_results"] is False
 
