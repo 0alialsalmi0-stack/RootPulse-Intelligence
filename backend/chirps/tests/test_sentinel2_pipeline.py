@@ -174,3 +174,52 @@ def test_accepts_standard_stac_common_name_asset_aliases():
         }
     }
     assert pipeline.has_required_sentinel2_assets(item) is True
+
+
+
+def test_parses_authoritative_l2a_product_calibration_xml():
+    xml = b"""<?xml version="1.0"?>
+    <n1:Level-2A_User_Product xmlns:n1="urn:test">
+      <n1:General_Info>
+        <n1:Product_Image_Characteristics>
+          <n1:QUANTIFICATION_VALUE>10000</n1:QUANTIFICATION_VALUE>
+          <n1:BOA_ADD_OFFSET_VALUES_LIST>
+            <n1:BOA_ADD_OFFSET band_id="3">-1000</n1:BOA_ADD_OFFSET>
+            <n1:BOA_ADD_OFFSET band_id="7">-1000</n1:BOA_ADD_OFFSET>
+            <n1:BOA_ADD_OFFSET band_id="11">-1000</n1:BOA_ADD_OFFSET>
+          </n1:BOA_ADD_OFFSET_VALUES_LIST>
+        </n1:Product_Image_Characteristics>
+      </n1:General_Info>
+    </n1:Level-2A_User_Product>"""
+    calibration = pipeline.parse_l2a_reflectance_calibration(xml)
+    assert calibration["quantification_value"] == 10000
+    assert calibration["bands"]["B04"]["scale"] == pytest.approx(0.0001)
+    assert calibration["bands"]["B08"]["offset"] == pytest.approx(-0.1)
+    assert calibration["bands"]["B11"]["band_id"] == 11
+    # DN=5000 with the product-defined -1000 offset becomes 0.4 reflectance.
+    dn = 5000
+    assert dn * calibration["bands"]["B08"]["scale"] + calibration["bands"]["B08"]["offset"] == pytest.approx(0.4)
+
+
+def test_refuses_product_calibration_when_required_band_offset_is_missing():
+    xml = b"""<Level-2A_User_Product>
+      <General_Info><Product_Image_Characteristics>
+        <QUANTIFICATION_VALUE>10000</QUANTIFICATION_VALUE>
+        <BOA_ADD_OFFSET_VALUES_LIST>
+          <BOA_ADD_OFFSET band_id="3">-1000</BOA_ADD_OFFSET>
+          <BOA_ADD_OFFSET band_id="7">-1000</BOA_ADD_OFFSET>
+        </BOA_ADD_OFFSET_VALUES_LIST>
+      </Product_Image_Characteristics></General_Info>
+    </Level-2A_User_Product>"""
+    with pytest.raises(pipeline.Sentinel2ProcessingError, match="B11"):
+        pipeline.parse_l2a_reflectance_calibration(xml)
+
+
+def test_reflectance_calibration_is_used_when_raster_has_no_scale(tmp_path):
+    path = tmp_path / "uncalibrated.tif"
+    _write_tif(path, np.full((2, 2), 5000), from_origin(0, 20, 10, 10), dtype="uint16")
+    calibration = {"B08": {"scale": 0.0001, "offset": -0.1}}
+    with rasterio.open(path) as src:
+        scale, offset = pipeline._reflectance_scale(src, None, "B08", calibration)
+    assert scale == pytest.approx(0.0001)
+    assert offset == pytest.approx(-0.1)
