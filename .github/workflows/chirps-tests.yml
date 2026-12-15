@@ -7,6 +7,7 @@ on:
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/daily-irrigation-advisory-engine
       - feat/farmer-guided-onboarding
+      - feat/sentinel2-processing-pipeline
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
