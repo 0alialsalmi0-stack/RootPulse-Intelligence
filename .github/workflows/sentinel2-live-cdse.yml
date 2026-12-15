@@ -1,6 +1,11 @@
 name: RootPulse Sentinel-2 Live CDSE Validation
 
 on:
+  push:
+    branches:
+      - feat/sentinel2-processing-pipeline
+    paths:
+      - .github/workflows/sentinel2-live-cdse.yml
   workflow_dispatch:
     inputs:
       start_datetime:
