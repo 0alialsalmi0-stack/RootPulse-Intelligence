@@ -38,7 +38,7 @@ public class PlotGeometryTest {
     @Test public void rejectsTooFewPointsAndTinyArea() {
         try {
             PlotGeometry.areaHectares(Arrays.asList(
-                    new GeoPoint(15,48),new GeoPoint(15,48.00001),new GeoPoint(15.00001,48)));
+                    new GeoPoint(15.0,48.0),new GeoPoint(15.0,48.00001),new GeoPoint(15.00001,48.0)));
             fail("Expected tiny polygon to be rejected.");
         } catch(IllegalArgumentException expected) { }
     }
