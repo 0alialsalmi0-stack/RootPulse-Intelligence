@@ -179,6 +179,10 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
             raise Sentinel2ProcessingError("Each Sentinel-2 band asset must contain exactly one band.")
         if source.crs is None:
             raise Sentinel2ProcessingError("Sentinel-2 band is missing its coordinate reference system.")
+        if source.driver != "GTiff":
+            raise Sentinel2ProcessingError("Sentinel-2 asset must be a GeoTIFF raster.")
+        if target_crs is None and (not source.crs.is_projected or source.crs.linear_units.lower() not in ("metre", "meter")):
+            raise Sentinel2ProcessingError("B08 reference grid must use a projected metre-based CRS.")
         if source.width < 1 or source.height < 1:
             raise Sentinel2ProcessingError("Sentinel-2 band has invalid raster dimensions.")
         if is_scl:
@@ -192,7 +196,7 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
                 clipped, transform = mask(source, [source_geometry], crop=True, filled=False)
             except ValueError as exc:
                 raise Sentinel2ProcessingError("AOI does not overlap the B08 Sentinel-2 raster.") from exc
-            values = np.asarray(clipped[0].filled(np.nan), dtype=np.float32)
+            values = np.asarray(clipped[0].astype(np.float32).filled(np.nan), dtype=np.float32)
             values = values * scale + offset
             return values, source.crs, transform
 
