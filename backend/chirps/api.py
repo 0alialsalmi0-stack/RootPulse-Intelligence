@@ -486,6 +486,11 @@ from copernicus_stac import (
     search_items as search_copernicus_items,
 )
 
+from sentinel2_pipeline import (
+    Sentinel2ProcessingError,
+    process_sentinel2_item,
+)
+
 
 class EarthObservationSearchRequest(BaseModel):
     """Validated request for satellite acquisition discovery."""
@@ -540,6 +545,135 @@ async def search_earth_observation(
     except CopernicusStacError as exc:
         logger.warning(
             "Copernicus STAC failure request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "copernicus_catalogue_unavailable",
+                "detail": "Copernicus STAC did not return valid catalogue metadata.",
+            },
+        ) from exc
+
+
+class Sentinel2ProcessRequest(BaseModel):
+    """Process one best-quality Sentinel-2 L2A scene for a user-drawn AOI."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    intersects: dict
+    start_datetime: str = Field(min_length=20, max_length=40)
+    end_datetime: str = Field(min_length=20, max_length=40)
+    cloud_cover_max: float = Field(default=30, ge=0, le=100)
+    minimum_valid_pixels: int = Field(default=25, ge=1, le=100000)
+
+
+@app.post(
+    "/v1/earth-observation/sentinel-2/process",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def process_sentinel2_scene(
+    payload: Sentinel2ProcessRequest,
+    request: Request,
+):
+    """Discover, download, co-register, mask and summarize one Sentinel-2 L2A scene.
+
+    The caller must supply a real farm/plot Polygon or MultiPolygon. A GPS
+    point is not accepted as a parcel boundary. The response is a spectral
+    summary only and never authorizes irrigation or diagnoses crop disease.
+    """
+    request_id = get_request_id(request)
+    try:
+        catalogue = await run_in_threadpool(
+            search_copernicus_items,
+            payload.intersects,
+            payload.start_datetime,
+            payload.end_datetime,
+            "sentinel-2-l2a",
+            50,
+            payload.cloud_cover_max,
+        )
+        required = {"B04", "B08", "B11", "SCL"}
+        candidates = [
+            item for item in catalogue["items"]
+            if required.issubset(set(item.get("asset_keys", [])))
+            and all(
+                isinstance(item.get("assets", {}).get(key), dict)
+                and isinstance(item["assets"][key].get("href"), str)
+                for key in required
+            )
+            and item.get("cloud_cover_percent") is not None
+        ]
+        if not candidates:
+            return {
+                "request_id": request_id,
+                "source_id": "copernicus_sentinel_2_l2a",
+                "status": "NO_PROCESSABLE_SCENE",
+                "catalogue_items_found": catalogue["returned_items"],
+                "operational_recommendation_allowed": False,
+                "instruction": None,
+                "detail": "No scene in the requested interval contains all required assets and valid scene cloud metadata.",
+            }
+
+        candidates.sort(
+            key=lambda item: (
+                item["cloud_cover_percent"],
+                item["acquired_at"],
+            ),
+            reverse=False,
+        )
+        # Prefer the lowest scene-level cloud percentage; among ties prefer
+        # the newest acquisition.
+        best_cloud = candidates[0]["cloud_cover_percent"]
+        best = max(
+            (item for item in candidates if item["cloud_cover_percent"] == best_cloud),
+            key=lambda item: item["acquired_at"],
+        )
+        result = await run_in_threadpool(
+            process_sentinel2_item,
+            best,
+            payload.intersects,
+            payload.minimum_valid_pixels,
+        )
+        return {
+            "request_id": request_id,
+            "source_id": "copernicus_sentinel_2_l2a",
+            "catalogue_url": catalogue["catalogue_url"],
+            "scene_selection": {
+                "policy": "lowest_scene_level_cloud_cover_then_newest_acquisition",
+                "candidate_count": len(candidates),
+                "scene_cloud_cover_percent": best["cloud_cover_percent"],
+            },
+            "data": result,
+            "operational_recommendation_allowed": False,
+            "instruction": None,
+            "scientific_note": (
+                "NDVI and NDMI are screened surface spectral indicators. "
+                "They are not root-zone soil-moisture measurements, crop-disease "
+                "diagnoses, or irrigation instructions. A single scene is not "
+                "a validated time series or field calibration."
+            ),
+        }
+    except (ValueError, Sentinel2ProcessingError) as exc:
+        logger.warning(
+            "Sentinel-2 processing rejected request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "sentinel_2_processing_rejected",
+                "detail": str(exc),
+            },
+        ) from exc
+    except CopernicusStacError as exc:
+        logger.warning(
+            "Sentinel-2 catalogue unavailable request_id=%s error=%s",
             request_id,
             str(exc),
         )
