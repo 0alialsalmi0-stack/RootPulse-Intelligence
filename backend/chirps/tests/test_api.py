@@ -517,3 +517,105 @@ def test_chirps_v3_endpoint_rejects_extra_fields():
         },
     )
     assert response.status_code == 422
+
+
+
+def test_sentinel2_processing_endpoint_selects_best_scene_and_blocks_advice(monkeypatch):
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.1, 14.5], [49.11, 14.5], [49.11, 14.51],
+            [49.1, 14.51], [49.1, 14.5],
+        ]],
+    }
+    scenes = [
+        {
+            "item_id": "S2_OLDER_CLOUDIER",
+            "acquired_at": "2025-11-02T07:00:00Z",
+            "cloud_cover_percent": 8.0,
+        },
+        {
+            "item_id": "S2_NEWER_CLEARER",
+            "acquired_at": "2025-11-09T07:00:00Z",
+            "cloud_cover_percent": 2.0,
+        },
+        {
+            "item_id": "S2_NEWEST_SAME_CLOUD",
+            "acquired_at": "2025-11-16T07:00:00Z",
+            "cloud_cover_percent": 2.0,
+        },
+    ]
+    monkeypatch.setattr(
+        api, "search_copernicus_items",
+        lambda *args: {
+            "catalogue_url": "https://stac.dataspace.copernicus.eu/v1/search",
+            "returned_items": len(scenes),
+            "items": scenes,
+        },
+    )
+    monkeypatch.setattr(api, "has_required_sentinel2_assets", lambda item: True)
+    processed = {}
+
+    def fake_process(item, intersects, minimum_valid_pixels):
+        processed["item_id"] = item["item_id"]
+        processed["minimum_valid_pixels"] = minimum_valid_pixels
+        assert intersects == geometry
+        return {
+            "status": "USABLE_SURFACE_INDICATORS",
+            "ndvi_median": 0.5,
+            "ndmi_median": 0.2,
+            "root_zone_soil_moisture_estimated": False,
+        }
+
+    monkeypatch.setattr(api, "process_sentinel2_item", fake_process)
+    response = client.post(
+        "/v1/earth-observation/sentinel-2/process",
+        json={
+            "intersects": geometry,
+            "start_datetime": "2025-11-01T00:00:00Z",
+            "end_datetime": "2025-11-30T23:59:59Z",
+            "cloud_cover_max": 30,
+            "minimum_valid_pixels": 40,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert processed == {
+        "item_id": "S2_NEWEST_SAME_CLOUD",
+        "minimum_valid_pixels": 40,
+    }
+    assert body["data"]["ndvi_median"] == 0.5
+    assert body["operational_recommendation_allowed"] is False
+    assert body["instruction"] is None
+    assert body["scene_selection"]["candidate_count"] == 3
+
+
+def test_sentinel2_processing_endpoint_returns_no_scene_without_download(monkeypatch):
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.1, 14.5], [49.11, 14.5], [49.11, 14.51],
+            [49.1, 14.51], [49.1, 14.5],
+        ]],
+    }
+    monkeypatch.setattr(
+        api, "search_copernicus_items",
+        lambda *args: {"catalogue_url": "https://stac.dataspace.copernicus.eu/v1/search",
+                       "returned_items": 1, "items": [{}]},
+    )
+    monkeypatch.setattr(api, "has_required_sentinel2_assets", lambda item: False)
+    monkeypatch.setattr(
+        api, "process_sentinel2_item",
+        lambda *args: (_ for _ in ()).throw(AssertionError("download must not run")),
+    )
+    response = client.post(
+        "/v1/earth-observation/sentinel-2/process",
+        json={
+            "intersects": geometry,
+            "start_datetime": "2025-11-01T00:00:00Z",
+            "end_datetime": "2025-11-30T23:59:59Z",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "NO_PROCESSABLE_SCENE"
+    assert response.json()["instruction"] is None
