@@ -19,7 +19,7 @@ import rasterio
 import requests
 from rasterio.enums import Resampling
 from rasterio.mask import mask
-from rasterio.warp import reproject
+from rasterio.warp import reproject, transform_geom
 from shapely.geometry import shape, mapping
 
 
@@ -187,8 +187,9 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
             scale, offset = _reflectance_scale(source, asset)
 
         if target_crs is None:
+            source_geometry = transform_geom("EPSG:4326", source.crs, geometry)
             try:
-                clipped, transform = mask(source, [geometry], crop=True, filled=False)
+                clipped, transform = mask(source, [source_geometry], crop=True, filled=False)
             except ValueError as exc:
                 raise Sentinel2ProcessingError("AOI does not overlap the B08 Sentinel-2 raster.") from exc
             values = np.asarray(clipped[0].filled(np.nan), dtype=np.float32)
@@ -250,7 +251,9 @@ def process_sentinel2_item(
             sizes[key] = _download_asset(href, path, token, http)
             paths[key] = path
 
-        nir, target_crs, target_transform = _read_clipped_band(paths["B08"], mapping(aoi))
+        nir, target_crs, target_transform = _read_clipped_band(
+            paths["B08"], mapping(aoi), asset=assets.get("B08")
+        )
         target_shape = nir.shape
         red, _, _ = _read_clipped_band(
             paths["B04"], mapping(aoi), target_crs, target_transform, target_shape,
