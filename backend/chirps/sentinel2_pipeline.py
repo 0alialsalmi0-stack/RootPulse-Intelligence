@@ -7,6 +7,7 @@ NDVI/NDMI as root-zone soil moisture or emits irrigation instructions.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import tempfile
@@ -152,7 +153,11 @@ def _asset_href(item: dict, key: str) -> str:
     raise Sentinel2ProcessingError(f"Required Sentinel-2 asset {key} is missing from this STAC item.")
 
 
-def _reflectance_scale(dataset: rasterio.io.DatasetReader, asset: dict | None) -> tuple[float, float]:
+def _reflectance_scale(
+    dataset: rasterio.io.DatasetReader,
+    asset: dict | None,
+    band_key: str,
+) -> tuple[float, float]:
     scale = None
     offset = None
     if isinstance(asset, dict):
@@ -160,26 +165,47 @@ def _reflectance_scale(dataset: rasterio.io.DatasetReader, asset: dict | None) -
         if isinstance(bands, list) and bands and isinstance(bands[0], dict):
             scale = bands[0].get("scale")
             offset = bands[0].get("offset")
-    if scale is None and dataset.scales:
+
+    # Rasterio's default (1, 0) is not evidence that integer DN are
+    # already reflectance. Only non-default embedded metadata is accepted.
+    if scale is None and dataset.scales and dataset.scales[0] != 1.0:
         scale = dataset.scales[0]
-    if offset is None and dataset.offsets:
+    if offset is None and dataset.offsets and dataset.offsets[0] != 0.0:
         offset = dataset.offsets[0]
-    scale = 1.0 if scale is None else float(scale)
-    offset = 0.0 if offset is None else float(offset)
-    if not math.isfinite(scale) or scale <= 0 or not math.isfinite(offset):
-        raise Sentinel2ProcessingError("Reflectance scale/offset metadata is invalid.")
-    if scale == 1.0:
+
+    if scale is None:
+        raw_config = os.getenv("ROOTPULSE_S2_REFLECTANCE_METADATA_JSON", "").strip()
+        if raw_config:
+            try:
+                config = json.loads(raw_config)
+                band_config = config.get(band_key, {})
+                scale = band_config.get("scale")
+                if offset is None:
+                    offset = band_config.get("offset")
+            except (ValueError, AttributeError) as exc:
+                raise Sentinel2ProcessingError(
+                    "ROOTPULSE_S2_REFLECTANCE_METADATA_JSON is invalid."
+                ) from exc
+
+    if scale is None:
         sample = dataset.read(1, masked=True)
         if sample.count() and float(np.ma.max(sample)) > 1.5:
             raise Sentinel2ProcessingError(
-                "Integer-like reflectance has no explicit scale metadata; refusing to guess the scale factor."
+                f"{band_key} contains integer-like reflectance but has no explicit scale metadata; refusing to guess."
             )
+        scale = 1.0
+    if offset is None:
+        offset = 0.0
+    scale = float(scale)
+    offset = float(offset)
+    if not math.isfinite(scale) or scale <= 0 or not math.isfinite(offset):
+        raise Sentinel2ProcessingError("Reflectance scale/offset metadata is invalid.")
     return scale, offset
 
 
 def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_transform=None,
                        target_shape=None, resampling=Resampling.bilinear, is_scl=False,
-                       asset: dict | None = None):
+                       asset: dict | None = None, band_key: str = "B08"):
     with rasterio.open(path) as source:
         if source.count != 1:
             raise Sentinel2ProcessingError("Each Sentinel-2 band asset must contain exactly one band.")
@@ -194,7 +220,7 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
         if is_scl:
             scale, offset = 1.0, 0.0
         else:
-            scale, offset = _reflectance_scale(source, asset)
+            scale, offset = _reflectance_scale(source, asset, band_key)
 
         if target_crs is None:
             source_geometry = transform_geom("EPSG:4326", source.crs, geometry)
@@ -277,11 +303,11 @@ def process_sentinel2_item(
         target_shape = nir.shape
         red, _, _ = _read_clipped_band(
             paths["B04"], mapping(aoi), target_crs, target_transform, target_shape,
-            Resampling.bilinear, asset=assets.get("B04"),
+            Resampling.bilinear, asset=assets.get("B04"), band_key="B04",
         )
         swir, _, _ = _read_clipped_band(
             paths["B11"], mapping(aoi), target_crs, target_transform, target_shape,
-            Resampling.bilinear, asset=assets.get("B11"),
+            Resampling.bilinear, asset=assets.get("B11"), band_key="B11",
         )
         scl, _, _ = _read_clipped_band(
             paths["SCL"], mapping(aoi), target_crs, target_transform, target_shape,
