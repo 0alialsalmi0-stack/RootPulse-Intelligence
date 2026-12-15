@@ -61,6 +61,7 @@ public final class PlotBoundaryActivity extends Activity {
     private final List<GeoPoint> vertices = new ArrayList<>();
     private final List<Marker> markers = new ArrayList<>();
     private Polygon boundary;
+    private MapEventsOverlay mapEventsOverlay;
     private boolean walking;
     private PlotProfile editing;
     private LocationManager locationManager;
@@ -97,13 +98,23 @@ public final class PlotBoundaryActivity extends Activity {
         map.setTilesScaledToDpi(true);
         map.setBuiltInZoomControls(true);
         map.setLayoutParams(new LinearLayout.LayoutParams(-1,0,1f));root.addView(map);
-        map.getOverlays().add(new MapEventsOverlay(new MapEventsReceiver(){
+        mapEventsOverlay = new MapEventsOverlay(new MapEventsReceiver(){
             @Override public boolean singleTapConfirmedHelper(GeoPoint point){
-                if(!walking){vertices.add(new GeoPoint(point.getLatitude(),point.getLongitude()));refreshBoundary();return true;}
-                return false;
+                if(walking)return false;
+                for(GeoPoint vertex:vertices){
+                    if(vertex.distanceToAsDouble(point)<8.0)return false;
+                }
+                vertices.add(new GeoPoint(point.getLatitude(),point.getLongitude()));
+                refreshBoundary();return true;
             }
             @Override public boolean longPressHelper(GeoPoint point){return false;}
-        }));
+        });
+        map.getOverlays().add(mapEventsOverlay);
+        TextView attribution=new TextView(this);
+        attribution.setText("© OpenStreetMap contributors");
+        attribution.setTextSize(10);
+        attribution.setGravity(Gravity.END);
+        root.addView(attribution);
         areaText=new TextView(this);areaText.setText("المساحة: لم تُحدد بعد");areaText.setTextSize(14);root.addView(areaText);
         status=new TextView(this);status.setText("اختر طريقة تحديد الحدود.");status.setTextSize(12);root.addView(status);
         LinearLayout row1=row(); 
@@ -145,6 +156,10 @@ public final class PlotBoundaryActivity extends Activity {
             });
             markers.add(marker);map.getOverlays().add(marker);
         }
+        // Keep map taps above the polygon so vertices can be added anywhere,
+        // while taps close to an existing vertex are passed through to markers.
+        map.getOverlays().remove(mapEventsOverlay);
+        map.getOverlays().add(mapEventsOverlay);
         try{
             double area=PlotGeometry.areaHectares(vertices);
             areaText.setText(String.format(java.util.Locale.ROOT,"المساحة المحسوبة تقريبياً: %.4f هكتار",area));
