@@ -117,3 +117,16 @@ def test_requires_all_four_processing_assets():
         pass
     else:
         raise AssertionError("Missing required band was accepted.")
+
+
+
+def test_accepts_standard_stac_common_name_asset_aliases():
+    item = {
+        "assets": {
+            "red": {"href": "https://eodata.dataspace.copernicus.eu/B04.tif"},
+            "nir": {"href": "https://eodata.dataspace.copernicus.eu/B08.tif"},
+            "swir16": {"href": "https://eodata.dataspace.copernicus.eu/B11.jp2"},
+            "scl": {"href": "https://eodata.dataspace.copernicus.eu/SCL.jp2"},
+        }
+    }
+    assert pipeline.has_required_sentinel2_assets(item) is True
