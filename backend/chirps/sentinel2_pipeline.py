@@ -20,6 +20,7 @@ import rasterio
 import requests
 from rasterio.enums import Resampling
 from rasterio.mask import mask
+from rasterio.windows import Window
 from rasterio.features import geometry_window
 from rasterio.errors import WindowError
 from rasterio.warp import reproject, transform_geom
@@ -257,14 +258,36 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
             values = values * scale + offset
             return values, source.crs, transform
 
-        destination = np.full(target_shape, np.nan, dtype=np.float32)
-        source_data = source.read(1, masked=True)
-        source_array = np.asarray(source_data.astype(np.float32).filled(np.nan), dtype=np.float32)
+        # Read only the source pixels intersecting the parcel plus a one-pixel
+        # resampling margin. Full Sentinel-2 tiles can exceed the memory budget
+        # of a small API instance; never materialize an entire band unnecessarily.
+        source_geometry = transform_geom("EPSG:4326", source.crs, geometry)
+        try:
+            source_window = geometry_window(source, [source_geometry], pad_x=1, pad_y=1)
+            source_window = source_window.intersection(
+                Window(0, 0, source.width, source.height)
+            )
+        except (WindowError, ValueError) as exc:
+            raise Sentinel2ProcessingError(
+                "AOI does not overlap the source Sentinel-2 band."
+            ) from exc
+        if source_window.width <= 0 or source_window.height <= 0:
+            raise Sentinel2ProcessingError(
+                "AOI does not overlap the source Sentinel-2 band."
+            )
+        if int(source_window.width) * int(source_window.height) > MAX_AOI_PIXELS * 4:
+            raise Sentinel2ProcessingError(
+                "Source AOI window exceeds the configured pixel-processing limit."
+            )
+        source_data = source.read(1, window=source_window, masked=True)
+        source_array = np.asarray(
+            source_data.astype(np.float32).filled(np.nan), dtype=np.float32
+        )
         source_nodata = np.nan if source.nodata is None else source.nodata
         reproject(
             source=source_array,
             destination=destination,
-            src_transform=source.transform,
+            src_transform=source.window_transform(source_window),
             src_crs=source.crs,
             src_nodata=source_nodata,
             dst_transform=target_transform,
