@@ -258,6 +258,7 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
             values = values * scale + offset
             return values, source.crs, transform
 
+        destination = np.full(target_shape, np.nan, dtype=np.float32)
         # Read only the source pixels intersecting the parcel plus a one-pixel
         # resampling margin. Full Sentinel-2 tiles can exceed the memory budget
         # of a small API instance; never materialize an entire band unnecessarily.
