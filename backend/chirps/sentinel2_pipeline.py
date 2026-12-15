@@ -209,10 +209,21 @@ def _reflectance_scale(
                 ) from exc
 
     if scale is None:
-        sample = dataset.read(1, masked=True)
+        # Sentinel-2 source tiles are large. Never read a complete band merely
+        # to infer whether reflectance values are already scaled. Integer DN
+        # without explicit scale metadata are rejected deterministically;
+        # floating-point rasters are sampled through a small bounded window.
+        if np.issubdtype(np.dtype(dataset.dtypes[0]), np.integer):
+            raise Sentinel2ProcessingError(
+                f"{band_key} contains integer reflectance without explicit scale metadata; refusing to guess."
+            )
+        sample_window = Window(
+            0, 0, min(dataset.width, 256), min(dataset.height, 256)
+        )
+        sample = dataset.read(1, window=sample_window, masked=True)
         if sample.count() and float(np.ma.max(sample)) > 1.5:
             raise Sentinel2ProcessingError(
-                f"{band_key} contains integer-like reflectance but has no explicit scale metadata; refusing to guess."
+                f"{band_key} contains unscaled reflectance values without explicit scale metadata; refusing to guess."
             )
         scale = 1.0
     if offset is None:
