@@ -141,16 +141,36 @@ def _download_asset(url: str, destination: Path, token: str | None, session: req
     raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the redirect limit.")
 
 
-def _asset_href(item: dict, key: str) -> str:
+def _asset_record(item: dict, key: str) -> dict:
     assets = item.get("assets")
     if not isinstance(assets, dict):
         raise Sentinel2ProcessingError("STAC item does not include asset metadata.")
-    candidates = (key, f"{key}_10m", f"{key}_20m")
-    for candidate in candidates:
+    aliases = {
+        "B04": ("B04", "B04_10m", "red"),
+        "B08": ("B08", "B08_10m", "nir"),
+        "B11": ("B11", "B11_20m", "swir16"),
+        "SCL": ("SCL", "SCL_20m", "scl"),
+    }
+    for candidate in aliases.get(key, (key,)):
         asset = assets.get(candidate)
         if isinstance(asset, dict) and isinstance(asset.get("href"), str):
-            return _safe_asset_url(asset["href"])
+            _safe_asset_url(asset["href"])
+            return asset
     raise Sentinel2ProcessingError(f"Required Sentinel-2 asset {key} is missing from this STAC item.")
+
+
+def has_required_sentinel2_assets(item: dict) -> bool:
+    """Return whether the item has all required band assets on approved hosts."""
+    try:
+        for key in REQUIRED_ASSETS:
+            _asset_record(item, key)
+        return True
+    except Sentinel2ProcessingError:
+        return False
+
+
+def _asset_href(item: dict, key: str) -> str:
+    return _safe_asset_url(_asset_record(item, key)["href"])
 
 
 def _reflectance_scale(
@@ -211,8 +231,8 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
             raise Sentinel2ProcessingError("Each Sentinel-2 band asset must contain exactly one band.")
         if source.crs is None:
             raise Sentinel2ProcessingError("Sentinel-2 band is missing its coordinate reference system.")
-        if source.driver != "GTiff":
-            raise Sentinel2ProcessingError("Sentinel-2 asset must be a GeoTIFF raster.")
+        if source.driver not in ("GTiff", "JP2OpenJPEG", "JP2ECW"):
+            raise Sentinel2ProcessingError("Sentinel-2 asset must be a supported GeoTIFF or JPEG2000 raster.")
         if target_crs is None and (not source.crs.is_projected or source.crs.linear_units.lower() not in ("metre", "meter")):
             raise Sentinel2ProcessingError("B08 reference grid must use a projected metre-based CRS.")
         if source.width < 1 or source.height < 1:
@@ -286,8 +306,9 @@ def process_sentinel2_item(
         sizes = {}
         total_downloaded = 0
         for key in REQUIRED_ASSETS:
-            asset = assets.get(key) if isinstance(assets, dict) else None
-            if not isinstance(asset, dict):
+            try:
+                asset = _asset_record(item, key)
+            except Sentinel2ProcessingError:
                 asset = {}
             href = _asset_href(item, key)
             path = root / f"{key}.tif"
@@ -298,16 +319,16 @@ def process_sentinel2_item(
             paths[key] = path
 
         nir, target_crs, target_transform = _read_clipped_band(
-            paths["B08"], mapping(aoi), asset=assets.get("B08")
+            paths["B08"], mapping(aoi), asset=_asset_record(item, "B08")
         )
         target_shape = nir.shape
         red, _, _ = _read_clipped_band(
             paths["B04"], mapping(aoi), target_crs, target_transform, target_shape,
-            Resampling.bilinear, asset=assets.get("B04"), band_key="B04",
+            Resampling.bilinear, asset=_asset_record(item, "B04"), band_key="B04",
         )
         swir, _, _ = _read_clipped_band(
             paths["B11"], mapping(aoi), target_crs, target_transform, target_shape,
-            Resampling.bilinear, asset=assets.get("B11"), band_key="B11",
+            Resampling.bilinear, asset=_asset_record(item, "B11"), band_key="B11",
         )
         scl, _, _ = _read_clipped_band(
             paths["SCL"], mapping(aoi), target_crs, target_transform, target_shape,
