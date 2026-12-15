@@ -11,6 +11,7 @@ import json
 import math
 import os
 import tempfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -202,10 +203,68 @@ def _asset_href(item: dict, key: str) -> str:
     return _safe_asset_url(_asset_record(item, key)["href"])
 
 
+
+_S2_BAND_IDS = {"B04": 3, "B08": 7, "B11": 11}
+
+def parse_l2a_reflectance_calibration(xml_content: bytes | str) -> dict:
+    """Parse authoritative BOA scale/offset values from MTD_MSIL2A.xml."""
+    try:
+        root = ET.fromstring(xml_content)
+    except (ET.ParseError, TypeError, ValueError) as exc:
+        raise Sentinel2ProcessingError("Sentinel-2 product calibration XML is malformed.") from exc
+    local = lambda tag: tag.rsplit("}", 1)[-1]
+    characteristics = next((node for node in root.iter() if local(node.tag) == "Product_Image_Characteristics"), None)
+    if characteristics is None:
+        raise Sentinel2ProcessingError("Sentinel-2 product metadata lacks Product_Image_Characteristics.")
+    quantification = None
+    for node in characteristics.iter():
+        if local(node.tag) in ("BOA_QUANTIFICATION_VALUE", "QUANTIFICATION_VALUE") and (node.text or "").strip():
+            try:
+                candidate = float(node.text.strip())
+            except ValueError as exc:
+                raise Sentinel2ProcessingError("Sentinel-2 BOA quantification value is not numeric.") from exc
+            if math.isfinite(candidate) and candidate > 0:
+                quantification = candidate
+                break
+    if quantification is None:
+        raise Sentinel2ProcessingError("Sentinel-2 product metadata lacks a valid BOA quantification value.")
+    offset_list = next((node for node in characteristics.iter() if local(node.tag) == "BOA_ADD_OFFSET_VALUES_LIST"), None)
+    offsets = {}
+    if offset_list is not None:
+        for node in offset_list.iter():
+            if local(node.tag) != "BOA_ADD_OFFSET" or "band_id" not in node.attrib:
+                continue
+            try:
+                band_id = int(node.attrib["band_id"])
+                value = float((node.text or "").strip())
+            except ValueError as exc:
+                raise Sentinel2ProcessingError("Sentinel-2 BOA band offset metadata is malformed.") from exc
+            if not math.isfinite(value) or band_id in offsets:
+                raise Sentinel2ProcessingError("Sentinel-2 BOA band offset metadata is invalid or duplicated.")
+            offsets[band_id] = value
+    bands = {}
+    for band, band_id in _S2_BAND_IDS.items():
+        if band_id not in offsets:
+            raise Sentinel2ProcessingError(f"Sentinel-2 product metadata lacks the BOA offset for {band}.")
+        bands[band] = {"scale": 1.0 / quantification, "offset": offsets[band_id] / quantification, "offset_dn": offsets[band_id], "band_id": band_id}
+    return {"quantification_value": quantification, "bands": bands, "formula": "(DN + BOA_ADD_OFFSET_band) / BOA_QUANTIFICATION_VALUE", "source": "Sentinel-2 L2A MTD_MSIL2A.xml"}
+
+def _download_product_calibration(item: dict, destination: Path, token, session) -> dict:
+    try:
+        asset = _asset_record(item, "product_metadata")
+    except Sentinel2ProcessingError as exc:
+        raise Sentinel2ProcessingError("Sentinel-2 item has no accessible product_metadata XML asset.") from exc
+    href = asset.get("href")
+    if not isinstance(href, str):
+        raise Sentinel2ProcessingError("Sentinel-2 product metadata asset has no HTTPS href.")
+    _download_asset(href, destination, token, session)
+    return parse_l2a_reflectance_calibration(destination.read_bytes())
+
 def _reflectance_scale(
     dataset: rasterio.io.DatasetReader,
     asset: dict | None,
     band_key: str,
+    calibration: dict | None = None,
 ) -> tuple[float, float]:
     scale = None
     offset = None
@@ -221,6 +280,13 @@ def _reflectance_scale(
         scale = dataset.scales[0]
     if offset is None and dataset.offsets and dataset.offsets[0] != 0.0:
         offset = dataset.offsets[0]
+
+    if scale is None and isinstance(calibration, dict):
+        band_calibration = calibration.get(band_key)
+        if isinstance(band_calibration, dict):
+            scale = band_calibration.get("scale")
+            if offset is None:
+                offset = band_calibration.get("offset")
 
     if scale is None:
         raw_config = os.getenv("ROOTPULSE_S2_REFLECTANCE_METADATA_JSON", "").strip()
@@ -265,7 +331,8 @@ def _reflectance_scale(
 
 def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_transform=None,
                        target_shape=None, resampling=Resampling.bilinear, is_scl=False,
-                       asset: dict | None = None, band_key: str = "B08"):
+                       asset: dict | None = None, band_key: str = "B08",
+                       reflectance_calibration: dict | None = None):
     with rasterio.open(path) as source:
         if source.count != 1:
             raise Sentinel2ProcessingError("Each Sentinel-2 band asset must contain exactly one band.")
@@ -280,7 +347,7 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
         if is_scl:
             scale, offset = 1.0, 0.0
         else:
-            scale, offset = _reflectance_scale(source, asset, band_key)
+            scale, offset = _reflectance_scale(source, asset, band_key, reflectance_calibration)
 
         if target_crs is None:
             source_geometry = transform_geom("EPSG:4326", source.crs, geometry)
@@ -293,7 +360,10 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
                 raise Sentinel2ProcessingError("AOI does not overlap the B08 Sentinel-2 raster.") from exc
             except ValueError as exc:
                 raise Sentinel2ProcessingError("AOI could not be clipped to the B08 raster.") from exc
-            values = np.asarray(clipped[0].astype(np.float32).filled(np.nan), dtype=np.float32)
+            clipped_band = clipped[0]
+            if np.issubdtype(np.dtype(source.dtypes[0]), np.integer):
+                clipped_band = np.ma.masked_where(clipped_band.data == 0, clipped_band)
+            values = np.asarray(clipped_band.astype(np.float32).filled(np.nan), dtype=np.float32)
             values = values * scale + offset
             return values, source.crs, transform
 
@@ -320,6 +390,8 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
                 "Source AOI window exceeds the configured pixel-processing limit."
             )
         source_data = source.read(1, window=source_window, masked=True)
+        if not is_scl and np.issubdtype(np.dtype(source.dtypes[0]), np.integer):
+            source_data = np.ma.masked_where(source_data.data == 0, source_data)
         source_array = np.asarray(
             source_data.astype(np.float32).filled(np.nan), dtype=np.float32
         )
@@ -368,6 +440,20 @@ def process_sentinel2_item(
         paths = {}
         sizes = {}
         total_downloaded = 0
+        needs_product_metadata = any(
+            not (
+                isinstance(_asset_record(item, key).get("raster:bands"), list)
+                and _asset_record(item, key)["raster:bands"]
+                and isinstance(_asset_record(item, key)["raster:bands"][0], dict)
+                and _asset_record(item, key)["raster:bands"][0].get("scale") is not None
+            )
+            for key in ("B04", "B08", "B11")
+        )
+        reflectance_calibration = None
+        if needs_product_metadata:
+            reflectance_calibration = _download_product_calibration(
+                item, root / "MTD_MSIL2A.xml", token, http
+            )["bands"]
         for key in REQUIRED_ASSETS:
             try:
                 asset = _asset_record(item, key)
@@ -382,16 +468,19 @@ def process_sentinel2_item(
             paths[key] = path
 
         nir, target_crs, target_transform = _read_clipped_band(
-            paths["B08"], mapping(aoi), asset=_asset_record(item, "B08")
+            paths["B08"], mapping(aoi), asset=_asset_record(item, "B08"),
+            reflectance_calibration=reflectance_calibration
         )
         target_shape = nir.shape
         red, _, _ = _read_clipped_band(
             paths["B04"], mapping(aoi), target_crs, target_transform, target_shape,
             Resampling.bilinear, asset=_asset_record(item, "B04"), band_key="B04",
+            reflectance_calibration=reflectance_calibration,
         )
         swir, _, _ = _read_clipped_band(
             paths["B11"], mapping(aoi), target_crs, target_transform, target_shape,
             Resampling.bilinear, asset=_asset_record(item, "B11"), band_key="B11",
+            reflectance_calibration=reflectance_calibration,
         )
         scl, _, _ = _read_clipped_band(
             paths["SCL"], mapping(aoi), target_crs, target_transform, target_shape,
@@ -449,6 +538,7 @@ def process_sentinel2_item(
             "quality": "SCL_AND_REFLECTANCE_SCREENED",
             "asset_download_bytes": sizes,
             "processed_at_utc": datetime.now(timezone.utc).isoformat(),
+            "reflectance_calibration_source": "product_metadata_xml" if reflectance_calibration is not None else "explicit_stac_or_raster_metadata",
             "root_zone_soil_moisture_estimated": False,
             "operational_recommendation_allowed": False,
             "limitations": [
