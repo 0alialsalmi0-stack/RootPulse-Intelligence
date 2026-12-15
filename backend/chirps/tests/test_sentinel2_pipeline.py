@@ -144,6 +144,26 @@ def test_requires_all_four_processing_assets():
 
 
 
+def test_resolves_https_alternate_when_primary_asset_is_s3():
+    item = {
+        "assets": {
+            "B04_10m": {
+                "href": "s3://eodata/Sentinel-2/test/B04.jp2",
+                "raster:bands": [{"scale": 0.0001, "offset": 0}],
+                "alternate": {
+                    "odata": {
+                        "href": "https://zipper.dataspace.copernicus.eu/odata/v1/test/B04.jp2",
+                        "type": "image/jp2",
+                    }
+                },
+            }
+        }
+    }
+    asset = pipeline._asset_record(item, "B04")
+    assert asset["href"] == "https://zipper.dataspace.copernicus.eu/odata/v1/test/B04.jp2"
+    assert asset["raster:bands"][0]["scale"] == 0.0001
+
+
 def test_accepts_standard_stac_common_name_asset_aliases():
     item = {
         "assets": {
