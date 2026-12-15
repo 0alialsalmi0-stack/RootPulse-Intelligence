@@ -98,12 +98,11 @@ def main() -> int:
                         for alias in aliases
                         if isinstance(selected.get("assets", {}).get(alias), dict)
                     ), None),
-                    "alternate_access_methods": sorted(
-                        (selected["assets"][alias].get("alternate") or {}).keys()
-                    ) if any(
-                        isinstance(selected.get("assets", {}).get(alias), dict)
+                    "alternate_access_methods": next((
+                        sorted((selected["assets"][alias].get("alternate") or {}).keys())
                         for alias in aliases
-                    ) else [],
+                        if isinstance(selected.get("assets", {}).get(alias), dict)
+                    ), []),
                 }
                 for key, aliases in {
                     "B04": ("B04", "B04_10m", "red"),
