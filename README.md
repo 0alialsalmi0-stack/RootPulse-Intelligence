@@ -48,7 +48,7 @@ The Copernicus integration discovers acquisition metadata. A first Sentinel-2 L2
 
 ### Backend API
 
-A FastAPI API now exposes rainfall retrieval, weather forecast, monthly FAO AGLW effective-rainfall estimate, Copernicus STAC search, and stateless plot-geometry validation. Weather forecast responses use a SQLite cache (3-hour freshness window, up to 24-hour stale fallback explicitly marked STALE). The monthly effective-rainfall method is not a daily model and is limited to slopes up to 5%. The API service has not been deployed. Its shared Bearer token must not be embedded in an Android APK; secure app authentication and backend-mediated credentials are required before production connectivity.
+A FastAPI API now exposes rainfall retrieval, weather forecast, monthly FAO AGLW effective-rainfall estimate, Copernicus STAC search, an initial Sentinel-2 L2A scene-processing endpoint (`POST /v1/earth-observation/sentinel-2/process`), and stateless plot-geometry validation. Weather forecast responses use a SQLite cache (3-hour freshness window, up to 24-hour stale fallback explicitly marked STALE). The monthly effective-rainfall method is not a daily model and is limited to slopes up to 5%. The API service has not been deployed. Its shared Bearer token must not be embedded in an Android APK; secure app authentication and backend-mediated credentials are required before production connectivity.
 
 ## Current CI evidence
 
