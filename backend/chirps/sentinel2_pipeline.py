@@ -19,6 +19,8 @@ import rasterio
 import requests
 from rasterio.enums import Resampling
 from rasterio.mask import mask
+from rasterio.features import geometry_window
+from rasterio.errors import WindowError
 from rasterio.warp import reproject, transform_geom
 from shapely.geometry import shape, mapping
 
@@ -26,6 +28,8 @@ from shapely.geometry import shape, mapping
 CONNECT_TIMEOUT_SECONDS = 15
 READ_TIMEOUT_SECONDS = 120
 MAX_ASSET_BYTES = 512 * 1024 * 1024
+MAX_TOTAL_ASSET_BYTES = 1024 * 1024 * 1024
+MAX_AOI_PIXELS = 4_000_000
 MAX_REDIRECTS = 4
 REQUIRED_ASSETS = ("B04", "B08", "B11", "SCL")
 ALLOWED_HOST_SUFFIXES = (
@@ -83,11 +87,13 @@ def _get_access_token(session: requests.Session) -> str | None:
 
 def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
     current_url = _safe_asset_url(url)
-    headers = {"User-Agent": "RootPulse-Intelligence/0.3", "Accept": "image/tiff,application/octet-stream,*/*"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    auth_host = (urlparse(current_url).hostname or "").lower()
+    base_headers = {"User-Agent": "RootPulse-Intelligence/0.3", "Accept": "image/tiff,application/octet-stream,*/*"}
 
     for _ in range(MAX_REDIRECTS + 1):
+        headers = dict(base_headers)
+        if token and (urlparse(current_url).hostname or "").lower() == auth_host:
+            headers["Authorization"] = f"Bearer {token}"
         try:
             response = session.get(
                 current_url,
@@ -193,22 +199,28 @@ def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_trans
         if target_crs is None:
             source_geometry = transform_geom("EPSG:4326", source.crs, geometry)
             try:
+                window = geometry_window(source, [source_geometry])
+                if int(window.width) * int(window.height) > MAX_AOI_PIXELS:
+                    raise Sentinel2ProcessingError("AOI exceeds the configured pixel-processing limit.")
                 clipped, transform = mask(source, [source_geometry], crop=True, filled=False)
-            except ValueError as exc:
+            except WindowError as exc:
                 raise Sentinel2ProcessingError("AOI does not overlap the B08 Sentinel-2 raster.") from exc
+            except ValueError as exc:
+                raise Sentinel2ProcessingError("AOI could not be clipped to the B08 raster.") from exc
             values = np.asarray(clipped[0].astype(np.float32).filled(np.nan), dtype=np.float32)
             values = values * scale + offset
             return values, source.crs, transform
 
         destination = np.full(target_shape, np.nan, dtype=np.float32)
         source_data = source.read(1, masked=True)
-        source_array = np.asarray(source_data.filled(source.nodata if source.nodata is not None else 0))
+        source_array = np.asarray(source_data.astype(np.float32).filled(np.nan), dtype=np.float32)
+        source_nodata = np.nan if source.nodata is None else source.nodata
         reproject(
             source=source_array,
             destination=destination,
             src_transform=source.transform,
             src_crs=source.crs,
-            src_nodata=source.nodata,
+            src_nodata=source_nodata,
             dst_transform=target_transform,
             dst_crs=target_crs,
             dst_nodata=np.nan,
@@ -246,6 +258,7 @@ def process_sentinel2_item(
         root = Path(temp_dir)
         paths = {}
         sizes = {}
+        total_downloaded = 0
         for key in REQUIRED_ASSETS:
             asset = assets.get(key) if isinstance(assets, dict) else None
             if not isinstance(asset, dict):
@@ -253,6 +266,9 @@ def process_sentinel2_item(
             href = _asset_href(item, key)
             path = root / f"{key}.tif"
             sizes[key] = _download_asset(href, path, token, http)
+            total_downloaded += sizes[key]
+            if total_downloaded > MAX_TOTAL_ASSET_BYTES:
+                raise Sentinel2ProcessingError("Combined Sentinel-2 assets exceed the configured total download limit.")
             paths[key] = path
 
         nir, target_crs, target_transform = _read_clipped_band(
