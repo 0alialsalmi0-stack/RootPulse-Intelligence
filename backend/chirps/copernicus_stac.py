@@ -154,6 +154,19 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
         "asset_keys": sorted(
             key for key in assets.keys() if isinstance(key, str)
         ),
+        "assets": {
+            key: {
+                "href": value.get("href"),
+                "type": value.get("type"),
+                "roles": value.get("roles"),
+                "title": value.get("title"),
+                "gsd": value.get("gsd"),
+                "raster:bands": value.get("raster:bands"),
+                "eo:bands": value.get("eo:bands"),
+            }
+            for key, value in assets.items()
+            if isinstance(key, str) and isinstance(value, dict)
+        },
         "item_url": self_link,
     }
 
