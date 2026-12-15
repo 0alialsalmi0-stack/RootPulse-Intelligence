@@ -82,6 +82,36 @@ def main() -> int:
                 for asset in selected.get("assets", {}).values()
                 if isinstance(asset, dict)
             }),
+            "reflectance_metadata": {
+                key: {
+                    "asset_key": next((
+                        alias for alias in aliases
+                        if isinstance(selected.get("assets", {}).get(alias), dict)
+                    ), None),
+                    "raster_bands": next((
+                        selected["assets"][alias].get("raster:bands")
+                        for alias in aliases
+                        if isinstance(selected.get("assets", {}).get(alias), dict)
+                    ), None),
+                    "eo_bands": next((
+                        selected["assets"][alias].get("eo:bands")
+                        for alias in aliases
+                        if isinstance(selected.get("assets", {}).get(alias), dict)
+                    ), None),
+                    "alternate_access_methods": sorted(
+                        (selected["assets"][alias].get("alternate") or {}).keys()
+                    ) if any(
+                        isinstance(selected.get("assets", {}).get(alias), dict)
+                        for alias in aliases
+                    ) else [],
+                }
+                for key, aliases in {
+                    "B04": ("B04", "B04_10m", "red"),
+                    "B08": ("B08", "B08_10m", "nir"),
+                    "B11": ("B11", "B11_20m", "swir16"),
+                    "SCL": ("SCL", "SCL_20m", "scl"),
+                }.items()
+            },
         }
 
         result = process_sentinel2_item(
