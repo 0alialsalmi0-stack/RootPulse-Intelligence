@@ -163,6 +163,7 @@ def _normalize_item(item: dict, requested_collection: str) -> dict:
                 "gsd": value.get("gsd"),
                 "raster:bands": value.get("raster:bands"),
                 "eo:bands": value.get("eo:bands"),
+                "alternate": value.get("alternate"),
             }
             for key, value in assets.items()
             if isinstance(key, str) and isinstance(value, dict)
