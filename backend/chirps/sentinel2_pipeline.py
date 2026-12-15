@@ -1,4 +1,4 @@
-"""Download and quality-gate one Sentinel-2 L2A scene for a user-supplied AOI.
+"""Download and quality-gate one Sentinel-2 L2A GeoTIFF/JPEG2000 scene for a user-supplied AOI.
 
 This module deliberately fails closed: it requires calibrated surface-reflectance
 scale metadata, co-registers 20 m inputs to the B08 10 m grid, applies SCL
