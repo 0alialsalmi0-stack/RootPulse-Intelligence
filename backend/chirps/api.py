@@ -488,6 +488,7 @@ from copernicus_stac import (
 
 from sentinel2_pipeline import (
     Sentinel2ProcessingError,
+    has_required_sentinel2_assets,
     process_sentinel2_item,
 )
 
@@ -596,15 +597,9 @@ async def process_sentinel2_scene(
             50,
             payload.cloud_cover_max,
         )
-        required = {"B04", "B08", "B11", "SCL"}
         candidates = [
             item for item in catalogue["items"]
-            if required.issubset(set(item.get("asset_keys", [])))
-            and all(
-                isinstance(item.get("assets", {}).get(key), dict)
-                and isinstance(item["assets"][key].get("href"), str)
-                for key in required
-            )
+            if has_required_sentinel2_assets(item)
             and item.get("cloud_cover_percent") is not None
         ]
         if not candidates:
