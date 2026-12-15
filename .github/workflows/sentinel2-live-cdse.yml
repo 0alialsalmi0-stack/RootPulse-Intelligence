@@ -43,7 +43,7 @@ jobs:
       ROOTPULSE_S2_SMOKE_START: ${{ inputs.start_datetime }}
       ROOTPULSE_S2_SMOKE_END: ${{ inputs.end_datetime }}
       ROOTPULSE_S2_SMOKE_CLOUD_MAX: ${{ inputs.cloud_cover_max }}
-      ROOTPULSE_S2_SMOKE_REPORT: backend/chirps/sentinel2_live_report.json
+      ROOTPULSE_S2_SMOKE_REPORT: sentinel2_live_report.json
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
