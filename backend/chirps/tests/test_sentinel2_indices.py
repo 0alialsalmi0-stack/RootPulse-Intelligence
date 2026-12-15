@@ -44,3 +44,17 @@ def test_rejects_out_of_range_reflectance():
     scl = np.full((5, 5), 4)
     result = calculate_sentinel2_indices(red, nir, swir, scl)
     assert result["status"] == "INSUFFICIENT_VALID_PIXELS"
+
+
+
+def test_valid_fraction_counts_only_pixels_used_in_both_indices():
+    red = np.full((5, 5), 0.2)
+    nir = np.full((5, 5), 0.6)
+    swir = np.full((5, 5), 0.3)
+    scl = np.full((5, 5), 4)
+    # Five pixels pass SCL/reflectance screening but have zero NDVI denominator.
+    red[0, :5] = 0.0
+    nir[0, :5] = 0.0
+    result = calculate_sentinel2_indices(red, nir, swir, scl, minimum_valid_pixels=1)
+    assert result["valid_pixel_count"] == 20
+    assert result["valid_pixel_fraction"] == pytest.approx(0.8)
