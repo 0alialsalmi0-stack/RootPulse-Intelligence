@@ -324,6 +324,7 @@ public final class MainActivity extends Activity {
     ) {
         String[] actions = {
                 "تعديل بيانات المزرعة",
+                "تحديد / إدارة حدود القطع الزراعية",
                 "تسجيل عملية أو ملاحظة",
                 "تحديث الطقس",
                 "حذف المزرعة"
@@ -336,8 +337,12 @@ public final class MainActivity extends Activity {
                         intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, farm.getFarmId());
                         startActivity(intent);
                     } else if (index == 1) {
-                        showOperationTypeChooser(farm);
+                        Intent boundaryIntent = new Intent(this, PlotBoundaryActivity.class);
+                        boundaryIntent.putExtra(PlotBoundaryActivity.EXTRA_FARM_ID, farm.getFarmId());
+                        startActivity(boundaryIntent);
                     } else if (index == 2) {
+                        showOperationTypeChooser(farm);
+                    } else if (index == 3) {
                         if (farm.getLatitude() == null || farm.getLongitude() == null) {
                             new AlertDialog.Builder(this)
                                     .setMessage("حدد موقع المزرعة أولاً لعرض الطقس المحلي.")
@@ -346,7 +351,7 @@ public final class MainActivity extends Activity {
                         } else {
                             loadFarmWeather(farm, weatherResult, weatherButton);
                         }
-                    } else if (index == 3) {
+                    } else if (index == 4) {
                         confirmDeleteFarm(farm);
                     }
                 })
