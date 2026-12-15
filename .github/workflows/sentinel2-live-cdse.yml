@@ -1,6 +1,11 @@
 name: RootPulse Sentinel-2 Live CDSE Validation
 
 on:
+  push:
+    branches:
+      - feat/sentinel2-processing-pipeline
+    paths:
+      - .github/workflows/sentinel2-live-cdse.yml
   workflow_dispatch:
     inputs:
       start_datetime:
@@ -39,10 +44,10 @@ jobs:
     env:
       CDSE_USERNAME: ${{ secrets.CDSE_USERNAME }}
       CDSE_PASSWORD: ${{ secrets.CDSE_PASSWORD }}
-      ROOTPULSE_S2_SMOKE_AOI_GEOJSON: ${{ inputs.aoi_geojson }}
-      ROOTPULSE_S2_SMOKE_START: ${{ inputs.start_datetime }}
-      ROOTPULSE_S2_SMOKE_END: ${{ inputs.end_datetime }}
-      ROOTPULSE_S2_SMOKE_CLOUD_MAX: ${{ inputs.cloud_cover_max }}
+      ROOTPULSE_S2_SMOKE_AOI_GEOJSON: ${{ inputs.aoi_geojson || '{"type":"Polygon","coordinates":[[[48.0000,15.0000],[48.0100,15.0000],[48.0100,15.0100],[48.0000,15.0100],[48.0000,15.0000]]]}' }}
+      ROOTPULSE_S2_SMOKE_START: ${{ inputs.start_datetime || '2026-11-01T00:00:00Z' }}
+      ROOTPULSE_S2_SMOKE_END: ${{ inputs.end_datetime || '2026-12-15T23:59:59Z' }}
+      ROOTPULSE_S2_SMOKE_CLOUD_MAX: ${{ inputs.cloud_cover_max || '40' }}
       ROOTPULSE_S2_SMOKE_REPORT: sentinel2_live_report.json
     steps:
       - name: Checkout repository
