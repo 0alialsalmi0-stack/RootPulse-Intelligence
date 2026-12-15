@@ -606,7 +606,19 @@ public final class GuidedFarmSetupActivity extends Activity {
                     ? "تم حفظ المزرعة على الهاتف" : "تم تحديث بيانات المزرعة",
                     Toast.LENGTH_LONG).show();
             setResult(RESULT_OK);
-            finish();
+            final String savedFarmId = farm.getFarmId();
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("تحديد حدود القطعة الزراعية")
+                    .setMessage("تم حفظ المزرعة. هل تريد الآن تحديد حدود القطعة على الخريطة أو تسجيلها أثناء المشي حولها؟")
+                    .setPositiveButton("تحديد الحدود الآن", (dialog, which) -> {
+                        Intent boundaryIntent = new Intent(this, PlotBoundaryActivity.class);
+                        boundaryIntent.putExtra(PlotBoundaryActivity.EXTRA_FARM_ID, savedFarmId);
+                        startActivity(boundaryIntent);
+                        finish();
+                    })
+                    .setNegativeButton("لاحقاً", (dialog, which) -> finish())
+                    .setOnCancelListener(dialog -> finish())
+                    .show();
         } catch (IllegalArgumentException exception) {
             saving = false;
             nextButton.setEnabled(true);
