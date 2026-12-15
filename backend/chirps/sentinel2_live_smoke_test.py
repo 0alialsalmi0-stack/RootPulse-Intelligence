@@ -10,6 +10,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from copernicus_stac import search_items
 from sentinel2_pipeline import has_required_sentinel2_assets, process_sentinel2_item
@@ -77,9 +78,7 @@ def main() -> int:
             "cloud_cover_percent": selected.get("cloud_cover_percent"),
             "asset_keys": selected.get("asset_keys"),
             "asset_hosts": sorted({
-                __import__("urllib.parse", fromlist=["urlparse"]).urlparse(
-                    asset.get("href", "")
-                ).hostname or ""
+                urlparse(asset.get("href", "")).hostname or ""
                 for asset in selected.get("assets", {}).values()
                 if isinstance(asset, dict)
             }),
