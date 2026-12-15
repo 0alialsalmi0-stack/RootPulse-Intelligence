@@ -1,0 +1,327 @@
+"""Download and quality-gate one Sentinel-2 L2A scene for a user-supplied AOI.
+
+This module deliberately fails closed: it requires calibrated surface-reflectance
+scale metadata, co-registers 20 m inputs to the B08 10 m grid, applies SCL
+quality screening, and returns parcel-level summaries only. It never interprets
+NDVI/NDMI as root-zone soil moisture or emits irrigation instructions.
+"""
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+import numpy as np
+import rasterio
+import requests
+from rasterio.enums import Resampling
+from rasterio.mask import mask
+from rasterio.warp import reproject
+from shapely.geometry import shape, mapping
+
+
+CONNECT_TIMEOUT_SECONDS = 15
+READ_TIMEOUT_SECONDS = 120
+MAX_ASSET_BYTES = 512 * 1024 * 1024
+MAX_REDIRECTS = 4
+REQUIRED_ASSETS = ("B04", "B08", "B11", "SCL")
+ALLOWED_HOST_SUFFIXES = (
+    ".dataspace.copernicus.eu",
+    ".cloudferro.com",
+)
+
+
+class Sentinel2ProcessingError(RuntimeError):
+    """Raised when a Sentinel-2 asset cannot safely be processed."""
+
+
+def _safe_asset_url(value: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise Sentinel2ProcessingError("Sentinel-2 asset has no download URL.")
+    parsed = urlparse(value.strip())
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise Sentinel2ProcessingError("Only HTTPS Sentinel-2 asset URLs are allowed.")
+    if not any(host == suffix.lstrip(".") or host.endswith(suffix) for suffix in ALLOWED_HOST_SUFFIXES):
+        raise Sentinel2ProcessingError("Sentinel-2 asset host is not an approved Copernicus/CDSE host.")
+    if parsed.username or parsed.password:
+        raise Sentinel2ProcessingError("Credentials embedded in asset URLs are not allowed.")
+    return value.strip()
+
+
+def _get_access_token(session: requests.Session) -> str | None:
+    username = os.getenv("CDSE_USERNAME", "").strip()
+    password = os.getenv("CDSE_PASSWORD", "")
+    if not username and not password:
+        return None
+    if not username or not password:
+        raise Sentinel2ProcessingError("Both CDSE_USERNAME and CDSE_PASSWORD must be configured together.")
+    token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+    try:
+        response = session.post(
+            token_url,
+            data={
+                "client_id": "cdse-public",
+                "grant_type": "password",
+                "username": username,
+                "password": password,
+            },
+            headers={"Accept": "application/json"},
+            timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+        )
+        response.raise_for_status()
+        token = response.json().get("access_token")
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        raise Sentinel2ProcessingError("Copernicus authentication failed; check server-side credentials.") from exc
+    if not isinstance(token, str) or not token:
+        raise Sentinel2ProcessingError("Copernicus authentication response did not contain an access token.")
+    return token
+
+
+def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
+    current_url = _safe_asset_url(url)
+    headers = {"User-Agent": "RootPulse-Intelligence/0.3", "Accept": "image/tiff,application/octet-stream,*/*"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    for _ in range(MAX_REDIRECTS + 1):
+        try:
+            response = session.get(
+                current_url,
+                headers=headers,
+                stream=True,
+                timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+                allow_redirects=False,
+            )
+        except requests.RequestException as exc:
+            raise Sentinel2ProcessingError("Failed to connect to a Sentinel-2 asset host.") from exc
+
+        if response.status_code in (301, 302, 303, 307, 308):
+            location = response.headers.get("Location")
+            response.close()
+            if not location:
+                raise Sentinel2ProcessingError("Asset redirect did not include a Location header.")
+            current_url = _safe_asset_url(urljoin(current_url, location))
+            continue
+        try:
+            response.raise_for_status()
+            declared_length = response.headers.get("Content-Length")
+            if declared_length:
+                try:
+                    if int(declared_length) > MAX_ASSET_BYTES:
+                        raise Sentinel2ProcessingError("Sentinel-2 asset exceeds the configured download size limit.")
+                except ValueError as exc:
+                    raise Sentinel2ProcessingError("Asset returned an invalid Content-Length.") from exc
+            total = 0
+            with destination.open("wb") as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_ASSET_BYTES:
+                        raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the configured download size limit.")
+                    output.write(chunk)
+            if total == 0:
+                raise Sentinel2ProcessingError("Sentinel-2 asset download was empty.")
+            return total
+        except requests.RequestException as exc:
+            raise Sentinel2ProcessingError("Sentinel-2 asset download failed.") from exc
+        finally:
+            response.close()
+    raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the redirect limit.")
+
+
+def _asset_href(item: dict, key: str) -> str:
+    assets = item.get("assets")
+    if not isinstance(assets, dict):
+        raise Sentinel2ProcessingError("STAC item does not include asset metadata.")
+    candidates = (key, f"{key}_10m", f"{key}_20m")
+    for candidate in candidates:
+        asset = assets.get(candidate)
+        if isinstance(asset, dict) and isinstance(asset.get("href"), str):
+            return _safe_asset_url(asset["href"])
+    raise Sentinel2ProcessingError(f"Required Sentinel-2 asset {key} is missing from this STAC item.")
+
+
+def _reflectance_scale(dataset: rasterio.io.DatasetReader, asset: dict | None) -> tuple[float, float]:
+    scale = None
+    offset = None
+    if isinstance(asset, dict):
+        bands = asset.get("raster:bands")
+        if isinstance(bands, list) and bands and isinstance(bands[0], dict):
+            scale = bands[0].get("scale")
+            offset = bands[0].get("offset")
+    if scale is None and dataset.scales:
+        scale = dataset.scales[0]
+    if offset is None and dataset.offsets:
+        offset = dataset.offsets[0]
+    scale = 1.0 if scale is None else float(scale)
+    offset = 0.0 if offset is None else float(offset)
+    if not math.isfinite(scale) or scale <= 0 or not math.isfinite(offset):
+        raise Sentinel2ProcessingError("Reflectance scale/offset metadata is invalid.")
+    if scale == 1.0:
+        sample = dataset.read(1, masked=True)
+        if sample.count() and float(np.ma.max(sample)) > 1.5:
+            raise Sentinel2ProcessingError(
+                "Integer-like reflectance has no explicit scale metadata; refusing to guess the scale factor."
+            )
+    return scale, offset
+
+
+def _read_clipped_band(path: Path, geometry: dict, target_crs=None, target_transform=None,
+                       target_shape=None, resampling=Resampling.bilinear, is_scl=False,
+                       asset: dict | None = None):
+    with rasterio.open(path) as source:
+        if source.count != 1:
+            raise Sentinel2ProcessingError("Each Sentinel-2 band asset must contain exactly one band.")
+        if source.crs is None:
+            raise Sentinel2ProcessingError("Sentinel-2 band is missing its coordinate reference system.")
+        if source.width < 1 or source.height < 1:
+            raise Sentinel2ProcessingError("Sentinel-2 band has invalid raster dimensions.")
+        if is_scl:
+            scale, offset = 1.0, 0.0
+        else:
+            scale, offset = _reflectance_scale(source, asset)
+
+        if target_crs is None:
+            try:
+                clipped, transform = mask(source, [geometry], crop=True, filled=False)
+            except ValueError as exc:
+                raise Sentinel2ProcessingError("AOI does not overlap the B08 Sentinel-2 raster.") from exc
+            values = np.asarray(clipped[0].filled(np.nan), dtype=np.float32)
+            values = values * scale + offset
+            return values, source.crs, transform
+
+        destination = np.full(target_shape, np.nan, dtype=np.float32)
+        source_data = source.read(1, masked=True)
+        source_array = np.asarray(source_data.filled(source.nodata if source.nodata is not None else 0))
+        reproject(
+            source=source_array,
+            destination=destination,
+            src_transform=source.transform,
+            src_crs=source.crs,
+            src_nodata=source.nodata,
+            dst_transform=target_transform,
+            dst_crs=target_crs,
+            dst_nodata=np.nan,
+            resampling=Resampling.nearest if is_scl else resampling,
+        )
+        if not is_scl:
+            destination = destination * scale + offset
+        return destination, source.crs, target_transform
+
+
+def process_sentinel2_item(
+    item: dict,
+    aoi_geojson: dict,
+    minimum_valid_pixels: int = 25,
+    session: requests.Session | None = None,
+) -> dict:
+    """Download and process B04/B08/B11/SCL for one STAC item and AOI."""
+    if not isinstance(item, dict) or item.get("collection") != "sentinel-2-l2a":
+        raise ValueError("A Sentinel-2 L2A STAC item is required.")
+    if not isinstance(aoi_geojson, dict) or aoi_geojson.get("type") not in ("Polygon", "MultiPolygon"):
+        raise ValueError("aoi_geojson must be a GeoJSON Polygon or MultiPolygon.")
+    aoi = shape(aoi_geojson)
+    if aoi.is_empty or not aoi.is_valid or aoi.area <= 0:
+        raise ValueError("AOI must be a valid non-empty polygon.")
+    minx, miny, maxx, maxy = aoi.bounds
+    if minx < -180 or maxx > 180 or miny < -90 or maxy > 90:
+        raise ValueError("AOI coordinates must use WGS84 longitude/latitude.")
+    if isinstance(minimum_valid_pixels, bool) or not isinstance(minimum_valid_pixels, int) or minimum_valid_pixels < 1:
+        raise ValueError("minimum_valid_pixels must be a positive integer.")
+
+    http = session or requests.Session()
+    token = _get_access_token(http)
+    assets = item.get("assets", {})
+    with tempfile.TemporaryDirectory(prefix="rootpulse-s2-") as temp_dir:
+        root = Path(temp_dir)
+        paths = {}
+        sizes = {}
+        for key in REQUIRED_ASSETS:
+            asset = assets.get(key) if isinstance(assets, dict) else None
+            if not isinstance(asset, dict):
+                asset = {}
+            href = _asset_href(item, key)
+            path = root / f"{key}.tif"
+            sizes[key] = _download_asset(href, path, token, http)
+            paths[key] = path
+
+        nir, target_crs, target_transform = _read_clipped_band(paths["B08"], mapping(aoi))
+        target_shape = nir.shape
+        red, _, _ = _read_clipped_band(
+            paths["B04"], mapping(aoi), target_crs, target_transform, target_shape,
+            Resampling.bilinear, asset=assets.get("B04"),
+        )
+        swir, _, _ = _read_clipped_band(
+            paths["B11"], mapping(aoi), target_crs, target_transform, target_shape,
+            Resampling.bilinear, asset=assets.get("B11"),
+        )
+        scl, _, _ = _read_clipped_band(
+            paths["SCL"], mapping(aoi), target_crs, target_transform, target_shape,
+            Resampling.nearest, is_scl=True,
+        )
+
+        finite = np.isfinite(red) & np.isfinite(nir) & np.isfinite(swir)
+        reflectance_valid = (
+            finite & (red >= 0) & (red <= 1.5)
+            & (nir >= 0) & (nir <= 1.5)
+            & (swir >= 0) & (swir <= 1.5)
+        )
+        scl_valid = np.isin(scl, [4, 5])
+        ndvi_den = nir + red
+        ndmi_den = nir + swir
+        valid = reflectance_valid & scl_valid & (ndvi_den > 1e-8) & (ndmi_den > 1e-8)
+        valid_count = int(np.count_nonzero(valid))
+        total_count = int(valid.size)
+        if valid_count < minimum_valid_pixels:
+            return {
+                "status": "INSUFFICIENT_VALID_PIXELS",
+                "item_id": item.get("item_id"),
+                "acquired_at": item.get("acquired_at"),
+                "valid_pixel_count": valid_count,
+                "total_pixel_count": total_count,
+                "valid_pixel_fraction": round(valid_count / total_count, 6) if total_count else 0.0,
+                "ndvi_mean": None, "ndvi_median": None,
+                "ndmi_mean": None, "ndmi_median": None,
+                "quality": "INSUFFICIENT",
+                "operational_recommendation_allowed": False,
+            }
+
+        ndvi = (nir[valid] - red[valid]) / ndvi_den[valid]
+        ndmi = (nir[valid] - swir[valid]) / ndmi_den[valid]
+        if not np.all(np.isfinite(ndvi)) or not np.all(np.isfinite(ndmi)):
+            raise Sentinel2ProcessingError("Calculated index arrays contain non-finite values.")
+        return {
+            "status": "USABLE_SURFACE_INDICATORS",
+            "item_id": item.get("item_id"),
+            "acquired_at": item.get("acquired_at"),
+            "crs": str(target_crs),
+            "grid_resolution_m": abs(float(target_transform.a)),
+            "resampling": {
+                "B04": "bilinear_to_B08_grid_if_needed",
+                "B11": "bilinear_20m_to_B08_10m_grid",
+                "SCL": "nearest_to_B08_grid",
+            },
+            "valid_pixel_count": valid_count,
+            "total_pixel_count": total_count,
+            "valid_pixel_fraction": round(valid_count / total_count, 6),
+            "ndvi_mean": round(float(np.mean(ndvi)), 6),
+            "ndvi_median": round(float(np.median(ndvi)), 6),
+            "ndmi_mean": round(float(np.mean(ndmi)), 6),
+            "ndmi_median": round(float(np.median(ndmi)), 6),
+            "quality": "SCL_AND_REFLECTANCE_SCREENED",
+            "asset_download_bytes": sizes,
+            "processed_at_utc": datetime.now(timezone.utc).isoformat(),
+            "root_zone_soil_moisture_estimated": False,
+            "operational_recommendation_allowed": False,
+            "limitations": [
+                "B11 is resampled from its native 20 m grid to the B08 10 m grid; this does not create 10 m SWIR information.",
+                "SCL classes 4 and 5 are retained; all other classes are excluded.",
+                "NDVI/NDMI are surface spectral indicators, not root-zone soil-moisture measurements or disease diagnoses.",
+                "One scene is not a time series and requires parcel-level visual QA and field validation.",
+            ],
+        }
