@@ -159,7 +159,7 @@ def _validate_historical_weather_payload(
     end_date: date,
     latitude: float,
     longitude: float,
-) -> tuple[list[dict], int]:
+) -> tuple[list[dict], int, int]:
     if not isinstance(payload, dict):
         raise HistoricalWeatherError("Historical weather adapter returned a malformed result.")
     if payload.get("source_id") != "open_meteo_era5_seamless_reanalysis":
@@ -212,6 +212,7 @@ def _validate_historical_weather_payload(
     ]
     actual_dates = []
     usable_days = 0
+    complete_days = 0
     for record in records:
         if not isinstance(record, dict):
             raise HistoricalWeatherError("Historical weather daily record is malformed.")
@@ -243,6 +244,10 @@ def _validate_historical_weather_payload(
             values[key] = number
         if status == "MISSING_DATE" and any(value is not None for value in values.values()):
             raise HistoricalWeatherError("Missing historical dates cannot carry weather values.")
+        if status == "COMPLETE":
+            complete_days += 1
+            if any(value is None for value in values.values()):
+                raise HistoricalWeatherError("Complete historical records cannot omit precipitation or ET0.")
         if all(value is not None for value in values.values()):
             usable_days += 1
 
@@ -250,7 +255,7 @@ def _validate_historical_weather_payload(
         raise HistoricalWeatherError(
             "Historical weather dates are missing, duplicated, unordered or out of range."
         )
-    return records, usable_days
+    return records, usable_days, complete_days
 
 
 def collect_farm_evidence(
@@ -379,7 +384,7 @@ def collect_farm_evidence(
                 historical_end_date,
                 now=now,
             )
-            records, usable_days = _validate_historical_weather_payload(
+            records, usable_days, complete_days = _validate_historical_weather_payload(
                 historical,
                 historical_start_date,
                 historical_end_date,
@@ -390,7 +395,7 @@ def collect_farm_evidence(
             if provider_timezone != resolved_timezone:
                 historical_status = "QUALITY_CONFLICTED"
                 historical_reason = "FARM_AND_PROVIDER_TIMEZONES_DIFFER"
-            elif usable_days == len(records):
+            elif usable_days == len(records) and complete_days == len(records):
                 historical_status = "AVAILABLE"
                 historical_reason = None
             elif usable_days > 0:
@@ -407,6 +412,7 @@ def collect_farm_evidence(
                 "evidence_class": "MODEL_ESTIMATE",
                 "requested_window_days": HISTORICAL_WEATHER_WINDOW_DAYS,
                 "daily_water_balance_usable_record_count": usable_days,
+                "daily_complete_record_count": complete_days,
                 "daily_record_count": len(records),
                 "evidence": historical,
                 "raw_precipitation_is_effective_rainfall": False,
