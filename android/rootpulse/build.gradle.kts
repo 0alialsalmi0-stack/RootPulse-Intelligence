@@ -6,10 +6,16 @@ val robolectricRuntimeDependencies = configurations.create("robolectricRuntimeDe
     isCanBeResolved = true
     isCanBeConsumed = false
 }
-dependencies.add(
-    robolectricRuntimeDependencies.name,
-    "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
-)
+listOf(
+    "6.0.1_r3-robolectric-r1-i7", // Android API 23 used by the legacy-permission test.
+    "9-robolectric-4913185-2-i7", // Robolectric 4.14.1 default SDK (API 28).
+    "15-robolectric-12650502-i7" // Android API 35 used by current activity tests.
+).forEach { version ->
+    dependencies.add(
+        robolectricRuntimeDependencies.name,
+        "org.robolectric:android-all-instrumented:$version"
+    )
+}
 val prefetchRobolectricRuntime = tasks.register<Copy>("prefetchRobolectricRuntime") {
     from(robolectricRuntimeDependencies)
     into(layout.buildDirectory.dir("robolectric-runtime"))
