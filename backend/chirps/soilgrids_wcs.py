@@ -318,6 +318,26 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
             "depth_intervals": depth_results,
         }
 
+    hydraulic_consistency = {}
+    for depth in DEPTH_INTERVALS:
+        fc_median = (
+            result["wv0033"]["depth_intervals"][depth]["quantiles"]["Q0.5"].get("value_m3_m3")
+        )
+        wp_median = (
+            result["wv1500"]["depth_intervals"][depth]["quantiles"]["Q0.5"].get("value_m3_m3")
+        )
+        if fc_median is None or wp_median is None:
+            consistency_status = "INCOMPLETE"
+        elif fc_median > wp_median:
+            consistency_status = "CONSISTENT_WV0033_ABOVE_WV1500"
+        else:
+            consistency_status = "PHYSICALLY_INCONSISTENT"
+        hydraulic_consistency[depth] = {
+            "status": consistency_status,
+            "wv0033_q50_m3_m3": fc_median,
+            "wv1500_q50_m3_m3": wp_median,
+        }
+
     successful_layers = sum(
         1
         for property_result in result.values()
@@ -341,6 +361,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
             "west": west, "south": south, "east": east, "north": north,
         },
         "properties": result,
+        "hydraulic_consistency_by_depth": hydraulic_consistency,
         "successful_coverage_count": successful_layers,
         "expected_coverage_count": (
             len(properties) * len(DEPTH_INTERVALS) * len(PREDICTION_QUANTILES)
