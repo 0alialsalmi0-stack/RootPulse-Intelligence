@@ -188,6 +188,24 @@ public class GuidedFarmSetupActivityTest {
         }
     }
 
+    @Test
+    public void boundaryCentroidCanBecomeFarmWeatherAnchorWithoutChangingIdentity() {
+        FarmProfile farm = FarmProfile.create(
+                "Boundary-derived farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        FarmProfile located = farm.withLocation(
+                15.25, 48.15, FarmProfile.LOCATION_BOUNDARY_CENTROID);
+
+        assertEquals(farm.getFarmId(), located.getFarmId());
+        assertEquals(farm.getCreatedAtEpochMillis(), located.getCreatedAtEpochMillis());
+        assertEquals(Double.valueOf(15.25), located.getLatitude());
+        assertEquals(Double.valueOf(48.15), located.getLongitude());
+        assertEquals(FarmProfile.LOCATION_BOUNDARY_CENTROID, located.getLocationSource());
+        assertEquals(farm.getCropCode(), located.getCropCode());
+        assertEquals(farm.getAreaHectares(), located.getAreaHectares(), 0.0);
+    }
+
     private static EditText findEditTextByHint(View root, String hint) {
         if (root instanceof EditText
                 && hint.contentEquals(((EditText) root).getHint())) {
