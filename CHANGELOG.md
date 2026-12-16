@@ -6,6 +6,16 @@ The project follows a staged development process. A feature is not considered co
 
 ## [Unreleased]
 
+### Step 19 — Correct WaPOR v3 Resolution and Coverage Metadata
+
+Date: 2026-12-17
+
+- Corrected WaPOR v3 Level 1 from the WaPOR v2 specification (250 m, Africa/Near East) to the current v3 specification: global coverage at 300 m.
+- Recorded v3 temporal coverage from 2018 onward, with variable-dependent daily/dekadal/monthly/seasonal/annual products.
+- Clarified Level 2 as 100 m selected national/river-basin coverage and added Level 3 as 20 m for selected irrigation schemes/sub-basins only.
+- Kept all levels subject to live catalogue footprint checks before farm use.
+
+
 ### Step 18 — FAO WaPOR v3 Farm Polygon Connector (Initial Backend Implementation)
 
 Date: 2026-12-17
