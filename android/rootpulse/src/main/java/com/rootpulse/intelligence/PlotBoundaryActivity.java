@@ -170,7 +170,10 @@ public final class PlotBoundaryActivity extends Activity {
             if (isFinishing() || statusText == null) return;
             statusText.setText("تعذر تحميل خرائط OpenFreeMap. تحقق من الإنترنت ثم اضغط «إعادة تحميل الخريطة». "
                     + "يمكنك استخدام GPS للمشي، لكن يلزم ظهور الخريطة لمراجعة الرسم يدوياً.");
-            if (retryMapButton != null) retryMapButton.setVisibility(View.VISIBLE);
+            if (retryMapButton != null) {
+                retryMapButton.setEnabled(true);
+                retryMapButton.setVisibility(View.VISIBLE);
+            }
         });
         requestLocationOnEntry();
 
@@ -876,9 +879,8 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void recordTrackPoint(Location location) {
         if (!walking) return;
-        if (!hasLocationAccuracy(location) || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
-            statusText.setText("دقة GPS " + Math.round(location.getAccuracy())
-                    + " م؛ ننتظر دقة 20 م أو أفضل قبل اعتماد النقطة.");
+        if (!isFreshTrackLocation(location)) {
+            statusText.setText("قراءة GPS قديمة أو غير صالحة؛ لم نضفها إلى حدود القطعة. ننتظر قراءة حديثة بدقة 20 م أو أفضل.");
             return;
         }
         GeoPoint point = new GeoPoint(location.getLatitude(), location.getLongitude());
@@ -891,6 +893,22 @@ public final class PlotBoundaryActivity extends Activity {
             statusText.setText("تسجيل المسار جارٍ — " + vertices.size()
                     + " نقطة. أكمل دورة كاملة حول القطعة ثم أوقف التسجيل.");
         }
+    }
+
+    private boolean isFreshTrackLocation(Location location) {
+        if (!hasLocationAccuracy(location)
+                || !Double.isFinite(location.getLatitude())
+                || !Double.isFinite(location.getLongitude())
+                || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
+                || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
+                || !Float.isFinite(location.getAccuracy())
+                || location.getAccuracy() <= 0f
+                || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
+            return false;
+        }
+        long timestamp = location.getTime();
+        long age = System.currentTimeMillis() - timestamp;
+        return timestamp > 0L && age >= 0L && age <= 15000L;
     }
 
     private void stopWalking() {
