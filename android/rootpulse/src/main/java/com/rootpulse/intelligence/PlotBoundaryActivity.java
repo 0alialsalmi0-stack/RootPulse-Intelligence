@@ -778,6 +778,10 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void zoomToBoundary() {
         if (map == null || vertices.isEmpty()) return;
+        if (mapView == null || mapView.getWidth() <= 0 || mapView.getHeight() <= 0) {
+            if (mapView != null) mapView.post(this::zoomToBoundary);
+            return;
+        }
         LatLngBounds.Builder bounds = new LatLngBounds.Builder();
         for (GeoPoint point : vertices) {
             bounds.include(new LatLng(point.getLatitude(), point.getLongitude()));
