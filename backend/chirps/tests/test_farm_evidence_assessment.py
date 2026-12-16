@@ -8,7 +8,7 @@ from farm_evidence_assessment import (
 
 def valid_bundle():
     return {
-        "farm": {"farm_id": "farm-01", "crop_code": "TOMATO"},
+        "farm": {"farm_id": "farm-01", "crop_code": "TOMATO", "timezone": "Asia/Aden"},
         "assessment_date": "2026-12-17",
         "weather": {
             "source_id": "open_meteo_forecast",
@@ -136,3 +136,17 @@ def test_rejects_invalid_water_balance_relationships():
     payload["water_balance"]["depletion_mm"] = 110
     with pytest.raises(FarmEvidenceAssessmentError, match="cannot exceed TAW"):
         assess_farm_evidence(payload)
+
+
+
+def test_operation_replay_uses_farm_local_date_not_utc_date():
+    payload = valid_bundle()
+    payload["water_balance"]["state_date"] = "2026-12-16"
+    # 22:30 UTC on Dec 16 is already Dec 17 in the farm's Asia/Aden timezone.
+    payload["operations"] = [{
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-16T22:30:00Z",
+    }]
+    result = assess_farm_evidence(payload)
+    assert result["assessment_status"] == "BALANCE_REPLAY_REQUIRED"
+    assert result["evidence"]["root_zone_water_balance"]["reason"] == "FARM_OPERATIONS_AFTER_BALANCE_STATE"
