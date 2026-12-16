@@ -296,6 +296,7 @@ public final class MainActivity extends Activity {
                 farm.getFarmId(), System.currentTimeMillis())) {
             loadFarmWeather(farm, weatherResult, weatherButton);
         }
+        layout.addView(weatherButton);
         Button manageButton = new Button(this);
         manageButton.setText("إدارة المزرعة");
         manageButton.setOnClickListener(v ->
