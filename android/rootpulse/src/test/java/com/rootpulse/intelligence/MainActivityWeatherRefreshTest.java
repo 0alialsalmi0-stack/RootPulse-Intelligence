@@ -11,6 +11,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.work.testing.WorkManagerTestInitHelper;
+
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
 
@@ -32,6 +34,7 @@ public class MainActivityWeatherRefreshTest {
     @Before
     public void isolateFarmDatabase() {
         Context context = RuntimeEnvironment.getApplication();
+        WorkManagerTestInitHelper.initializeTestWorkManager(context);
         context.deleteDatabase(com.rootpulse.intelligence.data.local.FarmDatabaseHelper.DATABASE_NAME);
     }
 

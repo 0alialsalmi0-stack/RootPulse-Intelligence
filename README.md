@@ -6,6 +6,23 @@ RootPulse is an independent, Arabic-first agricultural intelligence application.
 
 The application is not yet a field-validated irrigation advisory service. Software tests, successful data retrieval, scientific reference values, and field validation are distinct forms of evidence and must never be conflated.
 
+## Latest verified repository state — 2026-12-16
+
+The cumulative implementation from PR #13 (offline farm operation history), PR #14 (guided Arabic onboarding and evidence-state safeguards), and PR #15 (farmer-owned plot boundaries and the initial Sentinel-2 L2A processing pipeline) is now included in `main` through merge commit `103fa657e280ab6c2c0bda15ea8c68fdfa9cd7b4`. PR #15 carried the ancestry of the earlier stacked work; PR #13 is recognized by GitHub as merged through the resulting mainline history, while PR #14 was closed after its changes were included in PR #15. They were not independently merged a second time.
+
+The merged Android baseline includes:
+- Three-step Arabic-first farm onboarding and optional location acquisition.
+- Offline farm and plot records, operation history, and versioned SQLite migrations.
+- MapLibre plot-boundary editing, GPS perimeter capture, GeoJSON persistence, and transactional farm weather-anchor handling.
+- Open-Meteo non-commercial direct access configuration, with no provider secret embedded in the APK.
+- Historical Hadramaut agricultural calendar reference files (2018); these are historical references, not current-season guarantees.
+
+The merged backend includes the initial Sentinel-2 L2A processing path and validated weather/evidence endpoints. A real CDSE scene was processed in CI, but a single scene is not a parcel time series or field validation. Sentinel-2 indices remain surface indicators, not root-zone moisture measurements.
+
+**Not production-ready:** the backend has not been deployed; authenticated multi-user farm synchronization is not implemented; physical-device acceptance of map/GPS behavior remains open; and irrigation recommendations are not field-validated or authorized for operational use.
+
+The branch `feat/background-weather-refresh` is a separate follow-on task. It adds a six-hour WorkManager refresh schedule and a persistent per-farm forecast snapshot cache. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. Its CI result must be recorded before the branch is considered verified.
+
 ## Verified implementation status
 
 PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. The latest Android and backend CI runs on the prior PR head completed successfully on 2026-12-10; PR #7 remains a draft pending human technical review and the production-readiness gates in `docs/DELIVERY_READINESS_AND_HANDOFF_AR.md`.
