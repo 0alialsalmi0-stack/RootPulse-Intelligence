@@ -47,6 +47,35 @@ def fake_default_chirps_fetcher(monkeypatch):
     monkeypatch.setattr(ingestion, "fetch_chirps_v3_geometry", fake_fetcher)
 
 
+def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
+    records = []
+    day = start_date
+    while day <= end_date:
+        if day in nodata_dates:
+            records.append({
+                "date": day.isoformat(),
+                "precipitation_mean_mm": None,
+                "precipitation_max_mm": None,
+                "pixel_count": 1,
+                "valid_pixel_count": 0,
+            })
+        else:
+            records.append({
+                "date": day.isoformat(),
+                "precipitation_mean_mm": value,
+                "precipitation_max_mm": value,
+                "pixel_count": 1,
+                "valid_pixel_count": 1,
+            })
+        day += timedelta(days=1)
+    return {
+        "dataset_version": "3.0",
+        "product": product,
+        "record_count": len(records),
+        "records": records,
+    }
+
+
 def farm(geometry=None):
     return {
         "farm_id": "farm-001",
@@ -212,18 +241,7 @@ def test_chirps_uses_existing_farm_point_and_conservative_final_publication_wind
 
     def fetcher(geometry, start_date, end_date, product):
         calls.append((geometry, start_date, end_date, product))
-        return {
-            "dataset_version": "3.0",
-            "product": product,
-            "record_count": 1,
-            "records": [{
-                "date": start_date.isoformat(),
-                "precipitation_mean_mm": 3.0,
-                "precipitation_max_mm": 3.0,
-                "pixel_count": 1,
-                "valid_pixel_count": 1,
-            }],
-        }
+        return make_chirps_payload(start_date, end_date, product, value=3.0)
 
     result = ingestion.collect_farm_evidence(
         farm(),
@@ -251,18 +269,7 @@ def test_chirps_uses_confirmed_polygon_when_available_without_replacing_it():
 
     def fetcher(request_geometry, start_date, end_date, product):
         calls.append(request_geometry)
-        return {
-            "dataset_version": "3.0",
-            "product": product,
-            "record_count": 1,
-            "records": [{
-                "date": start_date.isoformat(),
-                "precipitation_mean_mm": 0.0,
-                "precipitation_max_mm": 0.0,
-                "pixel_count": 4,
-                "valid_pixel_count": 4,
-            }],
-        }
+        return make_chirps_payload(start_date, end_date, product, value=0.0)
 
     result = ingestion.collect_farm_evidence(
         farm(geometry),
@@ -279,15 +286,13 @@ def test_chirps_uses_confirmed_polygon_when_available_without_replacing_it():
 
 def test_chirps_partial_nodata_is_reported_without_filling_missing_values():
     def fetcher(geometry, start_date, end_date, product):
-        return {
-            "dataset_version": "3.0",
-            "product": product,
-            "record_count": 2,
-            "records": [
-                {"date": start_date.isoformat(), "precipitation_mean_mm": 0.0, "precipitation_max_mm": 0.0, "pixel_count": 1, "valid_pixel_count": 1},
-                {"date": (start_date + timedelta(days=1)).isoformat(), "precipitation_mean_mm": None, "precipitation_max_mm": None, "pixel_count": 1, "valid_pixel_count": 0},
-            ],
-        }
+        return make_chirps_payload(
+            start_date,
+            end_date,
+            product,
+            value=0.0,
+            nodata_dates={start_date + timedelta(days=1)},
+        )
 
     result = ingestion.collect_farm_evidence(
         farm(),
