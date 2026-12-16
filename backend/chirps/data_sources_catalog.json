@@ -145,9 +145,9 @@
         "evaporation",
         "net_primary_production"
       ],
-      "coverage": "Africa and Near East",
-      "spatial_resolution": "250 m",
-      "temporal_resolution": "Daily and dekadal/monthly/annual products depending on variable; time series from 2009 for the WaPOR database",
+      "coverage": "Global (WaPOR v3 Level 1 global product)",
+      "spatial_resolution": "300 m",
+      "temporal_resolution": "2018 to present; daily, dekadal, monthly, seasonal or annual depending on variable",
       "access": "Public WaPOR v3 API; no API key or credentials required",
       "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
       "status": "implemented_initial_processing",
@@ -155,7 +155,7 @@
       "limitations": [
         "Backend catalogue discovery and polygon-summary processing are implemented; live Hadramout raster validation remains pending",
         "Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement",
-        "250 m pixels may mix land covers and fields",
+        "300 m pixels may mix land covers and fields",
         "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected"
       ],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
@@ -172,9 +172,9 @@
         "evaporation",
         "net_primary_production"
       ],
-      "coverage": "Selected countries and river basins only; country availability must be confirmed per mapset",
+      "coverage": "Selected countries and river basins in Africa, the Near East, Sri Lanka, Pakistan and Colombia; confirm the actual footprint per mapset",
       "spatial_resolution": "100 m",
-      "temporal_resolution": "Daily/dekadal/monthly/annual depending on variable",
+      "temporal_resolution": "2018 to present; daily/dekadal/monthly/annual depending on variable",
       "access": "Public WaPOR v3 API; no API key or credentials required",
       "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
       "status": "candidate_check_yemen_coverage",
@@ -660,6 +660,32 @@
         "Each update is time-stamped and must not overwrite historical calendar versions"
       ],
       "url": "https://cb.apps.fao.org/country.jsp?code=YEM&lang=en"
+    },
+    {
+      "id": "fao_wapor_v3_l3",
+      "provider": "FAO",
+      "dataset": "WaPOR v3 Level 3",
+      "domain": "water_productivity",
+      "variables": [
+        "actual_evapotranspiration",
+        "transpiration",
+        "evaporation",
+        "net_primary_production",
+        "land_cover"
+      ],
+      "coverage": "Selected irrigation schemes and sub-basins only; not a continuous country-wide product",
+      "spatial_resolution": "20 m",
+      "temporal_resolution": "2018 to present; layer-dependent dekadal/seasonal/monthly products",
+      "access": "Public WaPOR v3 API and FAO portal; no API key or credentials required",
+      "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
+      "status": "candidate_check_yemen_coverage",
+      "role": "High-detail irrigation-scheme evidence only where an exact published L3 footprint contains the farm",
+      "limitations": [
+        "Do not assume a Level 3 product exists for Yemen or Hadramaut; query the current catalogue for exact area coverage",
+        "Do not extrapolate scheme-specific data outside its published boundary",
+        "Remote-sensing estimate, not a field measurement"
+      ],
+      "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data/en"
     }
   ]
 }
