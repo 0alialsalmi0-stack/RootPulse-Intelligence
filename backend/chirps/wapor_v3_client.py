@@ -16,6 +16,7 @@ import numpy as np
 import rasterio
 import requests
 from rasterio.mask import mask
+from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
 from shapely.geometry import shape
 
@@ -234,7 +235,7 @@ class WaPORV3Client:
                         geometry_wgs84,
                         precision=7,
                     )
-                    data, _ = mask(
+                    data, out_transform = mask(
                         dataset,
                         [transformed],
                         crop=True,
@@ -301,7 +302,14 @@ class WaPORV3Client:
                     values = raw_values * scale + offset
                     valid = np.asarray(values.compressed(), dtype="float64")
                     valid = valid[np.isfinite(valid)]
-                    total_pixels = int(values.size)
+                    inside_polygon = geometry_mask(
+                        [transformed],
+                        out_shape=values.shape,
+                        transform=out_transform,
+                        invert=True,
+                        all_touched=False,
+                    )
+                    total_pixels = int(np.count_nonzero(inside_polygon))
                     valid_pixels = int(valid.size)
                     if valid_pixels == 0:
                         raise WaPORUnavailableError(
@@ -332,7 +340,7 @@ class WaPORV3Client:
                             "maximum": float(np.max(valid)),
                         },
                         "valid_pixel_count": valid_pixels,
-                        "total_masked_window_pixel_count": total_pixels,
+                        "pixels_inside_polygon": total_pixels,
                         "valid_pixel_fraction": valid_fraction,
                         "quality_status": quality,
                         "evidence_class": "REMOTE_SENSING_ESTIMATE",
