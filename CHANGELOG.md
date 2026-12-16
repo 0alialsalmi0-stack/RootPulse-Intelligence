@@ -29,7 +29,7 @@ Status: Merged to `main` as `4628dec8f61818f48ff2f863ced68735e969a7eb`; user con
 - No irrigation recommendations or hazard alerts were added.
 
 
-### Step 16 — Periodic Farm Weather Refresh and Durable Local Snapshots
+#### Step 16 implementation details — Periodic Farm Weather Refresh and Durable Local Snapshots
 
 Date: 2026-12-16
 
