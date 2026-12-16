@@ -1,0 +1,55 @@
+# Farm evidence assessment API
+
+## Endpoint
+
+`POST /v1/agronomy/farm-evidence/assess`
+
+The endpoint accepts a normalized evidence bundle for one farm and one
+farm-local assessment date. It requires the existing API Bearer authentication
+policy. Local unauthenticated access is available only when the existing
+development-only environment switch is explicitly enabled.
+
+## Request shape
+
+```json
+{
+  "farm": {
+    "farm_id": "farm-001",
+    "crop_code": "TOMATO",
+    "timezone": "Asia/Aden"
+  },
+  "assessment_date": "2026-12-17",
+  "weather": null,
+  "water_balance": null,
+  "operations": [],
+  "sentinel2": null,
+  "wapor": null,
+  "calendar": null
+}
+```
+
+Each source object must follow the normalized contract documented in
+`FARM_EVIDENCE_ASSESSMENT_AR.md`. The endpoint does not fetch providers itself:
+it assesses supplied, already-normalized evidence. This prevents the API from
+silently substituting missing data or confusing different provider periods.
+
+## Response contract
+
+- Returns farm ID, crop code, assessment date and a status.
+- Reports each evidence source separately, including quality and limitations.
+- Returns HTTP 422 for malformed or contextually invalid input.
+- Always returns `operational_recommendation_allowed=false`.
+
+## Security and operational boundary
+
+The endpoint is protected by the existing Bearer authentication dependency.
+It does not change the Android onboarding flow or expose provider credentials.
+It is not a replacement for the signed, evidence-gated irrigation advisory
+endpoint. It does not issue a watering amount, runtime, or instruction.
+
+## Next integration
+
+A backend orchestration service must retrieve source observations for the
+registered farm polygon/coordinates, normalize their units, source IDs,
+timestamps and quality metadata, then submit the bundle. That orchestration
+must preserve per-provider provenance and handle provider outages independently.
