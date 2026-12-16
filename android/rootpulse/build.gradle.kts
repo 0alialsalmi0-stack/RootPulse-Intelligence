@@ -2,6 +2,27 @@ plugins {
     id("com.android.application")
 }
 
+val robolectricRuntimeDependencies = configurations.create("robolectricRuntimeDependencies") {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+}
+dependencies.add(
+    robolectricRuntimeDependencies.name,
+    "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
+)
+val prefetchRobolectricRuntime = tasks.register<Copy>("prefetchRobolectricRuntime") {
+    from(robolectricRuntimeDependencies)
+    into(layout.buildDirectory.dir("robolectric-runtime"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prefetchRobolectricRuntime)
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-runtime").get().asFile.absolutePath
+    )
+    systemProperty("robolectric.offline", "true")
+}
+
 val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
 val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("NON_COMMERCIAL").get().trim().uppercase()
