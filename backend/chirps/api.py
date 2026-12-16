@@ -58,6 +58,10 @@ from farm_evidence_assessment import (
     FarmEvidenceAssessmentError,
     assess_farm_evidence,
 )
+from farm_evidence_ingestion import (
+    FarmEvidenceCollectionError,
+    collect_farm_evidence,
+)
 from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
@@ -138,6 +142,36 @@ class WaPORPolygonSummaryRequest(BaseModel):
     mapset_code: str = Field(pattern=r"^L[12]-[A-Z0-9]+-[A-Z]$")
     raster_code: str | None = Field(default=None, min_length=1, max_length=160)
     geometry: dict[str, Any]
+
+
+class FarmIngestionContext(BaseModel):
+    """Existing saved farm context; no new farmer questionnaire is required."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    crop_code: str | None = Field(default=None, max_length=64)
+    geometry: dict[str, Any] | None = None
+
+    @field_validator("latitude", "longitude")
+    @classmethod
+    def validate_finite_farm_coordinate(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Farm coordinates must be finite.")
+        return value
+
+
+class FarmEvidenceIngestionRequest(BaseModel):
+    """Request automatic provider collection for an already registered farm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm: FarmIngestionContext
+    assessment_date: date
+    forecast_days: int = Field(default=7, ge=1, le=7)
 
 
 class FarmEvidenceAssessmentRequest(BaseModel):
@@ -365,6 +399,40 @@ async def get_data_source_catalog(
             "automatic_cross_provider_substitution": False,
             "operational_recommendations_require_quality_gates": True,
         },
+    }
+
+
+@app.post(
+    "/v1/agronomy/farm-evidence/collect",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def collect_farm_evidence_endpoint(
+    payload: FarmEvidenceIngestionRequest,
+    request: Request,
+):
+    """Fetch available weather and satellite evidence for a saved farm."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            collect_farm_evidence,
+            payload.farm.model_dump(mode="json"),
+            payload.assessment_date,
+            payload.forecast_days,
+        )
+    except FarmEvidenceCollectionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_farm_evidence_context",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "operational_recommendation_allowed": False,
     }
 
 
