@@ -449,6 +449,7 @@ def test_historical_weather_cannot_extend_beyond_assessment_date_or_without_farm
 
 def test_farm_assessment_resolves_crop_stage_from_existing_planting_date():
     payload = valid_bundle()
+    payload["assessment_date"] = "2026-11-20"
     payload["farm"]["planting_date_iso"] = "2026-10-01"
 
     result = assess_farm_evidence(payload)
