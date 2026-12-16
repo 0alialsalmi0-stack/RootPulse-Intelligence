@@ -1,0 +1,291 @@
+"""Automatic, provenance-preserving farm evidence collection.
+
+This orchestration layer fetches provider evidence for an already registered
+farm. It never invents a parcel boundary, silently averages providers, or
+turns satellite indicators into root-zone moisture or irrigation instructions.
+"""
+from __future__ import annotations
+
+import math
+import os
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Any, Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from shapely.geometry import shape
+
+from weather_forecast import WeatherForecastError, get_forecast
+from copernicus_stac import CopernicusStacError, search_items
+from sentinel2_pipeline import (
+    Sentinel2ProcessingError,
+    has_required_sentinel2_assets,
+    process_sentinel2_item,
+)
+from wapor_v3_client import WaPORClientError, WaPORV3Client
+
+
+class FarmEvidenceCollectionError(ValueError):
+    """Raised when the farm context itself is invalid."""
+
+
+def _validate_coordinate(value: Any, label: str, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool):
+        raise FarmEvidenceCollectionError(f"{label} must be a finite number.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise FarmEvidenceCollectionError(f"{label} must be a finite number.") from exc
+    if not math.isfinite(number) or not minimum <= number <= maximum:
+        raise FarmEvidenceCollectionError(f"{label} is outside its valid range.")
+    return number
+
+
+def _validate_geometry(geometry: dict | None) -> dict | None:
+    if geometry is None:
+        return None
+    if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+        raise FarmEvidenceCollectionError("farm.geometry must be a GeoJSON Polygon or MultiPolygon.")
+    try:
+        polygon = shape(geometry)
+    except Exception as exc:
+        raise FarmEvidenceCollectionError("farm.geometry is invalid GeoJSON.") from exc
+    if polygon.is_empty or not polygon.is_valid or polygon.area <= 0:
+        raise FarmEvidenceCollectionError("farm.geometry must be valid and non-empty.")
+    west, south, east, north = polygon.bounds
+    if west < -180 or east > 180 or south < -90 or north > 90:
+        raise FarmEvidenceCollectionError("farm.geometry must use WGS84 longitude/latitude.")
+    return geometry
+
+
+def _source_failure(provider: str, exc: Exception) -> dict:
+    # Keep provider errors isolated and avoid returning credentials, URLs or
+    # response bodies that may contain sensitive operational details.
+    return {
+        "provider": provider,
+        "status": "UNAVAILABLE",
+        "error_type": type(exc).__name__,
+        "detail": str(exc)[:240],
+    }
+
+
+def collect_farm_evidence(
+    farm: dict,
+    assessment_date: date,
+    forecast_days: int = 7,
+    *,
+    forecast_fetcher: Callable | None = None,
+    stac_searcher: Callable | None = None,
+    sentinel_processor: Callable | None = None,
+    wapor_client_factory: Callable | None = None,
+) -> dict:
+    """Fetch weather and satellite evidence independently for one saved farm.
+
+    The existing farm coordinates are sufficient for weather. A farmer-confirmed
+    parcel polygon is required for parcel-level satellite summaries. When no
+    polygon exists, satellite processing is explicitly deferred rather than
+    fabricating a field geometry around the farm point.
+    """
+    if not isinstance(farm, dict):
+        raise FarmEvidenceCollectionError("farm must be an object.")
+    farm_id = farm.get("farm_id") or farm.get("id")
+    if not isinstance(farm_id, str) or not farm_id.strip():
+        raise FarmEvidenceCollectionError("farm_id is required.")
+    latitude = _validate_coordinate(farm.get("latitude"), "latitude", -90, 90)
+    longitude = _validate_coordinate(farm.get("longitude"), "longitude", -180, 180)
+    requested_timezone = farm.get("timezone")
+    if requested_timezone is not None:
+        if not isinstance(requested_timezone, str) or not requested_timezone.strip():
+            raise FarmEvidenceCollectionError("farm.timezone must be an IANA timezone when supplied.")
+        try:
+            ZoneInfo(requested_timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise FarmEvidenceCollectionError("farm.timezone must be a valid IANA timezone.") from exc
+    geometry = _validate_geometry(farm.get("geometry"))
+    if isinstance(forecast_days, bool) or not isinstance(forecast_days, int) or not 1 <= forecast_days <= 7:
+        raise FarmEvidenceCollectionError("forecast_days must be an integer from 1 to 7.")
+    if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
+        raise FarmEvidenceCollectionError("assessment_date must be a calendar date.")
+
+    forecast_fetcher = forecast_fetcher or get_forecast
+    stac_searcher = stac_searcher or search_items
+    sentinel_processor = sentinel_processor or process_sentinel2_item
+    wapor_client_factory = wapor_client_factory or WaPORV3Client
+
+    collected_at = datetime.now(timezone.utc).isoformat()
+    sources: dict[str, dict] = {}
+    resolved_timezone = requested_timezone
+    timezone_source = "FARM_RECORD" if requested_timezone else "UNRESOLVED"
+
+    # Weather uses the registered farm coordinate and is independent of
+    # satellite geometry availability.
+    try:
+        weather = forecast_fetcher(latitude, longitude, days=forecast_days)
+        if not isinstance(weather, dict):
+            raise WeatherForecastError("Weather adapter returned a malformed result.")
+        provider_timezone = weather.get("timezone")
+        if resolved_timezone is None and isinstance(provider_timezone, str) and provider_timezone.strip():
+            try:
+                ZoneInfo(provider_timezone)
+                resolved_timezone = provider_timezone
+                timezone_source = "OPEN_METEO"
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
+        freshness = weather.get("freshness")
+        weather_status = (
+            "AVAILABLE" if freshness == "FRESH"
+            else "STALE" if freshness == "STALE"
+            else "QUALITY_UNKNOWN"
+        )
+        sources["weather"] = {
+            "provider": "Open-Meteo",
+            "status": weather_status,
+            "evidence": weather,
+            "raw_precipitation_is_effective_rainfall": False,
+        }
+    except Exception as exc:  # provider failures must not block other sources
+        sources["weather"] = _source_failure("Open-Meteo", exc)
+
+    # Sentinel-2 scene discovery and processing are only parcel-specific when
+    # an existing farmer-confirmed polygon is available.
+    if geometry is None:
+        sources["sentinel2"] = {
+            "provider": "Copernicus Data Space Ecosystem",
+            "status": "DEFERRED",
+            "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
+            "scene_discovery_performed": False,
+            "parcel_summary_performed": False,
+        }
+    elif resolved_timezone is None:
+        sources["sentinel2"] = {
+            "provider": "Copernicus Data Space Ecosystem",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "scene_discovery_performed": False,
+            "parcel_summary_performed": False,
+        }
+    else:
+        local_zone = ZoneInfo(resolved_timezone)
+        start = datetime.combine(
+            assessment_date - timedelta(days=30), time.min, tzinfo=local_zone
+        ).astimezone(timezone.utc)
+        end = datetime.combine(
+            assessment_date, time.max, tzinfo=local_zone
+        ).astimezone(timezone.utc)
+        try:
+            catalogue = stac_searcher(
+                geometry,
+                start.isoformat().replace("+00:00", "Z"),
+                end.isoformat().replace("+00:00", "Z"),
+                collection="sentinel-2-l2a",
+                limit=20,
+                cloud_cover_max=80,
+            )
+            items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
+            suitable = [
+                item for item in items
+                if has_required_sentinel2_assets(item)
+            ]
+            suitable.sort(key=lambda item: item.get("acquired_at", ""), reverse=True)
+            if not suitable:
+                sources["sentinel2"] = {
+                    "provider": "Copernicus Data Space Ecosystem",
+                    "status": "NO_SUITABLE_SCENE",
+                    "catalogue_items_found": len(items),
+                    "processed_scene": None,
+                    "catalogue": {
+                        "collection": catalogue.get("collection"),
+                        "query": catalogue.get("query"),
+                    },
+                }
+            else:
+                try:
+                    processed = sentinel_processor(suitable[0], geometry)
+                    sources["sentinel2"] = {
+                        "provider": "Copernicus Data Space Ecosystem",
+                        "status": processed.get("status", "PROCESSING_COMPLETED"),
+                        "catalogue_items_found": len(items),
+                        "processed_scene": processed,
+                        "scene_metadata": {
+                            "item_id": suitable[0].get("item_id"),
+                            "acquired_at": suitable[0].get("acquired_at"),
+                            "cloud_cover_percent": suitable[0].get("cloud_cover_percent"),
+                            "collection": suitable[0].get("collection"),
+                        },
+                    }
+                except Exception as exc:
+                    sources["sentinel2"] = {
+                        **_source_failure("Copernicus Sentinel-2 processing", exc),
+                        "catalogue_items_found": len(items),
+                        "scene_metadata": {
+                            "item_id": suitable[0].get("item_id"),
+                            "acquired_at": suitable[0].get("acquired_at"),
+                        },
+                    }
+        except Exception as exc:
+            sources["sentinel2"] = _source_failure("Copernicus STAC", exc)
+
+    # WaPOR catalogue discovery is safe without a plot. Polygon raster
+    # statistics require both a confirmed polygon and an explicit mapset
+    # selection so the service cannot choose an agronomically unrelated layer.
+    try:
+        wapor = wapor_client_factory()
+        mapsets = wapor.list_mapsets()
+        configured_mapset = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
+        configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
+        if not configured_mapset or not configured_raster:
+            sources["wapor"] = {
+                "provider": "FAO",
+                "dataset": "WaPOR v3",
+                "status": "CATALOGUE_AVAILABLE_SELECTION_REQUIRED",
+                "mapsets": mapsets,
+                "polygon_summary": None,
+                "reason": "EXPLICIT_MAPSET_AND_RASTER_SELECTION_REQUIRED",
+            }
+        elif geometry is None:
+            sources["wapor"] = {
+                "provider": "FAO",
+                "dataset": "WaPOR v3",
+                "status": "DEFERRED",
+                "mapsets": mapsets,
+                "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
+            }
+        else:
+            summary = wapor.summarize_polygon(
+                configured_mapset, geometry, raster_code=configured_raster
+            )
+            sources["wapor"] = {
+                "provider": "FAO",
+                "dataset": "WaPOR v3",
+                "status": "AVAILABLE",
+                "mapsets": mapsets,
+                "polygon_summary": summary,
+            }
+    except Exception as exc:
+        sources["wapor"] = _source_failure("FAO WaPOR v3", exc)
+
+    return {
+        "farm_id": farm_id.strip(),
+        "crop_code": farm.get("crop_code"),
+        "assessment_date": assessment_date.isoformat(),
+        "farm_context": {
+            "latitude": latitude,
+            "longitude": longitude,
+            "timezone": resolved_timezone,
+            "timezone_source": timezone_source,
+            "parcel_geometry_available": geometry is not None,
+        },
+        "collected_at_utc": collected_at,
+        "sources": sources,
+        "cross_source_policy": {
+            "provider_values_averaged": False,
+            "raw_precipitation_is_effective_rainfall": False,
+            "satellite_indices_are_root_zone_moisture": False,
+            "missing_provider_blocks_other_sources": False,
+        },
+        "operational_recommendation_allowed": False,
+        "scientific_boundary": (
+            "This endpoint collects evidence only. It does not calculate a "
+            "root-zone water balance or issue irrigation instructions. "
+            "Satellite indicators are not direct root-zone moisture measurements."
+        ),
+    }
