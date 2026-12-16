@@ -6,6 +6,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
 
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
 
 import org.junit.After;
 import org.junit.Before;
@@ -52,6 +53,7 @@ public class FarmRepositoryTest {
                 0.15,
                 "Soil report SOIL-001; user-entered and not independently verified",
                 "DRIP",
+                "WELL",
                 2.5,
                 0.85,
                 FarmProfile.LOCATION_MANUAL
@@ -77,6 +79,7 @@ public class FarmRepositoryTest {
                 loaded.getSoilParameterSource()
         );
         assertEquals(2.5, loaded.getFlowRateM3PerHour(), 0.000001);
+        assertEquals("WELL", loaded.getWaterSource());
     }
 
     @Test
@@ -139,6 +142,7 @@ public class FarmRepositoryTest {
 
         boolean hasSource = false;
         boolean hasQuality = false;
+        boolean hasWaterSource = false;
         try (android.database.Cursor cursor =
                      database.rawQuery(
                              "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")",
@@ -149,10 +153,20 @@ public class FarmRepositoryTest {
                 String column = cursor.getString(nameIndex);
                 hasSource |= FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE.equals(column);
                 hasQuality |= FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY.equals(column);
+                hasWaterSource |= FarmDatabaseHelper.COL_WATER_SOURCE.equals(column);
             }
         }
         assertTrue(hasSource);
         assertTrue(hasQuality);
+        assertTrue(hasWaterSource);
+
+        try (android.database.Cursor operationsTable = database.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                new String[]{FarmDatabaseHelper.TABLE_OPERATIONS}
+        )) {
+            assertTrue("Version 4 migration must create the operation log table.",
+                    operationsTable.moveToFirst());
+        }
 
         try (android.database.Cursor migrated =
                      database.query(
@@ -181,6 +195,78 @@ public class FarmRepositoryTest {
     }
 
     @Test
+    public void storesAndListsFarmOperationsWithEvidenceProvenance() {
+        FarmProfile farm = FarmProfile.create(
+                "Operation log farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+
+        FarmOperation irrigation = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.IRRIGATION,
+                1765000000000L, 8.0,
+                FarmOperation.QuantityBasis.MEASURED,
+                "Flow meter", "Irrigation event"
+        );
+        FarmOperation rainfall = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.OBSERVED_RAINFALL,
+                1765001000000L, 3.5,
+                FarmOperation.QuantityBasis.ESTIMATED,
+                "Farmer field estimate", "Observed rainfall"
+        );
+        FarmOperation observation = FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.FIELD_OBSERVATION,
+                1765002000000L, null,
+                FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "Leaves inspected after irrigation"
+        );
+
+        repository.insertOperation(irrigation);
+        repository.insertOperation(rainfall);
+        repository.insertOperation(observation);
+
+        List<FarmOperation> operations =
+                repository.getRecentOperationsForFarm(farm.getFarmId(), 10);
+
+        assertEquals(3, operations.size());
+        assertEquals(observation.getOperationId(),
+                operations.get(0).getOperationId());
+        assertEquals(FarmOperation.Type.FIELD_OBSERVATION,
+                operations.get(0).getType());
+        assertEquals(rainfall.getOperationId(),
+                operations.get(1).getOperationId());
+        assertEquals(FarmOperation.QuantityBasis.ESTIMATED,
+                operations.get(1).getQuantityBasis());
+        assertEquals(8.0, operations.get(2).getWaterDepthMm(), 0.000001);
+        assertEquals("Flow meter", operations.get(2).getSourceDescription());
+
+        assertEquals(1, repository.deleteOperation(rainfall.getOperationId()));
+        assertEquals(2,
+                repository.getRecentOperationsForFarm(farm.getFarmId(), 10).size());
+    }
+
+    @Test
+    public void deletingFarmCascadesToItsOperationHistory() {
+        FarmProfile farm = FarmProfile.create(
+                "Cascade farm", null, null, 1.0, "WHEAT_SPRING",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+        repository.insertOperation(FarmOperation.create(
+                farm.getFarmId(), FarmOperation.Type.FIELD_OBSERVATION,
+                1765000000000L, null,
+                FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "Observed crop condition"
+        ));
+
+        assertEquals(1, repository.delete(farm.getFarmId()));
+        assertTrue(repository.getRecentOperationsForFarm(
+                farm.getFarmId(), 10).isEmpty());
+    }
+
+    @Test
     public void listsAndDeletesFarmProfiles() {
         FarmProfile first = FarmProfile.create(
                 "First", null, null, 1.0, "MAIZE",
@@ -202,5 +288,31 @@ public class FarmRepositoryTest {
         assertEquals(1, repository.delete(first.getFarmId()));
         assertNull(repository.getById(first.getFarmId()));
         assertEquals(1, repository.getAll().size());
+    }
+
+    @Test
+    public void updatesExistingFarmWithoutChangingItsIdentityOrCreationTime() {
+        FarmProfile original = FarmProfile.create(
+                "Before update", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(original);
+        FarmProfile updated = new FarmProfile(
+                original.getFarmId(), "After update", null, null, 2.5, "TOMATO",
+                "Roma", "2026-04-15", "", null, null, "", "UNKNOWN",
+                "DRIP", 3.0, 0.8, FarmProfile.LOCATION_UNKNOWN,
+                original.getCreatedAtEpochMillis()
+        );
+
+        assertEquals(1, repository.update(updated));
+        FarmProfile loaded = repository.getById(original.getFarmId());
+        assertNotNull(loaded);
+        assertEquals("After update", loaded.getName());
+        assertEquals(2.5, loaded.getAreaHectares(), 0.000001);
+        assertEquals(original.getFarmId(), loaded.getFarmId());
+        assertEquals(original.getCreatedAtEpochMillis(),
+                loaded.getCreatedAtEpochMillis());
+        assertEquals("Roma", loaded.getCultivar());
     }
 }

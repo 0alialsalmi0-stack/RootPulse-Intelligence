@@ -1,0 +1,79 @@
+name: RootPulse Sentinel-2 Live CDSE Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_datetime:
+        description: UTC start datetime
+        required: true
+        default: "2026-11-01T00:00:00Z"
+        type: string
+      end_datetime:
+        description: UTC end datetime
+        required: true
+        default: "2026-12-15T23:59:59Z"
+        type: string
+      aoi_geojson:
+        description: WGS84 GeoJSON Polygon or MultiPolygon (small test AOI)
+        required: false
+        default: '{"type":"Polygon","coordinates":[[[48.0000,15.0000],[48.0100,15.0000],[48.0100,15.0100],[48.0000,15.0100],[48.0000,15.0000]]]}'
+        type: string
+      cloud_cover_max:
+        description: Maximum scene cloud cover percentage
+        required: true
+        default: "40"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-sentinel2-live-cdse
+  cancel-in-progress: false
+
+jobs:
+  live-sentinel2:
+    name: Live CDSE search, download and raster processing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CDSE_USERNAME: ${{ secrets.CDSE_USERNAME }}
+      CDSE_PASSWORD: ${{ secrets.CDSE_PASSWORD }}
+      ROOTPULSE_S2_SMOKE_AOI_GEOJSON: ${{ inputs.aoi_geojson || '{"type":"Polygon","coordinates":[[[48.0000,15.0000],[48.0100,15.0000],[48.0100,15.0100],[48.0000,15.0100],[48.0000,15.0000]]]}' }}
+      ROOTPULSE_S2_SMOKE_START: ${{ inputs.start_datetime || '2026-11-01T00:00:00Z' }}
+      ROOTPULSE_S2_SMOKE_END: ${{ inputs.end_datetime || '2026-12-15T23:59:59Z' }}
+      ROOTPULSE_S2_SMOKE_CLOUD_MAX: ${{ inputs.cloud_cover_max || '40' }}
+      ROOTPULSE_S2_SMOKE_REPORT: sentinel2_live_report.json
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/chirps/requirements.txt
+
+      - name: Install processing dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/chirps/requirements.txt
+
+      - name: Compile satellite modules
+        working-directory: backend/chirps
+        run: |
+          python -m py_compile copernicus_stac.py sentinel2_indices.py sentinel2_pipeline.py sentinel2_live_smoke_test.py
+
+      - name: Run live CDSE Sentinel-2 validation
+        working-directory: backend/chirps
+        run: python sentinel2_live_smoke_test.py
+
+      - name: Upload live processing report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-sentinel2-live-report
+          path: backend/chirps/sentinel2_live_report.json
+          if-no-files-found: warn
+          retention-days: 30

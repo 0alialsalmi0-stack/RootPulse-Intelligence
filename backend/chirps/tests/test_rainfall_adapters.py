@@ -16,6 +16,13 @@ from open_meteo_rainfall import (
 )
 
 
+
+
+@pytest.fixture(autouse=True)
+def configure_open_meteo_access(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_OPEN_METEO_ACCESS_MODE", "NON_COMMERCIAL")
+
+
 class FakeResponse:
     def __init__(self, payload, status_code=200):
         self.payload = payload
@@ -295,6 +302,7 @@ def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
             "latitude": 14.5,
             "longitude": 49.1,
             "timezone": "GMT",
+            "daily_units": {"precipitation_sum": "mm"},
             "daily": {
                 "time": [
                     "2025-11-01",
@@ -317,14 +325,17 @@ def test_open_meteo_daily_rainfall_is_labeled_as_independent_source():
     )
 
     assert result["provider"] == "Open-Meteo"
+    assert result["data_license"] == "CC BY 4.0"
     assert "not CHIRPS" in result["provenance_note"]
     assert result["records"][1]["precipitation_mm"] == pytest.approx(2.4)
     assert session.calls[0][1]["timezone"] == "UTC"
+    assert session.calls[0][1]["models"] == "era5"
 
 
 def test_open_meteo_rejects_inconsistent_arrays():
     session = FakeOpenMeteoSession(
         FakeResponse({
+            "daily_units": {"precipitation_sum": "mm"},
             "daily": {
                 "time": ["2025-11-01"],
                 "precipitation_sum": []

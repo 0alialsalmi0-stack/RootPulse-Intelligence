@@ -1,27 +1,47 @@
 package com.rootpulse.intelligence;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.text.InputType;
+import android.text.method.LinkMovementMethod;
+import android.text.util.Linkify;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.Toast;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.local.PlotRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
+import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
+import com.rootpulse.intelligence.science.FarmWeatherNarrative;
+import com.rootpulse.intelligence.science.FarmDataReadiness;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -45,9 +65,13 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private FarmRepository farmRepository;
+    private PlotRepository plotRepository;
     private LinearLayout farmListContainer;
     private TextView emptyState;
     private TextView apiStatus;
+    private final Map<String, Long> automaticWeatherFetchAt = new HashMap<>();
+    private static final long AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS =
+            30L * 60L * 1000L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,6 +80,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(22, 64, 47));
         setContentView(createContentView());
         farmRepository = new FarmRepository(this);
+        plotRepository = new PlotRepository(this);
         if (!BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()) {
             checkRootPulseApi();
         }
@@ -73,6 +98,10 @@ public final class MainActivity extends Activity {
         if (farmRepository != null) {
             farmRepository.close();
             farmRepository = null;
+        }
+        if (plotRepository != null) {
+            plotRepository.close();
+            plotRepository = null;
         }
         super.onDestroy();
     }
@@ -101,43 +130,65 @@ public final class MainActivity extends Activity {
         subtitle.setPadding(0, 0, 0, dp(18));
         page.addView(subtitle);
 
-        LinearLayout statusCard = card();
-        statusCard.addView(text("حالة النظام", 14, COLOR_MUTED, true));
-        TextView status = text(
-                "إدارة المزارع محلية وتعمل دون اتصال",
-                16, COLOR_PRIMARY, true);
-        status.setPadding(0, dp(8), 0, dp(4));
-        statusCard.addView(status);
-        statusCard.addView(text(
-                "بيانات الطقس المعروضة توقعات تقديرية. لا تصدر هذه الشاشة توصية ري تشغيلية.",
-                13, COLOR_TEXT, false));
+        LinearLayout todayCard = card();
+        todayCard.setBackgroundColor(Color.rgb(230, 244, 236));
+        todayCard.addView(text("حالة الري اليوم", 17, COLOR_PRIMARY, true));
+        todayCard.addView(text(
+                "لا توجد توصية ري معتمدة حالياً. ستظهر التوصية عندما تكتمل بيانات الطقس والمحصول والتربة وحدود الحقل وتتحقق جودتها.",
+                15, COLOR_TEXT, false));
+        Button whyButton = new Button(this);
+        whyButton.setText("كيف نصل إلى القرار؟");
+        whyButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("مصادر القرار")
+                .setMessage("تعتمد المنظومة على بيانات الطقس، وصور الأقمار المجانية بعد معالجتها والتحقق من جودتها، وبيانات المحاصيل والتربة المنشورة علمياً. لا نحول مؤشر الغطاء النباتي إلى رطوبة جذور، ولا نصدر كمية ري عند نقص الأدلة.")
+                .setPositiveButton("حسناً", null)
+                .show());
+        todayCard.addView(whyButton);
+        page.addView(todayCard);
+
+        LinearLayout indicators = new LinearLayout(this);
+        indicators.setOrientation(LinearLayout.HORIZONTAL);
+        indicators.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        indicators.setWeightSum(3f);
+        indicators.addView(summaryTile("🌤️", "الطقس", "حسب الموقع"));
+        indicators.addView(summaryTile("🛰️", "الأقمار", "بانتظار تحليل الصور"));
+        indicators.addView(summaryTile("🟫", "التربة", "لا توجد قراءة مباشرة"));
+        page.addView(indicators);
+
+        LinearLayout technicalCard = card();
+        technicalCard.setVisibility(View.GONE);
+        technicalCard.addView(text("حالة الاتصال بالخادم", 14, COLOR_MUTED, true));
         apiStatus = text(
                 BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()
-                        ? "خادم RootPulse: لم يضبط عنوان الخدمة بعد."
-                        : "خادم RootPulse: جارٍ فحص الاتصال...",
+                        ? "لم يضبط عنوان الخدمة بعد."
+                        : "جارٍ فحص الاتصال...",
                 13, COLOR_MUTED, false);
-        apiStatus.setPadding(0, dp(10), 0, dp(4));
-        statusCard.addView(apiStatus);
-
+        technicalCard.addView(apiStatus);
         Button checkApi = new Button(this);
-        checkApi.setText("فحص اتصال خادم RootPulse");
+        checkApi.setText("فحص الاتصال");
         checkApi.setOnClickListener(v -> checkRootPulseApi());
-        statusCard.addView(checkApi);
-        page.addView(statusCard);
+        technicalCard.addView(checkApi);
+        page.addView(technicalCard);
+
+        Button technicalToggle = new Button(this);
+        technicalToggle.setText("تفاصيل الاتصال (للدعم الفني)");
+        technicalToggle.setOnClickListener(v -> technicalCard.setVisibility(
+                technicalCard.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        page.addView(technicalToggle);
 
         TextView farmsTitle = text("مزارعي", 21, COLOR_TEXT, true);
         farmsTitle.setPadding(0, dp(24), 0, dp(10));
         page.addView(farmsTitle);
 
         Button addFarm = new Button(this);
-        addFarm.setText("إضافة مزرعة جديدة");
+        addFarm.setText("إضافة مزرعة — خطوات مبسطة");
         addFarm.setTextSize(15);
         addFarm.setTextColor(Color.WHITE);
         addFarm.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(COLOR_PRIMARY)
         );
         addFarm.setOnClickListener(v ->
-                startActivity(new Intent(this, FarmFormActivity.class))
+                startActivity(new Intent(this, GuidedFarmSetupActivity.class))
         );
         page.addView(addFarm);
 
@@ -181,62 +232,503 @@ public final class MainActivity extends Activity {
 
     private View createFarmCard(FarmProfile farm) {
         LinearLayout layout = card();
-        layout.addView(text(farm.getName(), 18, COLOR_PRIMARY, true));
+        layout.addView(text(farm.getName(), 20, COLOR_PRIMARY, true));
 
-        TextView crop = text(
-                "المحصول: " + farm.getCropCode()
-                        + (farm.getCultivar().isEmpty() ? "" : " — " + farm.getCultivar()),
-                14, COLOR_TEXT, false);
-        crop.setPadding(0, dp(7), 0, 0);
-        layout.addView(crop);
-
+        String cropName = resolveCropNameArabic(farm.getCropCode());
         layout.addView(text(
-                "المساحة: " + farm.getAreaHectares() + " هكتار",
-                14, COLOR_TEXT, false));
+                "🌱 " + cropName + (farm.getAreaHectares() > 0
+                        ? "  •  " + format(farm.getAreaHectares()) + " هكتار" : ""),
+                15, COLOR_TEXT, false));
 
         String location = farm.getLatitude() == null
-                ? "الموقع: غير محدد"
-                : "الموقع: " + farm.getLatitude() + ", " + farm.getLongitude();
+                ? "الموقع لم يُحدد بعد"
+                : FarmProfile.LOCATION_BOUNDARY_CENTROID.equals(farm.getLocationSource())
+                ? "تم تحديد مركز المزرعة من حدود القطعة لربط الطقس"
+                : "تم ربط المزرعة بنقطة موقع";
         layout.addView(text(location, 13, COLOR_MUTED, false));
 
-        if (farm.getFieldCapacity() != null) {
-            layout.addView(text(
-                    "FC: " + farm.getFieldCapacity()
-                            + " • WP: " + farm.getWiltingPoint()
-                            + " • الجودة: " + farm.getSoilParameterQuality(),
-                    13, COLOR_MUTED, false));
-            layout.addView(text(
-                    "المصدر: " + farm.getSoilParameterSource(),
-                    12, COLOR_MUTED, false));
-        } else {
-            layout.addView(text(
-                    "خصائص الاحتفاظ بالماء في التربة: غير مدخلة",
-                    13, COLOR_MUTED, false));
-        }
+        LinearLayout statusTiles = new LinearLayout(this);
+        statusTiles.setOrientation(LinearLayout.HORIZONTAL);
+        statusTiles.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        statusTiles.setWeightSum(2f);
+        statusTiles.addView(compactTile("🛰️ الأقمار",
+                "لم تكتمل معالجة صور الحقل"));
+        statusTiles.addView(compactTile("🟫 رطوبة الجذور",
+                "لا توجد قراءة مباشرة"));
+        layout.addView(statusTiles);
 
-        if (farm.getFlowRateM3PerHour() != null) {
-            layout.addView(text(
-                    "التدفق: " + farm.getFlowRateM3PerHour() + " م³/ساعة",
-                    13, COLOR_MUTED, false));
-        }
+        List<FarmOperation> recentOperations =
+                farmRepository.getRecentOperationsForFarm(farm.getFarmId(), 3);
+        layout.addView(text(
+                recentOperations.isEmpty()
+                        ? "لا توجد عمليات مسجلة بعد."
+                        : "آخر العمليات المسجلة: " + recentOperations.size(),
+                13, COLOR_MUTED, false));
+
+        LinearLayout weatherHeading = new LinearLayout(this);
+        weatherHeading.setOrientation(LinearLayout.HORIZONTAL);
+        weatherHeading.setGravity(Gravity.CENTER_VERTICAL);
+        weatherHeading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        WeatherIconView weatherIcon = new WeatherIconView(this);
+        LinearLayout.LayoutParams weatherIconParams =
+                new LinearLayout.LayoutParams(dp(42), dp(42));
+        weatherIconParams.setMargins(0, 0, dp(8), 0);
+        weatherHeading.addView(weatherIcon, weatherIconParams);
+        weatherHeading.addView(text("الطقس المحلي للمزرعة", 16, COLOR_PRIMARY, true));
+        layout.addView(weatherHeading);
 
         TextView weatherResult = text(
-                farm.getLatitude() == null
-                        ? "أدخل إحداثيات المزرعة لجلب الطقس."
-                        : "لم يتم جلب بيانات الطقس بعد.",
-                13, COLOR_TEXT, false);
+                farm.getLatitude() == null || farm.getLongitude() == null
+                        ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
+                        : "جارٍ تحميل توقعات الطقس...",
+                14, COLOR_TEXT, false);
         weatherResult.setPadding(0, dp(10), 0, dp(4));
         layout.addView(weatherResult);
 
         Button weatherButton = new Button(this);
-        weatherButton.setText("جلب توقعات الطقس لهذه المزرعة");
+        weatherButton.setText("تحديث الطقس");
         weatherButton.setEnabled(farm.getLatitude() != null
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
+        if (farm.getLatitude() != null && farm.getLongitude() != null
+                && shouldAutomaticallyRefreshWeather(automaticWeatherFetchAt,
+                farm.getFarmId(), System.currentTimeMillis())) {
+            loadFarmWeather(farm, weatherResult, weatherButton);
+        }
         layout.addView(weatherButton);
-
+        Button calendarButton = new Button(this);
+        calendarButton.setText("التقويم الزراعي الموسمي");
+        calendarButton.setOnClickListener(v -> {
+            Intent calendarIntent = new Intent(this, AgriculturalCalendarActivity.class);
+            calendarIntent.putExtra(AgriculturalCalendarActivity.EXTRA_CROP_CODE,
+                    farm.getCropCode());
+            startActivity(calendarIntent);
+        });
+        layout.addView(calendarButton);
+        Button manageButton = new Button(this);
+        manageButton.setText("إدارة المزرعة");
+        manageButton.setOnClickListener(v ->
+                showFarmActions(farm, weatherResult, weatherButton));
+        layout.addView(manageButton);
         return layout;
+    }
+
+    /**
+     * Draws the farm weather glyph with Canvas so it does not depend on the
+     * device's emoji font or colour-emoji support.
+     */
+    private final class WeatherIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        WeatherIconView(Context context) {
+            super(context);
+            setContentDescription("أيقونة الطقس المحلي للمزرعة");
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float scale = getResources().getDisplayMetrics().density;
+            canvas.save();
+            canvas.scale(scale, scale);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.2f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(Color.rgb(226, 157, 39));
+            float sunX = 15f, sunY = 15f;
+            canvas.drawCircle(sunX, sunY, 6f, paint);
+            for (int angle = 0; angle < 360; angle += 45) {
+                double radians = Math.toRadians(angle);
+                canvas.drawLine(
+                        sunX + (float) Math.cos(radians) * 9f,
+                        sunY + (float) Math.sin(radians) * 9f,
+                        sunX + (float) Math.cos(radians) * 12f,
+                        sunY + (float) Math.sin(radians) * 12f,
+                        paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.rgb(105, 139, 157));
+            canvas.drawCircle(23f, 27f, 7f, paint);
+            canvas.drawCircle(31f, 24f, 9f, paint);
+            canvas.drawCircle(38f, 28f, 6f, paint);
+            canvas.drawRoundRect(19f, 27f, 42f, 34f, 4f, 4f, paint);
+            canvas.restore();
+        }
+    }
+
+    private LinearLayout summaryTile(String emoji, String label, String value) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(6), dp(12), dp(6), dp(12));
+        tile.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        params.setMargins(dp(3), dp(8), dp(3), dp(8));
+        tile.setLayoutParams(params);
+        tile.addView(text(emoji, 23, COLOR_TEXT, true));
+        tile.addView(text(label, 14, COLOR_PRIMARY, true));
+        tile.addView(text(value, 11, COLOR_MUTED, false));
+        return tile;
+    }
+
+    private LinearLayout compactTile(String title, String value) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(8), dp(10), dp(8), dp(10));
+        tile.setBackgroundColor(Color.rgb(246, 248, 245));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        params.setMargins(dp(3), dp(8), dp(3), dp(8));
+        tile.setLayoutParams(params);
+        tile.addView(text(title, 13, COLOR_PRIMARY, true));
+        tile.addView(text(value, 12, COLOR_MUTED, false));
+        return tile;
+    }
+
+    private void showFarmActions(
+            FarmProfile farm,
+            TextView weatherResult,
+            Button weatherButton
+    ) {
+        String[] actions = {
+                "تعديل بيانات المزرعة",
+                "تحديد / إدارة حدود القطع الزراعية",
+                "تسجيل عملية أو ملاحظة",
+                "تحديث الطقس",
+                "حذف المزرعة"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(farm.getName())
+                .setItems(actions, (dialog, index) -> {
+                    if (index == 0) {
+                        Intent intent = new Intent(this, GuidedFarmSetupActivity.class);
+                        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, farm.getFarmId());
+                        startActivity(intent);
+                    } else if (index == 1) {
+                        Intent boundaryIntent = new Intent(this, PlotBoundaryActivity.class);
+                        boundaryIntent.putExtra(PlotBoundaryActivity.EXTRA_FARM_ID, farm.getFarmId());
+                        startActivity(boundaryIntent);
+                    } else if (index == 2) {
+                        showOperationTypeChooser(farm);
+                    } else if (index == 3) {
+                        if (farm.getLatitude() == null || farm.getLongitude() == null) {
+                            new AlertDialog.Builder(this)
+                                    .setMessage("حدد موقع المزرعة أولاً لعرض الطقس المحلي.")
+                                    .setPositiveButton("حسناً", null)
+                                    .show();
+                        } else {
+                            loadFarmWeather(farm, weatherResult, weatherButton);
+                        }
+                    } else if (index == 4) {
+                        confirmDeleteFarm(farm);
+                    }
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private void confirmDeleteFarm(FarmProfile farm) {
+        new AlertDialog.Builder(this)
+                .setTitle("حذف المزرعة؟")
+                .setMessage("سيؤدي الحذف إلى إزالة ملف المزرعة والقطع الزراعية وسجل العمليات المحلي المرتبط بها. لا يمكن التراجع عن ذلك.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حذف نهائي", (dialog, which) -> {
+                    try {
+                        int deleted = farmRepository.delete(farm.getFarmId());
+                        if (deleted == 1) {
+                            refreshFarmList();
+                            Toast.makeText(this, "تم حذف المزرعة وسجلها المحلي.",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, "لم يتم العثور على المزرعة لحذفها.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    } catch (Exception exception) {
+                        Toast.makeText(this, "تعذر حذف المزرعة: " + safeMessage(exception),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void showOperationTypeChooser(FarmProfile farm) {
+        FarmOperation.Type[] types = new FarmOperation.Type[]{
+                FarmOperation.Type.IRRIGATION,
+                FarmOperation.Type.OBSERVED_RAINFALL,
+                FarmOperation.Type.FIELD_OBSERVATION
+        };
+        String[] labels = new String[]{
+                "تسجيل عملية ري",
+                "تسجيل أمطار مرصودة",
+                "إضافة ملاحظة حقلية"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("ما العملية التي تريد تسجيلها؟")
+                .setItems(labels, (dialog, index) ->
+                        showOperationEntryDialog(farm, types[index]))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void showOperationEntryDialog(
+            FarmProfile farm,
+            FarmOperation.Type type
+    ) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16), dp(8), dp(16), 0);
+
+        TextView timing = text(
+                "سيُحفظ وقت التسجيل الحالي. يمكنك توثيق تفاصيل العملية في الملاحظات.",
+                12, COLOR_MUTED, false);
+        form.addView(timing);
+
+        EditText amountInput = null;
+        Spinner basisSpinner = null;
+        EditText sourceInput = null;
+
+        if (type != FarmOperation.Type.FIELD_OBSERVATION) {
+            amountInput = new EditText(this);
+            amountInput.setSingleLine(true);
+            amountInput.setInputType(
+                    InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+            );
+            amountInput.setHint(type == FarmOperation.Type.IRRIGATION
+                    ? "عمق مياه الري (مم) — اتركه فارغًا إن لم تعرفه"
+                    : "عمق المطر المرصود (مم) — مطلوب");
+            form.addView(amountInput);
+
+            basisSpinner = new Spinner(this);
+            ArrayAdapter<String> basisAdapter = new ArrayAdapter<>(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    new String[]{"قياس فعلي", "تقدير ميداني"}
+            );
+            basisAdapter.setDropDownViewResource(
+                    android.R.layout.simple_spinner_dropdown_item
+            );
+            basisSpinner.setAdapter(basisAdapter);
+            form.addView(basisSpinner);
+
+            sourceInput = new EditText(this);
+            sourceInput.setSingleLine(true);
+            sourceInput.setHint("مصدر الكمية: مقياس مطر، عداد تدفق، أو تقدير المزارع");
+            form.addView(sourceInput);
+        }
+
+        List<PlotProfile> farmPlots = plotRepository.getByFarmId(farm.getFarmId());
+        List<String> plotLabels = new java.util.ArrayList<>();
+        plotLabels.add("المزرعة بالكامل — لا يُنسب لقطعة محددة");
+        for (PlotProfile plot : farmPlots) {
+            plotLabels.add(plot.getName());
+        }
+        TextView plotLabel = text(
+                "القطعة المرتبطة بالسجل",
+                13, COLOR_TEXT, true
+        );
+        form.addView(plotLabel);
+        Spinner plotSpinner = new Spinner(this);
+        ArrayAdapter<String> plotAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                plotLabels
+        );
+        plotAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+        plotSpinner.setAdapter(plotAdapter);
+        form.addView(plotSpinner);
+        TextView plotNote = text(
+                "لريّ قطعة محددة اخترها هنا. سجلات الري العامة لا تُوزّع على القطع تلقائياً.",
+                11, COLOR_MUTED, false
+        );
+        form.addView(plotNote);
+
+        EditText notesInput = new EditText(this);
+        notesInput.setMinLines(2);
+        notesInput.setMaxLines(4);
+        notesInput.setGravity(Gravity.TOP | Gravity.START);
+        notesInput.setHint(type == FarmOperation.Type.FIELD_OBSERVATION
+                ? "اكتب ما لاحظته في الحقل (مطلوب)"
+                : "ملاحظات إضافية (اختياري)");
+        form.addView(notesInput);
+
+        TextView status = text("", 12, COLOR_MUTED, false);
+        form.addView(status);
+
+        String title;
+        if (type == FarmOperation.Type.IRRIGATION) {
+            title = "تسجيل عملية ري";
+        } else if (type == FarmOperation.Type.OBSERVED_RAINFALL) {
+            title = "تسجيل أمطار مرصودة";
+        } else {
+            title = "ملاحظة حقلية";
+        }
+
+        final EditText amountField = amountInput;
+        final Spinner basisField = basisSpinner;
+        final EditText sourceField = sourceInput;
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(form)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", null)
+                .create();
+
+        dialog.setOnShowListener(ignored -> dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener(view -> {
+            try {
+                Double depthMm = null;
+                FarmOperation.QuantityBasis basis =
+                        FarmOperation.QuantityBasis.NOT_QUANTIFIED;
+                String source = sourceField == null
+                        ? "" : sourceField.getText().toString().trim();
+
+                if (amountField != null) {
+                    String rawAmount = amountField.getText().toString().trim();
+                    if (!rawAmount.isEmpty()) {
+                        depthMm = Double.parseDouble(normalizeNumericInput(rawAmount));
+                        basis = basisField.getSelectedItemPosition() == 0
+                                ? FarmOperation.QuantityBasis.MEASURED
+                                : FarmOperation.QuantityBasis.ESTIMATED;
+                    } else if (type == FarmOperation.Type.OBSERVED_RAINFALL) {
+                        throw new IllegalArgumentException(
+                                "أدخل عمق المطر المرصود بالمليمتر."
+                        );
+                    }
+                }
+
+                int selectedPlotIndex = plotSpinner.getSelectedItemPosition();
+                if (type == FarmOperation.Type.IRRIGATION
+                        && !farmPlots.isEmpty()
+                        && selectedPlotIndex == 0) {
+                    throw new IllegalArgumentException(
+                            "اختر القطعة التي تمت ريّها. إذا شمل الري عدة قطع، "
+                                    + "سجّل كمية كل قطعة على حدة حتى لا نوزّع المياه بالتخمين."
+                    );
+                }
+                FarmOperation operation;
+                if (selectedPlotIndex > 0) {
+                    PlotProfile selectedPlot = farmPlots.get(selectedPlotIndex - 1);
+                    operation = FarmOperation.createForPlot(
+                            farm.getFarmId(),
+                            selectedPlot.getPlotId(),
+                            type,
+                            System.currentTimeMillis(),
+                            depthMm,
+                            basis,
+                            source,
+                            notesInput.getText().toString()
+                    );
+                } else {
+                    operation = FarmOperation.create(
+                            farm.getFarmId(),
+                            type,
+                            System.currentTimeMillis(),
+                            depthMm,
+                            basis,
+                            source,
+                            notesInput.getText().toString()
+                    );
+                }
+                farmRepository.insertOperation(operation);
+                dialog.dismiss();
+                refreshFarmList();
+                Toast.makeText(
+                        this, "تم حفظ سجل المزرعة محليًا.",
+                        Toast.LENGTH_SHORT
+                ).show();
+            } catch (Exception exception) {
+                status.setText("تعذر حفظ السجل: " + safeMessage(exception));
+            }
+        }));
+        dialog.show();
+    }
+
+    static String normalizeNumericInput(String input) {
+        if (input == null) {
+            return "";
+        }
+        StringBuilder normalized = new StringBuilder();
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c >= '\u0660' && c <= '\u0669') {
+                normalized.append((char) ('0' + c - '\u0660'));
+            } else if (c >= '\u06F0' && c <= '\u06F9') {
+                normalized.append((char) ('0' + c - '\u06F0'));
+            } else if (c == '\u066B' || c == ',') {
+                normalized.append('.');
+            } else if (c != '\u066C' && !Character.isWhitespace(c)) {
+                normalized.append(c);
+            }
+        }
+        return normalized.toString();
+    }
+
+    private String formatOperation(FarmOperation operation) {
+        SimpleDateFormat dateFormat =
+                new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
+        String date = dateFormat.format(
+                new java.util.Date(operation.getOccurredAtEpochMillis())
+        );
+
+        String typeLabel;
+        if (operation.getType() == FarmOperation.Type.IRRIGATION) {
+            typeLabel = "ري";
+        } else if (operation.getType() == FarmOperation.Type.OBSERVED_RAINFALL) {
+            typeLabel = "مطر مرصود";
+        } else {
+            typeLabel = "ملاحظة حقلية";
+        }
+
+        StringBuilder label = new StringBuilder();
+        label.append("• ").append(date).append(" — ").append(typeLabel);
+        if (operation.getPlotId() != null && plotRepository != null) {
+            PlotProfile plot = plotRepository.getById(operation.getPlotId());
+            if (plot != null) {
+                label.append(" — القطعة: ").append(plot.getName());
+            }
+        } else {
+            label.append(" — سجل على مستوى المزرعة");
+        }
+        if (operation.getWaterDepthMm() == null) {
+            label.append(" — الكمية غير مقاسة");
+        } else {
+            label.append(" — ").append(String.format(
+                    Locale.ROOT, "%.1f", operation.getWaterDepthMm()
+            )).append(" مم (")
+                    .append(operation.getQuantityBasis()
+                            == FarmOperation.QuantityBasis.MEASURED
+                            ? "قياس" : "تقدير")
+                    .append(")");
+        }
+        if (!operation.getSourceDescription().isEmpty()) {
+            label.append(" — المصدر: ").append(operation.getSourceDescription());
+        }
+        if (!operation.getNotes().isEmpty()) {
+            label.append("\n").append(operation.getNotes());
+        }
+        return label.toString();
+    }
+
+    static boolean shouldAutomaticallyRefreshWeather(
+            Map<String, Long> attempts, String farmId, long nowMillis
+    ) {
+        if (attempts == null || farmId == null || farmId.trim().isEmpty()) {
+            return false;
+        }
+        Long previousAttempt = attempts.get(farmId);
+        if (previousAttempt != null
+                && nowMillis - previousAttempt < AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS) {
+            return false;
+        }
+        attempts.put(farmId, nowMillis);
+        return true;
     }
 
     private void loadFarmWeather(
@@ -283,30 +775,20 @@ public final class MainActivity extends Activity {
                     }
                 }
 
-                StringBuilder display = new StringBuilder();
-                display.append("التاريخ المحلي: ").append(targetDate).append("\n");
-                display.append("ET0: ")
-                        .append(format(evidence.getEt0MmPerDay()))
-                        .append(" مم/يوم — تقدير توقعات، وليس قياسًا ميدانيًا.\n");
-
-                if (evidence.getRawPrecipitationMm() == null) {
-                    display.append("المطر الخام: غير متاح.\n");
-                } else {
-                    display.append("المطر الخام: ")
-                            .append(format(evidence.getRawPrecipitationMm()))
-                            .append(" مم — ليس مطرًا فعالًا.\n");
-                }
-
-                if (daily != null && daily.hasTemperatureRange()) {
-                    display.append("الحرارة: ")
-                            .append(format(daily.getTemperatureMinC()))
-                            .append(" إلى ")
-                            .append(format(daily.getTemperatureMaxC()))
-                            .append(" °م.\n");
-                }
-                display.append("المصدر: Open-Meteo Forecast API.\n");
-                display.append("هذه البيانات لا تنتج كمية ري أو مدة تشغيل مضخة.");
-                result = display.toString();
+                Double minimumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMinC() : null;
+                Double maximumTemperature = daily != null && daily.hasTemperatureRange()
+                        ? daily.getTemperatureMaxC() : null;
+                String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
+                result = withOpenMeteoAttribution(FarmWeatherNarrative.build(
+                        farm.getCropCode(),
+                        cropNameArabic,
+                        targetDate,
+                        evidence.getEt0MmPerDay(),
+                        evidence.getRawPrecipitationMm(),
+                        minimumTemperature,
+                        maximumTemperature
+                ));
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
@@ -318,9 +800,41 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 resultView.setText(finalResult);
+                Linkify.addLinks(resultView, Linkify.WEB_URLS);
+                resultView.setMovementMethod(LinkMovementMethod.getInstance());
                 button.setEnabled(true);
             });
         });
+    }
+
+    private String resolveCropNameArabic(String cropCode) {
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), "crop_reference_catalog.json"
+            );
+            CropReferenceCatalog.CropReferenceRecord crop =
+                    catalog.findCrop(cropCode);
+            if (crop != null && crop.getNameArabic() != null
+                    && !crop.getNameArabic().trim().isEmpty()) {
+                return crop.getNameArabic();
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // Keep the registered crop code as a safe fallback if reference
+            // metadata cannot be loaded; weather retrieval remains available.
+        }
+        return cropCode;
+    }
+
+    static String withOpenMeteoAttribution(String narrative) {
+        if (narrative == null || narrative.trim().isEmpty()) {
+            throw new IllegalArgumentException("Weather narrative is required.");
+        }
+        return narrative
+                + "\n\nمصدر بيانات الطقس: Open-Meteo (https://open-meteo.com/) "
+                + "— ترخيص البيانات: CC BY 4.0 "
+                + "(https://creativecommons.org/licenses/by/4.0/). "
+                + "تم تنسيق القيم وعرضها في ملخص زراعي؛ وهي تقديرات نموذجية "
+                + "وليست قياسات ميدانية.";
     }
 
     private void checkRootPulseApi() {

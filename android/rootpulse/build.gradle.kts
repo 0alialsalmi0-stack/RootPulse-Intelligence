@@ -1,9 +1,43 @@
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
 }
 
+val robolectricRuntimeDependencies = configurations.create("robolectricRuntimeDependencies") {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+}
+listOf(
+    "9-robolectric-4913185-2-i7", // Robolectric 4.14.1 default SDK (API 28).
+    "15-robolectric-12650502-i7" // Android API 35 used by current activity tests.
+).forEach { version ->
+    dependencies.add(
+        robolectricRuntimeDependencies.name,
+        "org.robolectric:android-all-instrumented:$version"
+    )
+}
+val prefetchRobolectricRuntime = tasks.register<Copy>("prefetchRobolectricRuntime") {
+    from(robolectricRuntimeDependencies)
+    into(layout.buildDirectory.dir("robolectric-runtime"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prefetchRobolectricRuntime)
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-runtime").get().asFile.absolutePath
+    )
+    systemProperty("robolectric.offline", "true")
+}
+
 val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
 val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("NON_COMMERCIAL").get().trim().uppercase()
+if (openMeteoDirectAccessMode !in setOf("DISABLED", "NON_COMMERCIAL")) {
+    throw GradleException("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE must be DISABLED or NON_COMMERCIAL.")
+}
+val escapedOpenMeteoDirectAccessMode = openMeteoDirectAccessMode.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.rootpulse.intelligence"
@@ -21,6 +55,7 @@ android {
         versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ROOTPULSE_API_BASE_URL", "\"$escapedRootPulseApiBaseUrl\"")
+        buildConfigField("String", "OPEN_METEO_DIRECT_ACCESS_MODE", "\"$escapedOpenMeteoDirectAccessMode\"")
     }
 
     compileOptions {
@@ -42,6 +77,8 @@ android {
 
 dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.maplibre.gl:android-sdk:13.6.1")
+    implementation("org.maplibre.gl:android-plugin-annotation:4.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")

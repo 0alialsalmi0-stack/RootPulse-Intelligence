@@ -200,6 +200,8 @@ public final class CropCoefficientResolver {
             );
         }
 
+        requireOperationalReferenceKind(parameter, label);
+
         if (parameter.hasSingleValue()) {
             double value = parameter.getValue();
             if (selectedValue != null
@@ -243,6 +245,32 @@ public final class CropCoefficientResolver {
         throw new IllegalArgumentException(
                 label + " has no resolvable numeric reference."
         );
+    }
+
+    private static void requireOperationalReferenceKind(
+            ReferenceParameter parameter,
+            String label
+    ) {
+        String kind = parameter.getKind();
+        if (kind == null) {
+            return;
+        }
+
+        String normalized = kind.trim().toUpperCase(java.util.Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return;
+        }
+
+        if (normalized.contains("PENDING")
+                || normalized.contains("DRAFT")
+                || normalized.contains("UNPUBLISHED")
+                || normalized.contains("UNVERIFIED")
+                || normalized.contains("NOT_VALIDATED")) {
+            throw new IllegalArgumentException(
+                    label + " reference is not validated for operational use: "
+                            + kind
+            );
+        }
     }
 
     private static double resolveCropHeight(

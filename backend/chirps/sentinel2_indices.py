@@ -43,8 +43,15 @@ def calculate_sentinel2_indices(
     # excluded, including cloud shadow, clouds, cirrus, snow and water.
     land_mask = np.isin(scl, [4, 5])
     valid = finite & in_range & land_mask
-    valid_count = int(np.count_nonzero(valid))
     total_count = int(red.size)
+    ndvi_denominator = nir + red
+    ndmi_denominator = nir + swir
+    index_valid = (
+        valid
+        & (ndvi_denominator > 1e-8)
+        & (ndmi_denominator > 1e-8)
+    )
+    valid_count = int(np.count_nonzero(index_valid))
     valid_fraction = valid_count / total_count
 
     if valid_count < minimum_valid_pixels:
@@ -62,17 +69,8 @@ def calculate_sentinel2_indices(
             "operational_recommendation_allowed": False,
         }
 
-    ndvi_denominator = nir[valid] + red[valid]
-    ndmi_denominator = nir[valid] + swir[valid]
-    valid_denominators = (
-        (ndvi_denominator > 1e-8)
-        & (ndmi_denominator > 1e-8)
-    )
-    if int(np.count_nonzero(valid_denominators)) < minimum_valid_pixels:
-        raise ValueError("Too few valid reflectance denominators for index calculation.")
-
-    ndvi = (nir[valid][valid_denominators] - red[valid][valid_denominators]) / ndvi_denominator[valid_denominators]
-    ndmi = (nir[valid][valid_denominators] - swir[valid][valid_denominators]) / ndmi_denominator[valid_denominators]
+    ndvi = (nir[index_valid] - red[index_valid]) / ndvi_denominator[index_valid]
+    ndmi = (nir[index_valid] - swir[index_valid]) / ndmi_denominator[index_valid]
     if not np.all(np.isfinite(ndvi)) or not np.all(np.isfinite(ndmi)):
         raise ValueError("Calculated Sentinel-2 indices contain non-finite values.")
 

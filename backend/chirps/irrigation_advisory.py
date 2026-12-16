@@ -171,6 +171,33 @@ def _verify_evidence_attestation(
     )
 
 
+def next_previous_depletion_mm(
+    end_of_day_depletion_before_irrigation_mm: float,
+    actual_net_irrigation_applied_after_recommendation_mm: float,
+    total_available_water_mm: float,
+) -> float:
+    """Advance the root-zone state using irrigation actually applied.
+
+    The daily result reports depletion before the recommended refill. Only
+    the net water actually applied after that result may be subtracted before
+    persisting the next day's previous_depletion_mm.
+    """
+    depletion = _number(
+        end_of_day_depletion_before_irrigation_mm,
+        "end_of_day_depletion_before_irrigation_mm",
+        0.0,
+        1000.0,
+    )
+    applied = _number(
+        actual_net_irrigation_applied_after_recommendation_mm,
+        "actual_net_irrigation_applied_after_recommendation_mm",
+        0.0,
+        1000.0,
+    )
+    taw = _number(total_available_water_mm, "total_available_water_mm", 0.0, 2000.0)
+    return min(taw, max(0.0, depletion - applied))
+
+
 def calculate_daily_irrigation_advisory(payload: dict) -> dict:
     """Calculate one daily root-zone step and gate operational instructions.
 
@@ -399,7 +426,14 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             "adjusted_depletion_fraction_p": p_adjusted,
             "readily_available_water_mm": raw,
             "previous_depletion_mm": previous_depletion,
+            # This is the pre-recommended-irrigation state. Advance it
+            # using the net irrigation actually applied before tomorrow.
             "end_of_day_depletion_mm": depletion,
+            "end_of_day_depletion_before_recommended_irrigation_mm": depletion,
+            "recommended_refill_mm": net_refill,
+            "next_day_state_note": (
+                "Use next_previous_depletion_mm() with the actual applied net irrigation."
+            ),
             "water_above_field_capacity_mm": excess_water,
             "unmet_root_zone_demand_mm": water_above_root_zone_capacity,
             "irrigation_triggered": irrigation_triggered,

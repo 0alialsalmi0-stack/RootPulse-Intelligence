@@ -6,6 +6,36 @@ The project follows a staged development process. A feature is not considered co
 
 ## [Unreleased]
 
+### Step 15 — Farmer Plot Boundary, GPS Recovery, and Weather Anchor
+
+Date: 2026-12-16
+
+Status: Implemented on `feat/sentinel2-processing-pipeline`; latest Android and backend CI verification is running. Physical-device acceptance is still required.
+
+#### Technical changes
+
+- Replaced the archived osmdroid map dependency with MapLibre Native 13.6.1 and the MapLibre Annotation Plugin 4.0.0, using the OpenFreeMap Liberty style and visible map attribution.
+- Requests foreground location permission immediately on boundary-screen entry, without waiting for map style loading; retries location acquisition after permission grant or return from Android Location Settings.
+- Keeps saved farm coordinates as the initial boundary proposal anchor; the handset's current location does not overwrite a saved farm position.
+- Rejects stale, invalid, or worse-than-20-metre GPS samples during perimeter-walk capture.
+- Adds map-style failure messaging and an in-app retry button; existing polygon vertices are preserved across style reloads.
+- Saves plot geometry and a missing farm weather anchor in one SQLite transaction. The polygon centroid becomes the weather anchor only if the farm previously had no coordinates; existing farm coordinates and metadata are preserved.
+- Draws the farm weather icon with Canvas to avoid device emoji-font rendering differences.
+- Adds regression tests for weather icon visibility and atomic boundary/anchor persistence, including rollback and preservation of existing coordinates.
+
+#### Known limitations
+
+- OpenFreeMap requires network access for first-time style/tile retrieval; managed offline-region downloads are not yet implemented.
+- GPS and hand-drawn polygons are not survey-grade boundaries. The suggested rectangle is an editable sketch, not satellite parcel detection.
+- Map rendering, runtime permission dialogs, GPS provider behavior, touch/drag interaction, and weather retrieval still require acceptance on a physical Android device.
+- Secure multi-user backend sync is not implemented; plot data remains local in SQLite.
+
+#### Verification
+
+- Previous Android run `49890723475` passed on an earlier head, before this change set.
+- Android run `49892353400` and backend run `49892362076` are the current verification runs for the latest code head; results pending at changelog update time.
+
+
 ### Step 07 — Android Application Foundation
 
 Date: 2026-12-06

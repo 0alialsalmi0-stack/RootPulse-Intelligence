@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
+import com.rootpulse.intelligence.geo.GeoPoint;
 
 import org.junit.After;
 import org.junit.Before;
@@ -19,6 +20,7 @@ public class PlotRepositoryTest {
     private Context context;
     private FarmRepository farms;
     private PlotRepository plots;
+    private FarmPlotBoundaryRepository boundaries;
     private FarmProfile parent;
 
     private static final String POLYGON =
@@ -30,6 +32,7 @@ public class PlotRepositoryTest {
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
         farms = new FarmRepository(context);
         plots = new PlotRepository(context);
+        boundaries = new FarmPlotBoundaryRepository(context);
         parent = FarmProfile.create(
                 "Parent farm", 15.2, 49.1, 2.0, "DATE_PALM",
                 "", "", "", null, null, "", "", null, null,
@@ -40,6 +43,7 @@ public class PlotRepositoryTest {
 
     @After
     public void tearDown() {
+        boundaries.close();
         plots.close();
         farms.close();
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
@@ -97,6 +101,112 @@ public class PlotRepositoryTest {
                 "{\"type\":\"Polygon\",\"coordinates\":[[[49.1,15.2],[49.11,15.2],[49.11,15.21],[49.1,15.21]]]}",
                 1.0, "TOMATO", "", "", "", "", null, null, "", "", null, null
         );
+    }
+
+    @Test
+    public void savesPlotAndMissingWeatherAnchorAtomically() {
+        FarmProfile unlocated = FarmProfile.create(
+                "Unlocated farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        farms.insert(unlocated);
+        PlotProfile plot = PlotProfile.create(
+                unlocated.getFarmId(), "Boundary plot", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+
+        boolean anchorCreated = boundaries.save(
+                plot, false, new GeoPoint(15.205, 49.105));
+
+        assertTrue(anchorCreated);
+        assertNotNull(plots.getById(plot.getPlotId()));
+        FarmProfile savedFarm = farms.getById(unlocated.getFarmId());
+        assertEquals(Double.valueOf(15.205), savedFarm.getLatitude());
+        assertEquals(Double.valueOf(49.105), savedFarm.getLongitude());
+        assertEquals(FarmProfile.LOCATION_BOUNDARY_CENTROID,
+                savedFarm.getLocationSource());
+        assertEquals(unlocated.getFarmId(), savedFarm.getFarmId());
+        assertEquals(unlocated.getCreatedAtEpochMillis(),
+                savedFarm.getCreatedAtEpochMillis());
+    }
+
+    @Test
+    public void boundarySaveNeverOverwritesExistingFarmGpsCoordinate() {
+        PlotProfile plot = PlotProfile.create(
+                parent.getFarmId(), "Boundary plot", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+
+        boolean anchorCreated = boundaries.save(
+                plot, false, new GeoPoint(15.205, 49.105));
+
+        assertFalse(anchorCreated);
+        FarmProfile savedFarm = farms.getById(parent.getFarmId());
+        assertEquals(parent.getLatitude(), savedFarm.getLatitude());
+        assertEquals(parent.getLongitude(), savedFarm.getLongitude());
+        assertEquals(FarmProfile.LOCATION_MANUAL, savedFarm.getLocationSource());
+    }
+
+    @Test
+    public void databaseRejectsPartiallyMissingFarmCoordinatePair() {
+        FarmDatabaseHelper databaseHelper = new FarmDatabaseHelper(context);
+        try {
+            android.database.sqlite.SQLiteDatabase database =
+                    databaseHelper.getWritableDatabase();
+            android.content.ContentValues partial = new android.content.ContentValues();
+            partial.putNull(FarmDatabaseHelper.COL_LONGITUDE);
+            try {
+                database.update(
+                        FarmDatabaseHelper.TABLE_FARMS,
+                        partial,
+                        FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                        new String[]{parent.getFarmId()});
+                fail("Farm schema must reject a partial WGS84 coordinate pair.");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                // The table-level CHECK constraint preserves coordinate-pair integrity.
+            }
+        } finally {
+            databaseHelper.close();
+        }
+
+        FarmProfile unchanged = farms.getById(parent.getFarmId());
+        assertEquals(parent.getLatitude(), unchanged.getLatitude());
+        assertEquals(parent.getLongitude(), unchanged.getLongitude());
+        assertEquals(FarmProfile.LOCATION_MANUAL, unchanged.getLocationSource());
+    }
+
+    @Test
+    public void failedWeatherAnchorUpdateRollsBackPreviouslyInsertedPlot() {
+        FarmProfile unlocated = FarmProfile.create(
+                "Invalid anchor farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        farms.insert(unlocated);
+        PlotProfile plot = PlotProfile.create(
+                unlocated.getFarmId(), "Must rollback", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+
+        try {
+            boundaries.save(plot, false, new GeoPoint(91.0, 49.1));
+            fail("Expected SQLite WGS84 constraint to reject invalid weather anchor.");
+        } catch (RuntimeException expected) {
+            assertNull(plots.getById(plot.getPlotId()));
+            FarmProfile unchanged = farms.getById(unlocated.getFarmId());
+            assertNull(unchanged.getLatitude());
+            assertNull(unchanged.getLongitude());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, unchanged.getLocationSource());
+        }
+    }
+
+    @Test
+    public void failedBoundarySaveRollsBackPlotInsertion() {
+        PlotProfile plot = PlotProfile.create(
+                "missing-farm", "Orphan plot", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+        try {
+            boundaries.save(plot, false, new GeoPoint(15.205, 49.105));
+            fail("Expected missing parent farm to reject boundary save.");
+        } catch (IllegalArgumentException expected) {
+            assertNull(plots.getById(plot.getPlotId()));
+        }
     }
 
     @Test

@@ -1,0 +1,764 @@
+{
+  "schema_version": "1.0.0",
+  "calendar_id": "ROOTPULSE_YEMEN_HADHRAMAUT_FSIS_2018",
+  "title_ar": "التقويم الزراعي الموسمي لحضرموت والهضبة الشرقية",
+  "region": {
+    "country": "Yemen",
+    "governorate": "Hadhramaut",
+    "agro_ecological_zone": "Desert – Dry and Hadramout Eastern Plateau",
+    "scope_note_ar": "مرجع إقليمي تاريخي؛ لا يمثل كل أودية وسواحل وهضاب حضرموت بالتساوي."
+  },
+  "status": "HISTORICAL_REFERENCE_NOT_ANNUAL_FORECAST",
+  "operational_use_allowed": false,
+  "calendar_system": "GREGORIAN_MONTH",
+  "temporal_resolution": "MONTH",
+  "source_date": "2018-08",
+  "source_note_ar": "نُقلت الأنشطة الشهرية من تقويم FAO-FSIS المنشور في أغسطس 2018، الملحق 3 من تقرير Acacia Water 2021. الخانات الفارغة تعني أن المصدر لم يذكر نشاطاً لذلك الشهر، ولا تعني استحالة النشاط.",
+  "usage_policy": {
+    "daily_tasks": "لا تُشتق مهام يومية من الشهر وحده. يلزم تاريخ الزراعة الفعلي والصنف ومرحلة النمو المسجلة.",
+    "irrigation": "لا يحدد هذا التقويم كمية أو موعد الري. يلزم ET0/ETc وميزان منطقة الجذور وخصائص التربة والماء والري المنفذ.",
+    "lunar": "لا يحتوي هذا الإصدار على تقويم هجري أو نجوم زراعية؛ لا تُنشأ تواريخ قمرية بالتخمين.",
+    "annual_update": "تظل النسخة التاريخية ثابتة. تُنشأ نسخة سنوية منفصلة بعد مراجعة الموسم الفعلي والمرشدين المحليين."
+  },
+  "sources": [
+    {
+      "id": "FAO_FSIS_HADHRAMAUT_2018",
+      "citation": "Yemen Food Security Information System (FSIS) Development Programme. Yemen Seasonal Calendar (Desert – Dry and Hadramout Eastern Plateau Agro-Ecological Zones – Crop Production). Produced August 2018; Annex 3, reproduced in Acacia Water (2021), Water availability in Yemen, Annex 3 – Wadi Hadhramaut cropping calendar, pp. 125–126.",
+      "url": "https://ceobs.org/wp-content/uploads/2023/06/Water-Availability-Study-in-Yemen.pdf",
+      "license": "Source document; reuse subject to source terms",
+      "scope": "Hadhramaut Eastern Plateau and dry/desert agro-ecological zones",
+      "evidence_class": "OFFICIAL_PROGRAM_HISTORICAL_REFERENCE"
+    },
+    {
+      "id": "FAO_CROP_CALENDAR",
+      "citation": "FAO Crop Calendar: searchable country and agro-ecological crop calendar reference.",
+      "url": "https://cropcalendar.apps.fao.org/",
+      "license": "FAO platform terms",
+      "scope": "Country and agro-ecological zones where records are available",
+      "evidence_class": "OFFICIAL_REFERENCE_CROSS_CHECK"
+    },
+    {
+      "id": "FAO_DIEM_YEMEN_2023",
+      "citation": "FAO. 2023. Yemen - Agricultural calendar. DIEM Hub.",
+      "url": "https://data-in-emergencies.fao.org/documents/5ecba3ba51b04cfd893c46810fa6150b",
+      "license": "CC BY-NC-SA 3.0 IGO",
+      "scope": "Yemen national agricultural calendar; geographic detail varies",
+      "evidence_class": "OFFICIAL_NATIONAL_CROSS_CHECK"
+    },
+    {
+      "id": "FAO_GIEWS_YEMEN",
+      "citation": "FAO GIEWS. Yemen Country Brief and annual crop calendar context; reference date varies by update.",
+      "url": "https://cb.apps.fao.org/country.jsp?code=YEM&lang=en",
+      "license": "FAO platform terms",
+      "scope": "National seasonal context; not a Hadhramaut farm schedule",
+      "evidence_class": "OFFICIAL_ANNUAL_CONTEXT"
+    }
+  ],
+  "activity_codes": {
+    "LAND_PREPARATION": "تهيئة الأرض",
+    "PLANTING": "الزراعة",
+    "AGRONOMIC_OPERATION": "عمليات زراعية/خدمة",
+    "FERTILIZER_APPLICATION": "إضافة سماد كما ورد بالمصدر",
+    "HARVEST": "الحصاد"
+  },
+  "crops": [
+    {
+      "code": "WHEAT",
+      "name_ar": "القمح",
+      "name_en": "Wheat",
+      "season": "main_winter",
+      "activities": {
+        "2": [
+          "HARVEST"
+        ],
+        "3": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "PLANTING",
+          "AGRONOMIC_OPERATION"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "BARLEY",
+      "name_ar": "الشعير",
+      "name_en": "Barley",
+      "season": "main_winter",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "2": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "PLANTING",
+          "AGRONOMIC_OPERATION"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SORGHUM_SPRING",
+      "name_ar": "الذرة الرفيعة – العروة الربيعية",
+      "name_en": "Sorghum – spring season",
+      "season": "spring",
+      "activities": {
+        "2": [
+          "LAND_PREPARATION"
+        ],
+        "3": [
+          "PLANTING",
+          "AGRONOMIC_OPERATION"
+        ],
+        "4": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "6": [
+          "HARVEST"
+        ],
+        "7": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SORGHUM_AUTUMN",
+      "name_ar": "الذرة الرفيعة – العروة الخريفية",
+      "name_en": "Sorghum – autumn season",
+      "season": "autumn",
+      "activities": {
+        "6": [
+          "LAND_PREPARATION"
+        ],
+        "7": [
+          "PLANTING"
+        ],
+        "8": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "11": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "MAIZE_SPRING",
+      "name_ar": "الذرة الشامية – العروة الربيعية",
+      "name_en": "Maize grain – spring season",
+      "season": "spring",
+      "activities": {
+        "2": [
+          "LAND_PREPARATION"
+        ],
+        "3": [
+          "PLANTING",
+          "FERTILIZER_APPLICATION"
+        ],
+        "4": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "6": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "MAIZE_AUTUMN",
+      "name_ar": "الذرة الشامية – العروة الخريفية",
+      "name_en": "Maize grain – autumn season",
+      "season": "autumn",
+      "activities": {
+        "6": [
+          "LAND_PREPARATION"
+        ],
+        "7": [
+          "PLANTING"
+        ],
+        "8": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "9": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "10": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "FENUGREEK",
+      "name_ar": "الحلبة",
+      "name_en": "Fenugreek",
+      "season": "winter",
+      "activities": {
+        "2": [
+          "HARVEST"
+        ],
+        "3": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "PEAS",
+      "name_ar": "البازلاء",
+      "name_en": "Peas",
+      "season": "winter",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "BEANS",
+      "name_ar": "الفاصوليا",
+      "name_en": "Beans",
+      "season": "multiple",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "COWPEA",
+      "name_ar": "اللوبيا",
+      "name_en": "Cowpea",
+      "season": "spring_summer",
+      "activities": {
+        "3": [
+          "LAND_PREPARATION"
+        ],
+        "4": [
+          "PLANTING"
+        ],
+        "7": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "ALFALFA_SPRING",
+      "name_ar": "البرسيم الحجازي – العروة الربيعية",
+      "name_en": "Alfalfa – spring season",
+      "season": "spring",
+      "activities": {
+        "1": [
+          "LAND_PREPARATION"
+        ],
+        "2": [
+          "PLANTING"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "4": [
+          "HARVEST"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "6": [
+          "HARVEST"
+        ],
+        "7": [
+          "HARVEST"
+        ],
+        "8": [
+          "HARVEST"
+        ],
+        "9": [
+          "HARVEST"
+        ],
+        "10": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "ALFALFA_AUTUMN",
+      "name_ar": "البرسيم الحجازي – العروة الخريفية",
+      "name_en": "Alfalfa – autumn season",
+      "season": "autumn",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "2": [
+          "HARVEST"
+        ],
+        "3": [
+          "HARVEST"
+        ],
+        "4": [
+          "HARVEST"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "6": [
+          "HARVEST"
+        ],
+        "7": [
+          "LAND_PREPARATION"
+        ],
+        "8": [
+          "PLANTING"
+        ],
+        "9": [
+          "PLANTING"
+        ],
+        "10": [
+          "PLANTING"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SESAME_SPRING",
+      "name_ar": "السمسم – العروة الربيعية",
+      "name_en": "Sesame – spring season",
+      "season": "spring",
+      "activities": {
+        "2": [
+          "LAND_PREPARATION"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "4": [
+          "FERTILIZER_APPLICATION"
+        ],
+        "5": [
+          "FERTILIZER_APPLICATION"
+        ],
+        "6": [
+          "HARVEST"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SESAME_AUTUMN",
+      "name_ar": "السمسم – العروة الخريفية",
+      "name_en": "Sesame – autumn season",
+      "season": "autumn",
+      "activities": {
+        "6": [
+          "LAND_PREPARATION"
+        ],
+        "7": [
+          "PLANTING"
+        ],
+        "8": [
+          "FERTILIZER_APPLICATION"
+        ],
+        "9": [
+          "FERTILIZER_APPLICATION"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "BLACK_BEAN",
+      "name_ar": "الفاصوليا السوداء",
+      "name_en": "Black bean",
+      "season": "multiple",
+      "activities": {
+        "2": [
+          "PLANTING"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "4": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "PALM",
+      "name_ar": "النخيل",
+      "name_en": "Date palm",
+      "season": "perennial",
+      "activities": {
+        "3": [
+          "LAND_PREPARATION"
+        ],
+        "4": [
+          "PLANTING"
+        ],
+        "7": [
+          "HARVEST"
+        ],
+        "8": [
+          "HARVEST"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "12": [
+          "AGRONOMIC_OPERATION"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "CITRUS",
+      "name_ar": "الحمضيات",
+      "name_en": "Citrus",
+      "season": "perennial",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "2": [
+          "LAND_PREPARATION"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "4": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "5": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "6": [
+          "HARVEST"
+        ],
+        "7": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "MANGO",
+      "name_ar": "المانجو",
+      "name_en": "Mango",
+      "season": "perennial",
+      "activities": {
+        "1": [
+          "LAND_PREPARATION"
+        ],
+        "2": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "6": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "TOMATO_SPRING",
+      "name_ar": "الطماطم – العروة الربيعية",
+      "name_en": "Tomato – spring season",
+      "season": "spring",
+      "activities": {
+        "1": [
+          "PLANTING"
+        ],
+        "2": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "3": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "4": [
+          "HARVEST"
+        ],
+        "11": [
+          "LAND_PREPARATION"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "TOMATO_AUTUMN",
+      "name_ar": "الطماطم – العروة الخريفية",
+      "name_en": "Tomato – autumn season",
+      "season": "autumn",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "2": [
+          "HARVEST"
+        ],
+        "3": [
+          "HARVEST"
+        ],
+        "4": [
+          "HARVEST"
+        ],
+        "5": [
+          "LAND_PREPARATION"
+        ],
+        "6": [
+          "PLANTING"
+        ],
+        "7": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "8": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "POTATO",
+      "name_ar": "البطاطس",
+      "name_en": "Potato",
+      "season": "multiple",
+      "activities": {
+        "1": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "2": [
+          "HARVEST"
+        ],
+        "3": [
+          "LAND_PREPARATION"
+        ],
+        "7": [
+          "LAND_PREPARATION"
+        ],
+        "8": [
+          "PLANTING"
+        ],
+        "9": [
+          "AGRONOMIC_OPERATION"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "ONION_SPRING",
+      "name_ar": "البصل – العروة الربيعية",
+      "name_en": "Onion – spring season",
+      "season": "spring",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "2": [
+          "LAND_PREPARATION"
+        ],
+        "3": [
+          "PLANTING"
+        ],
+        "4": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "5": [
+          "HARVEST"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "ONION_AUTUMN",
+      "name_ar": "البصل – العروة الخريفية",
+      "name_en": "Onion – autumn season",
+      "season": "autumn",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "6": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "9": [
+          "LAND_PREPARATION"
+        ],
+        "10": [
+          "PLANTING"
+        ],
+        "11": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "12": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SQUASH_SPRING",
+      "name_ar": "الكوسا – العروة الربيعية",
+      "name_en": "Squash – spring season",
+      "season": "spring",
+      "activities": {
+        "1": [
+          "PLANTING"
+        ],
+        "2": [
+          "AGRONOMIC_OPERATION"
+        ],
+        "3": [
+          "HARVEST"
+        ],
+        "8": [
+          "PLANTING"
+        ],
+        "11": [
+          "HARVEST"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    },
+    {
+      "code": "SQUASH_AUTUMN",
+      "name_ar": "الكوسا – العروة الخريفية",
+      "name_en": "Squash – autumn season",
+      "season": "autumn",
+      "activities": {
+        "1": [
+          "HARVEST"
+        ],
+        "6": [
+          "LAND_PREPARATION"
+        ],
+        "7": [
+          "PLANTING"
+        ]
+      },
+      "source_id": "FAO_FSIS_HADHRAMAUT_2018"
+    }
+  ],
+  "cross_check_policy_ar": "FAO Crop Calendar وFAO DIEM وFAO GIEWS مراجع تحقق مستقلة. لا تُدمج مواعيدها آلياً مع تقويم حضرموت المحلي عند اختلاف النطاق أو الموسم؛ يسجل الاختلاف ويحتاج مراجعة.",
+  "national_context_snapshots": [
+    {
+      "source_id": "FAO_GIEWS_YEMEN",
+      "reference_date": "2026-10-13",
+      "geographic_scope": "National context; GIEWS report text specifies Northern and Central Highlands for winter wheat",
+      "crop_codes": [
+        "WHEAT"
+      ],
+      "observations": [
+        {
+          "crop": "winter wheat",
+          "activity": "harvest completed",
+          "period": "June 2026",
+          "scope": "Northern and Central Highlands; not a Hadhramaut local date"
+        },
+        {
+          "crop": "sorghum and millet",
+          "activity": "Kharif crop development; harvest expected to start",
+          "period": "mid-October 2026",
+          "scope": "national seasonal context"
+        }
+      ],
+      "usage_note_ar": "تُستخدم هذه اللقطة للمقارنة السنوية الوطنية فقط. لا تستبدل تقويم حضرموت المحلي ولا تُدمج تواريخها تلقائياً."
+    },
+    {
+      "source_id": "FAO_DIEM_YEMEN_2023",
+      "reference_date": "2023-10-16",
+      "geographic_scope": "Yemen national agricultural calendar; detailed regional applicability must be checked against original map/data",
+      "observations": [
+        {
+          "crop": "multiple crops",
+          "activity": "national agricultural calendar published",
+          "period": "2023",
+          "scope": "national; do not assume Hadhramaut district-level precision"
+        }
+      ],
+      "usage_note_ar": "مرجع وطني مستقل للمقارنة وليس مصدراً لتوليد تواريخ يومية."
+    }
+  ]
+}

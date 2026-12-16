@@ -26,6 +26,30 @@ public class FarmProfileTest {
         );
     }
 
+
+    @Test
+    public void acceptsDeviceLocationProvenanceForApproximateProviderFix() {
+        FarmProfile farm = FarmProfile.create(
+                "Farm",
+                14.5,
+                49.1,
+                1.0,
+                "TOMATO",
+                "",
+                "",
+                "",
+                null,
+                null,
+                "",
+                "",
+                null,
+                null,
+                FarmProfile.LOCATION_DEVICE
+        );
+
+        assertEquals(FarmProfile.LOCATION_DEVICE, farm.getLocationSource());
+    }
+
     @Test
     public void createsFarmWithValidatedAndNormalizedCropCode() {
         FarmProfile farm = validFarm();

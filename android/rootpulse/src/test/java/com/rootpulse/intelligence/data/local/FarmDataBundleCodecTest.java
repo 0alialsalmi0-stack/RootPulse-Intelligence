@@ -19,7 +19,7 @@ public class FarmDataBundleCodecTest {
         FarmProfile farm = FarmProfile.create(
                 "Backup farm", 15.2, 49.1, 2.0, "DATE_PALM",
                 "Barhi", "2026-01-01", "Sandy loam", null, null,
-                "", "DRIP", 2.0, 0.85, FarmProfile.LOCATION_MANUAL
+                "", "DRIP", "WELL", 2.0, 0.85, FarmProfile.LOCATION_MANUAL
         );
         PlotProfile plot = PlotProfile.create(
                 farm.getFarmId(), "Plot 1", POLYGON, 0.8, "TOMATO",
@@ -38,9 +38,26 @@ public class FarmDataBundleCodecTest {
         assertEquals(1, restored.getFarms().size());
         assertEquals(1, restored.getPlots().size());
         assertEquals(farm.getFarmId(), restored.getFarms().get(0).getFarmId());
+        assertEquals("WELL", restored.getFarms().get(0).getWaterSource());
         assertEquals(plot.getPlotId(), restored.getPlots().get(0).getPlotId());
         assertEquals("USER_ENTERED_UNVERIFIED",
                 restored.getPlots().get(0).getSoilParameterQuality());
+    }
+
+    @Test
+    public void importsLegacyBackupWithoutWaterSourceAsUnknown() {
+        String json = "{\"schema_version\":1,\"farms\":[{"
+                + "\"farmId\":\"legacy\",\"name\":\"Legacy farm\","
+                + "\"latitude\":null,\"longitude\":null,\"areaHectares\":1,"
+                + "\"cropCode\":\"TOMATO\",\"cultivar\":\"\","
+                + "\"plantingDateIso\":\"\",\"soilType\":\"\","
+                + "\"fieldCapacity\":null,\"wiltingPoint\":null,"
+                + "\"soilParameterSource\":\"\",\"soilParameterQuality\":\"UNKNOWN\","
+                + "\"irrigationMethod\":\"\",\"flowRateM3PerHour\":null,"
+                + "\"applicationEfficiency\":null,\"locationSource\":\"UNKNOWN\","
+                + "\"createdAtEpochMillis\":1790000000000}],\"plots\":[]}";
+        FarmDataBundleCodec.Bundle restored = FarmDataBundleCodec.importBundle(json);
+        assertEquals("", restored.getFarms().get(0).getWaterSource());
     }
 
     @Test(expected = IllegalArgumentException.class)

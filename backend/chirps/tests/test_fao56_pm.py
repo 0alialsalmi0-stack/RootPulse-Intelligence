@@ -63,3 +63,20 @@ def test_low_shortwave_radiation_uses_fao56_minimum_ratio_for_net_longwave():
     assert components["relative_shortwave_radiation_ratio"] == pytest.approx(0.3)
     assert components["radiation_ratio_clamped_to_minimum"] is True
     assert components["net_longwave_radiation_mj_m2_day"] > 0
+
+
+
+def test_fao56_matches_independent_reference_implementation():
+    """Compare with the independent pyet 1.5.0 implementation."""
+    result = calculate_fao56_et0_daily(
+        tmax_c=21.5,
+        tmin_c=12.3,
+        rhmax_percent=84.0,
+        rhmin_percent=63.0,
+        wind_speed_2m_m_s=2.78,
+        solar_radiation_mj_m2_day=22.07,
+        elevation_m=100.0,
+        latitude_deg=50.8,
+        day_of_year=187,
+    )
+    assert result["et0_mm_day"] == pytest.approx(3.9746, abs=0.002)

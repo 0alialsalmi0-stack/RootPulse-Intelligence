@@ -97,7 +97,7 @@ public final class PlotRepository implements AutoCloseable {
         return result;
     }
 
-    private static ContentValues values(PlotProfile p) {
+    static ContentValues values(PlotProfile p) {
         ContentValues v = new ContentValues();
         v.put(FarmDatabaseHelper.COL_PLOT_ID, p.getPlotId());
         v.put(FarmDatabaseHelper.COL_FARM_ID, p.getFarmId());

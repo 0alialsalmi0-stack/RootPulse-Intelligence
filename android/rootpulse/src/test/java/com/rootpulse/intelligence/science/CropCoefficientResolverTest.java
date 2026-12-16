@@ -63,6 +63,54 @@ public class CropCoefficientResolverTest {
     }
 
     @Test
+    public void rejectsPendingKcReferenceForOperationalResolution() {
+        String pendingCatalog = CATALOG_JSON.replace(
+                "\"kc_mid\":{\"value\":1.2}",
+                "\"kc_mid\":{\"value\":1.2,\"kind\":\"PENDING\"}"
+        );
+        CropReferenceRecord pendingCrop =
+                CropReferenceCatalog.fromJson(pendingCatalog).findCrop("MAIZE");
+
+        try {
+            CropCoefficientResolver.resolve(
+                    pendingCrop,
+                    null,
+                    CropCoefficientResolver.GrowthStage.MID,
+                    null,
+                    3.0,
+                    3.0,
+                    35.0
+            );
+            fail("Pending reference must not be used operationally.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("not validated"));
+        }
+    }
+
+    @Test
+    public void acceptsPublishedFao56KcReference() {
+        String validatedCatalog = CATALOG_JSON.replace(
+                "\"kc_mid\":{\"value\":1.2}",
+                "\"kc_mid\":{\"value\":1.2,\"kind\":\"FAO56_REV1_2025_TABLE_6_2_STANDARD\"}"
+        );
+        CropReferenceRecord validatedCrop =
+                CropReferenceCatalog.fromJson(validatedCatalog).findCrop("MAIZE");
+
+        CropCoefficientResolver.ResolvedCoefficient result =
+                CropCoefficientResolver.resolve(
+                        validatedCrop,
+                        null,
+                        CropCoefficientResolver.GrowthStage.MID,
+                        null,
+                        3.0,
+                        3.0,
+                        35.0
+                );
+
+        assertEquals(1.20, result.getBaseKc(), 0.000001);
+    }
+
+    @Test
     public void appliesFaoClimateCorrectionToKcMid() {
         CropCoefficientResolver.ResolvedCoefficient result =
                 CropCoefficientResolver.resolve(

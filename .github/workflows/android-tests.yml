@@ -8,11 +8,14 @@ on:
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/daily-irrigation-advisory-engine
       - feat/android-weather-and-api-health-integration
+      - feat/farmer-guided-onboarding
+      - feat/sentinel2-processing-pipeline
 
   pull_request:
     branches:
       - main
       - feat/weather-irrigation-assessment-2026-12-10
+      - feat/farm-operation-log
 
   workflow_dispatch:
 
@@ -20,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: rootpulse-android-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: rootpulse-android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   android-build:
@@ -63,8 +66,29 @@ jobs:
       - name: Check Gradle version
         run: bash ./gradlew --version
 
-      - name: Run unit tests
-        run: bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace
+      - name: Run unit tests (retry only transient Maven 429)
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
+            result=${PIPESTATUS[0]}
+            set -e
+            if [ "$result" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eiq 'HTTP 429|Too Many Requests|Received status code 429|Could not GET.*maven' /tmp/rootpulse-unit-tests.log; then
+              echo "Unit tests failed for a reason other than Maven Central throttling; not retrying."
+              exit "$result"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Maven Central throttling persisted after four attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Maven Central returned HTTP 429; retrying in ${delay}s (attempt ${attempt}/4)."
+            sleep "$delay"
+          done
 
       - name: Build installable Android APK
         run: bash ./gradlew :android:rootpulse:assembleDebug --stacktrace
