@@ -221,6 +221,8 @@ def test_soilgrids_quantiles_are_assessed_as_static_references_not_measurements(
     assert soil["root_zone_hydraulic_reference_ready"] is False
     assert result["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False
     assert result["cross_source_policy"]["root_zone_taw_derived_from_soilgrids"] is False
+    assert result["evidence"]["soil_capacity_reference"]["status"] == "REFERENCE_ENVELOPE_AVAILABLE"
+    assert result["evidence"]["soil_capacity_reference"]["operational_use_allowed"] is False
 
 
 def test_partial_soilgrids_depth_coverage_is_not_reported_as_complete():
@@ -233,11 +235,16 @@ def test_partial_soilgrids_depth_coverage_is_not_reported_as_complete():
     soil["hydraulic_consistency_by_depth"]["100-200cm"]["status"] = "INCOMPLETE"
     payload["soilgrids"] = soil
 
-    result = assess_farm_evidence(payload)["evidence"]["soilgrids"]
+    assessment = assess_farm_evidence(payload)
+    result = assessment["evidence"]["soilgrids"]
 
     assert result["status"] == "PARTIAL"
     assert result["usable_depth_count"] == 5
     assert result["depth_profiles"]["100-200cm"]["available"] is False
+    assert assessment["evidence"]["soil_capacity_reference"]["status"] == (
+        "PARTIAL_REFERENCE_ENVELOPE"
+    )
+    assert assessment["evidence"]["soil_capacity_reference"]["outer_sensitivity_envelope"]["upper_taw_mm"] is None
 
 
 def test_soilgrids_physical_conflicts_are_retained_but_not_used():
@@ -246,11 +253,15 @@ def test_soilgrids_physical_conflicts_are_retained_but_not_used():
     soil["hydraulic_consistency_by_depth"]["30-60cm"]["status"] = "PHYSICALLY_INCONSISTENT"
     payload["soilgrids"] = soil
 
-    result = assess_farm_evidence(payload)["evidence"]["soilgrids"]
+    assessment = assess_farm_evidence(payload)
+    result = assessment["evidence"]["soilgrids"]
 
     assert result["status"] == "PARTIAL"
     assert result["hydraulic_conflict_depth_count"] == 1
     assert result["depth_profiles"]["30-60cm"]["available"] is False
+    assert assessment["evidence"]["soil_capacity_reference"]["status"] == (
+        "REFERENCE_ENVELOPE_UNAVAILABLE"
+    )
 
 
 def test_soilgrids_quantile_order_and_physical_consistency_are_validated():

@@ -171,4 +171,6 @@ def test_farm_evidence_assessment_endpoint_accepts_soilgrids_without_operational
     body = response.json()["data"]
     assert body["evidence"]["soilgrids"]["available"] is True
     assert body["evidence"]["soilgrids"]["root_zone_taw_calculated"] is False
+    assert body["evidence"]["soil_capacity_reference"]["status"] == "REFERENCE_ENVELOPE_AVAILABLE"
+    assert body["evidence"]["soil_capacity_reference"]["operational_use_allowed"] is False
     assert body["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False
