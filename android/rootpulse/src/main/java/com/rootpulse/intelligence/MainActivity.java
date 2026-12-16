@@ -451,8 +451,8 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("حذف نهائي", (dialog, which) -> {
                     try {
                         int deleted = farmRepository.delete(farm.getFarmId());
-                        FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
                         if (deleted == 1) {
+                            FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
                             refreshFarmList();
                             Toast.makeText(this, "تم حذف المزرعة وسجلها المحلي.",
                                     Toast.LENGTH_LONG).show();
