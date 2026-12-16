@@ -47,13 +47,7 @@ def fake_default_chirps_fetcher(monkeypatch):
     monkeypatch.setattr(ingestion, "fetch_chirps_v3_geometry", fake_fetcher)
 
     def fake_soilgrids_fetcher(geometry):
-        return {
-            "source_id": "isric_soilgrids_v2_wcs_water_retention",
-            "geometry_type": geometry["type"],
-            "successful_coverage_count": 36,
-            "expected_coverage_count": 36,
-            "operational_recommendation_allowed": False,
-        }
+        return fake_soilgrids_evidence(geometry)
 
     monkeypatch.setattr(
         ingestion, "fetch_soilgrids_water_retention", fake_soilgrids_fetcher
@@ -86,6 +80,27 @@ def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=
         "product": product,
         "record_count": len(records),
         "records": records,
+    }
+
+
+def fake_soilgrids_evidence(geometry, successful=36, expected=36, inconsistent_depths=()):
+    depth_status = {
+        depth: {
+            "status": (
+                "PHYSICALLY_INCONSISTENT"
+                if depth in inconsistent_depths
+                else "CONSISTENT_WV0033_ABOVE_WV1500"
+            )
+        }
+        for depth in ingestion.DEPTH_INTERVALS
+    }
+    return {
+        "source_id": "isric_soilgrids_v2_wcs_water_retention",
+        "geometry_type": geometry["type"],
+        "successful_coverage_count": successful,
+        "expected_coverage_count": expected,
+        "hydraulic_consistency_by_depth": depth_status,
+        "operational_recommendation_allowed": False,
     }
 
 
@@ -385,11 +400,7 @@ def test_soilgrids_uses_saved_farm_point_when_plot_polygon_is_missing():
 
     def fetcher(geometry):
         calls.append(geometry)
-        return {
-            "successful_coverage_count": 36,
-            "expected_coverage_count": 36,
-            "geometry_type": geometry["type"],
-        }
+        return fake_soilgrids_evidence(geometry)
 
     result = ingestion.collect_farm_evidence(
         farm(),
@@ -414,11 +425,9 @@ def test_soilgrids_uses_existing_plot_polygon_and_preserves_partial_coverage():
 
     def fetcher(request_geometry):
         calls.append(request_geometry)
-        return {
-            "successful_coverage_count": 27,
-            "expected_coverage_count": 36,
-            "geometry_type": request_geometry["type"],
-        }
+        return fake_soilgrids_evidence(
+            request_geometry, successful=27, expected=36
+        )
 
     result = ingestion.collect_farm_evidence(
         farm(geometry),
@@ -450,3 +459,19 @@ def test_soilgrids_outage_does_not_block_other_evidence_sources():
     assert result["sources"]["soilgrids"]["status"] == "UNAVAILABLE"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
     assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+
+def test_soilgrids_physical_conflict_downgrades_source_status():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=lambda geometry: fake_soilgrids_evidence(
+            geometry, inconsistent_depths={"30-60cm"}
+        ),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
