@@ -47,6 +47,7 @@ def polygon():
 
 def test_collection_fetches_weather_and_keeps_satellite_deferred_without_plot(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_WAPOR_MAPSET_CODE", raising=False)
+    monkeypatch.delenv("ROOTPULSE_WAPOR_RASTER_CODE", raising=False)
     result = ingestion.collect_farm_evidence(
         farm(),
         date(2026, 12, 17),
