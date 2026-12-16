@@ -23,7 +23,7 @@ Implemented on the development branch:
 - Explicit missing-value handling and provenance for user-entered soil water-retention values.
 - Java unit tests and Robolectric-backed JVM tests for local persistence.
 
-Current boundary: the data layer supports multiple plot polygons and backup/restore, but a map-based plot editor, GPS capture workflow, farm/plot UI, event history, and secure multi-user synchronization are not complete. Local geometry checks validate GeoJSON structure and WGS84 coordinate bounds; server-side validation checks polygon topology, but neither proves the user-entered hectare area independently.
+Current boundary: the Android farmer flow now includes a MapLibre Native plot editor (OpenFreeMap Liberty style), foreground GPS acquisition, manual polygon editing, draggable vertices, perimeter walking, GeoJSON persistence, and a farm-level weather anchor derived from the saved polygon centroid when no location was recorded earlier. The polygon remains farmer-confirmed; an area-based rectangle is only an editable sketch, never satellite-detected parcel geometry. GPS phone readings and drawn boundaries are not survey-grade measurements. OpenFreeMap tiles require connectivity unless an explicit offline tile region has been downloaded; the current app does not yet implement managed offline map downloads.
 
 ### Scientific calculation layer
 
