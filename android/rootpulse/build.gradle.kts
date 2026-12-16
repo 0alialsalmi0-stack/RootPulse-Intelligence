@@ -48,7 +48,6 @@ android {
 
 dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("org.maplibre.gl:android-sdk:13.6.1")
     implementation("org.maplibre.gl:android-plugin-annotation:4.0.0")
 
