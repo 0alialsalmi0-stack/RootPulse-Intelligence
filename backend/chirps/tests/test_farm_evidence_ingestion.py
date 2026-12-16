@@ -52,6 +52,13 @@ def fake_default_chirps_fetcher(monkeypatch):
     monkeypatch.setattr(
         ingestion, "fetch_soilgrids_water_retention", fake_soilgrids_fetcher
     )
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_historical_weather",
+        lambda lat, lon, start, end, now=None: make_historical_payload(
+            lat, lon, start, end
+        ),
+    )
 
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
@@ -80,6 +87,47 @@ def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=
         "product": product,
         "record_count": len(records),
         "records": records,
+    }
+
+
+def make_historical_payload(
+    latitude,
+    longitude,
+    start_date,
+    end_date,
+    timezone_name="Asia/Aden",
+    missing_dates=(),
+):
+    records = []
+    day = start_date
+    while day <= end_date:
+        missing = day in missing_dates
+        records.append({
+            "date": day.isoformat(),
+            "record_status": "PARTIAL" if missing else "COMPLETE",
+            "precipitation_sum": None if missing else 2.5,
+            "et0_fao_evapotranspiration": 4.0,
+        })
+        day += timedelta(days=1)
+    return {
+        "source_id": "open_meteo_era5_seamless_reanalysis",
+        "provider": "Open-Meteo",
+        "dataset": "ERA5-Seamless reanalysis (ERA5 + ERA5-Land)",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "requested_latitude": latitude,
+        "requested_longitude": longitude,
+        "timezone": timezone_name,
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
+        "units": {
+            "precipitation_sum": "mm/day",
+            "et0_fao_evapotranspiration": "mm/day",
+        },
+        "records": records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
     }
 
 
@@ -478,3 +526,103 @@ def test_soilgrids_physical_conflict_downgrades_source_status():
     )
 
     assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
+
+def test_historical_weather_uses_90_day_window_and_five_day_publication_lag():
+    from datetime import datetime, timezone
+
+    calls = []
+    fixed_now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+
+    def historical_fetcher(lat, lon, start, end, now=None):
+        calls.append((lat, lon, start, end, now))
+        return make_historical_payload(lat, lon, start, end)
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+        },
+        historical_weather_fetcher=historical_fetcher,
+        now=fixed_now,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    lat, lon, start, end, passed_now = calls[0]
+    assert (lat, lon) == (15.5, 48.2)
+    assert end == date(2026, 12, 12)
+    assert start == date(2026, 9, 14)
+    assert (end - start).days + 1 == 90
+    assert passed_now == fixed_now
+    assert result["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["historical_weather"]["daily_water_balance_usable_record_count"] == 90
+    assert result["sources"]["historical_weather"]["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_historical_weather_is_deferred_when_farm_timezone_cannot_be_resolved():
+    calls = []
+    no_timezone_farm = {**farm(), "timezone": None}
+
+    result = ingestion.collect_farm_evidence(
+        no_timezone_farm,
+        date(2026, 12, 17),
+        forecast_fetcher=lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("weather offline")),
+        historical_weather_fetcher=lambda *args, **kwargs: calls.append(args),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert calls == []
+    assert result["sources"]["historical_weather"]["status"] == "DEFERRED"
+    assert result["sources"]["historical_weather"]["reason"] == "FARM_TIMEZONE_UNRESOLVED"
+
+
+def test_historical_weather_partial_days_are_not_filled_or_counted_as_usable():
+    def historical_fetcher(lat, lon, start, end, now=None):
+        return make_historical_payload(
+            lat, lon, start, end,
+            missing_dates={start + timedelta(days=4)},
+        )
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    history = result["sources"]["historical_weather"]
+    assert history["status"] == "PARTIAL"
+    assert history["daily_water_balance_usable_record_count"] == 89
+    assert history["evidence"]["records"][4]["precipitation_sum"] is None
+
+
+def test_historical_weather_timezone_mismatch_is_quality_conflicted():
+    def historical_fetcher(lat, lon, start, end, now=None):
+        return make_historical_payload(lat, lon, start, end, timezone_name="UTC")
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["historical_weather"]["status"] == "QUALITY_CONFLICTED"
+    assert result["sources"]["historical_weather"]["reason"] == "FARM_AND_PROVIDER_TIMEZONES_DIFFER"
+
+
+def test_historical_weather_failure_does_not_block_chirps_or_soilgrids():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        historical_weather_fetcher=lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("archive offline")),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["historical_weather"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    assert result["sources"]["soilgrids"]["status"] == "AVAILABLE"
