@@ -44,6 +44,14 @@ farm coordinate.
   from pentadal CHIRPS totals using ERA5, so they are not independent daily
   observations. Pixel support and missing values are retained, and no missing
   rainfall value is filled or averaged with Open-Meteo.
+- **SoilGrids 2.0 WCS:** retrieves the 33 kPa and 1500 kPa volumetric
+  water-retention predictions for all six native depth intervals and their
+  Q0.05/Q0.5/Q0.95 quantiles. It uses the saved plot polygon when available,
+  otherwise the farm coordinate. The REST API is not used. Native raster
+  resolution, pixel support, missing layers and prediction quantiles are
+  preserved. These are static model predictions, not laboratory or field
+  measurements; the 33 kPa and 1500 kPa values are hydraulic reference
+  proxies, not locally verified field capacity and wilting point.
 - **Copernicus Sentinel-2:** when a parcel polygon exists, searches the
   preceding 30-day interval, selects the latest scene with required approved
   assets, and invokes the existing calibrated/cloud-screened L2A processor.
@@ -64,8 +72,9 @@ the source of recent forecast evidence.
 
 This endpoint is an ingestion/orchestration layer, not the root-zone water
 balance engine. It does not merge or average unrelated provider values, infer
-effective rainfall, interpret NDVI/NDMI as root-zone moisture, or issue an
-irrigation amount/instruction. All responses set
+effective rainfall, convert SoilGrids predictions into field measurements,
+interpret NDVI/NDMI as root-zone moisture, or issue an irrigation
+amount/instruction. All responses set
 `operational_recommendation_allowed=false`.
 
 A missing plot polygon does not prevent weather retrieval. It only prevents
