@@ -303,8 +303,12 @@ def collect_farm_evidence(
     historical_weather_fetcher = historical_weather_fetcher or fetch_historical_weather
 
     now = now or datetime.now(timezone.utc)
-    if now.tzinfo is None or now.utcoffset() is None:
-        raise FarmEvidenceCollectionError("now must be timezone-aware.")
+    if (
+        not isinstance(now, datetime)
+        or now.tzinfo is None
+        or now.utcoffset() is None
+    ):
+        raise FarmEvidenceCollectionError("now must be a timezone-aware datetime.")
     now = now.astimezone(timezone.utc)
     collected_at = now.isoformat()
     sources: dict[str, dict] = {}
@@ -331,9 +335,17 @@ def collect_farm_evidence(
             else "STALE" if freshness == "STALE"
             else "QUALITY_UNKNOWN"
         )
+        timezone_match = (
+            provider_timezone == resolved_timezone
+            if isinstance(provider_timezone, str) and resolved_timezone is not None
+            else None
+        )
+        if timezone_match is False:
+            weather_status = "QUALITY_CONFLICTED"
         sources["weather"] = {
             "provider": "Open-Meteo",
             "status": weather_status,
+            "timezone_match": timezone_match,
             "evidence": weather,
             "raw_precipitation_is_effective_rainfall": False,
         }
