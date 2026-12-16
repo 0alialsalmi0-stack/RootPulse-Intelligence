@@ -154,6 +154,7 @@ class FarmIngestionContext(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     crop_code: str | None = Field(default=None, max_length=64)
+    planting_date_iso: date | None = None
     geometry: dict[str, Any] | None = None
 
     @field_validator("latitude", "longitude")
