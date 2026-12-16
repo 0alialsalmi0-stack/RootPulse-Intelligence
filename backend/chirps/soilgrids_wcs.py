@@ -15,13 +15,14 @@ import rasterio
 import requests
 from rasterio.io import MemoryFile
 from rasterio.features import geometry_mask
-from rasterio.warp import transform_bounds, transform_geom
+from rasterio.warp import transform_geom
 from shapely.geometry import shape
 
 
 SOILGRIDS_WCS_URL = "https://maps.isric.org/mapserv"
-SOILGRIDS_PROJECTED_CRS = "EPSG:152160"
+SOILGRIDS_PROJECTED_CRS = "+proj=igh +lat_0=0 +lon_0=0 +datum=WGS84 +units=m +no_defs"
 SOILGRIDS_PROJECTED_CRS_URI = "http://www.opengis.net/def/crs/EPSG/0/152160"
+SOILGRIDS_OUTPUT_CRS_URI = "http://www.opengis.net/def/crs/EPSG/0/4326"
 SOILGRIDS_MAPS = {
     "wv0033": "/map/wv0033.map",
     "wv1500": "/map/wv1500.map",
@@ -106,7 +107,7 @@ def _fetch_coverage_bytes(
         ("SUBSET", f"X({west},{east})"),
         ("SUBSET", f"Y({south},{north})"),
         ("SUBSETTINGCRS", SOILGRIDS_PROJECTED_CRS_URI),
-        ("OUTPUTCRS", SOILGRIDS_PROJECTED_CRS_URI),
+        ("OUTPUTCRS", SOILGRIDS_OUTPUT_CRS_URI),
     ]
     try:
         response = requests.get(
