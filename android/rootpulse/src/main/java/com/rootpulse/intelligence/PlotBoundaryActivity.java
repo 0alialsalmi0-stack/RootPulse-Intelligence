@@ -79,7 +79,7 @@ public final class PlotBoundaryActivity extends Activity {
     private static final int REQUEST_LOCATION = 862;
     private static final double MAX_TRACK_ACCURACY_M = 20.0;
     private static final double MIN_TRACK_SPACING_M = 2.5;
-    private static final double MAX_CENTER_ACCURACY_M = 150.0;
+    private static final double MAX_CENTER_ACCURACY_M = 1000.0;
     private static final long LOCATION_TIMEOUT_MS = 30000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -712,7 +712,9 @@ public final class PlotBoundaryActivity extends Activity {
         if (!userEditedBoundary && (vertices.isEmpty() || suggestedBoundary)) {
             createSuggestedBoundary(point, true);
         } else {
-            statusText.setText("تم تحديد موقعك وتوسيط الخريطة. لم نغيّر الحدود التي رسمتها.");
+            statusText.setText("تم توسيط الخريطة على موقع الجهاز بدقة تقريبية ±"
+                    + Math.round(location.getAccuracy())
+                    + " م. لم نغيّر الحدود التي رسمتها.");
         }
     }
 
