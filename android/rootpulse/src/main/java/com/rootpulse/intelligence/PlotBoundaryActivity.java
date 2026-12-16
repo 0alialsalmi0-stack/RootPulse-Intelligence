@@ -558,8 +558,8 @@ public final class PlotBoundaryActivity extends Activity {
                 if (candidate != null && (best == null
                         || candidate.getTime() > best.getTime()
                         || (candidate.getTime() == best.getTime()
-                        && candidate.hasAccuracy()
-                        && (!best.hasAccuracy()
+                        && hasLocationAccuracy(candidate)
+                        && (!hasLocationAccuracy(best)
                         || candidate.getAccuracy() < best.getAccuracy())))) {
                     best = candidate;
                 }
@@ -568,7 +568,7 @@ public final class PlotBoundaryActivity extends Activity {
             }
         }
 
-        if (best != null && best.hasAccuracy()
+        if (best != null && hasLocationAccuracy(best)
                 && best.getAccuracy() <= MAX_CENTER_ACCURACY_M) {
             acceptCurrentLocation(best);
             return;
@@ -617,7 +617,7 @@ public final class PlotBoundaryActivity extends Activity {
                 if (location == null) return;
                 if (walking) {
                     recordTrackPoint(location);
-                } else if (acquiringLocation && location.hasAccuracy()
+                } else if (acquiringLocation && hasLocationAccuracy(location)
                         && location.getAccuracy() <= MAX_CENTER_ACCURACY_M) {
                     acceptCurrentLocation(location);
                 } else if (acquiringLocation) {
@@ -638,6 +638,13 @@ public final class PlotBoundaryActivity extends Activity {
             @Override public void onStatusChanged(String provider, int state, Bundle extras) { }
         };
         return locationListener;
+    }
+
+    private boolean hasLocationAccuracy(Location location) {
+        if (location == null) return false;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? location.hasAccuracy()
+                : location.getAccuracy() > 0f;
     }
 
     private void acceptCurrentLocation(Location location) {
@@ -765,7 +772,7 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void recordTrackPoint(Location location) {
         if (!walking) return;
-        if (!location.hasAccuracy() || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
+        if (!hasLocationAccuracy(location) || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
             statusText.setText("دقة GPS " + Math.round(location.getAccuracy())
                     + " م؛ ننتظر دقة 20 م أو أفضل قبل اعتماد النقطة.");
             return;
