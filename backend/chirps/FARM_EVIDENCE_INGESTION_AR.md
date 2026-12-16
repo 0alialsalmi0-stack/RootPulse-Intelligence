@@ -36,17 +36,29 @@ farm coordinate.
   Its ET0 and raw precipitation retain provider provenance. Raw precipitation
   is never relabelled as effective rainfall. Existing access-mode and licensing
   configuration in `open_meteo_access.py` remains enforced.
+- **CHIRPS v3 daily final:** retrieves a 31-day historical rainfall window
+  for the existing farm point, or for the saved plot polygon when one exists.
+  Because the final product is published monthly, ingestion applies a
+  conservative 60-day publication lag; this is historical rainfall context,
+  not a near-real-time rainfall feed. The `rnl` daily values are disaggregated
+  from pentadal CHIRPS totals using ERA5, so they are not independent daily
+  observations. Pixel support and missing values are retained, and no missing
+  rainfall value is filled or averaged with Open-Meteo.
 - **Copernicus Sentinel-2:** when a parcel polygon exists, searches the
   preceding 30-day interval, selects the latest scene with required approved
   assets, and invokes the existing calibrated/cloud-screened L2A processor.
   If no polygon exists, parcel processing is explicitly deferred.
 - **FAO WaPOR v3:** always discovers the public mapset catalogue. Polygon
-  statistics are produced only when a polygon exists and
-  `ROOTPULSE_WAPOR_MAPSET_CODE` explicitly selects a known mapset. The service
-  does not guess which WaPOR variable is agronomically appropriate.
+  statistics are produced only when a polygon exists and both
+  `ROOTPULSE_WAPOR_MAPSET_CODE` and `ROOTPULSE_WAPOR_RASTER_CODE` explicitly
+  select the mapset and dated raster. The service does not guess which WaPOR
+  variable is agronomically appropriate.
 
 Provider failures are isolated: one unavailable provider does not suppress
 results from other providers. Each provider has its own status and provenance.
+CHIRPS v3 is not used as a substitute for recent rainfall: its final product
+has a deliberate publication lag, while the existing weather provider remains
+the source of recent forecast evidence.
 
 ## Important limits
 
