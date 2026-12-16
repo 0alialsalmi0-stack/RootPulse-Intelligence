@@ -16,7 +16,14 @@
       "provider": "Open-Meteo",
       "dataset": "Forecast API",
       "domain": "weather",
-      "variables": ["ET0", "precipitation", "temperature", "humidity", "wind", "solar_radiation"],
+      "variables": [
+        "ET0",
+        "precipitation",
+        "temperature",
+        "humidity",
+        "wind",
+        "solar_radiation"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Model-dependent; varies by selected forecast model",
       "temporal_resolution": "Hourly and daily forecast products",
@@ -24,7 +31,11 @@
       "license_or_terms": "Data CC BY 4.0; free API access is non-commercial and subject to service terms",
       "status": "implemented",
       "role": "Primary short-range weather forecast and reference ET0 evidence",
-      "limitations": ["Forecast/model output, not a farm weather-station measurement", "ET0 is reference evapotranspiration, not crop ET or soil moisture", "Attribution and non-commercial service conditions must be respected"],
+      "limitations": [
+        "Forecast/model output, not a farm weather-station measurement",
+        "ET0 is reference evapotranspiration, not crop ET or soil moisture",
+        "Attribution and non-commercial service conditions must be respected"
+      ],
       "url": "https://open-meteo.com/"
     },
     {
@@ -32,7 +43,14 @@
       "provider": "Open-Meteo / ECMWF",
       "dataset": "ERA5 and ERA5-Land historical reanalysis",
       "domain": "weather",
-      "variables": ["precipitation", "temperature", "humidity", "wind", "solar_radiation", "ET0"],
+      "variables": [
+        "precipitation",
+        "temperature",
+        "humidity",
+        "wind",
+        "solar_radiation",
+        "ET0"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Variable and product dependent; coarse relative to individual farms",
       "temporal_resolution": "Hourly and daily historical series",
@@ -40,7 +58,10 @@
       "license_or_terms": "Data CC BY 4.0; API service terms apply",
       "status": "implemented_separate_provider",
       "role": "Historical climate context, forecast back-testing and weather comparison",
-      "limitations": ["Reanalysis is a model/data-assimilation product, not a local station record", "Do not silently replace forecast or CHIRPS rainfall with reanalysis"],
+      "limitations": [
+        "Reanalysis is a model/data-assimilation product, not a local station record",
+        "Do not silently replace forecast or CHIRPS rainfall with reanalysis"
+      ],
       "url": "https://open-meteo.com/"
     },
     {
@@ -48,7 +69,9 @@
       "provider": "Climate Hazards Center, UC Santa Barbara",
       "dataset": "CHIRPS v3 daily precipitation",
       "domain": "rainfall",
-      "variables": ["precipitation"],
+      "variables": [
+        "precipitation"
+      ],
       "coverage": "60°S to 60°N, all longitudes",
       "spatial_resolution": "0.05 degree",
       "temporal_resolution": "Daily; 1981 to near present",
@@ -56,7 +79,11 @@
       "license_or_terms": "Check current CHC dataset terms and cite the dataset",
       "status": "implemented_backend",
       "role": "Historical rainfall time series and rainfall anomaly context",
-      "limitations": ["Satellite and station blended estimate, not a pure satellite observation", "Grid cells are much larger than many farms", "Near-real-time completeness and latency must be checked"],
+      "limitations": [
+        "Satellite and station blended estimate, not a pure satellite observation",
+        "Grid cells are much larger than many farms",
+        "Near-real-time completeness and latency must be checked"
+      ],
       "url": "https://chc.ucsb.edu/data"
     },
     {
@@ -64,7 +91,9 @@
       "provider": "Climate Hazards Center",
       "dataset": "CHIRPS-GEFS rainfall forecast",
       "domain": "rainfall",
-      "variables": ["precipitation_forecast"],
+      "variables": [
+        "precipitation_forecast"
+      ],
       "coverage": "60°S to 60°N",
       "spatial_resolution": "0.05 degree",
       "temporal_resolution": "Daily forecast up to 1–16 days and pentadal products",
@@ -72,7 +101,11 @@
       "license_or_terms": "Check current CHC dataset terms and cite the dataset",
       "status": "candidate",
       "role": "Independent rainfall forecast comparison and rain-event planning",
-      "limitations": ["Forecast uncertainty increases with lead time", "Not interchangeable with Open-Meteo forecast", "Must be evaluated for local skill before influencing irrigation advice"],
+      "limitations": [
+        "Forecast uncertainty increases with lead time",
+        "Not interchangeable with Open-Meteo forecast",
+        "Must be evaluated for local skill before influencing irrigation advice"
+      ],
       "url": "https://chc.ucsb.edu/data"
     },
     {
@@ -80,7 +113,11 @@
       "provider": "NASA GPM",
       "dataset": "IMERG V07 precipitation",
       "domain": "rainfall",
-      "variables": ["precipitation_rate", "precipitation_accumulation", "quality_flags"],
+      "variables": [
+        "precipitation_rate",
+        "precipitation_accumulation",
+        "quality_flags"
+      ],
       "coverage": "Global",
       "spatial_resolution": "0.1 degree, approximately 10 km",
       "temporal_resolution": "30-minute, daily and monthly products",
@@ -88,7 +125,11 @@
       "license_or_terms": "NASA data use and product-specific terms",
       "status": "candidate",
       "role": "Independent rainfall event and accumulation comparison",
-      "limitations": ["Final Run has multi-month latency (approximately 3.5 months documented); Early/Late runs have different latency and quality", "Coarse relative to small farms", "Keep run type and quality flags in provenance"],
+      "limitations": [
+        "Final Run has multi-month latency (approximately 3.5 months documented); Early/Late runs have different latency and quality",
+        "Coarse relative to small farms",
+        "Keep run type and quality flags in provenance"
+      ],
       "url": "https://gpm.nasa.gov/data/directory"
     },
     {
@@ -96,7 +137,14 @@
       "provider": "FAO",
       "dataset": "WaPOR v3 Level 1",
       "domain": "water_productivity",
-      "variables": ["actual_evapotranspiration", "reference_evapotranspiration", "relative_soil_moisture", "transpiration", "evaporation", "net_primary_production"],
+      "variables": [
+        "actual_evapotranspiration",
+        "reference_evapotranspiration",
+        "relative_soil_moisture",
+        "transpiration",
+        "evaporation",
+        "net_primary_production"
+      ],
       "coverage": "Africa and Near East",
       "spatial_resolution": "250 m",
       "temporal_resolution": "Daily and dekadal/monthly/annual products depending on variable; time series from 2009 for the WaPOR database",
@@ -104,7 +152,12 @@
       "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
       "status": "implemented_initial_processing",
       "role": "Farm-area water balance context: actual ET, reference ET and relative soil moisture",
-      "limitations": ["Backend catalogue discovery and polygon-summary processing are implemented; live Hadramout raster validation remains pending", "Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement", "250 m pixels may mix land covers and fields", "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected"],
+      "limitations": [
+        "Backend catalogue discovery and polygon-summary processing are implemented; live Hadramout raster validation remains pending",
+        "Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement",
+        "250 m pixels may mix land covers and fields",
+        "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected"
+      ],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
     },
     {
@@ -112,7 +165,13 @@
       "provider": "FAO",
       "dataset": "WaPOR v3 Level 2",
       "domain": "water_productivity",
-      "variables": ["actual_evapotranspiration", "relative_soil_moisture", "transpiration", "evaporation", "net_primary_production"],
+      "variables": [
+        "actual_evapotranspiration",
+        "relative_soil_moisture",
+        "transpiration",
+        "evaporation",
+        "net_primary_production"
+      ],
       "coverage": "Selected countries and river basins only; country availability must be confirmed per mapset",
       "spatial_resolution": "100 m",
       "temporal_resolution": "Daily/dekadal/monthly/annual depending on variable",
@@ -120,7 +179,11 @@
       "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
       "status": "candidate_check_yemen_coverage",
       "role": "Higher-resolution water productivity context when an approved layer covers the farm",
-      "limitations": ["Do not assume Yemen or Hadramout has Level 2 coverage", "Never fall back to Level 1 without reporting the changed resolution", "Relative soil moisture is not a direct field measurement"],
+      "limitations": [
+        "Do not assume Yemen or Hadramout has Level 2 coverage",
+        "Never fall back to Level 1 without reporting the changed resolution",
+        "Relative soil moisture is not a direct field measurement"
+      ],
       "url": "https://www.fao.org/aquastat/en/geospatial-information/wapor/"
     },
     {
@@ -128,7 +191,11 @@
       "provider": "Copernicus Land Monitoring Service / JRC",
       "dataset": "Soil Water Index global 1 km daily V3",
       "domain": "soil_moisture",
-      "variables": ["soil_water_index", "quality_flags", "t_value"],
+      "variables": [
+        "soil_water_index",
+        "quality_flags",
+        "t_value"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Approximately 1 km",
       "temporal_resolution": "Daily; 2015 to present as documented",
@@ -136,7 +203,11 @@
       "license_or_terms": "Free of charge for any purpose according to product documentation; comply with attribution requirements",
       "status": "candidate",
       "role": "Spatially finer soil-water index context and temporal trend",
-      "limitations": ["SWI T-values represent different temporal/depth integration behaviours; do not label them as measured root-zone depth", "Not a direct probe measurement", "Access credentials belong on backend only"],
+      "limitations": [
+        "SWI T-values represent different temporal/depth integration behaviours; do not label them as measured root-zone depth",
+        "Not a direct probe measurement",
+        "Access credentials belong on backend only"
+      ],
       "url": "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/clms/bio-geophysical-parameters/soil-moisture/soil-water-index/swi_global_1km_daily_v3.html"
     },
     {
@@ -144,7 +215,9 @@
       "provider": "Copernicus Land Monitoring Service",
       "dataset": "Global Soil Water Index 12.5 km V4",
       "domain": "soil_moisture",
-      "variables": ["soil_water_index"],
+      "variables": [
+        "soil_water_index"
+      ],
       "coverage": "Global",
       "spatial_resolution": "12.5 km",
       "temporal_resolution": "Daily and 10-daily; 2007 to present",
@@ -152,7 +225,11 @@
       "license_or_terms": "Free Copernicus product; verify collection-specific access terms",
       "status": "candidate",
       "role": "Regional soil-water anomaly and drought context, not plot-level irrigation trigger",
-      "limitations": ["Pixel scale is too coarse for many individual farms", "Temporal response parameter is not a measured soil depth", "Never substitute for a local root-zone balance"],
+      "limitations": [
+        "Pixel scale is too coarse for many individual farms",
+        "Temporal response parameter is not a measured soil depth",
+        "Never substitute for a local root-zone balance"
+      ],
       "url": "https://documentation.dataspace.copernicus.eu/"
     },
     {
@@ -160,7 +237,11 @@
       "provider": "ESA Climate Change Initiative / C3S",
       "dataset": "ESA CCI Soil Moisture",
       "domain": "soil_moisture",
-      "variables": ["surface_soil_moisture", "soil_moisture_anomaly", "quality_flags"],
+      "variables": [
+        "surface_soil_moisture",
+        "soil_moisture_anomaly",
+        "quality_flags"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Approximately 0.25 degree",
       "temporal_resolution": "Daily products; long-term record from 1978, latest cited release extends to 2024",
@@ -168,7 +249,11 @@
       "license_or_terms": "Freely accessible under applicable CCI/C3S data terms",
       "status": "candidate",
       "role": "Long-term regional baseline and anomaly context",
-      "limitations": ["Very coarse for individual farm decisions", "Product version and active/passive/combined type must be preserved", "Surface soil moisture is not root-zone water content"],
+      "limitations": [
+        "Very coarse for individual farm decisions",
+        "Product version and active/passive/combined type must be preserved",
+        "Surface soil moisture is not root-zone water content"
+      ],
       "url": "https://climate.esa.int/en/projects/soil-moisture/"
     },
     {
@@ -176,7 +261,17 @@
       "provider": "ISRIC World Soil Information",
       "dataset": "SoilGrids 250 m",
       "domain": "soil_properties",
-      "variables": ["ph", "organic_carbon", "bulk_density", "coarse_fragments", "sand", "silt", "clay", "cation_exchange_capacity", "total_nitrogen"],
+      "variables": [
+        "ph",
+        "organic_carbon",
+        "bulk_density",
+        "coarse_fragments",
+        "sand",
+        "silt",
+        "clay",
+        "cation_exchange_capacity",
+        "total_nitrogen"
+      ],
       "coverage": "Global",
       "spatial_resolution": "250 m",
       "temporal_resolution": "Static modelled maps; six standard depth intervals",
@@ -184,7 +279,12 @@
       "license_or_terms": "CC BY 4.0",
       "status": "candidate_api_paused",
       "role": "Initial soil texture and chemical-property prior with prediction uncertainty",
-      "limitations": ["Predicted map values, not field or laboratory tests", "Use 90% prediction interval and depth-specific layers", "Cannot infer field capacity, wilting point, salinity or infiltration as measured values without suitable source data", "SoilGrids REST API v2 is currently paused; prefer WCS or bulk data access"],
+      "limitations": [
+        "Predicted map values, not field or laboratory tests",
+        "Use 90% prediction interval and depth-specific layers",
+        "Cannot infer field capacity, wilting point, salinity or infiltration as measured values without suitable source data",
+        "SoilGrids REST API v2 is currently paused; prefer WCS or bulk data access"
+      ],
       "url": "https://docs.isric.org/globaldata/soilgrids/"
     },
     {
@@ -192,7 +292,13 @@
       "provider": "NASA POWER",
       "dataset": "Daily meteorology and solar API",
       "domain": "weather",
-      "variables": ["temperature", "precipitation", "relative_humidity", "wind", "solar_radiation"],
+      "variables": [
+        "temperature",
+        "precipitation",
+        "relative_humidity",
+        "wind",
+        "solar_radiation"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Parameter/source dependent; many daily gridded products are approximately 0.5 degree",
       "temporal_resolution": "Daily time series",
@@ -200,7 +306,11 @@
       "license_or_terms": "NASA data policy; cite POWER and underlying data sources",
       "status": "candidate",
       "role": "Independent weather/climate comparison and gap-filling candidate after validation",
-      "limitations": ["Coarse grid and model/reanalysis-derived variables", "Not a farm station", "Do not silently blend with Open-Meteo or CHIRPS"],
+      "limitations": [
+        "Coarse grid and model/reanalysis-derived variables",
+        "Not a farm station",
+        "Do not silently blend with Open-Meteo or CHIRPS"
+      ],
       "url": "https://power.larc.nasa.gov/docs/services/api/temporal/daily/"
     },
     {
@@ -208,7 +318,16 @@
       "provider": "Copernicus / ESA",
       "dataset": "Sentinel-2 Level-2A surface reflectance",
       "domain": "earth_observation",
-      "variables": ["blue", "green", "red", "nir", "swir", "scl", "ndvi", "ndmi"],
+      "variables": [
+        "blue",
+        "green",
+        "red",
+        "nir",
+        "swir",
+        "scl",
+        "ndvi",
+        "ndmi"
+      ],
       "coverage": "Global land",
       "spatial_resolution": "10 m and 20 m depending on band",
       "temporal_resolution": "Nominal 5-day constellation revisit; actual usable observations depend on orbit, clouds and scene quality",
@@ -216,7 +335,11 @@
       "license_or_terms": "Copernicus Sentinel data are free, full and open subject to applicable legal notice",
       "status": "implemented_initial_processing",
       "role": "Plot vegetation cover, canopy-water proxy and crop development time series",
-      "limitations": ["Cloud/shadow masking and valid-pixel fraction are mandatory", "NDVI/NDMI do not directly measure soil or root-zone moisture", "Mixed pixels and small plots reduce reliability"],
+      "limitations": [
+        "Cloud/shadow masking and valid-pixel fraction are mandatory",
+        "NDVI/NDMI do not directly measure soil or root-zone moisture",
+        "Mixed pixels and small plots reduce reliability"
+      ],
       "url": "https://dataspace.copernicus.eu/"
     },
     {
@@ -224,7 +347,10 @@
       "provider": "Copernicus / ESA",
       "dataset": "Sentinel-1 Ground Range Detected SAR",
       "domain": "earth_observation",
-      "variables": ["vv_backscatter", "vh_backscatter"],
+      "variables": [
+        "vv_backscatter",
+        "vh_backscatter"
+      ],
       "coverage": "Global land",
       "spatial_resolution": "Product and acquisition dependent; commonly 10 m class output",
       "temporal_resolution": "Orbit and location dependent",
@@ -232,7 +358,11 @@
       "license_or_terms": "Copernicus Sentinel data are free, full and open subject to applicable legal notice",
       "status": "metadata_and_quality_gate_only",
       "role": "Radar evidence for surface change and potential moisture-sensitive analysis after calibrated processing",
-      "limitations": ["Raw GRD backscatter is not soil moisture", "Radiometric calibration, terrain correction, speckle treatment and vegetation/roughness controls are required", "Local calibration is required before quantitative soil-water use"],
+      "limitations": [
+        "Raw GRD backscatter is not soil moisture",
+        "Radiometric calibration, terrain correction, speckle treatment and vegetation/roughness controls are required",
+        "Local calibration is required before quantitative soil-water use"
+      ],
       "url": "https://dataspace.copernicus.eu/"
     },
     {
@@ -240,7 +370,11 @@
       "provider": "NASA LP DAAC",
       "dataset": "MOD16A2.061 evapotranspiration",
       "domain": "evapotranspiration",
-      "variables": ["actual_evapotranspiration", "potential_evapotranspiration", "quality_flags"],
+      "variables": [
+        "actual_evapotranspiration",
+        "potential_evapotranspiration",
+        "quality_flags"
+      ],
       "coverage": "Global vegetated land",
       "spatial_resolution": "500 m",
       "temporal_resolution": "8-day composites",
@@ -248,7 +382,11 @@
       "license_or_terms": "NASA data use policy; product-specific citation required",
       "status": "candidate",
       "role": "Independent ET trend and water-balance plausibility check",
-      "limitations": ["Composite/model product, not daily field irrigation demand", "Apply scale factors and QC flags", "Latency and gaps make it unsuitable as the only live trigger"],
+      "limitations": [
+        "Composite/model product, not daily field irrigation demand",
+        "Apply scale factors and QC flags",
+        "Latency and gaps make it unsuitable as the only live trigger"
+      ],
       "url": "https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MOD16A2"
     },
     {
@@ -256,7 +394,12 @@
       "provider": "FAO",
       "dataset": "FAO Crop Calendar",
       "domain": "crop_calendar",
-      "variables": ["planting_windows", "harvest_windows", "crop_practices", "agroecological_zone"],
+      "variables": [
+        "planting_windows",
+        "harvest_windows",
+        "crop_practices",
+        "agroecological_zone"
+      ],
       "coverage": "More than 50 countries and 100 crops; country and crop coverage must be checked",
       "spatial_resolution": "Agroecological zones where available; not a farm-specific forecast",
       "temporal_resolution": "Seasonal planting/harvest windows and agronomic practice references",
@@ -264,7 +407,11 @@
       "license_or_terms": "Check platform and source-specific reuse terms before bundling records",
       "status": "candidate_country_coverage_check",
       "role": "Primary published crop calendar reference where country/crop/zone data exist",
-      "limitations": ["Do not assume every crop or Yemen is covered", "A generic national window is not a precise field date", "The farmer's actual planting date and crop stage take precedence when known"],
+      "limitations": [
+        "Do not assume every crop or Yemen is covered",
+        "A generic national window is not a precise field date",
+        "The farmer's actual planting date and crop stage take precedence when known"
+      ],
       "url": "https://cropcalendar.apps.fao.org/"
     },
     {
@@ -272,7 +419,9 @@
       "provider": "FAO DIEM",
       "dataset": "Yemen Agricultural Calendar (2023)",
       "domain": "crop_calendar",
-      "variables": ["seasonal_agricultural_activities"],
+      "variables": [
+        "seasonal_agricultural_activities"
+      ],
       "coverage": "Yemen national context",
       "spatial_resolution": "National; not a verified Hadramout district/farm calendar",
       "temporal_resolution": "Seasonal calendar; publication year 2023",
@@ -280,7 +429,11 @@
       "license_or_terms": "CC BY-NC-SA 3.0 IGO",
       "status": "candidate_manual_digitization",
       "role": "Yemen-specific seasonal baseline and cross-check",
-      "limitations": ["Calendar is a national product and may not distinguish coastal, valley and highland microclimates", "Image/chart digitization requires human review and source attribution", "Not a live current-season forecast"],
+      "limitations": [
+        "Calendar is a national product and may not distinguish coastal, valley and highland microclimates",
+        "Image/chart digitization requires human review and source attribution",
+        "Not a live current-season forecast"
+      ],
       "url": "https://data-in-emergencies.fao.org/documents/5ecba3ba51b04cfd893c46810fa6150b"
     },
     {
@@ -288,7 +441,11 @@
       "provider": "FAO AQUASTAT",
       "dataset": "Irrigated Crop Calendars",
       "domain": "crop_calendar",
-      "variables": ["monthly_irrigated_crop_area", "cropping_intensity", "irrigation_season"],
+      "variables": [
+        "monthly_irrigated_crop_area",
+        "cropping_intensity",
+        "irrigation_season"
+      ],
       "coverage": "Country-level for countries with available irrigated-area statistics",
       "spatial_resolution": "National statistical calendar",
       "temporal_resolution": "Year-specific historical monthly calendars",
@@ -296,7 +453,11 @@
       "license_or_terms": "FAO citation and source-specific reuse terms",
       "status": "candidate",
       "role": "Irrigation-season context for crops with national data",
-      "limitations": ["Calendar is derived from national irrigated-area statistics and can be old", "Not a field planting date or phenology model", "Availability and reliability vary by country"],
+      "limitations": [
+        "Calendar is derived from national irrigated-area statistics and can be old",
+        "Not a field planting date or phenology model",
+        "Availability and reliability vary by country"
+      ],
       "url": "https://www.fao.org/aquastat/en/data-analysis/irrig-water-use/irrigated-crop-calendars/index.html"
     },
     {
@@ -304,7 +465,12 @@
       "provider": "GEOGLAM",
       "dataset": "Crop Monitor calendars and agro-meteorological EO indicators",
       "domain": "crop_calendar",
-      "variables": ["crop_phenology", "crop_condition", "ndvi", "crop_calendar"],
+      "variables": [
+        "crop_phenology",
+        "crop_condition",
+        "ndvi",
+        "crop_calendar"
+      ],
       "coverage": "Sub-national calendars for monitored crop regions; verify Yemen coverage",
       "spatial_resolution": "Sub-national and crop-region specific",
       "temporal_resolution": "Bi-monthly phenological stages in calendar products; monthly bulletins",
@@ -312,7 +478,11 @@
       "license_or_terms": "Check individual dataset and bulletin reuse terms",
       "status": "candidate_coverage_check",
       "role": "Independent crop-stage and crop-condition context",
-      "limitations": ["Not a per-farm crop identification system", "Do not transfer a calendar from another agroecological zone", "Use only where the specific monitored region/crop matches"],
+      "limitations": [
+        "Not a per-farm crop identification system",
+        "Do not transfer a calendar from another agroecological zone",
+        "Use only where the specific monitored region/crop matches"
+      ],
       "url": "https://www.cropmonitor.org/"
     },
     {
@@ -320,7 +490,15 @@
       "provider": "FAO / IIASA",
       "dataset": "Global Agro-Ecological Zones",
       "domain": "agroecology",
-      "variables": ["soil_resources", "terrain", "moisture_regime", "growing_period", "crop_suitability", "potential_yield", "crop_calendar"],
+      "variables": [
+        "soil_resources",
+        "terrain",
+        "moisture_regime",
+        "growing_period",
+        "crop_suitability",
+        "potential_yield",
+        "crop_calendar"
+      ],
       "coverage": "Global",
       "spatial_resolution": "Layer-dependent; approximately 30 arc-seconds to 5 arc-minutes",
       "temporal_resolution": "Baseline/historical and scenario layers; not a live forecast",
@@ -328,7 +506,11 @@
       "license_or_terms": "Check layer-specific terms and cite FAO/IIASA",
       "status": "candidate",
       "role": "Agroecological zone classification and crop suitability prior",
-      "limitations": ["Layer period and scenario must be explicit", "Suitability is not a guarantee of yield or irrigation demand", "Not a current-season crop calendar"],
+      "limitations": [
+        "Layer period and scenario must be explicit",
+        "Suitability is not a guarantee of yield or irrigation demand",
+        "Not a current-season crop calendar"
+      ],
       "url": "https://gaez.fao.org/"
     },
     {
@@ -336,7 +518,11 @@
       "provider": "FAO",
       "dataset": "EcoCrop",
       "domain": "crop_reference",
-      "variables": ["crop_climatic_requirements", "temperature_limits", "rainfall_requirements"],
+      "variables": [
+        "crop_climatic_requirements",
+        "temperature_limits",
+        "rainfall_requirements"
+      ],
       "coverage": "Global plant species catalogue",
       "spatial_resolution": "Species-level ecological requirements; not spatial raster",
       "temporal_resolution": "Reference catalogue",
@@ -344,7 +530,10 @@
       "license_or_terms": "Check source-specific reuse terms",
       "status": "candidate",
       "role": "Crop environmental suitability screening",
-      "limitations": ["Broad ecological limits are not local cultivar-specific prescriptions", "Not an irrigation schedule or field measurement"],
+      "limitations": [
+        "Broad ecological limits are not local cultivar-specific prescriptions",
+        "Not an irrigation schedule or field measurement"
+      ],
       "url": "https://www.fao.org/agriculture/crops/information-resources/ir/"
     },
     {
@@ -352,7 +541,12 @@
       "provider": "FAO",
       "dataset": "AquaCrop 7.3 Python model",
       "domain": "crop_water_model",
-      "variables": ["soil_water_balance", "crop_transpiration", "biomass", "yield_response_to_water"],
+      "variables": [
+        "soil_water_balance",
+        "crop_transpiration",
+        "biomass",
+        "yield_response_to_water"
+      ],
       "coverage": "Field-scale simulation where crop model parameters are available",
       "spatial_resolution": "Single-field homogeneous simulation",
       "temporal_resolution": "Daily crop growth and soil-water simulation",
@@ -360,7 +554,11 @@
       "license_or_terms": "Verify exact repository license and FAO model terms before redistribution",
       "status": "candidate_model_evaluation",
       "role": "Crop growth and water productivity simulation for supported herbaceous crops",
-      "limitations": ["Requires weather, soil, crop and management inputs", "Designed mainly for herbaceous crops; tree crops need different models/parameters", "Not a substitute for local validation"],
+      "limitations": [
+        "Requires weather, soil, crop and management inputs",
+        "Designed mainly for herbaceous crops; tree crops need different models/parameters",
+        "Not a substitute for local validation"
+      ],
       "url": "https://www.fao.org/aquacrop"
     },
     {
@@ -368,7 +566,11 @@
       "provider": "FAO",
       "dataset": "CROPWAT 8.0 methodology/software",
       "domain": "crop_water_model",
-      "variables": ["crop_water_requirement", "irrigation_requirement", "irrigation_schedule"],
+      "variables": [
+        "crop_water_requirement",
+        "irrigation_requirement",
+        "irrigation_schedule"
+      ],
       "coverage": "Location-based crop and irrigation planning",
       "spatial_resolution": "Farm/site inputs; no native GIS",
       "temporal_resolution": "Daily soil-water balance from daily, decadal or monthly climate inputs",
@@ -376,7 +578,11 @@
       "license_or_terms": "Check software redistribution terms; FAO-56 and FAO-33 are cited methodology references",
       "status": "reference_model",
       "role": "Benchmark for ETc, crop water requirement and irrigation scheduling logic",
-      "limitations": ["Requires reliable local climate, soil, crop and management data", "Do not port unverified default crop/soil parameters", "Location-based tool without native GIS"],
+      "limitations": [
+        "Requires reliable local climate, soil, crop and management data",
+        "Do not port unverified default crop/soil parameters",
+        "Location-based tool without native GIS"
+      ],
       "url": "https://www.fao.org/land-water/land/land-governance-and-planning/land-resources-planning-toolbox/detail/crop-water-and-irrigation-requirements-program-of-fao-%28cropwat%29/en"
     },
     {
@@ -384,7 +590,12 @@
       "provider": "FAO",
       "dataset": "FAOSTAT",
       "domain": "agricultural_statistics",
-      "variables": ["crop_area", "production", "yield", "input_statistics"],
+      "variables": [
+        "crop_area",
+        "production",
+        "yield",
+        "input_statistics"
+      ],
       "coverage": "More than 245 countries and territories",
       "spatial_resolution": "National statistical reporting",
       "temporal_resolution": "Annual historical series; latest year varies by domain",
@@ -392,8 +603,63 @@
       "license_or_terms": "FAO open data terms and attribution",
       "status": "candidate",
       "role": "National crop production/yield context, not plot-level recommendation input",
-      "limitations": ["National statistics cannot identify the crop or yield of a particular farm", "Reporting years and definitions vary by domain"],
+      "limitations": [
+        "National statistics cannot identify the crop or yield of a particular farm",
+        "Reporting years and definitions vary by domain"
+      ],
       "url": "https://www.fao.org/faostat/"
+    },
+    {
+      "id": "geoglam_yemen_subnational_calendar_v1_4",
+      "provider": "GEOGLAM Crop Monitor / University of Maryland",
+      "dataset": "Crop Monitor Sub-National Crop Calendars v1.4 (2026-02-24)",
+      "domain": "crop_calendar",
+      "variables": [
+        "planting_through_early_vegetative",
+        "vegetative_through_reproductive",
+        "ripening_through_harvest",
+        "end_of_harvest",
+        "out_of_season"
+      ],
+      "coverage": "Sub-national crop regions; Yemen is represented in selected regions and monitored crops, including a Hadramaut spring-wheat grouping in the published calendar viewer",
+      "spatial_resolution": "Sub-national region groups derived from FAO GAUL administrative level 1 units, agroecological zones and production statistics",
+      "temporal_resolution": "Bi-monthly periods with five phenological stages",
+      "access": "Public Zenodo dataset; ZIP download approximately 554 MB",
+      "license_or_terms": "Creative Commons Attribution 4.0 International",
+      "status": "candidate_manual_digitization",
+      "role": "High-priority crop-stage calendar reference where crop and sub-national region match the farm",
+      "limitations": [
+        "Fixed climatological/typical calendar, not a year-specific planting forecast",
+        "Only monitored staple crops and selected sub-national regions are covered; not a complete calendar for all Yemeni horticultural crops",
+        "Original v1.4 spatial data must be filtered and verified before bundling; secondary visualizations are not the authoritative source",
+        "Calendar timing does not replace the farmer's actual planting date, cultivar and observed growth stage"
+      ],
+      "url": "https://zenodo.org/records/18763008"
+    },
+    {
+      "id": "fao_giews_yemen_2026",
+      "provider": "FAO GIEWS",
+      "dataset": "Yemen Country Brief and seasonal crop calendar updates (2026)",
+      "domain": "crop_calendar",
+      "variables": [
+        "seasonal_planting_context",
+        "harvest_progress",
+        "crop_condition_context",
+        "rainfall_season_context"
+      ],
+      "coverage": "Yemen national and broad agroecological zones, with occasional regional detail such as Eastern Plateau",
+      "spatial_resolution": "National or broad regional narrative; not a farm polygon calendar",
+      "temporal_resolution": "Irregular country brief updates; reference date must be preserved",
+      "access": "Public FAO GIEWS country brief and archived PDFs",
+      "license_or_terms": "FAO publication terms and attribution",
+      "status": "candidate",
+      "role": "Annual and in-season cross-check for seasonal calendar timing and crop progress",
+      "limitations": [
+        "Narrative update rather than a complete machine-readable crop calendar",
+        "Do not transfer highland timings to Hadramaut or assume national timing applies to every valley/coastal farm",
+        "Each update is time-stamped and must not overwrite historical calendar versions"
+      ],
+      "url": "https://cb.apps.fao.org/country.jsp?code=YEM&lang=en"
     }
   ]
 }
