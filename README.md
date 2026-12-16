@@ -23,6 +23,17 @@ The merged backend includes the initial Sentinel-2 L2A processing path and valid
 
 The branch `feat/background-weather-refresh` is a separate follow-on task. It adds a six-hour WorkManager refresh schedule and a persistent per-farm forecast snapshot cache. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. Its CI result must be recorded before the branch is considered verified.
 
+## Latest verified status — 2026-12-17
+
+PR #16 was merged to `main` as `4628dec8f61818f48ff2f863ced68735e969a7eb` after the user confirmed successful physical-device testing of weather retrieval and refresh. The final farmer-facing weather summary changes passed Android unit tests, Debug APK assembly, and Gradle verification in CI run [49916694774](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/49916694774). The final copy changes still need a visual check on the user's device.
+
+The branch `feat/multi-source-agro-intelligence-foundation` adds:
+- A versioned registry of free/open agricultural data products and models, with access, spatial/temporal coverage, license/terms, implementation status, and limitations.
+- A validated registry loader and public metadata endpoint `GET /v1/data-sources`.
+- Arabic architecture and scientific integration plan in `docs/MULTI_SOURCE_AGRO_INTELLIGENCE_PLAN_AR.md`.
+
+This foundation is a source inventory and contract only. It does **not** yet mean WaPOR, SoilGrids, Copernicus SWI, FAO calendars, or other candidate products are live-connected to each farm. The next implementation step is a real WaPOR v3 Level 1 connector with mapset/date discovery, COG subset processing, scale/offset/NoData validation, polygon statistics, provenance, and live Hadramout acceptance tests. No new quantitative irrigation recommendations are authorized by this registry.
+
 ## Verified implementation status
 
 PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. The latest Android and backend CI runs on the prior PR head completed successfully on 2026-12-10; PR #7 remains a draft pending human technical review and the production-readiness gates in `docs/DELIVERY_READINESS_AND_HANDOFF_AR.md`.
