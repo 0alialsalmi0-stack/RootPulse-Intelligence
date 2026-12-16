@@ -128,6 +128,12 @@ public final class FarmWeatherSnapshotStore {
         public Double getTemperatureMaxC() { return temperatureMaxC; }
         public String getSourceId() { return sourceId; }
 
+        public boolean matchesCoordinates(Double currentLatitude, Double currentLongitude) {
+            return currentLatitude != null && currentLongitude != null
+                    && Math.abs(latitude - currentLatitude) <= 0.000001
+                    && Math.abs(longitude - currentLongitude) <= 0.000001;
+        }
+
         JsonObject toJson() {
             JsonObject json = new JsonObject();
             json.addProperty("schema_version", 1);
