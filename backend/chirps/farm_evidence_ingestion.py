@@ -16,6 +16,7 @@ from shapely.geometry import shape
 
 from weather_forecast import WeatherForecastError, get_forecast
 from chirps_v3_remote import ChirpsV3RemoteError, fetch_daily_geometry as fetch_chirps_v3_geometry
+from soilgrids_wcs import SoilGridsWcsError, fetch_soilgrids_water_retention
 from copernicus_stac import CopernicusStacError, search_items
 from sentinel2_pipeline import (
     Sentinel2ProcessingError,
@@ -159,6 +160,7 @@ def collect_farm_evidence(
     sentinel_processor: Callable | None = None,
     wapor_client_factory: Callable | None = None,
     chirps_fetcher: Callable | None = None,
+    soilgrids_fetcher: Callable | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
 
@@ -192,6 +194,7 @@ def collect_farm_evidence(
     sentinel_processor = sentinel_processor or process_sentinel2_item
     wapor_client_factory = wapor_client_factory or WaPORV3Client
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
+    soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
 
     collected_at = datetime.now(timezone.utc).isoformat()
     sources: dict[str, dict] = {}
@@ -370,6 +373,37 @@ def collect_farm_evidence(
         except Exception as exc:
             sources["sentinel2"] = _source_failure("Copernicus STAC", exc)
 
+    # SoilGrids water-retention predictions are static soil priors. A saved
+    # plot polygon is used when available; otherwise sample the existing farm
+    # coordinate. The adapter retains 90% quantiles and native depth layers.
+    soil_geometry = geometry or {
+        "type": "Point",
+        "coordinates": [longitude, latitude],
+    }
+    try:
+        soil_evidence = soilgrids_fetcher(soil_geometry)
+        if not isinstance(soil_evidence, dict):
+            raise SoilGridsWcsError("SoilGrids adapter returned a malformed result.")
+        successful = soil_evidence.get("successful_coverage_count")
+        expected = soil_evidence.get("expected_coverage_count")
+        if (
+            isinstance(successful, bool) or not isinstance(successful, int)
+            or isinstance(expected, bool) or not isinstance(expected, int)
+            or expected <= 0 or not 0 <= successful <= expected
+        ):
+            raise SoilGridsWcsError("SoilGrids coverage counts are invalid.")
+        sources["soilgrids"] = {
+            "provider": "ISRIC World Soil Information",
+            "status": "AVAILABLE" if successful == expected else "PARTIAL",
+            "evidence": soil_evidence,
+            "evidence_class": "MODEL_ESTIMATE",
+            "operational_recommendation_allowed": False,
+        }
+    except Exception as exc:
+        sources["soilgrids"] = _source_failure(
+            "ISRIC SoilGrids WCS", exc
+        )
+
     # WaPOR catalogue discovery is safe without a plot. Polygon raster
     # statistics require both a confirmed polygon and an explicit mapset
     # selection so the service cannot choose an agronomically unrelated layer.
@@ -427,6 +461,8 @@ def collect_farm_evidence(
             "raw_precipitation_is_effective_rainfall": False,
             "rainfall_sources_averaged": False,
             "chirps_v3_final_is_near_real_time": False,
+            "soilgrids_is_field_measured": False,
+            "soilgrids_water_retention_quantiles_averaged": False,
             "satellite_indices_are_root_zone_moisture": False,
             "missing_provider_blocks_other_sources": False,
         },
