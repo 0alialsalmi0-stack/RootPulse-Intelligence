@@ -648,10 +648,14 @@ public final class PlotBoundaryActivity extends Activity {
                 ? location.hasAccuracy() : location.getAccuracy() > 0f);
     }
 
+    private boolean isFiniteCoordinate(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
+    }
+
     private boolean isFreshUsableLocation(Location location) {
         if (!hasLocationAccuracy(location)
-                || !Double.isFinite(location.getLatitude())
-                || !Double.isFinite(location.getLongitude())
+                || !isFiniteCoordinate(location.getLatitude())
+                || !isFiniteCoordinate(location.getLongitude())
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
                 || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
                 || location.getAccuracy() < 0f || location.getAccuracy() > MAX_CENTER_ACCURACY_M) {
