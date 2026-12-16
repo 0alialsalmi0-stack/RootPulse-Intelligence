@@ -646,6 +646,99 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void acquireFarmLocation() {
+        removePendingLocationUpdate();
+        LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null) {
+            locationStatus.setText("خدمة تحديد الموقع غير متاحة على هذا الجهاز. يمكنك المتابعة دون موقع.");
+            return;
+        }
+
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        String[] providers = fine
+                ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER}
+                : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER};
+
+        Location bestLastKnown = null;
+        List<String> enabledProviders = new ArrayList<>();
+        try {
+            for (String provider : providers) {
+                if (!manager.isProviderEnabled(provider)) continue;
+                enabledProviders.add(provider);
+                try {
+                    Location candidate = manager.getLastKnownLocation(provider);
+                    if (isAcceptableLocation(candidate, 120000L)
+                            && (bestLastKnown == null
+                            || candidate.getAccuracy() < bestLastKnown.getAccuracy())) {
+                        bestLastKnown = candidate;
+                    }
+                } catch (SecurityException ignored) {
+                    // A provider may require finer permission than the user granted.
+                }
+            }
+        } catch (SecurityException exception) {
+            locationStatus.setText("تحقق من إذن الموقع في إعدادات التطبيق.");
+            return;
+        }
+
+        if (bestLastKnown != null) {
+            acceptLocation(bestLastKnown);
+            return;
+        }
+        if (enabledProviders.isEmpty()) {
+            locationStatus.setText("خدمة الموقع مغلقة. فعّل الموقع في الهاتف ثم أعد المحاولة، أو تابع دون موقع.");
+            new AlertDialog.Builder(this)
+                    .setTitle("تشغيل خدمة الموقع")
+                    .setMessage("يحتاج RootPulse إلى موقع أثناء الاستخدام لربط المزرعة بالطقس. يمكنك تفعيل الخدمة الآن أو المتابعة دونها.")
+                    .setPositiveButton("فتح إعدادات الموقع", (dialog, which) ->
+                            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                    .setNegativeButton("المتابعة دون موقع", null)
+                    .show();
+            return;
+        }
+
+        locationStatus.setText("جارٍ البحث عن موقع حديث... أبقِ التطبيق مفتوحاً داخل المزرعة.");
+        pendingLocationListener = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location location) {
+                if (isAcceptableLocation(location, 120000L)) {
+                    acceptLocation(location);
+                    removePendingLocationUpdate();
+                } else if (location != null && location.hasAccuracy()) {
+                    locationStatus.setText("وصلت قراءة بدقة " + Math.round(location.getAccuracy())
+                            + " متر. ننتظر قراءة أفضل قبل اعتماد موقع المزرعة.");
+                }
+            }
+            @Override public void onProviderDisabled(String name) {
+                locationStatus.setText("تم إيقاف مزود الموقع. فعّل خدمة الموقع أو تابع دونها.");
+            }
+            @Override public void onProviderEnabled(String name) { }
+            @Override public void onStatusChanged(String name, int status, Bundle extras) { }
+        };
+
+        boolean listening = false;
+        for (String provider : enabledProviders) {
+            try {
+                manager.requestLocationUpdates(provider, 1000L, 0f,
+                        pendingLocationListener, Looper.getMainLooper());
+                listening = true;
+            } catch (SecurityException | IllegalArgumentException ignored) {
+                // Continue with another enabled provider (e.g. network when GPS is unavailable).
+            }
+        }
+        if (!listening) {
+            removePendingLocationUpdate();
+            locationStatus.setText("تعذر بدء قراءة الموقع. تحقق من الأذونات وإعدادات الموقع أو تابع دون GPS.");
+            return;
+        }
+
+        locationTimeout = () -> {
+            removePendingLocationUpdate();
+            locationStatus.setText("لم تصل قراءة موقع موثوقة خلال 30 ثانية. انتقل إلى مكان مفتوح وحاول مجدداً، أو أكمل دون موقع.");
+        };
+        mainHandler.postDelayed(locationTimeout, 30000L);
+    }
         LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         if (manager == null) {
             locationStatus.setText("خدمة تحديد الموقع غير متاحة على هذا الجهاز.");
@@ -680,8 +773,14 @@ public final class GuidedFarmSetupActivity extends Activity {
             pendingLocationListener = new LocationListener() {
                 @Override
                 public void onLocationChanged(Location location) {
-                    acceptLocation(location);
-                    removePendingLocationUpdate();
+                    if (isAcceptableLocation(location, 120000L)) {
+                        acceptLocation(location);
+                        removePendingLocationUpdate();
+                    } else if (location != null && location.hasAccuracy()) {
+                        locationStatus.setText("دقة القراءة الحالية "
+                                + Math.round(location.getAccuracy())
+                                + " متر. ننتظر قراءة أفضل.");
+                    }
                 }
                 @Override public void onProviderDisabled(String name) {
                     locationStatus.setText("تم إيقاف خدمة الموقع. يمكنك المحاولة مرة أخرى.");
@@ -759,10 +858,10 @@ public final class GuidedFarmSetupActivity extends Activity {
             int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_LOCATION) {
-            boolean granted = false;
-            for (int result : grantResults) {
-                granted |= result == PackageManager.PERMISSION_GRANTED;
-            }
+            boolean granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
             if (granted) {
                 acquireFarmLocation();
             } else {
