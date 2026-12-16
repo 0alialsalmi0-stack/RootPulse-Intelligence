@@ -57,6 +57,10 @@ from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
 )
+from data_source_catalog import (
+    DataSourceCatalogError,
+    list_data_sources,
+)
 
 
 logger = logging.getLogger("rootpulse.api")
@@ -288,6 +292,42 @@ async def list_providers():
             "missing_values": "preserved_as_null",
             "effective_rainfall": "not_calculated",
             "cross_provider_merge": False,
+        },
+    }
+
+
+@app.get(
+    "/v1/data-sources",
+    tags=["metadata"],
+)
+async def get_data_source_catalog(
+    domain: str | None = None,
+    status_filter: str | None = None,
+):
+    """Return the public data-source registry and explicit integration status.
+
+    This metadata endpoint does not fetch provider data or expose credentials.
+    """
+    try:
+        sources = list_data_sources(domain=domain, status=status_filter)
+    except DataSourceCatalogError as exc:
+        logger.exception("Data-source registry validation failed.")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The data-source catalogue is temporarily unavailable.",
+        ) from exc
+
+    return {
+        "catalog_id": "ROOTPULSE_OPEN_AGRICULTURE_DATA_SOURCES",
+        "source_count": len(sources),
+        "filters": {"domain": domain, "status": status_filter},
+        "sources": sources,
+        "policy": {
+            "free_only": True,
+            "preserve_provider_lineage": True,
+            "preserve_missing_values": True,
+            "automatic_cross_provider_substitution": False,
+            "operational_recommendations_require_quality_gates": True,
         },
     }
 
