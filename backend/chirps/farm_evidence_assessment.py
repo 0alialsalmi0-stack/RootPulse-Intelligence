@@ -149,10 +149,10 @@ def _assess_water_balance(balance: dict | None, assessment_date: date,
         status, reason = "UNAVAILABLE", "WATER_BALANCE_FROM_FUTURE"
     elif continuity != "CONTINUOUS":
         status, reason = "UNAVAILABLE", "WATER_BALANCE_NOT_CONTINUOUS"
-    elif state_date != assessment_date:
-        status, reason = "UNAVAILABLE", "WATER_BALANCE_DATE_MISMATCH"
     elif later_operations:
         status, reason = "REPLAY_REQUIRED", "FARM_OPERATIONS_AFTER_BALANCE_STATE"
+    elif state_date != assessment_date:
+        status, reason = "UNAVAILABLE", "WATER_BALANCE_DATE_MISMATCH"
     else:
         status = (
             "AT_OR_ABOVE_READILY_AVAILABLE_WATER_TRIGGER"
