@@ -1,0 +1,101 @@
+import json
+
+import pytest
+
+from data_source_catalog import (
+    DataSourceCatalogError,
+    list_data_sources,
+    load_data_source_catalog,
+)
+
+
+def test_registry_has_unique_sources_and_explicit_limits():
+    catalog = load_data_source_catalog()
+    sources = catalog["sources"]
+
+    ids = [source["id"] for source in sources]
+    assert len(ids) == len(set(ids))
+    assert catalog["policy"]["free_only"] is True
+    assert catalog["policy"]["preserve_provider_lineage"] is True
+    assert catalog["policy"]["automatic_cross_provider_substitution"] is False
+
+    for source in sources:
+        assert source["variables"]
+        assert source["limitations"]
+        assert source["url"].startswith("https://")
+        assert source["status"]
+
+
+def test_wapor_level_one_is_candidate_and_has_soil_moisture_limitations():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "fao_wapor_v3_l1"
+    )
+
+    assert source["status"] == "candidate_for_integration"
+    assert "relative_soil_moisture" in source["variables"]
+    assert any(
+        "not a direct volumetric root-zone measurement" in limitation
+        for limitation in source["limitations"]
+    )
+
+
+def test_soilgrids_registry_does_not_hide_paused_rest_api():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "soilgrids_v2"
+    )
+
+    assert source["status"] == "candidate_api_paused"
+    assert any("REST API" in limitation for limitation in source["limitations"])
+
+
+def test_domain_and_status_filters_are_exact():
+    soil_sources = list_data_sources(domain="soil_moisture")
+    assert soil_sources
+    assert all(item["domain"] == "soil_moisture" for item in soil_sources)
+
+    candidates = list_data_sources(status="candidate")
+    assert candidates
+    assert all(item["status"] == "candidate" for item in candidates)
+
+
+def test_api_exposes_registry_without_provider_credentials(monkeypatch):
+    from fastapi.testclient import TestClient
+    import api
+
+    monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.delenv("ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", raising=False)
+
+    response = TestClient(api.app).get("/v1/data-sources")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_count"] >= 15
+    assert body["policy"]["automatic_cross_provider_substitution"] is False
+    assert any(item["id"] == "fao_wapor_v3_l1" for item in body["sources"])
+    assert all("api_key" not in json.dumps(item).lower() for item in body["sources"])
+
+
+def test_catalog_loader_rejects_missing_registry_fields(monkeypatch, tmp_path):
+    import data_source_catalog as catalog_module
+
+    malformed = {
+        "schema_version": "1.0.0",
+        "catalog_id": "BROKEN",
+        "policy": {},
+        "sources": [{
+            "id": "missing-fields",
+            "status": "candidate",
+        }],
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(malformed), encoding="utf-8")
+    monkeypatch.setattr(catalog_module, "CATALOG_PATH", path)
+    catalog_module.load_data_source_catalog.cache_clear()
+
+    with pytest.raises(DataSourceCatalogError):
+        catalog_module.load_data_source_catalog()
+
+    catalog_module.load_data_source_catalog.cache_clear()
