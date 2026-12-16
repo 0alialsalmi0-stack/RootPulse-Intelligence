@@ -213,9 +213,14 @@ def test_chirps_uses_existing_farm_point_and_conservative_final_publication_wind
     def fetcher(geometry, start_date, end_date, product):
         calls.append((geometry, start_date, end_date, product))
         return {
+            "dataset_version": "3.0",
+            "product": product,
+            "record_count": 1,
             "records": [{
                 "date": start_date.isoformat(),
                 "precipitation_mean_mm": 3.0,
+                "precipitation_max_mm": 3.0,
+                "pixel_count": 1,
                 "valid_pixel_count": 1,
             }],
         }
@@ -247,9 +252,14 @@ def test_chirps_uses_confirmed_polygon_when_available_without_replacing_it():
     def fetcher(request_geometry, start_date, end_date, product):
         calls.append(request_geometry)
         return {
+            "dataset_version": "3.0",
+            "product": product,
+            "record_count": 1,
             "records": [{
                 "date": start_date.isoformat(),
                 "precipitation_mean_mm": 0.0,
+                "precipitation_max_mm": 0.0,
+                "pixel_count": 4,
                 "valid_pixel_count": 4,
             }],
         }
@@ -270,9 +280,12 @@ def test_chirps_uses_confirmed_polygon_when_available_without_replacing_it():
 def test_chirps_partial_nodata_is_reported_without_filling_missing_values():
     def fetcher(geometry, start_date, end_date, product):
         return {
+            "dataset_version": "3.0",
+            "product": product,
+            "record_count": 2,
             "records": [
-                {"date": start_date.isoformat(), "precipitation_mean_mm": 0.0, "valid_pixel_count": 1},
-                {"date": end_date.isoformat(), "precipitation_mean_mm": None, "valid_pixel_count": 0},
+                {"date": start_date.isoformat(), "precipitation_mean_mm": 0.0, "precipitation_max_mm": 0.0, "pixel_count": 1, "valid_pixel_count": 1},
+                {"date": (start_date + timedelta(days=1)).isoformat(), "precipitation_mean_mm": None, "precipitation_max_mm": None, "pixel_count": 1, "valid_pixel_count": 0},
             ],
         }
 
