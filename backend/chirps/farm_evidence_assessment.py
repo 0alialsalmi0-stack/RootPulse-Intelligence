@@ -294,6 +294,211 @@ def _assess_calendar(calendar: dict | None, crop_code: str) -> dict:
     }
 
 
+SOILGRIDS_DEPTH_INTERVALS = (
+    "0-5cm", "5-15cm", "15-30cm",
+    "30-60cm", "60-100cm", "100-200cm",
+)
+SOILGRIDS_QUANTILES = ("Q0.05", "Q0.5", "Q0.95")
+
+
+def _soilgrids_property_quantiles(
+    property_data: dict,
+    depth: str,
+    label: str,
+) -> tuple[dict, str]:
+    if not isinstance(property_data, dict):
+        raise FarmEvidenceAssessmentError(f"{label} must be an object.")
+    if property_data.get("units") != "m3/m3":
+        raise FarmEvidenceAssessmentError(f"{label}.units must be m3/m3.")
+    depth_intervals = property_data.get("depth_intervals")
+    if not isinstance(depth_intervals, dict):
+        raise FarmEvidenceAssessmentError(f"{label}.depth_intervals must be an object.")
+    depth_data = depth_intervals.get(depth)
+    if depth_data is None:
+        return {}, "MISSING"
+    if not isinstance(depth_data, dict):
+        raise FarmEvidenceAssessmentError(f"{label}.{depth} must be an object.")
+    depth_status = _text(depth_data.get("status"), f"{label}.{depth}.status")
+    if depth_status not in {
+        "AVAILABLE", "PARTIAL", "UNAVAILABLE", "INVALID_QUANTILE_ORDER"
+    }:
+        raise FarmEvidenceAssessmentError(f"{label}.{depth}.status is unsupported.")
+    quantiles = depth_data.get("quantiles", {})
+    if not isinstance(quantiles, dict):
+        raise FarmEvidenceAssessmentError(f"{label}.{depth}.quantiles must be an object.")
+
+    values = {}
+    for quantile in SOILGRIDS_QUANTILES:
+        item = quantiles.get(quantile)
+        if item is None:
+            continue
+        if not isinstance(item, dict):
+            raise FarmEvidenceAssessmentError(
+                f"{label}.{depth}.{quantile} must be an object."
+            )
+        item_status = _text(
+            item.get("status"), f"{label}.{depth}.{quantile}.status"
+        )
+        value = item.get("value_m3_m3")
+        if item_status == "AVAILABLE":
+            values[quantile] = _number(
+                value, f"{label}.{depth}.{quantile}.value_m3_m3", 0, 1
+            )
+        elif value is not None:
+            raise FarmEvidenceAssessmentError(
+                f"{label}.{depth}.{quantile} cannot carry a value when not available."
+            )
+
+    if all(key in values for key in SOILGRIDS_QUANTILES):
+        if not (
+            values["Q0.05"] <= values["Q0.5"] <= values["Q0.95"]
+        ):
+            raise FarmEvidenceAssessmentError(
+                f"{label}.{depth} prediction quantiles are not ordered."
+            )
+    if depth_status == "AVAILABLE" and len(values) != 3:
+        raise FarmEvidenceAssessmentError(
+            f"{label}.{depth} is marked AVAILABLE without all three quantiles."
+        )
+    return values, depth_status
+
+
+def _assess_soilgrids(soilgrids: dict | None) -> dict:
+    if soilgrids is None:
+        return {
+            "available": False,
+            "role": "STATIC_SOIL_WATER_RETENTION_REFERENCE",
+            "status": "UNAVAILABLE",
+            "reason": "SOILGRIDS_EVIDENCE_MISSING",
+        }
+    source_id, evidence_class = _source(soilgrids, "soilgrids")
+    if evidence_class != "MODEL_ESTIMATE":
+        raise FarmEvidenceAssessmentError(
+            "soilgrids.evidence_class must remain MODEL_ESTIMATE."
+        )
+    if _text(soilgrids.get("dataset_version"), "soilgrids.dataset_version") != "2.0":
+        raise FarmEvidenceAssessmentError("Unsupported SoilGrids dataset version.")
+    if soilgrids.get("operational_recommendation_allowed") is not False:
+        raise FarmEvidenceAssessmentError(
+            "SoilGrids evidence cannot authorize operational recommendations."
+        )
+    properties = soilgrids.get("properties")
+    if not isinstance(properties, dict):
+        raise FarmEvidenceAssessmentError("soilgrids.properties must be an object.")
+    wv0033 = properties.get("wv0033")
+    wv1500 = properties.get("wv1500")
+    if not isinstance(wv0033, dict) or not isinstance(wv1500, dict):
+        raise FarmEvidenceAssessmentError(
+            "SoilGrids must preserve separate wv0033 and wv1500 properties."
+        )
+    if wv0033.get("interpretation") != "field_capacity_reference_at_33_kPa":
+        raise FarmEvidenceAssessmentError("SoilGrids wv0033 interpretation is invalid.")
+    if wv1500.get("interpretation") != "wilting_point_reference_at_1500_kPa":
+        raise FarmEvidenceAssessmentError("SoilGrids wv1500 interpretation is invalid.")
+
+    consistency = soilgrids.get("hydraulic_consistency_by_depth")
+    if not isinstance(consistency, dict):
+        raise FarmEvidenceAssessmentError(
+            "soilgrids.hydraulic_consistency_by_depth must be an object."
+        )
+
+    depth_profiles = {}
+    usable_depth_count = 0
+    conflict_count = 0
+    for depth in SOILGRIDS_DEPTH_INTERVALS:
+        fc_values, fc_status = _soilgrids_property_quantiles(
+            wv0033, depth, "soilgrids.wv0033"
+        )
+        wp_values, wp_status = _soilgrids_property_quantiles(
+            wv1500, depth, "soilgrids.wv1500"
+        )
+        consistency_item = consistency.get(depth)
+        if not isinstance(consistency_item, dict):
+            consistency_status = "INCOMPLETE"
+        else:
+            consistency_status = _text(
+                consistency_item.get("status"),
+                f"soilgrids.hydraulic_consistency_by_depth.{depth}.status",
+            )
+        if consistency_status not in {
+            "CONSISTENT_WV0033_ABOVE_WV1500",
+            "PHYSICALLY_INCONSISTENT",
+            "INCOMPLETE",
+        }:
+            raise FarmEvidenceAssessmentError(
+                f"SoilGrids hydraulic consistency status is invalid for {depth}."
+            )
+
+        if (
+            "Q0.5" in fc_values and "Q0.5" in wp_values
+            and fc_values["Q0.5"] <= wp_values["Q0.5"]
+            and consistency_status == "CONSISTENT_WV0033_ABOVE_WV1500"
+        ):
+            raise FarmEvidenceAssessmentError(
+                f"SoilGrids median hydraulic ordering conflicts at {depth}."
+            )
+        if consistency_status == "PHYSICALLY_INCONSISTENT":
+            conflict_count += 1
+
+        usable = (
+            fc_status == "AVAILABLE"
+            and wp_status == "AVAILABLE"
+            and all(key in fc_values for key in SOILGRIDS_QUANTILES)
+            and all(key in wp_values for key in SOILGRIDS_QUANTILES)
+            and consistency_status == "CONSISTENT_WV0033_ABOVE_WV1500"
+            and fc_values["Q0.5"] > wp_values["Q0.5"]
+        )
+        if usable:
+            usable_depth_count += 1
+        depth_profiles[depth] = {
+            "available": usable,
+            "field_capacity_reference_33kPa_m3_m3": fc_values,
+            "wilting_point_reference_1500kPa_m3_m3": wp_values,
+            "wv0033_status": fc_status,
+            "wv1500_status": wp_status,
+            "hydraulic_consistency_status": consistency_status,
+        }
+
+    if usable_depth_count == len(SOILGRIDS_DEPTH_INTERVALS):
+        status = "AVAILABLE"
+        reason = None
+    elif usable_depth_count > 0:
+        status = "PARTIAL"
+        reason = "SOILGRIDS_PROFILE_INCOMPLETE"
+    else:
+        status = "QUALITY_CONFLICTED" if conflict_count else "UNAVAILABLE"
+        reason = (
+            "SOIL_HYDRAULIC_ORDERING_CONFLICT"
+            if conflict_count else "NO_COMPLETE_SOILGRIDS_DEPTH_INTERVALS"
+        )
+
+    return {
+        "available": usable_depth_count > 0,
+        "role": "STATIC_SOIL_WATER_RETENTION_REFERENCE",
+        "status": status,
+        "reason": reason,
+        "source_id": source_id,
+        "evidence_class": evidence_class,
+        "dataset_version": "2.0",
+        "geometry_type": soilgrids.get("geometry_type"),
+        "spatial_resolution": soilgrids.get("spatial_resolution"),
+        "usable_depth_count": usable_depth_count,
+        "expected_depth_count": len(SOILGRIDS_DEPTH_INTERVALS),
+        "hydraulic_conflict_depth_count": conflict_count,
+        "depth_profiles": depth_profiles,
+        "root_zone_taw_calculated": False,
+        "root_zone_hydraulic_reference_ready": False,
+        "operational_use_allowed": False,
+        "limitations": [
+            "SoilGrids water-retention values are static model predictions, not field or laboratory measurements.",
+            "33 kPa is a reference proxy for field capacity and 1500 kPa is a reference proxy for permanent wilting point; neither is locally verified.",
+            "Prediction quantiles are marginal and must not be paired as independent joint probability samples.",
+            "The farm crop's effective root depth and stage-specific water uptake have not yet been applied.",
+            "No total available water, current root-zone depletion, effective rainfall or irrigation instruction is derived from this evidence.",
+        ],
+    }
+
+
 def assess_farm_evidence(payload: dict) -> dict:
     """Assess a normalized, farm-scoped bundle without issuing irrigation orders."""
     if not isinstance(payload, dict):
@@ -320,9 +525,10 @@ def assess_farm_evidence(payload: dict) -> dict:
     sentinel = _assess_sentinel(payload.get("sentinel2"))
     wapor = _assess_wapor(payload.get("wapor"))
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
+    soil = _assess_soilgrids(payload.get("soilgrids"))
 
     available = [
-        item for item in (weather, balance, sentinel, wapor, calendar)
+        item for item in (weather, balance, sentinel, wapor, calendar, soil)
         if item.get("available")
     ]
     if balance["status"] == "REPLAY_REQUIRED":
@@ -347,10 +553,14 @@ def assess_farm_evidence(payload: dict) -> dict:
             "sentinel2": sentinel,
             "wapor": wapor,
             "crop_calendar": calendar,
+            "soilgrids": soil,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
             "satellite_indices_used_as_root_zone_moisture": False,
+            "soilgrids_used_as_field_measurement": False,
+            "soilgrids_quantiles_averaged": False,
+            "root_zone_taw_derived_from_soilgrids": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
