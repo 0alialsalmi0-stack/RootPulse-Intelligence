@@ -6,6 +6,9 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.location.Location;
@@ -30,77 +33,95 @@ import android.widget.Toast;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 
-import org.osmdroid.config.Configuration;
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
+import org.maplibre.android.MapLibre;
+import org.maplibre.android.camera.CameraUpdateFactory;
+import org.maplibre.android.geometry.LatLng;
+import org.maplibre.android.geometry.LatLngBounds;
+import org.maplibre.android.maps.MapLibreMap;
+import org.maplibre.android.maps.MapView;
+import org.maplibre.android.maps.Style;
+import org.maplibre.android.plugins.annotation.FillManager;
+import org.maplibre.android.plugins.annotation.FillOptions;
+import org.maplibre.android.plugins.annotation.LineManager;
+import org.maplibre.android.plugins.annotation.LineOptions;
+import org.maplibre.android.plugins.annotation.OnSymbolDragListener;
+import org.maplibre.android.plugins.annotation.Symbol;
+import org.maplibre.android.plugins.annotation.SymbolManager;
+import org.maplibre.android.plugins.annotation.SymbolOptions;
+import org.maplibre.android.utils.ColorUtils;
+
 import org.osmdroid.util.GeoPoint;
-import org.osmdroid.views.MapView;
-import org.osmdroid.views.overlay.MapEventsOverlay;
-import org.osmdroid.views.overlay.Marker;
-import org.osmdroid.views.overlay.Polygon;
-import org.osmdroid.events.MapEventsReceiver;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Farmer-first plot boundary editor.
- *
- * A saved farm coordinate and its declared area can seed a clearly labelled
- * approximate rectangle. It is only a starting sketch, never a detected or
- * surveyed parcel boundary. The farmer confirms and edits it or records a GPS
- * perimeter walk. Geometry is persisted locally as WGS84 GeoJSON.
+ * Farmer-first plot editor rendered with MapLibre Native and OpenFreeMap.
+ * The saved polygon remains the source of truth; the map centre is only a
+ * weather/location anchor when the farm has no previously recorded point.
  */
 public final class PlotBoundaryActivity extends Activity {
     public static final String EXTRA_FARM_ID =
             "com.rootpulse.intelligence.EXTRA_PLOT_FARM_ID";
 
+    private static final String MAP_STYLE_URI =
+            "https://tiles.openfreemap.org/styles/liberty";
+    private static final String VERTEX_ICON = "rootpulse-boundary-vertex";
+    private static final String LOCATION_ICON = "rootpulse-device-location";
     private static final int REQUEST_LOCATION = 862;
     private static final double MAX_TRACK_ACCURACY_M = 20.0;
     private static final double MIN_TRACK_SPACING_M = 2.5;
-    private static final double MAX_CENTER_ACCURACY_M = 100.0;
+    private static final double MAX_CENTER_ACCURACY_M = 150.0;
     private static final long LOCATION_TIMEOUT_MS = 30000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<GeoPoint> vertices = new ArrayList<>();
-    private final List<Marker> vertexMarkers = new ArrayList<>();
 
     private FarmRepository farms;
     private PlotRepository plots;
     private FarmProfile farm;
-    private MapView map;
+    private MapView mapView;
+    private MapLibreMap map;
+    private Style mapStyle;
+    private FillManager fillManager;
+    private LineManager lineManager;
+    private SymbolManager vertexSymbolManager;
+    private SymbolManager deviceSymbolManager;
+    private Symbol currentLocationSymbol;
+
     private EditText nameInput;
     private TextView statusText;
     private TextView areaText;
     private Button walkButton;
 
-    private Polygon boundary;
-    private MapEventsOverlay mapEventsOverlay;
-    private Marker currentLocationMarker;
     private LocationManager locationManager;
     private LocationListener locationListener;
     private Runnable locationTimeout;
-
     private boolean walking;
     private boolean acquiringLocation;
     private boolean pendingWalkStart;
     private boolean suggestedBoundary;
     private boolean userEditedBoundary;
     private PlotProfile editing;
+    private Bundle pendingRestoreState;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        MapLibre.getInstance(this);
 
         String farmId = getIntent().getStringExtra(EXTRA_FARM_ID);
         if (farmId == null || farmId.trim().isEmpty()) {
-            Toast.makeText(this, "لم تصل بيانات المزرعة. افتح تحديد الحدود من بطاقة المزرعة.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لم يتم تحديد المزرعة. ارجع إلى قائمة المزارع واخترها أولاً.",
+                    Toast.LENGTH_LONG).show();
             setResult(RESULT_CANCELED);
             finish();
             return;
@@ -110,17 +131,17 @@ public final class PlotBoundaryActivity extends Activity {
         plots = new PlotRepository(this);
         farm = farms.getById(farmId.trim());
         if (farm == null) {
-            Toast.makeText(this, "تعذر العثور على المزرعة المحددة. ارجع إلى قائمة المزارع واختر المزرعة أولاً.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر العثور على المزرعة المحددة. أعد فتحها من قائمة المزارع.",
+                    Toast.LENGTH_LONG).show();
             setResult(RESULT_CANCELED);
             finish();
             return;
         }
 
-        Configuration.getInstance().load(this, getPreferences(Context.MODE_PRIVATE));
-        Configuration.getInstance().setUserAgentValue(getPackageName() + "/" + BuildConfig.VERSION_NAME);
-
+        pendingRestoreState = state;
         setContentView(buildUi());
-        installMapTapOverlay();
+        mapView.onCreate(state);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
         }
@@ -141,20 +162,43 @@ public final class PlotBoundaryActivity extends Activity {
         });
         root.requestApplyInsets();
 
-        if (state != null) {
-            restoreState(state);
-        } else {
-            GeoPoint savedCenter = farm.getLatitude() != null && farm.getLongitude() != null
-                    ? new GeoPoint(farm.getLatitude(), farm.getLongitude())
-                    : new GeoPoint(15.3694, 47.9878);
-            map.getController().setCenter(savedCenter);
-            map.getController().setZoom(17.5);
-            if (farm.getLatitude() != null && farm.getLongitude() != null) {
-                createSuggestedBoundary(savedCenter, false);
-            }
-        }
-        refreshBoundary();
-        requestLocationOnEntry();
+        mapView.getMapAsync(mapLibreMap -> {
+            map = mapLibreMap;
+            map.setStyle(new Style.Builder().fromUri(MAP_STYLE_URI), style -> {
+                mapStyle = style;
+                configureMapStyle();
+                configureAnnotationManagers();
+                map.getUiSettings().setRotateGesturesEnabled(false);
+                map.getUiSettings().setTiltGesturesEnabled(false);
+                map.addOnMapClickListener(point -> {
+                    if (walking || fillManager == null) return false;
+                    if (suggestedBoundary) {
+                        vertices.clear();
+                        suggestedBoundary = false;
+                        statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
+                    }
+                    userEditedBoundary = true;
+                    vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
+                    refreshBoundary();
+                    return true;
+                });
+                if (pendingRestoreState != null) {
+                    restoreVertices(pendingRestoreState);
+                    pendingRestoreState = null;
+                } else {
+                    LatLng center = farm.getLatitude() != null && farm.getLongitude() != null
+                            ? new LatLng(farm.getLatitude(), farm.getLongitude())
+                            : new LatLng(15.3694, 47.9878);
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 17.5));
+                    if (farm.getLatitude() != null && farm.getLongitude() != null) {
+                        createSuggestedBoundary(new GeoPoint(
+                                farm.getLatitude(), farm.getLongitude()), false);
+                    }
+                }
+                refreshBoundary();
+                requestLocationOnEntry();
+            });
+        });
     }
 
     private View buildUi() {
@@ -174,13 +218,9 @@ public final class PlotBoundaryActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
 
         FrameLayout mapFrame = new FrameLayout(this);
-        map = new MapView(this);
-        map.setTileSource(TileSourceFactory.MAPNIK);
-        map.setMultiTouchControls(true);
-        map.setTilesScaledToDpi(true);
-        map.setBuiltInZoomControls(true);
-        map.setContentDescription("خريطة المزرعة. انقر لإضافة نقاط الحدود واسحب العلامات لتعديلها.");
-        mapFrame.addView(map, new FrameLayout.LayoutParams(-1, -1));
+        mapView = new MapView(this);
+        mapView.setContentDescription("خريطة تفاعلية. انقر لإضافة زوايا القطعة واسحب العلامات لتعديلها.");
+        mapFrame.addView(mapView, new FrameLayout.LayoutParams(-1, -1));
 
         Button locate = button("موقعي", true);
         FrameLayout.LayoutParams locateParams = new FrameLayout.LayoutParams(
@@ -190,18 +230,17 @@ public final class PlotBoundaryActivity extends Activity {
         locate.setOnClickListener(v -> requestCurrentLocation());
 
         TextView attribution = new TextView(this);
-        attribution.setText("© OpenStreetMap contributors");
-        attribution.setTextSize(10);
+        attribution.setText("© OpenFreeMap • © OpenStreetMap contributors • OpenMapTiles");
+        attribution.setTextSize(9);
         attribution.setTextColor(Color.DKGRAY);
-        attribution.setBackgroundColor(0xccffffff);
+        attribution.setBackgroundColor(0xddffffff);
         attribution.setPadding(dp(5), dp(2), dp(5), dp(2));
         FrameLayout.LayoutParams attributionParams = new FrameLayout.LayoutParams(
                 -2, -2, Gravity.BOTTOM | Gravity.START);
         attributionParams.setMargins(dp(6), 0, 0, dp(6));
         mapFrame.addView(attribution, attributionParams);
 
-        LinearLayout.LayoutParams mapParams = new LinearLayout.LayoutParams(-1, 0, 1f);
-        root.addView(mapFrame, mapParams);
+        root.addView(mapFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         ScrollView controlsScroll = new ScrollView(this);
         controlsScroll.setFillViewport(false);
@@ -223,7 +262,7 @@ public final class PlotBoundaryActivity extends Activity {
 
         areaText = smallText("المساحة: أضف الحدود أو راجع الاقتراح الأولي.");
         controls.addView(areaText);
-        statusText = smallText("يجري تجهيز الخريطة...");
+        statusText = smallText("جارٍ تحميل خريطة OpenFreeMap...");
         statusText.setTextColor(Color.rgb(64, 86, 72));
         controls.addView(statusText);
 
@@ -233,15 +272,11 @@ public final class PlotBoundaryActivity extends Activity {
             if (walking) stopWalking(); else stopLocationUpdates();
             walking = false;
             walkButton.setText("تسجيل بالمشي");
-            statusText.setText("انقر على الخريطة لإضافة زوايا القطعة. اسحب أي علامة لتعديل موضعها.");
+            statusText.setText("انقر على الخريطة لإضافة زوايا القطعة. اضغط مطولاً على العلامة واسحبها لتعديلها.");
         });
         walkButton = button("تسجيل بالمشي", true);
         walkButton.setOnClickListener(v -> {
-            if (walking) {
-                stopWalking();
-            } else {
-                requestWalkPermission();
-            }
+            if (walking) stopWalking(); else requestWalkPermission();
         });
         Button locateAgain = button("تحديد موقعي", false);
         locateAgain.setOnClickListener(v -> requestCurrentLocation());
@@ -262,14 +297,14 @@ public final class PlotBoundaryActivity extends Activity {
         });
         Button clear = button("مسح الحدود", false);
         clear.setOnClickListener(v -> {
-            stopWalking();
+            if (walking) stopWalking();
             vertices.clear();
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
             statusText.setText("تم مسح الرسم. انقر على الخريطة أو ابدأ تسجيل المسار.");
         });
-        Button proposal = button("اقتراح تلقائي", false);
+        Button proposal = button("اقتراح أولي", false);
         proposal.setOnClickListener(v -> createProposalFromBestCenter());
         addWeighted(row2, undo);
         addWeighted(row2, clear);
@@ -294,6 +329,58 @@ public final class PlotBoundaryActivity extends Activity {
         save.setOnClickListener(v -> savePlot());
         root.addView(save, new LinearLayout.LayoutParams(-1, dp(52)));
         return root;
+    }
+
+    private void configureMapStyle() {
+        if (mapStyle == null) return;
+        mapStyle.addImage(VERTEX_ICON, createDotBitmap(Color.rgb(21, 110, 68)), false);
+        mapStyle.addImage(LOCATION_ICON, createDotBitmap(Color.rgb(32, 110, 220)), false);
+    }
+
+    private Bitmap createDotBitmap(int color) {
+        Bitmap bitmap = Bitmap.createBitmap(dp(32), dp(32), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(dp(16), dp(16), dp(15), paint);
+        paint.setColor(color);
+        canvas.drawCircle(dp(16), dp(16), dp(10), paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(dp(16), dp(16), dp(3), paint);
+        return bitmap;
+    }
+
+    private void configureAnnotationManagers() {
+        fillManager = new FillManager(mapView, map, mapStyle);
+        lineManager = new LineManager(mapView, map, mapStyle);
+        vertexSymbolManager = new SymbolManager(mapView, map, mapStyle);
+        deviceSymbolManager = new SymbolManager(mapView, map, mapStyle);
+        vertexSymbolManager.setIconAllowOverlap(true);
+        vertexSymbolManager.setIconIgnorePlacement(true);
+        deviceSymbolManager.setIconAllowOverlap(true);
+        deviceSymbolManager.setIconIgnorePlacement(true);
+
+        vertexSymbolManager.addClickListener(symbol -> true);
+        vertexSymbolManager.addDragListener(new OnSymbolDragListener() {
+            @Override public void onAnnotationDragStarted(Symbol symbol) {
+                statusText.setText("تحريك زاوية الحدود...");
+            }
+            @Override public void onAnnotationDrag(Symbol symbol) { }
+            @Override public void onAnnotationDragFinished(Symbol symbol) {
+                try {
+                    int index = symbol.getData().getAsInt();
+                    if (index >= 0 && index < vertices.size()) {
+                        LatLng point = symbol.getLatLng();
+                        vertices.set(index, new GeoPoint(point.getLatitude(), point.getLongitude()));
+                        suggestedBoundary = false;
+                        userEditedBoundary = true;
+                        refreshBoundary();
+                    }
+                } catch (Exception invalid) {
+                    statusText.setText("تعذر تحديث موضع الزاوية. حاول سحبها مرة أخرى.");
+                }
+            }
+        });
     }
 
     private LinearLayout row() {
@@ -336,84 +423,54 @@ public final class PlotBoundaryActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private void installMapTapOverlay() {
-        mapEventsOverlay = new MapEventsOverlay(new MapEventsReceiver() {
-            @Override
-            public boolean singleTapConfirmedHelper(GeoPoint point) {
-                if (walking) return false;
-                if (suggestedBoundary) {
-                    vertices.clear();
-                    suggestedBoundary = false;
-                    statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
-                }
-                userEditedBoundary = true;
-                vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
-                refreshBoundary();
-                return true;
-            }
-
-            @Override
-            public boolean longPressHelper(GeoPoint point) {
-                return false;
-            }
-        });
-        // Keep map taps underneath polygon handles so a marker remains draggable.
-        map.getOverlays().add(0, mapEventsOverlay);
+    private List<LatLng> toLatLngs(List<GeoPoint> points, boolean closeRing) {
+        List<LatLng> result = new ArrayList<>();
+        for (GeoPoint point : points) {
+            result.add(new LatLng(point.getLatitude(), point.getLongitude()));
+        }
+        if (closeRing && !result.isEmpty()) result.add(result.get(0));
+        return result;
     }
 
     private void refreshBoundary() {
-        if (map == null) return;
+        if (map == null || fillManager == null) return;
 
-        map.getOverlays().remove(boundary);
-        for (Marker marker : vertexMarkers) map.getOverlays().remove(marker);
-        vertexMarkers.clear();
+        fillManager.deleteAll();
+        lineManager.deleteAll();
+        vertexSymbolManager.deleteAll();
 
         if (vertices.size() >= 3) {
-            boundary = new Polygon(map);
-            boundary.setPoints(PlotGeometry.copy(vertices));
-            boundary.setStrokeColor(Color.rgb(20, 107, 67));
-            boundary.setStrokeWidth(dp(3));
-            boundary.setFillColor(0x3320a060);
-            map.getOverlays().add(boundary);
-        } else {
-            boundary = null;
+            List<LatLng> ring = toLatLngs(vertices, true);
+            List<List<LatLng>> rings = new ArrayList<>();
+            rings.add(ring);
+            fillManager.create(new FillOptions()
+                    .withLatLngs(rings)
+                    .withFillColor(ColorUtils.colorToRgbaString(Color.rgb(32, 145, 88)))
+                    .withFillOpacity(0.20f));
+            lineManager.create(new LineOptions()
+                    .withLatLngs(ring)
+                    .withLineColor(ColorUtils.colorToRgbaString(Color.rgb(20, 107, 67)))
+                    .withLineWidth(3.0f));
         }
 
         for (int i = 0; i < vertices.size(); i++) {
-            final int index = i;
-            Marker marker = new Marker(map);
-            marker.setPosition(vertices.get(i));
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
-            marker.setTitle("زاوية " + (i + 1) + " — اسحب لتعديلها");
-            marker.setDraggable(true);
-            marker.setOnMarkerDragListener(new Marker.OnMarkerDragListener() {
-                @Override public void onMarkerDrag(Marker dragged) { }
-                @Override public void onMarkerDragEnd(Marker dragged) {
-                    vertices.set(index, new GeoPoint(
-                            dragged.getPosition().getLatitude(),
-                            dragged.getPosition().getLongitude()));
-                    suggestedBoundary = false;
-                    userEditedBoundary = true;
-                    refreshBoundary();
-                }
-                @Override public void onMarkerDragStart(Marker dragged) { }
-            });
-            vertexMarkers.add(marker);
-            map.getOverlays().add(marker);
-        }
-
-        if (mapEventsOverlay != null) {
-            map.getOverlays().remove(mapEventsOverlay);
-            map.getOverlays().add(0, mapEventsOverlay);
+            GeoPoint point = vertices.get(i);
+            vertexSymbolManager.create(new SymbolOptions()
+                    .withLatLng(new LatLng(point.getLatitude(), point.getLongitude()))
+                    .withIconImage(VERTEX_ICON)
+                    .withIconSize(1.0f)
+                    .withDraggable(true)
+                    .withData(new JsonPrimitive(i)));
         }
 
         if (vertices.size() < 3) {
-            areaText.setText("النقاط: " + vertices.size() + " من 3 على الأقل — المساحة تظهر بعد اكتمال المضلع.");
+            areaText.setText("النقاط: " + vertices.size()
+                    + " من 3 على الأقل — المساحة تظهر بعد اكتمال المضلع.");
         } else {
             try {
                 double hectares = PlotGeometry.areaHectares(vertices);
                 areaText.setText(String.format(Locale.ROOT,
-                        "المساحة التقريبية: %.4f هكتار (%.0f م²)  •  %d نقطة",
+                        "المساحة التقريبية: %.4f هكتار (%.0f م²) • %d نقطة",
                         hectares, hectares * 10000.0, vertices.size()));
             } catch (IllegalArgumentException invalid) {
                 areaText.setText("المساحة غير صالحة: " + invalid.getMessage());
@@ -421,19 +478,15 @@ public final class PlotBoundaryActivity extends Activity {
         }
 
         if (suggestedBoundary) {
-            statusText.setText("هذا اقتراح أولي تقريبي مبني على موقع المزرعة ومساحتها المسجلة؛ ليس حدوداً مستخرجة آلياً. عدّله قبل الحفظ.");
+            statusText.setText("اقتراح أولي تقريبي مبني على نقطة الموقع والمساحة المسجلة؛ ليس حدوداً مستخرجة آلياً. عدّله قبل الحفظ.");
         } else if (!walking && vertices.size() >= 3 && userEditedBoundary) {
-            statusText.setText("راجع شكل الحدود. يمكنك سحب العلامات أو إضافة نقاط أو حذف آخر نقطة.");
+            statusText.setText("راجع شكل الحدود. اسحب العلامات لتعديلها أو أضف نقاطاً أو احذف آخر نقطة.");
         }
-        map.invalidate();
     }
 
     private void requestLocationOnEntry() {
-        if (hasAnyLocationPermission()) {
-            acquireCurrentLocation();
-        } else {
-            requestLocationPermission(false);
-        }
+        if (hasAnyLocationPermission()) acquireCurrentLocation();
+        else requestLocationPermission(false);
     }
 
     private boolean hasAnyLocationPermission() {
@@ -470,11 +523,6 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void requestLocationPermission(boolean forWalk) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            if (forWalk) confirmAndStartWalking(); else acquireCurrentLocation();
-            return;
-        }
-
         boolean rationale = shouldShowRequestPermissionRationale(
                 Manifest.permission.ACCESS_FINE_LOCATION)
                 || shouldShowRequestPermissionRationale(
@@ -483,11 +531,11 @@ public final class PlotBoundaryActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle("السماح بتحديد موقع المزرعة")
                     .setMessage(forWalk
-                            ? "نحتاج الموقع الدقيق أثناء فتح هذه الشاشة لتسجيل مسار حدود القطعة. لن نطلب تتبعاً في الخلفية."
-                            : "نحتاج موقعك أثناء استخدام الشاشة لتوسيط الخريطة واقتراح حدود أولية قابلة للتعديل.")
+                            ? "نحتاج الموقع الدقيق أثناء استخدام هذه الشاشة لتسجيل مسار حدود القطعة. لا نطلب تتبعاً في الخلفية."
+                            : "نحتاج موقعك أثناء استخدام الشاشة لتوسيط الخريطة. يمكنك الرسم يدوياً إذا لم تسمح بالموقع.")
                     .setNegativeButton("ليس الآن", (d, w) -> {
                         pendingWalkStart = false;
-                        statusText.setText("يمكنك متابعة الرسم اليدوي دون استخدام GPS.");
+                        statusText.setText("يمكنك متابعة الرسم اليدوي دون GPS.");
                     })
                     .setPositiveButton("متابعة", (d, w) -> launchLocationPermissionRequest())
                     .show();
@@ -509,38 +557,19 @@ public final class PlotBoundaryActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_LOCATION) return;
 
-        boolean fine = false;
-        boolean coarse = false;
-        for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
-            if (Manifest.permission.ACCESS_FINE_LOCATION.equals(permissions[i])) {
-                fine = grantResults[i] == PackageManager.PERMISSION_GRANTED;
-            }
-            if (Manifest.permission.ACCESS_COARSE_LOCATION.equals(permissions[i])) {
-                coarse = grantResults[i] == PackageManager.PERMISSION_GRANTED;
-            }
-        }
-
+        boolean fine = hasPreciseLocationPermission();
+        boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
         if (fine || coarse) {
             acquireCurrentLocation();
             if (pendingWalkStart) {
                 pendingWalkStart = false;
                 if (fine) confirmAndStartWalking();
-                else statusText.setText("تم السماح بالموقع التقريبي فقط. لتسجيل محيط القطعة بالمشي اختر الموقع الدقيق من أذونات التطبيق.");
+                else statusText.setText("تم السماح بالموقع التقريبي فقط. تسجيل المسار بالمشي يحتاج اختيار الموقع الدقيق من أذونات التطبيق.");
             }
         } else {
             pendingWalkStart = false;
-            statusText.setText("لم يُمنح إذن الموقع. لا يزال بإمكانك رسم الحدود يدوياً على الخريطة.");
-            if (!shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) {
-                new AlertDialog.Builder(this)
-                        .setMessage("يمكنك تفعيل إذن الموقع من إعدادات التطبيق لاحقاً. الرسم اليدوي لا يحتاج إلى GPS.")
-                        .setPositiveButton("فتح إعدادات التطبيق", (d, w) -> {
-                            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            intent.setData(android.net.Uri.parse("package:" + getPackageName()));
-                            startActivity(intent);
-                        })
-                        .setNegativeButton("متابعة يدوياً", null)
-                        .show();
-            }
+            statusText.setText("لم يُمنح إذن الموقع. لا يزال بإمكانك رسم الحدود يدوياً.");
         }
     }
 
@@ -549,7 +578,7 @@ public final class PlotBoundaryActivity extends Activity {
         stopLocationUpdates();
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (locationManager == null) {
-            statusText.setText("خدمة الموقع غير متاحة على هذا الهاتف. يمكنك الرسم يدوياً.");
+            statusText.setText("خدمة الموقع غير متاحة. يمكنك الرسم يدوياً.");
             return;
         }
 
@@ -559,21 +588,15 @@ public final class PlotBoundaryActivity extends Activity {
             try {
                 if (!locationManager.isProviderEnabled(provider)) continue;
                 Location candidate = locationManager.getLastKnownLocation(provider);
-                if (isFreshUsableLocation(candidate) && (best == null
-                        || candidate.getTime() > best.getTime()
-                        || (candidate.getTime() == best.getTime()
-                        && hasLocationAccuracy(candidate)
-                        && (!hasLocationAccuracy(best)
-                        || candidate.getAccuracy() < best.getAccuracy())))) {
+                if (isFreshUsableLocation(candidate)
+                        && (best == null || candidate.getAccuracy() < best.getAccuracy())) {
                     best = candidate;
                 }
             } catch (SecurityException ignored) {
-                // Permission can be revoked while this screen is active.
+                // Try the other provider if only approximate location was granted.
             }
         }
-
-        if (best != null && hasLocationAccuracy(best)
-                && best.getAccuracy() <= MAX_CENTER_ACCURACY_M) {
+        if (best != null) {
             acceptCurrentLocation(best);
             return;
         }
@@ -583,16 +606,17 @@ public final class PlotBoundaryActivity extends Activity {
             try {
                 if (locationManager.isProviderEnabled(provider)) {
                     providerEnabled = true;
-                    locationManager.requestLocationUpdates(
-                            provider, 1000L, 0f, getLocationListener(), Looper.getMainLooper());
+                    locationManager.requestLocationUpdates(provider, 1000L, 0f,
+                            getLocationListener(), Looper.getMainLooper());
                 }
             } catch (SecurityException | IllegalArgumentException ignored) {
-                // Try the other enabled provider.
+                // Continue with the other provider.
             }
         }
         if (!providerEnabled) {
-            statusText.setText("خدمة تحديد الموقع في الهاتف مغلقة. فعّل الموقع أو تابع بالرسم اليدوي.");
+            statusText.setText("خدمة تحديد الموقع مغلقة. فعّلها أو تابع بالرسم اليدوي.");
             new AlertDialog.Builder(this)
+                    .setTitle("تشغيل الموقع")
                     .setMessage("لتوسيط الخريطة تلقائياً، فعّل خدمة الموقع في الهاتف. يمكنك الاستمرار يدوياً دونها.")
                     .setPositiveButton("فتح إعدادات الموقع", (d, w) ->
                             startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
@@ -602,12 +626,12 @@ public final class PlotBoundaryActivity extends Activity {
         }
 
         acquiringLocation = true;
-        statusText.setText("نبحث عن موقعك لتوسيط الخريطة. يمكنك البدء بالرسم اليدوي أثناء الانتظار.");
+        statusText.setText("نبحث عن موقع حديث لتوسيط الخريطة. يمكنك البدء بالرسم أثناء الانتظار.");
         locationTimeout = () -> {
             if (acquiringLocation) {
                 acquiringLocation = false;
                 stopLocationUpdates();
-                statusText.setText("لم تصل قراءة GPS مناسبة بعد. حرّك الهاتف إلى مكان مفتوح أو تابع بالرسم اليدوي.");
+                statusText.setText("لم تصل قراءة GPS مناسبة خلال 30 ثانية. انتقل إلى مكان مفتوح أو تابع بالرسم اليدوي.");
             }
         };
         mainHandler.postDelayed(locationTimeout, LOCATION_TIMEOUT_MS);
@@ -628,41 +652,29 @@ public final class PlotBoundaryActivity extends Activity {
                             + " م؛ ننتظر قراءة أوضح لتوسيط الخريطة.");
                 }
             }
-
-            @Override
-            public void onProviderDisabled(String provider) {
+            @Override public void onProviderDisabled(String provider) {
                 if (walking) {
                     stopWalking();
                     statusText.setText("تم إيقاف GPS؛ أوقفنا تسجيل المسار.");
                 }
             }
-
             @Override public void onProviderEnabled(String provider) { }
             @Override public void onStatusChanged(String provider, int state, Bundle extras) { }
         };
         return locationListener;
     }
 
-    private boolean hasLocationAccuracy(Location location) {
-        return location != null && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? location.hasAccuracy() : location.getAccuracy() > 0f);
-    }
-
-    private boolean isFiniteCoordinate(double value) {
-        return !Double.isNaN(value) && !Double.isInfinite(value);
-    }
-
     private boolean isFreshUsableLocation(Location location) {
-        if (!hasLocationAccuracy(location)
-                || !isFiniteCoordinate(location.getLatitude())
-                || !isFiniteCoordinate(location.getLongitude())
-                || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
-                || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
-                || location.getAccuracy() < 0f || location.getAccuracy() > MAX_CENTER_ACCURACY_M) {
+        if (location == null || !location.hasAccuracy()
+                || Double.isNaN(location.getLatitude()) || Double.isInfinite(location.getLatitude())
+                || Double.isNaN(location.getLongitude()) || Double.isInfinite(location.getLongitude())
+                || location.getLatitude() < -90 || location.getLatitude() > 90
+                || location.getLongitude() < -180 || location.getLongitude() > 180
+                || location.getAccuracy() < 0 || location.getAccuracy() > MAX_CENTER_ACCURACY_M) {
             return false;
         }
         long age = System.currentTimeMillis() - location.getTime();
-        return location.getTime() > 0L && age >= 0L && age <= 120000L;
+        return location.getTime() > 0 && age >= 0 && age <= 120000L;
     }
 
     private void acceptCurrentLocation(Location location) {
@@ -671,29 +683,29 @@ public final class PlotBoundaryActivity extends Activity {
         stopLocationUpdates();
         GeoPoint point = new GeoPoint(location.getLatitude(), location.getLongitude());
         showCurrentLocation(point);
-        map.getController().setCenter(point);
-        map.getController().setZoom(18.0);
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                new LatLng(point.getLatitude(), point.getLongitude()), 18.0), 500);
 
         if (!userEditedBoundary && (vertices.isEmpty() || suggestedBoundary)) {
             createSuggestedBoundary(point, true);
         } else {
-            statusText.setText("تم تحديد موقعك وتوسيط الخريطة. حدود القطعة الحالية لم تتغير.");
+            statusText.setText("تم تحديد موقعك وتوسيط الخريطة. لم نغيّر الحدود التي رسمتها.");
         }
     }
 
     private void showCurrentLocation(GeoPoint point) {
-        if (currentLocationMarker != null) map.getOverlays().remove(currentLocationMarker);
-        currentLocationMarker = new Marker(map);
-        currentLocationMarker.setPosition(point);
-        currentLocationMarker.setTitle("موقع الهاتف الحالي");
-        currentLocationMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
-        map.getOverlays().add(currentLocationMarker);
-        map.invalidate();
+        if (deviceSymbolManager == null) return;
+        if (currentLocationSymbol != null) deviceSymbolManager.delete(currentLocationSymbol);
+        currentLocationSymbol = deviceSymbolManager.create(new SymbolOptions()
+                .withLatLng(new LatLng(point.getLatitude(), point.getLongitude()))
+                .withIconImage(LOCATION_ICON)
+                .withIconSize(1.0f));
     }
 
     private void createProposalFromBestCenter() {
-        GeoPoint center = currentLocationMarker != null
-                ? currentLocationMarker.getPosition()
+        GeoPoint center = currentLocationSymbol != null
+                ? new GeoPoint(currentLocationSymbol.getLatLng().getLatitude(),
+                    currentLocationSymbol.getLatLng().getLongitude())
                 : (farm.getLatitude() != null && farm.getLongitude() != null
                 ? new GeoPoint(farm.getLatitude(), farm.getLongitude()) : null);
         if (center == null) {
@@ -721,23 +733,12 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void zoomToBoundary() {
-        if (vertices.isEmpty()) return;
-        double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-        double lat = 0, lon = 0;
+        if (map == null || vertices.isEmpty()) return;
+        LatLngBounds.Builder bounds = new LatLngBounds.Builder();
         for (GeoPoint point : vertices) {
-            minLat = Math.min(minLat, point.getLatitude());
-            maxLat = Math.max(maxLat, point.getLatitude());
-            minLon = Math.min(minLon, point.getLongitude());
-            maxLon = Math.max(maxLon, point.getLongitude());
-            lat += point.getLatitude();
-            lon += point.getLongitude();
+            bounds.include(new LatLng(point.getLatitude(), point.getLongitude()));
         }
-        GeoPoint center = new GeoPoint(lat / vertices.size(), lon / vertices.size());
-        map.getController().setCenter(center);
-        map.getController().zoomToSpan(
-                Math.max((maxLat - minLat) * 1.7, 0.0005),
-                Math.max((maxLon - minLon) * 1.7, 0.0005));
-        map.invalidate();
+        map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), dp(60)), 500);
     }
 
     private void confirmAndStartWalking() {
@@ -779,8 +780,7 @@ public final class PlotBoundaryActivity extends Activity {
         statusText.setText("بدأ التسجيل. امشِ حول حد القطعة ببطء، وابقَ في مكان مفتوح للحصول على إشارة أفضل.");
         refreshBoundary();
         try {
-            locationManager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER, 1000L, 0f,
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f,
                     getLocationListener(), Looper.getMainLooper());
         } catch (SecurityException | IllegalArgumentException error) {
             stopWalking();
@@ -790,7 +790,7 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void recordTrackPoint(Location location) {
         if (!walking) return;
-        if (!hasLocationAccuracy(location) || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
+        if (!location.hasAccuracy() || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
             statusText.setText("دقة GPS " + Math.round(location.getAccuracy())
                     + " م؛ ننتظر دقة 20 م أو أفضل قبل اعتماد النقطة.");
             return;
@@ -800,9 +800,10 @@ public final class PlotBoundaryActivity extends Activity {
                 || vertices.get(vertices.size() - 1).distanceToAsDouble(point) >= MIN_TRACK_SPACING_M) {
             vertices.add(point);
             refreshBoundary();
-            map.getController().animateTo(point);
+            map.animateCamera(CameraUpdateFactory.newLatLng(
+                    new LatLng(point.getLatitude(), point.getLongitude())), 250);
             statusText.setText("تسجيل المسار جارٍ — " + vertices.size()
-                    + " نقطة. أكمل دورة كاملة حول القطعة ثم اضغط إيقاف التسجيل.");
+                    + " نقطة. أكمل دورة كاملة حول القطعة ثم أوقف التسجيل.");
         }
     }
 
@@ -954,7 +955,7 @@ public final class PlotBoundaryActivity extends Activity {
         }
     }
 
-    private void restoreState(Bundle state) {
+    private void restoreVertices(Bundle state) {
         double[] latitudes = state.getDoubleArray("boundary_lat");
         double[] longitudes = state.getDoubleArray("boundary_lon");
         if (latitudes != null && longitudes != null && latitudes.length == longitudes.length) {
@@ -966,16 +967,14 @@ public final class PlotBoundaryActivity extends Activity {
         userEditedBoundary = state.getBoolean("user_edited_boundary", false);
         nameInput.setText(state.getString("plot_name", ""));
         String editingId = state.getString("editing_plot_id");
-        if (editingId != null) {
-            editing = plots.getById(editingId);
-        }
-        GeoPoint center = vertices.isEmpty()
+        if (editingId != null) editing = plots.getById(editingId);
+
+        LatLng center = vertices.isEmpty()
                 ? (farm.getLatitude() != null && farm.getLongitude() != null
-                ? new GeoPoint(farm.getLatitude(), farm.getLongitude())
-                : new GeoPoint(15.3694, 47.9878))
-                : vertices.get(0);
-        map.getController().setCenter(center);
-        map.getController().setZoom(18.0);
+                ? new LatLng(farm.getLatitude(), farm.getLongitude())
+                : new LatLng(15.3694, 47.9878))
+                : new LatLng(vertices.get(0).getLatitude(), vertices.get(0).getLongitude());
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 18.0));
     }
 
     @Override
@@ -993,29 +992,46 @@ public final class PlotBoundaryActivity extends Activity {
         out.putBoolean("user_edited_boundary", userEditedBoundary);
         out.putString("plot_name", nameInput == null ? "" : nameInput.getText().toString());
         out.putString("editing_plot_id", editing == null ? null : editing.getPlotId());
+        if (mapView != null) mapView.onSaveInstanceState(out);
     }
 
-    @Override
-    protected void onResume() {
+    @Override protected void onStart() {
+        super.onStart();
+        if (mapView != null) mapView.onStart();
+    }
+
+    @Override protected void onResume() {
         super.onResume();
-        if (map != null) map.onResume();
+        if (mapView != null) mapView.onResume();
     }
 
-    @Override
-    protected void onPause() {
+    @Override protected void onPause() {
         if (walking) {
             walking = false;
             if (walkButton != null) walkButton.setText("تسجيل بالمشي");
         }
         stopLocationUpdates();
-        if (map != null) map.onPause();
+        if (mapView != null) mapView.onPause();
         super.onPause();
     }
 
-    @Override
-    protected void onDestroy() {
+    @Override protected void onStop() {
+        if (mapView != null) mapView.onStop();
+        super.onStop();
+    }
+
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        if (mapView != null) mapView.onLowMemory();
+    }
+
+    @Override protected void onDestroy() {
         stopLocationUpdates();
-        if (map != null) map.onDetach();
+        if (fillManager != null) fillManager.onDestroy();
+        if (lineManager != null) lineManager.onDestroy();
+        if (vertexSymbolManager != null) vertexSymbolManager.onDestroy();
+        if (deviceSymbolManager != null) deviceSymbolManager.onDestroy();
+        if (mapView != null) mapView.onDestroy();
         if (farms != null) farms.close();
         if (plots != null) plots.close();
         super.onDestroy();
