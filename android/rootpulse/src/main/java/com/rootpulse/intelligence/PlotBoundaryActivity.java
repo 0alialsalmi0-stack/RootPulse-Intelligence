@@ -236,6 +236,25 @@ public final class PlotBoundaryActivity extends Activity {
         mapFrame.addView(locate, locateParams);
         locate.setOnClickListener(v -> requestCurrentLocation());
 
+        LinearLayout zoomControls = new LinearLayout(this);
+        zoomControls.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams zoomParams = new FrameLayout.LayoutParams(
+                dp(48), dp(96), Gravity.BOTTOM | Gravity.END);
+        zoomParams.setMargins(0, 0, dp(8), dp(34));
+        Button zoomIn = button("+", false);
+        zoomIn.setTextSize(22);
+        zoomIn.setOnClickListener(v -> {
+            if (map != null) map.animateCamera(CameraUpdateFactory.zoomIn(), 180);
+        });
+        Button zoomOut = button("−", false);
+        zoomOut.setTextSize(22);
+        zoomOut.setOnClickListener(v -> {
+            if (map != null) map.animateCamera(CameraUpdateFactory.zoomOut(), 180);
+        });
+        zoomControls.addView(zoomIn, new LinearLayout.LayoutParams(-1, 0, 1f));
+        zoomControls.addView(zoomOut, new LinearLayout.LayoutParams(-1, 0, 1f));
+        mapFrame.addView(zoomControls, zoomParams);
+
         TextView attribution = new TextView(this);
         attribution.setText("© OpenFreeMap • © OpenStreetMap contributors • OpenMapTiles");
         attribution.setTextSize(9);
