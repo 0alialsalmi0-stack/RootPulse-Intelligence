@@ -32,10 +32,18 @@ farm coordinate.
 
 ## Provider behavior
 
-- **Open-Meteo:** retrieves a validated forecast for the saved farm coordinate.
-  Its ET0 and raw precipitation retain provider provenance. Raw precipitation
-  is never relabelled as effective rainfall. Existing access-mode and licensing
-  configuration in `open_meteo_access.py` remains enforced.
+- **Open-Meteo forecast:** retrieves a validated forecast for the saved farm
+  coordinate. Its ET0 and raw precipitation retain provider provenance. Raw
+  precipitation is never relabelled as effective rainfall. Existing access-mode
+  and licensing configuration in `open_meteo_access.py` remains enforced.
+- **Open-Meteo ERA5-Seamless historical reanalysis:** retrieves a rolling
+  90-day daily history for precipitation and reference ET0 after resolving the
+  farm timezone. The request ends at least five UTC days before collection to
+  respect the archive publication delay. It is gridded reanalysis, not a
+  weather-station observation. Raw precipitation remains separate from
+  effective rainfall; the FAO-56 ET0 recalculation is diagnostic, not
+  independent validation. The provider usage-mode and billing-equivalent
+  estimate are preserved in the evidence payload.
 - **CHIRPS v3 daily final:** retrieves a 31-day historical rainfall window
   for the existing farm point, or for the saved plot polygon when one exists.
   Because the final product is published monthly, ingestion applies a
@@ -64,9 +72,9 @@ farm coordinate.
 
 Provider failures are isolated: one unavailable provider does not suppress
 results from other providers. Each provider has its own status and provenance.
-CHIRPS v3 is not used as a substitute for recent rainfall: its final product
-has a deliberate publication lag, while the existing weather provider remains
-the source of recent forecast evidence.
+CHIRPS v3 final and ERA5-Seamless are separate reanalysis/rainfall evidence
+streams. They are not averaged. Their raw precipitation is not effective
+rainfall; the forecast remains a separate prospective evidence source.
 
 ## Important limits
 
