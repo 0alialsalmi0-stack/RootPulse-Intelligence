@@ -213,20 +213,35 @@ def test_collection_preserves_all_depth_quantile_layers_and_separate_properties(
 
 def test_invalid_quantile_order_is_blocked_not_repaired(monkeypatch):
     monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
-    monkeypatch.setattr(soil, "_fetch_coverage_bytes", lambda *args: b"layer")
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *args: coverage_id.encode("ascii"),
+    )
 
     def fake_sample(content, geometry, geometry_type):
-        return {
-            "status": "AVAILABLE",
-            "value_m3_m3": {
+        coverage_id = content.decode("ascii")
+        if "wv0033" in coverage_id:
+            value = {
                 "Q0.05": 0.30,
                 "Q0.5": 0.20,
                 "Q0.95": 0.40,
-            }[content.decode("ascii")[-4:]],
-        }
+            }[next(q for q in soil.PREDICTION_QUANTILES if q in coverage_id)]
+        else:
+            value = {
+                "Q0.05": 0.10,
+                "Q0.5": 0.15,
+                "Q0.95": 0.20,
+            }[next(q for q in soil.PREDICTION_QUANTILES if q in coverage_id)]
+        return {"status": "AVAILABLE", "value_m3_m3": value}
 
     monkeypatch.setattr(soil, "_sample_coverage", fake_sample)
     result = soil.fetch_soilgrids_water_retention(POINT)
-    # The fake content does not encode a quantile, so the actual source order
-    # check is exercised in the dedicated malformed response test below.
-    assert result["successful_coverage_count"] >= 0
+
+    invalid = result["properties"]["wv0033"]["depth_intervals"]["0-5cm"]
+    assert invalid["status"] == "INVALID_QUANTILE_ORDER"
+    assert all(
+        invalid["quantiles"][key]["value_m3_m3"] is None
+        for key in soil.PREDICTION_QUANTILES
+    )
+    assert result["properties"]["wv1500"]["depth_intervals"]["0-5cm"]["status"] == "AVAILABLE"
