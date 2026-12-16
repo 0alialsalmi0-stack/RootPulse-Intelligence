@@ -10,7 +10,7 @@ The project follows a staged development process. A feature is not considered co
 
 Date: 2026-12-16
 
-Status: Implemented on `feat/background-weather-refresh`; Android CI verification pending.
+Status: Implemented on `feat/background-weather-refresh`; Android CI passed on commit `c630500f0a45c30f992c1049fde279df53cbbbd7` in run [49911131414](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/49911131414). Physical-device acceptance remains open.
 
 - Added AndroidX WorkManager scheduling for a unique six-hour periodic refresh requiring a connected network.
 - Added a background worker that refreshes forecasts only for farms with saved coordinates and preserves prior snapshots when a provider request fails.
