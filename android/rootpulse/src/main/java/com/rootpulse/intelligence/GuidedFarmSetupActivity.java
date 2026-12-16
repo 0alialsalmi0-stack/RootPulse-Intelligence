@@ -799,7 +799,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 || !isFinite(location.getLongitude())
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
                 || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
-                || !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                || !(sdkInt >= Build.VERSION_CODES.O
                 ? location.hasAccuracy() : location.getAccuracy() > 0f)
                 || !isFinite(location.getAccuracy())
                 || location.getAccuracy() < 0f || location.getAccuracy() > 1000f) {
