@@ -679,3 +679,25 @@ def test_historical_payload_rejects_mismatched_coordinates_and_effective_rainfal
         ingestion._validate_historical_weather_payload(
             effective_rainfall_claim, start, end, 15.5, 48.2
         )
+
+def test_collector_preserves_existing_planting_date_without_new_onboarding_fields():
+    result = ingestion.collect_farm_evidence(
+        {**farm(), "planting_date_iso": "2026-12-01"},
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["farm_context"]["planting_date_iso"] == "2026-12-01"
+
+
+def test_collector_rejects_invalid_existing_planting_date_before_provider_calls():
+    with pytest.raises(ingestion.FarmEvidenceCollectionError, match="YYYY-MM-DD"):
+        ingestion.collect_farm_evidence(
+            {**farm(), "planting_date_iso": "01/12/2026"},
+            date(2026, 12, 17),
+            forecast_fetcher=lambda *args, **kwargs: pytest.fail("provider must not be called"),
+        )
