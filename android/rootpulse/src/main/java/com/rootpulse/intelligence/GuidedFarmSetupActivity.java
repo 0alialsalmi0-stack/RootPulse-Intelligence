@@ -66,6 +66,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private TextToSpeech textToSpeech;
     private boolean speechReady;
     private boolean saving;
+    private boolean pendingLocationSettingsReturn;
     private int step = 0;
 
     private LinearLayout page;
@@ -645,6 +646,24 @@ public final class GuidedFarmSetupActivity extends Activity {
         acquireFarmLocation();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingLocationSettingsReturn) {
+            pendingLocationSettingsReturn = false;
+            if (step == 2 && hasAnyLocationPermission()) {
+                mainHandler.post(this::acquireFarmLocation);
+            }
+        }
+    }
+
+    private boolean hasAnyLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void acquireFarmLocation() {
         removePendingLocationUpdate();
         LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -691,6 +710,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                     .setTitle("تشغيل خدمة الموقع")
                     .setMessage("يحتاج RootPulse إلى موقع أثناء الاستخدام لربط المزرعة بالطقس. يمكنك تفعيل الخدمة الآن أو المتابعة دونها.")
                     .setPositiveButton("فتح إعدادات الموقع", (dialog, which) ->
+                            pendingLocationSettingsReturn = true;
                             startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
                     .setNegativeButton("المتابعة دون موقع", null)
                     .show();
