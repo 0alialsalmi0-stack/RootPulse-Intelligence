@@ -10,8 +10,8 @@ import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.models.FarmProfile;
 
 /**
- * Atomically persists a farmer-confirmed plot and, only when missing, the
- * farm weather anchor derived from that polygon's centroid.
+ * Atomically persists a farmer-confirmed plot and, only when missing or
+ * incomplete, the farm weather anchor derived from that polygon's centroid.
  */
 public final class FarmPlotBoundaryRepository implements AutoCloseable {
     private final FarmDatabaseHelper helper;
@@ -24,7 +24,7 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
     /**
      * Saves the plot and optional weather anchor in one SQLite transaction.
      *
-     * @return true only when a previously missing farm coordinate was added.
+     * @return true only when a missing or incomplete farm coordinate pair was repaired.
      */
     public boolean save(
             PlotProfile plot,
@@ -36,8 +36,7 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
         db.beginTransaction();
         boolean anchorCreated = false;
         try {
-            Double currentLatitude = null;
-            Double currentLongitude = null;
+            boolean coordinatesIncomplete;
             try (Cursor cursor = db.query(
                     FarmDatabaseHelper.TABLE_FARMS,
                     new String[]{FarmDatabaseHelper.COL_LATITUDE,
@@ -50,8 +49,9 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                 }
                 int latIndex = cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_LATITUDE);
                 int lonIndex = cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_LONGITUDE);
-                if (!cursor.isNull(latIndex)) currentLatitude = cursor.getDouble(latIndex);
-                if (!cursor.isNull(lonIndex)) currentLongitude = cursor.getDouble(lonIndex);
+                // A coordinate pair is atomic: one missing component makes the
+                // location unusable, so repair both from the confirmed polygon.
+                coordinatesIncomplete = cursor.isNull(latIndex) || cursor.isNull(lonIndex);
             }
 
             if (updateExisting) {
@@ -69,8 +69,7 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                         PlotRepository.values(plot));
             }
 
-            if (currentLatitude == null && currentLongitude == null
-                    && weatherAnchorIfMissing != null) {
+            if (coordinatesIncomplete && weatherAnchorIfMissing != null) {
                 ContentValues location = new ContentValues();
                 location.put(FarmDatabaseHelper.COL_LATITUDE,
                         weatherAnchorIfMissing.getLatitude());
@@ -81,9 +80,9 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                 int updatedFarm = db.update(
                         FarmDatabaseHelper.TABLE_FARMS,
                         location,
-                        FarmDatabaseHelper.COL_FARM_ID + " = ? AND "
-                                + FarmDatabaseHelper.COL_LATITUDE + " IS NULL AND "
-                                + FarmDatabaseHelper.COL_LONGITUDE + " IS NULL",
+                        FarmDatabaseHelper.COL_FARM_ID + " = ? AND ("
+                                + FarmDatabaseHelper.COL_LATITUDE + " IS NULL OR "
+                                + FarmDatabaseHelper.COL_LONGITUDE + " IS NULL)",
                         new String[]{plot.getFarmId()});
                 if (updatedFarm != 1) {
                     throw new IllegalStateException(
