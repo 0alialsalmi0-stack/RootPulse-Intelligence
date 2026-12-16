@@ -67,6 +67,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private boolean speechReady;
     private boolean saving;
     private boolean pendingLocationSettingsReturn;
+    private boolean resumeLocationOnForeground;
     private int step = 0;
 
     private LinearLayout page;
@@ -649,8 +650,9 @@ public final class GuidedFarmSetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingLocationSettingsReturn) {
+        if (pendingLocationSettingsReturn || resumeLocationOnForeground) {
             pendingLocationSettingsReturn = false;
+            resumeLocationOnForeground = false;
             if (step == 2 && hasAnyLocationPermission()) {
                 mainHandler.post(this::acquireFarmLocation);
             }
@@ -662,6 +664,15 @@ public final class GuidedFarmSetupActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED
                 || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    protected void onPause() {
+        if (pendingLocationListener != null) {
+            resumeLocationOnForeground = true;
+            removePendingLocationUpdate();
+        }
+        super.onPause();
     }
 
     private void acquireFarmLocation() {
