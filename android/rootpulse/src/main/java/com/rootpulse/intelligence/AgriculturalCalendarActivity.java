@@ -100,9 +100,17 @@ public final class AgriculturalCalendarActivity extends Activity {
 
     private int findCropIndex(String requested) {
         if (requested == null) return -1;
+        String normalized = requested.trim().toUpperCase(Locale.ROOT);
+        if ("DATE_PALM".equals(normalized)) normalized = "PALM";
+        if ("MAIZE_GRAIN".equals(normalized)) normalized = "MAIZE_SPRING";
+        if ("SORGHUM_GRAIN".equals(normalized)) normalized = "SORGHUM_SPRING";
+        if ("ALFALFA_HAY_AVERAGE".equals(normalized)) normalized = "ALFALFA_SPRING";
+        if ("ONION_DRY".equals(normalized)) normalized = "ONION_SPRING";
+        if ("WHEAT_SPRING".equals(normalized)) normalized = "WHEAT";
+        if ("SESAME".equals(normalized)) normalized = "SESAME_SPRING";
         for (int i = 0; i < crops.size(); i++) {
             String code = crops.get(i).getCode();
-            if (code.equals(requested) || code.startsWith(requested + "_")) return i;
+            if (code.equals(normalized) || code.startsWith(normalized + "_")) return i;
         }
         return -1;
     }
