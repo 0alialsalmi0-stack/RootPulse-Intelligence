@@ -6,7 +6,30 @@ The project follows a staged development process. A feature is not considered co
 
 ## [Unreleased]
 
-### Step 16 — Periodic Farm Weather Refresh and Durable Local Snapshots
+### Step 17 — Multi-source Agricultural Data Foundation
+
+Date: 2026-12-17
+
+Status: Implemented on `feat/multi-source-agro-intelligence-foundation`; awaiting backend CI and review.
+
+- Added a versioned catalogue of free/open weather, rainfall, soil, evapotranspiration, satellite, crop-calendar, agroecological and crop-water-model sources.
+- Recorded spatial/temporal coverage, access method, license/terms, integration status and scientific limitations for each source.
+- Added a validated Python registry loader and public metadata endpoint `GET /v1/data-sources`.
+- Added Arabic implementation plan and staged acceptance criteria.
+- No new external data connector or irrigation recommendation is claimed by this foundation step. WaPOR v3 L1 is the next live integration target.
+
+### Step 16 — Periodic Farm Weather Refresh and Farmer-facing Summary
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `4628dec8f61818f48ff2f863ced68735e969a7eb`; user confirmed successful physical-device weather retrieval/refresh; final copy changes passed Android CI run `49916694774`.
+
+- Added periodic six-hour WorkManager weather refresh and per-farm durable snapshots.
+- Simplified farmer-facing weather text and update age labels; retained last valid cached data after refresh failure.
+- No irrigation recommendations or hazard alerts were added.
+
+
+#### Step 16 implementation details — Periodic Farm Weather Refresh and Durable Local Snapshots
 
 Date: 2026-12-16
 

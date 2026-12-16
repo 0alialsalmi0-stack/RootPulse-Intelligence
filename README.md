@@ -21,7 +21,18 @@ The merged backend includes the initial Sentinel-2 L2A processing path and valid
 
 **Not production-ready:** the backend has not been deployed; authenticated multi-user farm synchronization is not implemented; physical-device acceptance of map/GPS behavior remains open; and irrigation recommendations are not field-validated or authorized for operational use.
 
-The branch `feat/background-weather-refresh` is a separate follow-on task. It adds a six-hour WorkManager refresh schedule and a persistent per-farm forecast snapshot cache. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. Its CI result must be recorded before the branch is considered verified.
+The six-hour WorkManager refresh schedule and persistent per-farm forecast snapshot cache were merged in PR #16. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. The user confirmed the weather refresh worked on a physical Android device; the final concise summary wording still needs a visual device check.
+
+## Latest verified status — 2026-12-17
+
+PR #16 was merged to `main` as `4628dec8f61818f48ff2f863ced68735e969a7eb` after the user confirmed successful physical-device testing of weather retrieval and refresh. The final farmer-facing weather summary changes passed Android unit tests, Debug APK assembly, and Gradle verification in CI run [49916694774](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/49916694774). The final copy changes still need a visual check on the user's device.
+
+The branch `feat/multi-source-agro-intelligence-foundation` adds:
+- A versioned registry of free/open agricultural data products and models, with access, spatial/temporal coverage, license/terms, implementation status, and limitations.
+- A validated registry loader and public metadata endpoint `GET /v1/data-sources`.
+- Arabic architecture and scientific integration plan in `docs/MULTI_SOURCE_AGRO_INTELLIGENCE_PLAN_AR.md`.
+
+This foundation is a source inventory and contract only. It does **not** yet mean WaPOR, SoilGrids, Copernicus SWI, FAO calendars, or other candidate products are live-connected to each farm. The next implementation step is a real WaPOR v3 Level 1 connector with mapset/date discovery, COG subset processing, scale/offset/NoData validation, polygon statistics, provenance, and live Hadramout acceptance tests. No new quantitative irrigation recommendations are authorized by this registry.
 
 ## Verified implementation status
 
