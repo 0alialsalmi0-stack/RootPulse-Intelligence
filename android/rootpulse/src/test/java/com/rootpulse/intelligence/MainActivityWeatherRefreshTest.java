@@ -1,8 +1,11 @@
 package com.rootpulse.intelligence;
 
 import org.junit.Test;
+import org.junit.Before;
+import org.junit.After;
 import org.junit.runner.RunWith;
 
+import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -25,6 +28,18 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class MainActivityWeatherRefreshTest {
+
+    @Before
+    public void isolateFarmDatabase() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(com.rootpulse.intelligence.data.local.FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @After
+    public void clearFarmDatabase() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(com.rootpulse.intelligence.data.local.FarmDatabaseHelper.DATABASE_NAME);
+    }
 
     @Test
     public void automaticallyRefreshesEachFarmOncePerThirtyMinutes() {
