@@ -795,27 +795,38 @@ public final class MainActivity extends Activity {
         if (farm == null || snapshot == null) {
             throw new IllegalArgumentException("Farm and cached weather snapshot are required.");
         }
-        String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
-        String narrative = FarmWeatherNarrative.build(
-                farm.getCropCode(),
-                cropNameArabic,
-                snapshot.getDate(),
-                snapshot.getEt0MmPerDay(),
-                snapshot.getRawPrecipitationMm(),
-                snapshot.getTemperatureMinC(),
-                snapshot.getTemperatureMaxC()
-        );
-        SimpleDateFormat updatedAtFormat =
-                new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
-        updatedAtFormat.setTimeZone(TimeZone.getTimeZone(snapshot.getTimezone()));
-        long ageMillis = System.currentTimeMillis() - snapshot.getRetrievedAtMillis();
-        String freshness = ageMillis > 24L * 60L * 60L * 1000L
-                ? "بيانات محفوظة قديمة — آخر تحديث: "
-                : "آخر تحديث: ";
-        return withOpenMeteoAttribution(narrative)
-                + "\\n\\n" + freshness
-                + updatedAtFormat.format(new java.util.Date(snapshot.getRetrievedAtMillis()))
-                + " (" + snapshot.getTimezone() + ").";
+        Double rainfall = snapshot.getRawPrecipitationMm();
+        Double minimum = snapshot.getTemperatureMinC();
+        Double maximum = snapshot.getTemperatureMaxC();
+        String condition;
+        if (rainfall == null) {
+            condition = "بيانات الطقس غير مكتملة";
+        } else if (rainfall >= 1.0) {
+            condition = "أمطار متوقعة";
+        } else if (maximum != null && maximum >= 38.0) {
+            condition = "حرارة مرتفعة";
+        } else if (minimum != null && minimum <= 5.0) {
+            condition = "احتمال برودة";
+        } else if (minimum != null && maximum != null) {
+            condition = "لا توجد أمطار مهمة متوقعة";
+        } else {
+            condition = "توقعات الطقس متاحة";
+        }
+        long ageMillis = Math.max(0L,
+                System.currentTimeMillis() - snapshot.getRetrievedAtMillis());
+        String updated;
+        if (ageMillis < 60L * 60L * 1000L) {
+            long minutes = Math.max(1L, ageMillis / (60L * 1000L));
+            updated = minutes <= 2L ? "آخر تحديث: قبل قليل"
+                    : "آخر تحديث: منذ " + minutes + " دقيقة";
+        } else if (ageMillis < 24L * 60L * 60L * 1000L) {
+            long hours = Math.max(1L, ageMillis / (60L * 60L * 1000L));
+            updated = "آخر تحديث: منذ " + hours + " ساعة";
+        } else {
+            long days = Math.max(1L, ageMillis / (24L * 60L * 60L * 1000L));
+            updated = "آخر تحديث: منذ " + days + " يوم — البيانات قديمة";
+        }
+        return condition + "\\n" + updated + "\\nالمصدر: Open-Meteo.";
     }
 
     private String resolveCropNameArabic(String cropCode) {
