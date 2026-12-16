@@ -174,12 +174,16 @@ def _validate_historical_weather_payload(
         raise HistoricalWeatherError("Historical reanalysis cannot authorize operational recommendations.")
     if payload.get("start_date") != start_date.isoformat() or payload.get("end_date") != end_date.isoformat():
         raise HistoricalWeatherError("Historical weather date window does not match the request.")
-    requested_latitude = payload.get("requested_latitude")
-    requested_longitude = payload.get("requested_longitude")
+    try:
+        requested_latitude = float(payload.get("requested_latitude"))
+        requested_longitude = float(payload.get("requested_longitude"))
+    except (TypeError, ValueError) as exc:
+        raise HistoricalWeatherError("Historical weather requested coordinates are invalid.") from exc
     if (
-        requested_latitude is None or requested_longitude is None
-        or abs(float(requested_latitude) - latitude) > 1e-6
-        or abs(float(requested_longitude) - longitude) > 1e-6
+        not math.isfinite(requested_latitude)
+        or not math.isfinite(requested_longitude)
+        or abs(requested_latitude - latitude) > 1e-6
+        or abs(requested_longitude - longitude) > 1e-6
     ):
         raise HistoricalWeatherError("Historical weather coordinates do not match the farm.")
     units = payload.get("units")
