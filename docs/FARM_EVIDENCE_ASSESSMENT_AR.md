@@ -4,7 +4,8 @@
 
 The first integration layer aligns already-normalized observations to one farm,
 crop and assessment date. It keeps weather, root-zone water balance, Sentinel-2,
-WaPOR, SoilGrids and seasonal-calendar evidence separate while exposing a common status
+WaPOR, SoilGrids and seasonal-calendar evidence separate, then derives a
+non-operational crop-soil water-capacity reference envelope while exposing a common status
 and provenance envelope.
 
 ## Important boundaries
@@ -17,7 +18,10 @@ and provenance envelope.
   direct volumetric root-zone water content.
 - SoilGrids wv0033 (33 kPa) and wv1500 (1500 kPa) remain static model predictions
   with separate depth/quantile layers; they are not field or laboratory
-  measurements and do not alone establish a root-zone TAW or depletion state.
+  measurements.
+- The crop-soil capacity envelope combines marginal Q0.05/Q0.95 values with
+  the FAO reference root-depth range. It is a deterministic outer sensitivity
+  envelope, not a statistical confidence interval or current stage-specific TAW.
 - A monthly crop calendar is seasonal context, not a daily farm operation.
 - No provider values are averaged. No satellite index is converted into
   field capacity, wilting point or root-zone depletion. SoilGrids retention
