@@ -146,36 +146,31 @@ public class PlotRepositoryTest {
     }
 
     @Test
-    public void repairsPartiallyMissingFarmCoordinatePairFromConfirmedBoundary() {
+    public void databaseRejectsPartiallyMissingFarmCoordinatePair() {
         FarmDatabaseHelper databaseHelper = new FarmDatabaseHelper(context);
         try {
             android.database.sqlite.SQLiteDatabase database =
                     databaseHelper.getWritableDatabase();
             android.content.ContentValues partial = new android.content.ContentValues();
             partial.putNull(FarmDatabaseHelper.COL_LONGITUDE);
-            database.update(
-                    FarmDatabaseHelper.TABLE_FARMS,
-                    partial,
-                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                    new String[]{parent.getFarmId()});
+            try {
+                database.update(
+                        FarmDatabaseHelper.TABLE_FARMS,
+                        partial,
+                        FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                        new String[]{parent.getFarmId()});
+                fail("Farm schema must reject a partial WGS84 coordinate pair.");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                // The table-level CHECK constraint preserves coordinate-pair integrity.
+            }
         } finally {
             databaseHelper.close();
         }
 
-        PlotProfile plot = PlotProfile.create(
-                parent.getFarmId(), "Repair coordinate pair", POLYGON, 0.75,
-                "TOMATO", "", "", "", "", null, null, "", "", null, null);
-
-        boolean repaired = boundaries.save(
-                plot, false, new GeoPoint(15.205, 49.105));
-
-        assertTrue(repaired);
-        FarmProfile repairedFarm = farms.getById(parent.getFarmId());
-        assertEquals(Double.valueOf(15.205), repairedFarm.getLatitude());
-        assertEquals(Double.valueOf(49.105), repairedFarm.getLongitude());
-        assertEquals(FarmProfile.LOCATION_BOUNDARY_CENTROID,
-                repairedFarm.getLocationSource());
-        assertNotNull(plots.getById(plot.getPlotId()));
+        FarmProfile unchanged = farms.getById(parent.getFarmId());
+        assertEquals(parent.getLatitude(), unchanged.getLatitude());
+        assertEquals(parent.getLongitude(), unchanged.getLongitude());
+        assertEquals(FarmProfile.LOCATION_MANUAL, unchanged.getLocationSource());
     }
 
     @Test
