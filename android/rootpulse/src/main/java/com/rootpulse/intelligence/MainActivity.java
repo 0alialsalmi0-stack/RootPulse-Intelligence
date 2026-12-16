@@ -282,6 +282,12 @@ public final class MainActivity extends Activity {
 
         FarmWeatherSnapshotStore.Snapshot cachedWeather =
                 FarmWeatherSnapshotStore.get(this, farm.getFarmId());
+        if (cachedWeather != null
+                && !cachedWeather.matchesCoordinates(
+                farm.getLatitude(), farm.getLongitude())) {
+            FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
+            cachedWeather = null;
+        }
         TextView weatherResult = text(
                 farm.getLatitude() == null || farm.getLongitude() == null
                         ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
