@@ -378,7 +378,10 @@ async def list_wapor_mapsets():
     tags=["earth-observation"],
     dependencies=[Depends(authenticate)],
 )
-async def summarize_wapor_farm_polygon(payload: WaPORPolygonSummaryRequest):
+async def summarize_wapor_farm_polygon(
+    payload: WaPORPolygonSummaryRequest,
+    request: Request,
+):
     """Summarize one selected WaPOR raster inside a farmer-confirmed polygon."""
     try:
         result = await run_in_threadpool(
@@ -412,7 +415,7 @@ async def summarize_wapor_farm_polygon(payload: WaPORPolygonSummaryRequest):
         ) from exc
 
     return {
-        "request_id": get_request_id_from_request(payload) if False else None,
+        "request_id": get_request_id(request),
         "result": result,
     }
 
