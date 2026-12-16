@@ -1,0 +1,53 @@
+# Farm-scoped multi-source evidence assessment
+
+## Purpose
+
+The first integration layer aligns already-normalized observations to one farm,
+crop and assessment date. It keeps weather, root-zone water balance, Sentinel-2,
+WaPOR and seasonal-calendar evidence separate while exposing a common status
+and provenance envelope.
+
+## Important boundaries
+
+- This is an evidence-context endpoint/module, not a new irrigation controller.
+- ET0 is atmospheric reference demand; it is not crop ET or root-zone moisture.
+- Sentinel-2 NDVI/NDMI are spectral vegetation/canopy indicators. They are not
+  direct measurements of soil water content.
+- WaPOR relative soil moisture is a remote-sensing/model estimate and is not
+  direct volumetric root-zone water content.
+- A monthly crop calendar is seasonal context, not a daily farm operation.
+- No provider values are averaged. No satellite index is converted into
+  field capacity, wilting point or root-zone depletion.
+- If a farm operation occurred after the stored water-balance state, the state
+  is marked for replay. A recommendation must not use that stale state.
+- This module always sets
+  `operational_irrigation_instruction_allowed=false`. The separate
+  agronomic evidence gate remains authoritative.
+
+## Input contract
+
+The normalized payload has `farm`, `assessment_date`, and optional
+`weather`, `water_balance`, `operations`, `sentinel2`, `wapor`, and
+`calendar` sections. Each source carries a source identifier and evidence
+classification. Timestamps must be timezone-aware ISO-8601 strings.
+
+## Status interpretation
+
+- `ROOT_ZONE_BALANCE_AT_TRIGGER`: a continuous, date-aligned balance reports
+  depletion at or above RAW. This is a model state, not an automatic command.
+- `ROOT_ZONE_BALANCE_BELOW_TRIGGER`: the same balance reports depletion below
+  RAW.
+- `BALANCE_REPLAY_REQUIRED`: one or more logged field operations occurred
+  after the balance state and must be incorporated before reassessment.
+- `INSUFFICIENT_ROOT_ZONE_STATE`: no usable continuous state exists for the
+  assessment date.
+
+Satellite evidence is reported as supporting context only. It does not alter
+the root-zone balance until a separately validated calibration/model is added.
+
+## Next integration step
+
+Connect live source adapters and the Android operation log to this normalized
+contract, then run the same farm/date assessment against real, traceable
+observations. Local calibration and field validation are required before
+satellite indicators can adjust a quantitative irrigation model.
