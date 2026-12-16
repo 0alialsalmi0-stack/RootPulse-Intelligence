@@ -684,6 +684,7 @@ def collect_farm_evidence(
             "longitude": longitude,
             "timezone": resolved_timezone,
             "timezone_source": timezone_source,
+            "planting_date_iso": planting_date_iso,
             "parcel_geometry_available": geometry is not None,
         },
         "collected_at_utc": collected_at,
