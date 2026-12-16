@@ -92,6 +92,15 @@ def _integrate_outer_bound(
     *,
     bound: str,
 ) -> dict:
+    if root_depth_m > SOIL_LAYERS_M[-1][2]:
+        return {
+            "available": False,
+            "value_mm": None,
+            "reason": "ROOT_DEPTH_EXCEEDS_SOILGRIDS_PROFILE",
+            "missing_layers": [],
+            "clipped_layers": [],
+            "layer_details": [],
+        }
     total_mm = 0.0
     missing_layers = []
     clipped_layers = []
