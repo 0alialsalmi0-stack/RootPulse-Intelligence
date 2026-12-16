@@ -312,9 +312,21 @@ def _assess_historical_weather(
         "daily_records": daily_records,
         "raw_precipitation_is_effective_rainfall": False,
         "et0_fao56_recalculation_is_independent_validation": False,
-        "provider_usage_mode": historical_weather.get("provider_usage_mode"),
+        "api_usage_mode": historical_weather.get("api_usage_mode"),
+        "attribution": historical_weather.get("attribution"),
+        "data_license": historical_weather.get("data_license"),
+        "publication_delay_days": historical_weather.get("publication_delay_days"),
         "provider_billing_call_equivalent_estimate": historical_weather.get(
             "provider_billing_call_equivalent_estimate"
+        ),
+        "grid_cell": {
+            "latitude": historical_weather.get("grid_cell_latitude"),
+            "longitude": historical_weather.get("grid_cell_longitude"),
+            "elevation_m": historical_weather.get("grid_elevation_m"),
+            "spatial_resolution_note": historical_weather.get("spatial_resolution_note"),
+        },
+        "et0_cross_check_semantics": historical_weather.get(
+            "et0_cross_check_semantics"
         ),
         "operational_use_allowed": False,
         "limitations": [
