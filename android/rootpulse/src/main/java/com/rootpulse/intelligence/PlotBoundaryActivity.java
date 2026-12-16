@@ -230,7 +230,7 @@ public final class PlotBoundaryActivity extends Activity {
         LinearLayout row1 = row();
         Button manual = button("رسم يدوي", false);
         manual.setOnClickListener(v -> {
-            stopLocationUpdates();
+            if (walking) stopWalking(); else stopLocationUpdates();
             walking = false;
             walkButton.setText("تسجيل بالمشي");
             statusText.setText("انقر على الخريطة لإضافة زوايا القطعة. اسحب أي علامة لتعديل موضعها.");
@@ -449,6 +449,10 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void requestCurrentLocation() {
+        if (walking) {
+            statusText.setText("أوقف تسجيل المسار أولاً قبل إعادة تحديد موقعك.");
+            return;
+        }
         if (!hasAnyLocationPermission()) {
             requestLocationPermission(false);
             return;
