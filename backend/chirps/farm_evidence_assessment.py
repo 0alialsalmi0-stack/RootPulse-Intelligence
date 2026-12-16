@@ -7,7 +7,7 @@ spectral indices, or independently authorize an irrigation instruction.
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from crop_soil_capacity import (
