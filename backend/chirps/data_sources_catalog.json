@@ -102,9 +102,9 @@
       "temporal_resolution": "Daily and dekadal/monthly/annual products depending on variable; time series from 2009 for the WaPOR database",
       "access": "Public WaPOR v3 API; no API key or credentials required",
       "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
-      "status": "candidate_for_integration",
-      "role": "High-priority farm-area water balance context: actual ET, reference ET and relative soil moisture",
-      "limitations": ["Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement", "250 m pixels may mix land covers and fields", "Verify the requested mapset, date availability, scale factor, unit and NoData metadata before calculations"],
+      "status": "implemented_initial_processing",
+      "role": "Farm-area water balance context: actual ET, reference ET and relative soil moisture",
+      "limitations": ["Backend catalogue discovery and polygon-summary processing are implemented; live Hadramout raster validation remains pending", "Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement", "250 m pixels may mix land covers and fields", "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected"],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
     },
     {
