@@ -74,6 +74,81 @@ def _source_failure(provider: str, exc: Exception) -> dict:
     }
 
 
+def _validate_chirps_daily_payload(payload, start_date, end_date):
+    """Validate source identity, daily coverage, pixel support and values."""
+    if not isinstance(payload, dict):
+        raise ChirpsV3RemoteError("CHIRPS adapter returned a malformed payload.")
+    if payload.get("dataset_version") != "3.0" or payload.get("product") != "rnl":
+        raise ChirpsV3RemoteError("CHIRPS dataset version or daily product is unexpected.")
+    records = payload.get("records")
+    if not isinstance(records, list) or not records:
+        raise ChirpsV3RemoteError("CHIRPS adapter returned no daily records.")
+
+    expected_dates = [
+        (start_date + timedelta(days=index)).isoformat()
+        for index in range((end_date - start_date).days + 1)
+    ]
+    actual_dates = []
+    valid_records = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise ChirpsV3RemoteError("CHIRPS daily record is malformed.")
+        record_date = record.get("date")
+        if not isinstance(record_date, str):
+            raise ChirpsV3RemoteError("CHIRPS daily record has no ISO date.")
+        try:
+            parsed_date = date.fromisoformat(record_date)
+        except ValueError as exc:
+            raise ChirpsV3RemoteError("CHIRPS daily record date is invalid.") from exc
+        if parsed_date.isoformat() != record_date:
+            raise ChirpsV3RemoteError("CHIRPS daily record date is not canonical ISO format.")
+        actual_dates.append(record_date)
+
+        pixel_count = record.get("pixel_count")
+        valid_pixel_count = record.get("valid_pixel_count")
+        if (
+            isinstance(pixel_count, bool)
+            or not isinstance(pixel_count, int)
+            or pixel_count < 0
+            or isinstance(valid_pixel_count, bool)
+            or not isinstance(valid_pixel_count, int)
+            or valid_pixel_count < 0
+            or valid_pixel_count > pixel_count
+        ):
+            raise ChirpsV3RemoteError("CHIRPS pixel support metadata is invalid.")
+
+        mean_value = record.get("precipitation_mean_mm")
+        maximum_value = record.get("precipitation_max_mm")
+        if valid_pixel_count == 0:
+            if mean_value is not None or maximum_value is not None:
+                raise ChirpsV3RemoteError("CHIRPS values must remain null when no valid pixels exist.")
+            continue
+
+        numbers = []
+        for value, label in (
+            (mean_value, "precipitation_mean_mm"),
+            (maximum_value, "precipitation_max_mm"),
+        ):
+            if isinstance(value, bool):
+                raise ChirpsV3RemoteError(f"CHIRPS {label} must be numeric.")
+            try:
+                number = float(value)
+            except (TypeError, ValueError) as exc:
+                raise ChirpsV3RemoteError(f"CHIRPS {label} is missing or invalid.") from exc
+            if not math.isfinite(number) or not 0 <= number <= 1000:
+                raise ChirpsV3RemoteError(f"CHIRPS {label} is outside its valid range.")
+            numbers.append(number)
+        if numbers[0] > numbers[1] + 1e-9:
+            raise ChirpsV3RemoteError("CHIRPS spatial mean exceeds spatial maximum.")
+        valid_records.append(record)
+
+    if actual_dates != expected_dates:
+        raise ChirpsV3RemoteError("CHIRPS daily records are missing, duplicated, unordered or out of range.")
+    if payload.get("record_count", len(records)) != len(records):
+        raise ChirpsV3RemoteError("CHIRPS record_count does not match its records.")
+    return records, valid_records
+
+
 def collect_farm_evidence(
     farm: dict,
     assessment_date: date,
@@ -184,23 +259,9 @@ def collect_farm_evidence(
                 chirps_end_date,
                 "rnl",
             )
-            if not isinstance(rainfall, dict) or not isinstance(
-                rainfall.get("records"), list
-            ):
-                raise ChirpsV3RemoteError(
-                    "CHIRPS adapter returned a malformed daily series."
-                )
-            records = rainfall["records"]
-            if not records:
-                raise ChirpsV3RemoteError(
-                    "CHIRPS adapter returned no daily rainfall records."
-                )
-            valid_records = [
-                record for record in records
-                if isinstance(record, dict)
-                and record.get("precipitation_mean_mm") is not None
-                and record.get("valid_pixel_count", 0) > 0
-            ]
+            records, valid_records = _validate_chirps_daily_payload(
+                rainfall, chirps_start_date, chirps_end_date
+            )
             if len(valid_records) == len(records):
                 chirps_status = "AVAILABLE"
             elif valid_records:
