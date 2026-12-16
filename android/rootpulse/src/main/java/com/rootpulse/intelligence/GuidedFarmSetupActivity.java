@@ -709,9 +709,10 @@ public final class GuidedFarmSetupActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle("تشغيل خدمة الموقع")
                     .setMessage("يحتاج RootPulse إلى موقع أثناء الاستخدام لربط المزرعة بالطقس. يمكنك تفعيل الخدمة الآن أو المتابعة دونها.")
-                    .setPositiveButton("فتح إعدادات الموقع", (dialog, which) ->
+                    .setPositiveButton("فتح إعدادات الموقع", (dialog, which) -> {
                             pendingLocationSettingsReturn = true;
-                            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    })
                     .setNegativeButton("المتابعة دون موقع", null)
                     .show();
             return;
