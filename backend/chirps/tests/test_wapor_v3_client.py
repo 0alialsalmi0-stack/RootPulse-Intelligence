@@ -141,6 +141,36 @@ def test_summarize_polygon_reads_units_and_applies_explicit_scale(
     assert result["not_direct_root_zone_measurement"] is True
 
 
+def test_summarize_uses_embedded_geotiff_band_scale(tmp_path, monkeypatch):
+    path = tmp_path / "wapor-band-scale.tif"
+    make_geotiff(path, [[10, 20], [30, 40]])
+    with rasterio.open(path, "r+") as dataset:
+        dataset.scales = (0.1,)
+    client = WaPORV3Client()
+    raster = WaPORRaster(
+        "L1-AETI-D",
+        "WAPOR-3.L1-AETI-D.2026-12-D1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {"unit": "mm"},
+    )
+    monkeypatch.setattr(client, "select_raster", lambda *_: raster)
+    real_open = rasterio.open
+
+    def local_open(uri, *args, **kwargs):
+        if str(uri).startswith("/vsicurl/"):
+            return real_open(path, *args, **kwargs)
+        return real_open(uri, *args, **kwargs)
+
+    monkeypatch.setattr("wapor_v3_client.rasterio.open", local_open)
+    result = client.summarize_polygon(
+        "L1-AETI-D",
+        mapping(box(49.0, 14.98, 49.02, 15.0)),
+    )
+
+    assert result["scale_factor"] == pytest.approx(0.1)
+    assert result["statistics"]["mean"] == pytest.approx(2.5)
+
+
 def test_integer_raster_without_scale_factor_is_rejected(tmp_path, monkeypatch):
     path = tmp_path / "wapor-integer.tif"
     make_geotiff(path, [[10, 20], [30, 40]], dtype="int16")
