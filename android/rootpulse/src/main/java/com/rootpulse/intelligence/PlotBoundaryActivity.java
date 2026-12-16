@@ -110,6 +110,8 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean pendingWalkStart;
     private boolean suggestedBoundary;
     private boolean userEditedBoundary;
+    private boolean resumeLocationAfterSettings;
+    private boolean resumeWalkAfterSettings;
     private PlotProfile editing;
     private Bundle pendingRestoreState;
 
@@ -619,6 +621,8 @@ public final class PlotBoundaryActivity extends Activity {
                     .setTitle("تشغيل الموقع")
                     .setMessage("لتوسيط الخريطة تلقائياً، فعّل خدمة الموقع في الهاتف. يمكنك الاستمرار يدوياً دونها.")
                     .setPositiveButton("فتح إعدادات الموقع", (d, w) ->
+                            resumeLocationAfterSettings = true;
+                            resumeWalkAfterSettings = true;
                             startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
                     .setNegativeButton("رسم يدوي", null)
                     .show();
@@ -1008,6 +1012,22 @@ public final class PlotBoundaryActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (mapView != null) mapView.onResume();
+        if (resumeWalkAfterSettings || resumeLocationAfterSettings) {
+            mainHandler.post(() -> {
+                if (resumeWalkAfterSettings) {
+                    resumeWalkAfterSettings = false;
+                    if (hasPreciseLocationPermission() && locationManager != null
+                            && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                        beginWalking();
+                    } else {
+                        statusText.setText("فعّل GPS ثم اضغط تسجيل بالمشي للمحاولة مرة أخرى.");
+                    }
+                } else if (resumeLocationAfterSettings) {
+                    resumeLocationAfterSettings = false;
+                    if (hasAnyLocationPermission()) acquireCurrentLocation();
+                }
+            });
+        }
     }
 
     @Override protected void onPause() {
