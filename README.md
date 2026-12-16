@@ -34,6 +34,20 @@ The branch `feat/multi-source-agro-intelligence-foundation` adds:
 
 This foundation is a source inventory and contract only. It does **not** yet mean WaPOR, SoilGrids, Copernicus SWI, FAO calendars, or other candidate products are live-connected to each farm. The next implementation step is a real WaPOR v3 Level 1 connector with mapset/date discovery, COG subset processing, scale/offset/NoData validation, polygon statistics, provenance, and live Hadramout acceptance tests. No new quantitative irrigation recommendations are authorized by this registry.
 
+## Latest multi-source work — 2026-12-17
+
+PR #17 merged the source registry and API metadata endpoint in commit `a83bad4aa6fe511a281b9366e1d3ccfc8cb8099b`. Backend CI passed 254 tests; Android build and verification also passed. The source registry describes provider coverage, spatial/temporal resolution, access, license/terms, implementation status and scientific limitations.
+
+The current branch `feat/wapor-v3-farm-water-observations` adds an initial FAO WaPOR v3 backend connector:
+- Catalogue discovery for WaPOR v3 mapsets and raster COG assets, with pagination and host allowlists.
+- Polygon summary processing using the farm's WGS84 geometry and the raster's CRS.
+- Explicit unit and scale/offset validation, NoData handling, zonal statistics and valid-pixel support.
+- Protected endpoints `GET /v1/earth-observation/wapor/mapsets` and `POST /v1/earth-observation/wapor/summary`.
+
+This connector is **not yet live-validated on a Hadramaut farm**. It does not authorize irrigation advice. The next gates are backend CI, a real WaPOR COG test, comparison against an independent GIS extraction, and review of spatial support for small plots.
+
+Calendar research identified the GEOGLAM Crop Monitor Sub-National Crop Calendars v1.4 (2026, CC BY 4.0), including a Hadramaut spring-wheat grouping in the published viewer. The original Zenodo spatial dataset still needs to be downloaded, filtered and verified before the record can be bundled as an operational calendar.
+
 ## Verified implementation status
 
 PR #6 ([merged](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/6) on 2026-12-10) is now included in `main`. Its changes stabilize the Android JVM test/build workflow and add a validated Open-Meteo ET0 evidence adapter. Follow-on weather-to-crop assessment, plot data, API contracts, and satellite quality-gate work is being developed on `feat/weather-irrigation-assessment-2026-12-10` through PR #7. The latest Android and backend CI runs on the prior PR head completed successfully on 2026-12-10; PR #7 remains a draft pending human technical review and the production-readiness gates in `docs/DELIVERY_READINESS_AND_HANDOFF_AR.md`.

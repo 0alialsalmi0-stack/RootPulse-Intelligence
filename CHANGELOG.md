@@ -6,6 +6,21 @@ The project follows a staged development process. A feature is not considered co
 
 ## [Unreleased]
 
+### Step 18 — FAO WaPOR v3 Farm Polygon Connector (Initial Backend Implementation)
+
+Date: 2026-12-17
+
+Status: Implemented on `feat/wapor-v3-farm-water-observations`; backend CI and live Hadramaut acceptance remain pending.
+
+- Added bounded WaPOR v3 mapset/raster catalogue discovery with HTTPS host allowlists and pagination limits.
+- Added a farm Polygon/MultiPolygon summary processor for WaPOR COG rasters, including WGS84-to-raster CRS transformation and zonal statistics.
+- Requires a trustworthy unit and scale/offset metadata; rejects integer rasters without an explicit scale.
+- Returns valid-pixel coverage and spatial-support status and labels all outputs REMOTE_SENSING_ESTIMATE, not field or root-zone measurements.
+- Added protected API endpoints for mapset discovery and per-farm polygon summaries.
+- Added mocked catalogue tests and local GeoTIFF fixture tests. Live COG access and metadata interpretation for Hadramaut remain to be verified.
+- No quantitative irrigation recommendation is enabled by this connector.
+
+
 ### Step 17 — Multi-source Agricultural Data Foundation
 
 Date: 2026-12-17

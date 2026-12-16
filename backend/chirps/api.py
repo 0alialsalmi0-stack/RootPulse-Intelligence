@@ -10,6 +10,7 @@ import hmac
 import logging
 import math
 import os
+from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
@@ -60,6 +61,12 @@ from bounded_water_balance import (
 from data_source_catalog import (
     DataSourceCatalogError,
     list_data_sources,
+)
+from wapor_v3_client import (
+    WaPORClientError,
+    WaPORUnavailableError,
+    WaPORMetadataError,
+    WaPORV3Client,
 )
 
 
@@ -117,6 +124,16 @@ class RainfallRequest(BaseModel):
             )
 
         return self
+
+
+class WaPORPolygonSummaryRequest(BaseModel):
+    """A farm polygon and one explicit WaPOR v3 mapset."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mapset_code: str = Field(pattern=r"^L[12]-[A-Z0-9]+-[A-Z]$")
+    raster_code: str | None = Field(default=None, min_length=1, max_length=160)
+    geometry: dict[str, Any]
 
 
 def authenticate(
@@ -329,6 +346,77 @@ async def get_data_source_catalog(
             "automatic_cross_provider_substitution": False,
             "operational_recommendations_require_quality_gates": True,
         },
+    }
+
+
+@app.get(
+    "/v1/earth-observation/wapor/mapsets",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def list_wapor_mapsets():
+    """List publicly available WaPOR v3 mapset metadata."""
+    try:
+        mapsets = await run_in_threadpool(WaPORV3Client().list_mapsets)
+    except WaPORClientError as exc:
+        logger.warning("WaPOR mapset discovery failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="تعذر جلب فهرس بيانات WaPOR حالياً.",
+        ) from exc
+    return {
+        "provider": "FAO",
+        "dataset": "WaPOR v3",
+        "authentication_required_by_provider": False,
+        "mapset_count": len(mapsets),
+        "mapsets": mapsets,
+    }
+
+
+@app.post(
+    "/v1/earth-observation/wapor/summary",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def summarize_wapor_farm_polygon(
+    payload: WaPORPolygonSummaryRequest,
+    request: Request,
+):
+    """Summarize one selected WaPOR raster inside a farmer-confirmed polygon."""
+    try:
+        result = await run_in_threadpool(
+            WaPORV3Client().summarize_polygon,
+            payload.mapset_code,
+            payload.geometry,
+            payload.raster_code,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except WaPORMetadataError as exc:
+        logger.warning("WaPOR raster metadata rejected: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="بيانات WaPOR لا تحتوي على وحدات أو معاملات تحويل موثوقة.",
+        ) from exc
+    except WaPORUnavailableError as exc:
+        logger.info("WaPOR data unavailable for requested farm: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="بيانات WaPOR المطلوبة غير متاحة لهذه المزرعة أو الفترة حالياً.",
+        ) from exc
+    except WaPORClientError as exc:
+        logger.warning("WaPOR request failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="تعذر معالجة بيانات WaPOR حالياً.",
+        ) from exc
+
+    return {
+        "request_id": get_request_id(request),
+        "result": result,
     }
 
 
