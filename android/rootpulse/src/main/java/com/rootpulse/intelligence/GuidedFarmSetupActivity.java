@@ -705,7 +705,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 if (isAcceptableLocation(location, 120000L)) {
                     acceptLocation(location);
                     removePendingLocationUpdate();
-                } else if (location != null && location.hasAccuracy()) {
+                } else if (location != null) {
                     locationStatus.setText("وصلت قراءة بدقة " + Math.round(location.getAccuracy())
                             + " متر. ننتظر قراءة أفضل قبل اعتماد موقع المزرعة.");
                 }
