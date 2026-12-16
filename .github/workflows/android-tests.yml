@@ -10,6 +10,7 @@ on:
       - feat/android-weather-and-api-health-integration
       - feat/farmer-guided-onboarding
       - feat/sentinel2-processing-pipeline
+      - feat/background-weather-refresh
 
   pull_request:
     branches:
