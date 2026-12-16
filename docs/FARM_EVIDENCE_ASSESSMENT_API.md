@@ -52,7 +52,8 @@ endpoint. It does not issue a watering amount, runtime, or instruction.
 
 ## Next integration
 
-A backend orchestration service must retrieve source observations for the
-registered farm polygon/coordinates, normalize their units, source IDs,
-timestamps and quality metadata, then submit the bundle. That orchestration
-must preserve per-provider provenance and handle provider outages independently.
+The automatic collection endpoint already retrieves provider evidence for
+saved farm coordinates/polygons. The next integration is to connect its
+normalized output and the Android farm-operation log to this assessment
+endpoint, then to the continuous daily root-zone balance. Preserve source
+provenance and provider-specific quality states throughout that pipeline.
