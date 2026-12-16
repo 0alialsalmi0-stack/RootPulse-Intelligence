@@ -92,7 +92,10 @@ def fake_soilgrids_evidence(geometry, successful=36, expected=36, inconsistent_d
                 else "CONSISTENT_WV0033_ABOVE_WV1500"
             )
         }
-        for depth in ingestion.DEPTH_INTERVALS
+        for depth in (
+            "0-5cm", "5-15cm", "15-30cm",
+            "30-60cm", "60-100cm", "100-200cm",
+        )
     }
     return {
         "source_id": "isric_soilgrids_v2_wcs_water_retention",
