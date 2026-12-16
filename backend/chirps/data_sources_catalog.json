@@ -184,7 +184,7 @@
       "license_or_terms": "CC BY 4.0",
       "status": "candidate_api_paused",
       "role": "Initial soil texture and chemical-property prior with prediction uncertainty",
-      "limitations": ["Predicted map values, not field or laboratory tests", "Use 90% prediction interval and depth-specific layers", "Cannot infer field capacity, wilting point, salinity or infiltration as measured values without suitable source data", "REST service is currently paused; prefer WCS or bulk data access"],
+      "limitations": ["Predicted map values, not field or laboratory tests", "Use 90% prediction interval and depth-specific layers", "Cannot infer field capacity, wilting point, salinity or infiltration as measured values without suitable source data", "SoilGrids REST API v2 is currently paused; prefer WCS or bulk data access"],
       "url": "https://docs.isric.org/globaldata/soilgrids/"
     },
     {
