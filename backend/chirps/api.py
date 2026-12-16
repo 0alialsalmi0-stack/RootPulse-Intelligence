@@ -187,6 +187,7 @@ class FarmEvidenceAssessmentRequest(BaseModel):
     sentinel2: dict[str, Any] | None = None
     wapor: dict[str, Any] | None = None
     calendar: dict[str, Any] | None = None
+    soilgrids: dict[str, Any] | None = None
 
 
 def authenticate(
