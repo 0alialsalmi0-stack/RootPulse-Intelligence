@@ -69,6 +69,19 @@ public final class FarmWeatherSnapshotStoreTest {
     }
 
     @Test
+    public void snapshotIsRejectedForDifferentFarmCoordinates() {
+        FarmWeatherSnapshotStore.Snapshot snapshot =
+                new FarmWeatherSnapshotStore.Snapshot(
+                        "farm-4", 15.3, 49.1, "2026-12-17",
+                        "Asia/Aden", 1797500000000L, 4.8, 0.0,
+                        19.0, 31.0, "OPEN_METEO_FORECAST");
+
+        assertEquals(true, snapshot.matchesCoordinates(15.3, 49.1));
+        assertEquals(false, snapshot.matchesCoordinates(15.4, 49.1));
+        assertEquals(false, snapshot.matchesCoordinates(null, 49.1));
+    }
+
+    @Test
     public void corruptCacheEntryIsIgnored() {
         context.getSharedPreferences(
                 "rootpulse_weather_snapshots_v1", Context.MODE_PRIVATE)
