@@ -10,6 +10,11 @@ import math
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from crop_soil_capacity import (
+    CropSoilCapacityError,
+    build_crop_soil_capacity_reference,
+)
+
 
 EVIDENCE_CLASSES = {
     "MEASURED",
@@ -526,6 +531,14 @@ def assess_farm_evidence(payload: dict) -> dict:
     wapor = _assess_wapor(payload.get("wapor"))
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
     soil = _assess_soilgrids(payload.get("soilgrids"))
+    try:
+        soil_capacity = build_crop_soil_capacity_reference(
+            crop_code, soil if soil.get("available") else None
+        )
+    except CropSoilCapacityError as exc:
+        raise FarmEvidenceAssessmentError(
+            f"Unable to build crop-soil capacity reference: {exc}"
+        ) from exc
 
     available = [
         item for item in (weather, balance, sentinel, wapor, calendar, soil)
@@ -554,6 +567,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "wapor": wapor,
             "crop_calendar": calendar,
             "soilgrids": soil,
+            "soil_capacity_reference": soil_capacity,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
@@ -561,6 +575,8 @@ def assess_farm_evidence(payload: dict) -> dict:
             "soilgrids_used_as_field_measurement": False,
             "soilgrids_quantiles_averaged": False,
             "root_zone_taw_derived_from_soilgrids": False,
+            "crop_root_depth_reference_used_as_stage_specific": False,
+            "soil_capacity_reference_used_as_current_root_zone_state": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
