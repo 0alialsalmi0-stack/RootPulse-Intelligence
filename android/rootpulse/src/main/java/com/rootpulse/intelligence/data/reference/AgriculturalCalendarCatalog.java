@@ -80,6 +80,7 @@ public final class AgriculturalCalendarCatalog {
             throw new IllegalArgumentException("Calendar activity code dictionary is required.");
         }
 
+        if (!root.has("crops") || !root.get("crops").isJsonArray()) {
             throw new IllegalArgumentException("Calendar crops array is required.");
         }
         Map<String, CropSeason> crops = new LinkedHashMap<>();
