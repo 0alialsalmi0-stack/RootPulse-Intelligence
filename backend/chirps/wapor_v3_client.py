@@ -18,7 +18,7 @@ import requests
 from rasterio.mask import mask
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
-from shapely.geometry import shape
+from shapely.geometry import box, shape
 
 
 WAPOR_BASE_URL = (
@@ -235,6 +235,14 @@ class WaPORV3Client:
                         geometry_wgs84,
                         precision=7,
                     )
+                    raster_polygon = shape(transformed)
+                    raster_footprint = box(*dataset.bounds)
+                    geometry_area = raster_polygon.area
+                    if geometry_area <= 0.0:
+                        raise ValueError("Farm geometry has no area in the WaPOR raster CRS.")
+                    coverage_fraction = (
+                        raster_polygon.intersection(raster_footprint).area / geometry_area
+                    )
                     data, out_transform = mask(
                         dataset,
                         [transformed],
@@ -318,7 +326,9 @@ class WaPORV3Client:
                     valid_fraction = valid_pixels / total_pixels if total_pixels else 0.0
                     quality = (
                         "INSUFFICIENT_SPATIAL_SUPPORT"
-                        if valid_pixels < 3 or valid_fraction < 0.5
+                        if valid_pixels < 3
+                        or valid_fraction < 0.5
+                        or coverage_fraction < 0.9
                         else "SPATIAL_SUPPORT_AVAILABLE"
                     )
 
@@ -327,7 +337,12 @@ class WaPORV3Client:
                         "dataset": "WaPOR v3",
                         "mapset_code": raster.mapset_code,
                         "raster_code": raster.raster_code,
-                        "download_url": raster.download_url,
+                        "source_id": (
+                            "fao_wapor_v3_l1"
+                            if raster.mapset_code.startswith("L1-")
+                            else "fao_wapor_v3_l2"
+                        ),
+                        "period_code": raster.raster_code.rsplit(".", 1)[-1],
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": unit_value.strip(),
                         "scale_factor": scale,
@@ -342,12 +357,13 @@ class WaPORV3Client:
                         "valid_pixel_count": valid_pixels,
                         "pixels_inside_polygon": total_pixels,
                         "valid_pixel_fraction": valid_fraction,
+                        "geometry_coverage_fraction": coverage_fraction,
                         "quality_status": quality,
                         "evidence_class": "REMOTE_SENSING_ESTIMATE",
                         "not_field_measurement": True,
                         "not_direct_root_zone_measurement": True,
                         "crs": dataset.crs.to_string(),
-                        "spatial_resolution": [
+                        "pixel_size_in_crs_units": [
                             abs(float(dataset.res[0])),
                             abs(float(dataset.res[1])),
                         ],
