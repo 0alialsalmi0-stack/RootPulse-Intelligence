@@ -739,67 +739,6 @@ public final class GuidedFarmSetupActivity extends Activity {
         };
         mainHandler.postDelayed(locationTimeout, 30000L);
     }
-        LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        if (manager == null) {
-            locationStatus.setText("خدمة تحديد الموقع غير متاحة على هذا الجهاز.");
-            return;
-        }
-        String provider = null;
-        try {
-            boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED;
-            if (fine) {
-                provider = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                        ? LocationManager.GPS_PROVIDER
-                        : manager.getBestProvider(new Criteria(), true);
-            } else {
-                // Approximate-only permission must never fall back to GPS_PROVIDER.
-                provider = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-                        ? LocationManager.NETWORK_PROVIDER : null;
-            }
-            if (provider == null) {
-                locationStatus.setText("شغّل خدمة الموقع في الهاتف ثم حاول مرة أخرى.");
-                return;
-            }
-
-            Location last = manager.getLastKnownLocation(provider);
-            if (isAcceptableLocation(last, 300000L)) {
-                acceptLocation(last);
-                return;
-            }
-
-            locationStatus.setText("جارٍ تحديد موقعك... ابقَ داخل المزرعة وانتظر.");
-            removePendingLocationUpdate();
-            pendingLocationListener = new LocationListener() {
-                @Override
-                public void onLocationChanged(Location location) {
-                    if (isAcceptableLocation(location, 120000L)) {
-                        acceptLocation(location);
-                        removePendingLocationUpdate();
-                    } else if (location != null && location.hasAccuracy()) {
-                        locationStatus.setText("دقة القراءة الحالية "
-                                + Math.round(location.getAccuracy())
-                                + " متر. ننتظر قراءة أفضل.");
-                    }
-                }
-                @Override public void onProviderDisabled(String name) {
-                    locationStatus.setText("تم إيقاف خدمة الموقع. يمكنك المحاولة مرة أخرى.");
-                }
-                @Override public void onProviderEnabled(String name) { }
-                @Override public void onStatusChanged(String name, int status, Bundle extras) { }
-            };
-            manager.requestSingleUpdate(provider, pendingLocationListener, Looper.getMainLooper());
-            locationTimeout = () -> {
-                removePendingLocationUpdate();
-                locationStatus.setText("لم نتمكن من تحديد الموقع خلال الوقت المحدد. حاول في مكان مفتوح أو تابع دون موقع.");
-            };
-            mainHandler.postDelayed(locationTimeout, 20000L);
-        } catch (SecurityException exception) {
-            locationStatus.setText("لم يسمح الهاتف بتحديد الموقع. تحقق من إذن الموقع.");
-        } catch (Exception exception) {
-            locationStatus.setText("تعذر تحديد الموقع الآن. يمكنك المتابعة بدونه.");
-        }
-    }
 
     private void acceptLocation(Location location) {
         if (!isAcceptableLocation(location, 300000L)) {
