@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.geo.GeoPoint;
 import com.rootpulse.intelligence.models.PlotProfile;
+import com.rootpulse.intelligence.models.FarmProfile;
 
 /**
  * Atomically persists a farmer-confirmed plot and, only when missing, the
@@ -76,7 +77,7 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                 location.put(FarmDatabaseHelper.COL_LONGITUDE,
                         weatherAnchorIfMissing.getLongitude());
                 location.put(FarmDatabaseHelper.COL_LOCATION_SOURCE,
-                        "BOUNDARY_CENTROID");
+                        FarmProfile.LOCATION_BOUNDARY_CENTROID);
                 int updatedFarm = db.update(
                         FarmDatabaseHelper.TABLE_FARMS,
                         location,
