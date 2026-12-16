@@ -147,15 +147,20 @@ public class PlotRepositoryTest {
 
     @Test
     public void repairsPartiallyMissingFarmCoordinatePairFromConfirmedBoundary() {
-        android.database.sqlite.SQLiteDatabase database =
-                new FarmDatabaseHelper(context).getWritableDatabase();
-        android.content.ContentValues partial = new android.content.ContentValues();
-        partial.putNull(FarmDatabaseHelper.COL_LONGITUDE);
-        database.update(
-                FarmDatabaseHelper.TABLE_FARMS,
-                partial,
-                FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                new String[]{parent.getFarmId()});
+        FarmDatabaseHelper databaseHelper = new FarmDatabaseHelper(context);
+        try {
+            android.database.sqlite.SQLiteDatabase database =
+                    databaseHelper.getWritableDatabase();
+            android.content.ContentValues partial = new android.content.ContentValues();
+            partial.putNull(FarmDatabaseHelper.COL_LONGITUDE);
+            database.update(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    partial,
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{parent.getFarmId()});
+        } finally {
+            databaseHelper.close();
+        }
 
         PlotProfile plot = PlotProfile.create(
                 parent.getFarmId(), "Repair coordinate pair", POLYGON, 0.75,
