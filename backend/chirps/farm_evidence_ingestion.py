@@ -392,9 +392,27 @@ def collect_farm_evidence(
             or expected <= 0 or not 0 <= successful <= expected
         ):
             raise SoilGridsWcsError("SoilGrids coverage counts are invalid.")
+        consistency = soil_evidence.get("hydraulic_consistency_by_depth", {})
+        consistency_statuses = [
+            item.get("status") for item in consistency.values()
+            if isinstance(item, dict)
+        ] if isinstance(consistency, dict) else []
+        if "PHYSICALLY_INCONSISTENT" in consistency_statuses:
+            soil_status = "QUALITY_CONFLICTED"
+        elif (
+            successful == expected
+            and len(consistency_statuses) == 6
+            and all(
+                value == "CONSISTENT_WV0033_ABOVE_WV1500"
+                for value in consistency_statuses
+            )
+        ):
+            soil_status = "AVAILABLE"
+        else:
+            soil_status = "PARTIAL"
         sources["soilgrids"] = {
             "provider": "ISRIC World Soil Information",
-            "status": "AVAILABLE" if successful == expected else "PARTIAL",
+            "status": soil_status,
             "evidence": soil_evidence,
             "evidence_class": "MODEL_ESTIMATE",
             "operational_recommendation_allowed": False,
