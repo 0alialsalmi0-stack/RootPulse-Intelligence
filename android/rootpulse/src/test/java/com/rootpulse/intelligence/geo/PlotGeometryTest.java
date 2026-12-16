@@ -22,6 +22,17 @@ public class PlotGeometryTest {
         assertTrue(json.contains("\"coordinates\""));
     }
 
+    @Test public void centroidOfRectangleIsItsGeographicCenter() {
+        List<GeoPoint> rectangle = Arrays.asList(
+                new GeoPoint(15.0000, 48.0000),
+                new GeoPoint(15.0000, 48.0010),
+                new GeoPoint(15.0010, 48.0010),
+                new GeoPoint(15.0010, 48.0000));
+        GeoPoint center = PlotGeometry.centroid(rectangle);
+        assertEquals(15.0005, center.getLatitude(), 1e-7);
+        assertEquals(48.0005, center.getLongitude(), 1e-7);
+    }
+
     @Test public void scaleChangesAreaAndRetainsPolygonValidity() {
         List<GeoPoint> points=Arrays.asList(
                 new GeoPoint(15.0000,48.0000),
