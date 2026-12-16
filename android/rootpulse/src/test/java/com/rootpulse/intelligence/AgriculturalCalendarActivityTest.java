@@ -4,6 +4,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import android.widget.Spinner;
+import android.os.Looper;
 
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -31,10 +32,12 @@ public class AgriculturalCalendarActivityTest {
         assertEquals(12, month.getCount());
 
         zone.setSelection(1);
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue(crop.isEnabled());
         assertTrue("Inland Hadhramaut calendar should load", crop.getCount() >= 20);
 
         zone.setSelection(2);
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue(crop.isEnabled());
         assertTrue("Coastal Hadhramaut calendar should load", crop.getCount() >= 20);
     }
