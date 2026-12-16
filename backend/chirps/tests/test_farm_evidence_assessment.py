@@ -221,6 +221,8 @@ def test_soilgrids_quantiles_are_assessed_as_static_references_not_measurements(
     assert soil["root_zone_hydraulic_reference_ready"] is False
     assert result["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False
     assert result["cross_source_policy"]["root_zone_taw_derived_from_soilgrids"] is False
+    assert result["evidence"]["soil_capacity_reference"]["status"] == "REFERENCE_ENVELOPE_AVAILABLE"
+    assert result["evidence"]["soil_capacity_reference"]["operational_use_allowed"] is False
 
 
 def test_partial_soilgrids_depth_coverage_is_not_reported_as_complete():
@@ -238,6 +240,7 @@ def test_partial_soilgrids_depth_coverage_is_not_reported_as_complete():
     assert result["status"] == "PARTIAL"
     assert result["usable_depth_count"] == 5
     assert result["depth_profiles"]["100-200cm"]["available"] is False
+    assert result["soil_capacity_reference"] if "soil_capacity_reference" in result else True
 
 
 def test_soilgrids_physical_conflicts_are_retained_but_not_used():
