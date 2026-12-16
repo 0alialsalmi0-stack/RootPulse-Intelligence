@@ -55,7 +55,8 @@ the root-zone balance until a separately validated calibration/model is added.
 
 ## Next integration step
 
-Connect live source adapters and the Android operation log to this normalized
-contract, then run the same farm/date assessment against real, traceable
-observations. Local calibration and field validation are required before
-satellite indicators can adjust a quantitative irrigation model.
+Connect the automatic collection endpoint to the saved Android farm context
+and operation log, then feed the normalized evidence into the assessment and
+daily balance pipeline. Stage-specific root depth, crop-stage timing and
+effective rainfall still need validated models before any operational
+irrigation instruction can be released.
