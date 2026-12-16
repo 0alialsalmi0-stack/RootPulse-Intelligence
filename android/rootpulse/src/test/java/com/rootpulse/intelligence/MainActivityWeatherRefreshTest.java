@@ -1,6 +1,20 @@
 package com.rootpulse.intelligence;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.TextView;
+
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.models.FarmProfile;
+
+import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -8,6 +22,8 @@ import java.util.Map;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
 public class MainActivityWeatherRefreshTest {
 
     @Test
@@ -44,6 +60,75 @@ public class MainActivityWeatherRefreshTest {
         assertTrue(result.contains("https://creativecommons.org/licenses/by/4.0/"));
         assertTrue(result.contains("تم تنسيق القيم"));
         assertTrue(result.contains("ليست قياسات ميدانية"));
+    }
+
+    @Test
+    public void everyFarmCardShowsWeatherIconEvenBeforeLocationIsKnown() {
+        FarmRepository seed = new FarmRepository(RuntimeEnvironment.getApplication());
+        FarmProfile farm = FarmProfile.create(
+                "Weather icon test", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        seed.insert(farm);
+        seed.close();
+
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class)
+                .setup()
+                .get();
+
+        View icon = findViewWithDescription(
+                activity.getWindow().getDecorView(),
+                "أيقونة الطقس المحلي للمزرعة");
+        assertTrue(icon != null);
+        assertTrue(icon.getVisibility() == View.VISIBLE);
+        assertTrue(findText(activity.getWindow().getDecorView(),
+                "الطقس المحلي للمزرعة") != null);
+        Button weatherButton = findButton(activity.getWindow().getDecorView(),
+                "تحديث الطقس");
+        assertTrue(weatherButton != null);
+        assertFalse(weatherButton.isEnabled());
+    }
+
+    private static View findViewWithDescription(View root, String description) {
+        if (description.equals(root.getContentDescription())) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findViewWithDescription(group.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static TextView findText(View root, String value) {
+        if (root instanceof TextView
+                && value.contentEquals(((TextView) root).getText())) {
+            return (TextView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = findText(group.getChildAt(i), value);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static Button findButton(View root, String value) {
+        if (root instanceof Button
+                && value.contentEquals(((Button) root).getText())) {
+            return (Button) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Button found = findButton(group.getChildAt(i), value);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     @Test
