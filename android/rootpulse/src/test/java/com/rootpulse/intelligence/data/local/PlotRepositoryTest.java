@@ -146,6 +146,29 @@ public class PlotRepositoryTest {
     }
 
     @Test
+    public void failedWeatherAnchorUpdateRollsBackPreviouslyInsertedPlot() {
+        FarmProfile unlocated = FarmProfile.create(
+                "Invalid anchor farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        farms.insert(unlocated);
+        PlotProfile plot = PlotProfile.create(
+                unlocated.getFarmId(), "Must rollback", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+
+        try {
+            boundaries.save(plot, false, new GeoPoint(91.0, 49.1));
+            fail("Expected SQLite WGS84 constraint to reject invalid weather anchor.");
+        } catch (RuntimeException expected) {
+            assertNull(plots.getById(plot.getPlotId()));
+            FarmProfile unchanged = farms.getById(unlocated.getFarmId());
+            assertNull(unchanged.getLatitude());
+            assertNull(unchanged.getLongitude());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, unchanged.getLocationSource());
+        }
+    }
+
+    @Test
     public void failedBoundarySaveRollsBackPlotInsertion() {
         PlotProfile plot = PlotProfile.create(
                 "missing-farm", "Orphan plot", POLYGON, 0.75,
