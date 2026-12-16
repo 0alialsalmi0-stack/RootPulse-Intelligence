@@ -92,13 +92,14 @@ def collect_farm_evidence(
         raise FarmEvidenceCollectionError("farm_id is required.")
     latitude = _validate_coordinate(farm.get("latitude"), "latitude", -90, 90)
     longitude = _validate_coordinate(farm.get("longitude"), "longitude", -180, 180)
-    timezone_name = farm.get("timezone", "UTC")
-    if not isinstance(timezone_name, str) or not timezone_name.strip():
-        raise FarmEvidenceCollectionError("farm.timezone must be an IANA timezone.")
-    try:
-        ZoneInfo(timezone_name)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise FarmEvidenceCollectionError("farm.timezone must be a valid IANA timezone.") from exc
+    requested_timezone = farm.get("timezone")
+    if requested_timezone is not None:
+        if not isinstance(requested_timezone, str) or not requested_timezone.strip():
+            raise FarmEvidenceCollectionError("farm.timezone must be an IANA timezone when supplied.")
+        try:
+            ZoneInfo(requested_timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise FarmEvidenceCollectionError("farm.timezone must be a valid IANA timezone.") from exc
     geometry = _validate_geometry(farm.get("geometry"))
     if isinstance(forecast_days, bool) or not isinstance(forecast_days, int) or not 1 <= forecast_days <= 7:
         raise FarmEvidenceCollectionError("forecast_days must be an integer from 1 to 7.")
@@ -112,6 +113,8 @@ def collect_farm_evidence(
 
     collected_at = datetime.now(timezone.utc).isoformat()
     sources: dict[str, dict] = {}
+    resolved_timezone = requested_timezone
+    timezone_source = "FARM_RECORD" if requested_timezone else "UNRESOLVED"
 
     # Weather uses the registered farm coordinate and is independent of
     # satellite geometry availability.
@@ -119,6 +122,14 @@ def collect_farm_evidence(
         weather = forecast_fetcher(latitude, longitude, days=forecast_days)
         if not isinstance(weather, dict):
             raise WeatherForecastError("Weather adapter returned a malformed result.")
+        provider_timezone = weather.get("timezone")
+        if resolved_timezone is None and isinstance(provider_timezone, str) and provider_timezone.strip():
+            try:
+                ZoneInfo(provider_timezone)
+                resolved_timezone = provider_timezone
+                timezone_source = "OPEN_METEO"
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
         sources["weather"] = {
             "provider": "Open-Meteo",
             "status": "AVAILABLE" if weather.get("freshness") == "FRESH" else "STALE",
@@ -138,9 +149,22 @@ def collect_farm_evidence(
             "scene_discovery_performed": False,
             "parcel_summary_performed": False,
         }
+    elif resolved_timezone is None:
+        sources["sentinel2"] = {
+            "provider": "Copernicus Data Space Ecosystem",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "scene_discovery_performed": False,
+            "parcel_summary_performed": False,
+        }
     else:
-        start = datetime.combine(assessment_date - timedelta(days=30), time.min, tzinfo=timezone.utc)
-        end = datetime.combine(assessment_date, time.max, tzinfo=timezone.utc)
+        local_zone = ZoneInfo(resolved_timezone)
+        start = datetime.combine(
+            assessment_date - timedelta(days=30), time.min, tzinfo=local_zone
+        ).astimezone(timezone.utc)
+        end = datetime.combine(
+            assessment_date, time.max, tzinfo=local_zone
+        ).astimezone(timezone.utc)
         try:
             catalogue = stac_searcher(
                 geometry,
@@ -237,7 +261,8 @@ def collect_farm_evidence(
         "farm_context": {
             "latitude": latitude,
             "longitude": longitude,
-            "timezone": timezone_name,
+            "timezone": resolved_timezone,
+            "timezone_source": timezone_source,
             "parcel_geometry_available": geometry is not None,
         },
         "collected_at_utc": collected_at,
