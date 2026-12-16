@@ -202,12 +202,17 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void loadMapStyle() {
         if (map == null) return;
+        if (fillManager != null) fillManager.onDestroy();
+        if (lineManager != null) lineManager.onDestroy();
+        if (vertexSymbolManager != null) vertexSymbolManager.onDestroy();
+        if (deviceSymbolManager != null) deviceSymbolManager.onDestroy();
+        fillManager = null;
+        lineManager = null;
+        vertexSymbolManager = null;
+        deviceSymbolManager = null;
+        mapStyle = null;
         map.setStyle(new Style.Builder().fromUri(MAP_STYLE_URI), style -> {
             mapStyle = style;
-            if (fillManager != null) fillManager.onDestroy();
-            if (lineManager != null) lineManager.onDestroy();
-            if (vertexSymbolManager != null) vertexSymbolManager.onDestroy();
-            if (deviceSymbolManager != null) deviceSymbolManager.onDestroy();
             configureMapStyle();
             configureAnnotationManagers();
 
