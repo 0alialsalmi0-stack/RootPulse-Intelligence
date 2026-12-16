@@ -101,6 +101,7 @@ public final class PlotBoundaryActivity extends Activity {
     private TextView statusText;
     private TextView areaText;
     private Button walkButton;
+    private Button retryMapButton;
 
     private LocationManager locationManager;
     private LocationListener locationListener;
@@ -113,6 +114,7 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean resumeLocationAfterSettings;
     private boolean resumeWalkAfterSettings;
     private boolean pendingAutoLocate;
+    private boolean mapInitialized;
     private PlotProfile editing;
     private Bundle pendingRestoreState;
 
@@ -164,28 +166,46 @@ public final class PlotBoundaryActivity extends Activity {
             return insets;
         });
         root.requestApplyInsets();
+        mapView.addOnDidFailLoadingMapListener(errorMessage -> {
+            if (isFinishing() || statusText == null) return;
+            statusText.setText("تعذر تحميل خرائط OpenFreeMap. تحقق من الإنترنت ثم اضغط «إعادة تحميل الخريطة». "
+                    + "يمكنك استخدام GPS للمشي، لكن يلزم ظهور الخريطة لمراجعة الرسم يدوياً.");
+            if (retryMapButton != null) retryMapButton.setVisibility(View.VISIBLE);
+        });
         requestLocationOnEntry();
 
         mapView.getMapAsync(mapLibreMap -> {
             map = mapLibreMap;
-            map.setStyle(new Style.Builder().fromUri(MAP_STYLE_URI), style -> {
-                mapStyle = style;
-                configureMapStyle();
-                configureAnnotationManagers();
-                map.getUiSettings().setRotateGesturesEnabled(false);
-                map.getUiSettings().setTiltGesturesEnabled(false);
-                map.addOnMapClickListener(point -> {
-                    if (walking || fillManager == null) return false;
-                    if (suggestedBoundary) {
-                        vertices.clear();
-                        suggestedBoundary = false;
-                        statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
-                    }
-                    userEditedBoundary = true;
-                    vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
-                    refreshBoundary();
-                    return true;
-                });
+            map.getUiSettings().setRotateGesturesEnabled(false);
+            map.getUiSettings().setTiltGesturesEnabled(false);
+            map.addOnMapClickListener(point -> {
+                if (walking || fillManager == null) return false;
+                if (suggestedBoundary) {
+                    vertices.clear();
+                    suggestedBoundary = false;
+                    statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
+                }
+                userEditedBoundary = true;
+                vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
+                refreshBoundary();
+                return true;
+            });
+            loadMapStyle();
+        });
+    }
+
+    private void loadMapStyle() {
+        if (map == null) return;
+        map.setStyle(new Style.Builder().fromUri(MAP_STYLE_URI), style -> {
+            mapStyle = style;
+            if (fillManager != null) fillManager.onDestroy();
+            if (lineManager != null) lineManager.onDestroy();
+            if (vertexSymbolManager != null) vertexSymbolManager.onDestroy();
+            if (deviceSymbolManager != null) deviceSymbolManager.onDestroy();
+            configureMapStyle();
+            configureAnnotationManagers();
+
+            if (!mapInitialized) {
                 if (pendingRestoreState != null) {
                     restoreVertices(pendingRestoreState);
                     pendingRestoreState = null;
@@ -199,12 +219,20 @@ public final class PlotBoundaryActivity extends Activity {
                                 farm.getLatitude(), farm.getLongitude()), false);
                     }
                 }
-                refreshBoundary();
-                if (pendingAutoLocate && hasAnyLocationPermission()) {
-                    pendingAutoLocate = false;
-                    acquireCurrentLocation();
-                }
-            });
+                mapInitialized = true;
+            }
+            refreshBoundary();
+            if (retryMapButton != null) {
+                retryMapButton.setVisibility(View.GONE);
+                retryMapButton.setEnabled(true);
+            }
+            if (pendingAutoLocate && hasAnyLocationPermission()) {
+                pendingAutoLocate = false;
+                acquireCurrentLocation();
+            } else if (statusText != null && !suggestedBoundary
+                    && vertices.size() < 3) {
+                statusText.setText("الخريطة جاهزة. انقر لإضافة زوايا القطعة أو سجّل مسار GPS بالمشي.");
+            }
         });
     }
 
@@ -291,6 +319,14 @@ public final class PlotBoundaryActivity extends Activity {
         statusText = smallText("جارٍ تحميل خريطة OpenFreeMap...");
         statusText.setTextColor(Color.rgb(64, 86, 72));
         controls.addView(statusText);
+        retryMapButton = button("إعادة تحميل الخريطة", false);
+        retryMapButton.setVisibility(View.GONE);
+        retryMapButton.setOnClickListener(v -> {
+            retryMapButton.setEnabled(false);
+            statusText.setText("جارٍ إعادة تحميل الخريطة...");
+            loadMapStyle();
+        });
+        controls.addView(retryMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
 
         LinearLayout row1 = row();
         Button manual = button("رسم يدوي", false);
