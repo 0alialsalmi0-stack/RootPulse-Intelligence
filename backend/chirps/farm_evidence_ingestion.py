@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from shapely.geometry import shape
 
 from weather_forecast import WeatherForecastError, get_forecast
+from chirps_v3_remote import ChirpsV3RemoteError, fetch_daily_geometry as fetch_chirps_v3_geometry
 from copernicus_stac import CopernicusStacError, search_items
 from sentinel2_pipeline import (
     Sentinel2ProcessingError,
@@ -22,6 +23,11 @@ from sentinel2_pipeline import (
     process_sentinel2_item,
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
+
+
+CHIRPS_FINAL_PUBLICATION_LAG_DAYS = 60
+CHIRPS_MAX_DAYS_PER_REQUEST = 31
+CHIRPS_FINAL_START_DATE = date(1981, 1, 1)
 
 
 class FarmEvidenceCollectionError(ValueError):
@@ -68,6 +74,81 @@ def _source_failure(provider: str, exc: Exception) -> dict:
     }
 
 
+def _validate_chirps_daily_payload(payload, start_date, end_date):
+    """Validate source identity, daily coverage, pixel support and values."""
+    if not isinstance(payload, dict):
+        raise ChirpsV3RemoteError("CHIRPS adapter returned a malformed payload.")
+    if payload.get("dataset_version") != "3.0" or payload.get("product") != "rnl":
+        raise ChirpsV3RemoteError("CHIRPS dataset version or daily product is unexpected.")
+    records = payload.get("records")
+    if not isinstance(records, list) or not records:
+        raise ChirpsV3RemoteError("CHIRPS adapter returned no daily records.")
+
+    expected_dates = [
+        (start_date + timedelta(days=index)).isoformat()
+        for index in range((end_date - start_date).days + 1)
+    ]
+    actual_dates = []
+    valid_records = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise ChirpsV3RemoteError("CHIRPS daily record is malformed.")
+        record_date = record.get("date")
+        if not isinstance(record_date, str):
+            raise ChirpsV3RemoteError("CHIRPS daily record has no ISO date.")
+        try:
+            parsed_date = date.fromisoformat(record_date)
+        except ValueError as exc:
+            raise ChirpsV3RemoteError("CHIRPS daily record date is invalid.") from exc
+        if parsed_date.isoformat() != record_date:
+            raise ChirpsV3RemoteError("CHIRPS daily record date is not canonical ISO format.")
+        actual_dates.append(record_date)
+
+        pixel_count = record.get("pixel_count")
+        valid_pixel_count = record.get("valid_pixel_count")
+        if (
+            isinstance(pixel_count, bool)
+            or not isinstance(pixel_count, int)
+            or pixel_count < 0
+            or isinstance(valid_pixel_count, bool)
+            or not isinstance(valid_pixel_count, int)
+            or valid_pixel_count < 0
+            or valid_pixel_count > pixel_count
+        ):
+            raise ChirpsV3RemoteError("CHIRPS pixel support metadata is invalid.")
+
+        mean_value = record.get("precipitation_mean_mm")
+        maximum_value = record.get("precipitation_max_mm")
+        if valid_pixel_count == 0:
+            if mean_value is not None or maximum_value is not None:
+                raise ChirpsV3RemoteError("CHIRPS values must remain null when no valid pixels exist.")
+            continue
+
+        numbers = []
+        for value, label in (
+            (mean_value, "precipitation_mean_mm"),
+            (maximum_value, "precipitation_max_mm"),
+        ):
+            if isinstance(value, bool):
+                raise ChirpsV3RemoteError(f"CHIRPS {label} must be numeric.")
+            try:
+                number = float(value)
+            except (TypeError, ValueError) as exc:
+                raise ChirpsV3RemoteError(f"CHIRPS {label} is missing or invalid.") from exc
+            if not math.isfinite(number) or not 0 <= number <= 1000:
+                raise ChirpsV3RemoteError(f"CHIRPS {label} is outside its valid range.")
+            numbers.append(number)
+        if numbers[0] > numbers[1] + 1e-9:
+            raise ChirpsV3RemoteError("CHIRPS spatial mean exceeds spatial maximum.")
+        valid_records.append(record)
+
+    if actual_dates != expected_dates:
+        raise ChirpsV3RemoteError("CHIRPS daily records are missing, duplicated, unordered or out of range.")
+    if payload.get("record_count", len(records)) != len(records):
+        raise ChirpsV3RemoteError("CHIRPS record_count does not match its records.")
+    return records, valid_records
+
+
 def collect_farm_evidence(
     farm: dict,
     assessment_date: date,
@@ -77,13 +158,13 @@ def collect_farm_evidence(
     stac_searcher: Callable | None = None,
     sentinel_processor: Callable | None = None,
     wapor_client_factory: Callable | None = None,
+    chirps_fetcher: Callable | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
 
-    The existing farm coordinates are sufficient for weather. A farmer-confirmed
-    parcel polygon is required for parcel-level satellite summaries. When no
-    polygon exists, satellite processing is explicitly deferred rather than
-    fabricating a field geometry around the farm point.
+    Existing farm coordinates are sufficient for point weather and CHIRPS
+    rainfall extraction. A farmer-confirmed parcel polygon is required for
+    parcel-level Sentinel-2 and WaPOR summaries. No parcel is fabricated.
     """
     if not isinstance(farm, dict):
         raise FarmEvidenceCollectionError("farm must be an object.")
@@ -110,6 +191,7 @@ def collect_farm_evidence(
     stac_searcher = stac_searcher or search_items
     sentinel_processor = sentinel_processor or process_sentinel2_item
     wapor_client_factory = wapor_client_factory or WaPORV3Client
+    chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
 
     collected_at = datetime.now(timezone.utc).isoformat()
     sources: dict[str, dict] = {}
@@ -144,6 +226,70 @@ def collect_farm_evidence(
         }
     except Exception as exc:  # provider failures must not block other sources
         sources["weather"] = _source_failure("Open-Meteo", exc)
+
+    # CHIRPS v3 final daily files are published monthly (not near-real-time).
+    # A conservative 60-day lag avoids repeatedly requesting unpublished final
+    # COGs. Daily values are pentad-constrained ERA5 disaggregations, not
+    # independent daily station-blended observations. Use a point when no
+    # farmer-confirmed parcel polygon exists; never invent a parcel boundary.
+    chirps_end_date = assessment_date - timedelta(
+        days=CHIRPS_FINAL_PUBLICATION_LAG_DAYS
+    )
+    chirps_start_date = chirps_end_date - timedelta(
+        days=CHIRPS_MAX_DAYS_PER_REQUEST - 1
+    )
+    if chirps_end_date < CHIRPS_FINAL_START_DATE:
+        sources["chirps_v3"] = {
+            "provider": "Climate Hazards Center",
+            "dataset": "CHIRPS v3 daily final",
+            "status": "OUTSIDE_TEMPORAL_COVERAGE",
+            "available_from": CHIRPS_FINAL_START_DATE.isoformat(),
+            "requested_end_date": chirps_end_date.isoformat(),
+        }
+    else:
+        chirps_start_date = max(chirps_start_date, CHIRPS_FINAL_START_DATE)
+        rainfall_geometry = geometry or {
+            "type": "Point",
+            "coordinates": [longitude, latitude],
+        }
+        try:
+            rainfall = chirps_fetcher(
+                rainfall_geometry,
+                chirps_start_date,
+                chirps_end_date,
+                "rnl",
+            )
+            records, valid_records = _validate_chirps_daily_payload(
+                rainfall, chirps_start_date, chirps_end_date
+            )
+            if len(valid_records) == len(records):
+                chirps_status = "AVAILABLE"
+            elif valid_records:
+                chirps_status = "PARTIAL"
+            else:
+                chirps_status = "NO_VALID_PIXELS"
+            sources["chirps_v3"] = {
+                "provider": "Climate Hazards Center",
+                "dataset": "CHIRPS v3 daily final",
+                "status": chirps_status,
+                "evidence_class": "SATELLITE_GAUGE_BLENDED_ESTIMATE",
+                "geometry_type": rainfall_geometry.get("type"),
+                "spatial_resolution": "0.05 degree",
+                "requested_start_date": chirps_start_date.isoformat(),
+                "requested_end_date": chirps_end_date.isoformat(),
+                "publication_lag_days": CHIRPS_FINAL_PUBLICATION_LAG_DAYS,
+                "evidence": rainfall,
+                "daily_interpretation": (
+                    "Daily values are disaggregated from pentadal CHIRPS totals "
+                    "using ERA5; they are not independent daily observations."
+                ),
+                "raw_precipitation_is_effective_rainfall": False,
+                "cross_source_averaging_performed": False,
+            }
+        except Exception as exc:
+            sources["chirps_v3"] = _source_failure(
+                "Climate Hazards Center CHIRPS v3", exc
+            )
 
     # Sentinel-2 scene discovery and processing are only parcel-specific when
     # an existing farmer-confirmed polygon is available.
@@ -279,6 +425,8 @@ def collect_farm_evidence(
         "cross_source_policy": {
             "provider_values_averaged": False,
             "raw_precipitation_is_effective_rainfall": False,
+            "rainfall_sources_averaged": False,
+            "chirps_v3_final_is_near_real_time": False,
             "satellite_indices_are_root_zone_moisture": False,
             "missing_provider_blocks_other_sources": False,
         },

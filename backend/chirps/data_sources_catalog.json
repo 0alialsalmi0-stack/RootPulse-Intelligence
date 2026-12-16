@@ -76,13 +76,14 @@
       "spatial_resolution": "0.05 degree",
       "temporal_resolution": "Daily; 1981 to near present",
       "access": "Public raster/COG download",
-      "license_or_terms": "Check current CHC dataset terms and cite the dataset",
+      "license_or_terms": "CC BY 4.0; cite the CHIRPS v3 dataset and provider",
       "status": "implemented_backend",
       "role": "Historical rainfall time series and rainfall anomaly context",
       "limitations": [
         "Satellite and station blended estimate, not a pure satellite observation",
-        "Grid cells are much larger than many farms",
-        "Near-real-time completeness and latency must be checked"
+        "Grid cells are much larger than many farms; point sampling returns one containing pixel and polygon statistics summarize valid pixel centers",
+        "Daily rnl values are disaggregated from pentadal CHIRPS v3 totals using ECMWF ERA5; they are not independent daily observations",
+        "Final product is published monthly, typically in the third week of the following month; RootPulse ingestion uses a conservative 60-day lag and therefore treats this as historical context, not near-real-time rainfall"
       ],
       "url": "https://chc.ucsb.edu/data"
     },
