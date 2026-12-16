@@ -95,18 +95,73 @@ public final class PlotGeometry {
         return root.toString();
     }
 
+    /**
+     * Builds a square starting sketch around a farmer-confirmed point.
+     * The sketch uses the farm's entered area only; it is not a remotely
+     * detected parcel outline and must be reviewed before saving.
+     */
+    public static List<GeoPoint> approximateRectangle(GeoPoint center, double areaHectares) {
+        if (center == null || !finite(center.getLatitude()) || !finite(center.getLongitude())
+                || center.getLatitude() < -90.0 || center.getLatitude() > 90.0
+                || center.getLongitude() < -180.0 || center.getLongitude() > 180.0) {
+            throw new IllegalArgumentException("موقع مركز المزرعة غير صالح.");
+        }
+        if (!finite(areaHectares) || areaHectares < 0.0025 || areaHectares > 100000.0) {
+            throw new IllegalArgumentException("المساحة المسجلة لا تسمح بإنشاء اقتراح حدود أولي.");
+        }
+
+        double halfSideMeters = Math.sqrt(areaHectares * 10000.0) / 2.0;
+        double latitudeRadians = Math.toRadians(center.getLatitude());
+        double latitudeOffset = Math.toDegrees(halfSideMeters / EARTH_RADIUS_M);
+        double longitudeScale = Math.cos(latitudeRadians);
+        if (Math.abs(longitudeScale) < 0.01) {
+            throw new IllegalArgumentException("لا يمكن إنشاء هذا الاقتراح قرب القطبين.");
+        }
+        double longitudeOffset = Math.toDegrees(
+                halfSideMeters / (EARTH_RADIUS_M * longitudeScale));
+
+        List<GeoPoint> result = new ArrayList<>();
+        result.add(new GeoPoint(center.getLatitude() - latitudeOffset,
+                center.getLongitude() - longitudeOffset));
+        result.add(new GeoPoint(center.getLatitude() - latitudeOffset,
+                center.getLongitude() + longitudeOffset));
+        result.add(new GeoPoint(center.getLatitude() + latitudeOffset,
+                center.getLongitude() + longitudeOffset));
+        result.add(new GeoPoint(center.getLatitude() + latitudeOffset,
+                center.getLongitude() - longitudeOffset));
+        areaHectares(result);
+        return result;
+    }
+
+    /** Scale a polygon around its centroid in local metric coordinates. */
     public static List<GeoPoint> scale(List<GeoPoint> raw, double factor) {
         if (!finite(factor) || factor < 0.5 || factor > 1.5)
             throw new IllegalArgumentException("معامل تعديل الحدود غير صالح.");
-        List<GeoPoint> p=normalize(raw);
-        double lat0=0, lon0=0;
-        for(GeoPoint q:p){lat0+=q.getLatitude();lon0+=q.getLongitude();}
-        lat0/=p.size(); lon0/=p.size();
-        double cos=Math.max(0.01,Math.cos(Math.toRadians(lat0)));
-        List<GeoPoint> result=new ArrayList<>();
-        for(GeoPoint q:p){
-            result.add(new GeoPoint(lat0+(q.getLatitude()-lat0)*factor,
-                    lon0+(q.getLongitude()-lon0)*factor));
+        List<GeoPoint> p = normalize(raw);
+        double lat0 = 0.0;
+        double lon0 = 0.0;
+        for (GeoPoint point : p) {
+            lat0 += point.getLatitude();
+            lon0 += point.getLongitude();
+        }
+        lat0 /= p.size();
+        lon0 /= p.size();
+        double cosLat = Math.cos(Math.toRadians(lat0));
+        if (Math.abs(cosLat) < 0.01) {
+            throw new IllegalArgumentException("لا يمكن تعديل حدود هذه القطعة قرب القطبين.");
+        }
+
+        List<GeoPoint> result = new ArrayList<>();
+        for (GeoPoint point : p) {
+            double xMeters = Math.toRadians(point.getLongitude() - lon0)
+                    * EARTH_RADIUS_M * cosLat;
+            double yMeters = Math.toRadians(point.getLatitude() - lat0)
+                    * EARTH_RADIUS_M;
+            double scaledLongitude = lon0 + Math.toDegrees(
+                    (xMeters * factor) / (EARTH_RADIUS_M * cosLat));
+            double scaledLatitude = lat0 + Math.toDegrees(
+                    (yMeters * factor) / EARTH_RADIUS_M);
+            result.add(new GeoPoint(scaledLatitude, scaledLongitude));
         }
         areaHectares(result);
         return result;
