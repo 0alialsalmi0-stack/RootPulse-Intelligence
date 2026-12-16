@@ -620,9 +620,10 @@ public final class PlotBoundaryActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle("تشغيل الموقع")
                     .setMessage("لتوسيط الخريطة تلقائياً، فعّل خدمة الموقع في الهاتف. يمكنك الاستمرار يدوياً دونها.")
-                    .setPositiveButton("فتح إعدادات الموقع", (d, w) ->
+                    .setPositiveButton("فتح إعدادات الموقع", (d, w) -> {
                             resumeLocationAfterSettings = true;
-                            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    })
                     .setNegativeButton("رسم يدوي", null)
                     .show();
             return;
