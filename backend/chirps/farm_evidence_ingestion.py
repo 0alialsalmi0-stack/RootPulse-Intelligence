@@ -294,6 +294,26 @@ def collect_farm_evidence(
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise FarmEvidenceCollectionError("farm.timezone must be a valid IANA timezone.") from exc
     geometry = _validate_geometry(farm.get("geometry"))
+    raw_planting_date = farm.get("planting_date_iso")
+    if raw_planting_date is None:
+        planting_date_iso = None
+    elif isinstance(raw_planting_date, datetime):
+        raise FarmEvidenceCollectionError(
+            "farm.planting_date_iso must be a date, not a datetime."
+        )
+    elif isinstance(raw_planting_date, date):
+        planting_date_iso = raw_planting_date.isoformat()
+    elif isinstance(raw_planting_date, str):
+        try:
+            planting_date_iso = date.fromisoformat(raw_planting_date).isoformat()
+        except ValueError as exc:
+            raise FarmEvidenceCollectionError(
+                "farm.planting_date_iso must use YYYY-MM-DD."
+            ) from exc
+    else:
+        raise FarmEvidenceCollectionError(
+            "farm.planting_date_iso must be an ISO date string when supplied."
+        )
     if isinstance(forecast_days, bool) or not isinstance(forecast_days, int) or not 1 <= forecast_days <= 7:
         raise FarmEvidenceCollectionError("forecast_days must be an integer from 1 to 7.")
     if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
