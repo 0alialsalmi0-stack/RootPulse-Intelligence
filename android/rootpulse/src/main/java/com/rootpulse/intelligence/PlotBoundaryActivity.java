@@ -897,11 +897,11 @@ public final class PlotBoundaryActivity extends Activity {
 
     private boolean isFreshTrackLocation(Location location) {
         if (!hasLocationAccuracy(location)
-                || !Double.isFinite(location.getLatitude())
-                || !Double.isFinite(location.getLongitude())
+                || (Double.isNaN(location.getLatitude()) || Double.isInfinite(location.getLatitude()))
+                || (Double.isNaN(location.getLongitude()) || Double.isInfinite(location.getLongitude()))
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
                 || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
-                || !Float.isFinite(location.getAccuracy())
+                || (Float.isNaN(location.getAccuracy()) || Float.isInfinite(location.getAccuracy()))
                 || location.getAccuracy() <= 0f
                 || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
             return false;
