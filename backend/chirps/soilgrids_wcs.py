@@ -37,7 +37,7 @@ DEPTH_INTERVALS = (
 )
 PREDICTION_QUANTILES = ("Q0.05", "Q0.5", "Q0.95")
 RAW_TO_VOLUMETRIC_FRACTION = 1000.0
-MAX_COVERAGE_BYTES = 20 * 1024 * 1024
+MAX_COVERAGE_BYTES = 2 * 1024 * 1024
 MAX_REQUEST_BBOX_METERS = 100_000.0
 
 
@@ -86,7 +86,7 @@ def _coverage_bbox_projected(geometry_wgs84: dict, geometry_type: str) -> tuple[
     return tuple(float(round(value, 1)) for value in bounds)
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=72)
 def _fetch_coverage_bytes(
     mapfile: str,
     coverage_id: str,
@@ -264,12 +264,21 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
 
     result = {}
     errors = []
+    consecutive_failures = 0
+    stop_after_provider_outage = False
     for property_code, property_meta in properties.items():
         depth_results = {}
         for depth in DEPTH_INTERVALS:
             quantile_results = {}
             for quantile in PREDICTION_QUANTILES:
                 coverage_id = f"{property_code}_{depth}_{quantile}"
+                if stop_after_provider_outage:
+                    quantile_results[quantile] = {
+                        "status": "UNAVAILABLE",
+                        "value_m3_m3": None,
+                        "reason": "SKIPPED_AFTER_CONSECUTIVE_WCS_FAILURES",
+                    }
+                    continue
                 try:
                     content = _fetch_coverage_bytes(
                         SOILGRIDS_MAPS[property_code],
@@ -284,12 +293,16 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
                         geometry,
                         geometry_type,
                     )
+                    consecutive_failures = 0
                 except SoilGridsWcsError as exc:
+                    consecutive_failures += 1
                     errors.append({
                         "coverage_id": coverage_id,
                         "error_type": type(exc).__name__,
                         "detail": str(exc)[:200],
                     })
+                    if consecutive_failures >= 3:
+                        stop_after_provider_outage = True
                     quantile_results[quantile] = {
                         "status": "UNAVAILABLE",
                         "value_m3_m3": None,
