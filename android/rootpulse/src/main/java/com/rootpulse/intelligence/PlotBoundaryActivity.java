@@ -112,6 +112,7 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean userEditedBoundary;
     private boolean resumeLocationAfterSettings;
     private boolean resumeWalkAfterSettings;
+    private boolean pendingAutoLocate;
     private PlotProfile editing;
     private Bundle pendingRestoreState;
 
@@ -163,6 +164,7 @@ public final class PlotBoundaryActivity extends Activity {
             return insets;
         });
         root.requestApplyInsets();
+        requestLocationOnEntry();
 
         mapView.getMapAsync(mapLibreMap -> {
             map = mapLibreMap;
@@ -198,7 +200,10 @@ public final class PlotBoundaryActivity extends Activity {
                     }
                 }
                 refreshBoundary();
-                requestLocationOnEntry();
+                if (pendingAutoLocate && hasAnyLocationPermission()) {
+                    pendingAutoLocate = false;
+                    acquireCurrentLocation();
+                }
             });
         });
     }
@@ -487,8 +492,12 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void requestLocationOnEntry() {
-        if (hasAnyLocationPermission()) acquireCurrentLocation();
-        else requestLocationPermission(false);
+        if (hasAnyLocationPermission()) {
+            if (map == null) pendingAutoLocate = true;
+            else acquireCurrentLocation();
+        } else {
+            requestLocationPermission(false);
+        }
     }
 
     private boolean hasAnyLocationPermission() {
@@ -577,6 +586,11 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void acquireCurrentLocation() {
         if (!hasAnyLocationPermission()) return;
+        if (map == null) {
+            pendingAutoLocate = true;
+            statusText.setText("يجري تجهيز الخريطة. سيبدأ تحديد الموقع فور جاهزيتها.");
+            return;
+        }
         stopLocationUpdates();
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (locationManager == null) {
