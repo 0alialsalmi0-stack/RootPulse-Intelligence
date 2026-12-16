@@ -16,7 +16,10 @@ development-only environment switch is explicitly enabled.
   "farm": {
     "farm_id": "farm-001",
     "crop_code": "TOMATO",
-    "timezone": "Asia/Aden"
+    "timezone": "Asia/Aden",
+    "latitude": 15.5,
+    "longitude": 48.2,
+    "planting_date_iso": "2026-10-01"
   },
   "assessment_date": "2026-12-17",
   "weather": null,
@@ -41,6 +44,7 @@ silently substituting missing data or confusing different provider periods.
 - Reports each evidence source separately, including quality and limitations.
 - Accepts SoilGrids 2.0 water-retention predictions with six depth intervals and Q0.05/Q0.5/Q0.95 quantiles; reports hydraulic consistency.
 - Derives a non-operational crop-soil TAW outer sensitivity envelope from marginal SoilGrids quantiles and the FAO crop root-depth reference range; it is not a current root-zone state or statistical confidence interval.
+- Uses the existing optional farm planting date and selected FAO-56 Table 11 planting-window scenarios to estimate a reference growth stage and stage Kc range; missing or non-matching dates remain unresolved.
 - Validates a daily ERA5-Seamless historical series against the saved farm coordinates/timezone, date coverage, units and publication delay; raw precipitation and ET0 remain separate.
 - Returns HTTP 422 for malformed or contextually invalid input.
 - Always returns `operational_recommendation_allowed=false`.
