@@ -412,3 +412,37 @@ def test_historical_weather_cannot_be_promoted_to_effective_rainfall_or_field_me
     payload["historical_weather"] = history
     with pytest.raises(FarmEvidenceAssessmentError, match="MODEL_ESTIMATE"):
         assess_farm_evidence(payload)
+
+def test_historical_weather_rejects_unsupported_units_and_unpublished_recency():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["units"]["precipitation_sum"] = "inches/day"
+    payload["historical_weather"] = history
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="must both use mm/day"):
+        assess_farm_evidence(payload)
+
+    history = valid_historical_weather()
+    history["recency_status"] = "WITHIN_EXPECTED_PUBLICATION_DELAY"
+    payload["historical_weather"] = history
+    with pytest.raises(FarmEvidenceAssessmentError, match="publication delay"):
+        assess_farm_evidence(payload)
+
+
+def test_historical_weather_cannot_extend_beyond_assessment_date_or_without_farm_coordinates():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["end_date"] = "2026-12-18"
+    payload["historical_weather"] = history
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="after assessment_date"):
+        assess_farm_evidence(payload)
+
+    payload = valid_bundle()
+    payload["historical_weather"] = valid_historical_weather()
+    with pytest.raises(FarmEvidenceAssessmentError, match="Farm coordinates are required"):
+        assess_farm_evidence(payload)
