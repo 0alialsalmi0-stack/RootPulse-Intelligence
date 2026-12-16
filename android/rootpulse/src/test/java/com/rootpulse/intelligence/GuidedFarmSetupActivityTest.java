@@ -257,14 +257,13 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    @Config(sdk = 23)
     public void validatesLocationFixOnMinimumSupportedAndroidApi() {
         Location valid = new Location("network");
         valid.setLatitude(15.3);
         valid.setLongitude(49.1);
         valid.setAccuracy(100f);
         valid.setTime(System.currentTimeMillis());
-        assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L));
+        assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L, 23));
     }
 
     @Test
