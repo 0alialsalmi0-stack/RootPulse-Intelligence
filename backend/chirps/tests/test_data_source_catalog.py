@@ -26,13 +26,13 @@ def test_registry_has_unique_sources_and_explicit_limits():
         assert source["status"]
 
 
-def test_wapor_level_one_is_candidate_and_has_soil_moisture_limitations():
+def test_wapor_level_one_connector_is_implemented_but_not_field_validated():
     source = next(
         item for item in list_data_sources()
         if item["id"] == "fao_wapor_v3_l1"
     )
 
-    assert source["status"] == "candidate_for_integration"
+    assert source["status"] == "implemented_initial_processing"
     assert "relative_soil_moisture" in source["variables"]
     assert any(
         "not a direct volumetric root-zone measurement" in limitation
