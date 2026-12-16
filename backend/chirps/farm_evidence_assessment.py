@@ -7,7 +7,7 @@ spectral indices, or independently authorize an irrigation instruction.
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from crop_soil_capacity import (
@@ -105,6 +105,236 @@ def _assess_weather(weather: dict | None, assessment_date: date) -> dict:
         "limitations": [
             "ET0 is atmospheric reference demand, not crop ET or soil moisture.",
             "Forecast ET0 remains forecast evidence and is not a field measurement.",
+        ],
+    }
+
+
+def _assess_historical_weather(
+    historical_weather: dict | None,
+    assessment_date: date,
+    farm_timezone_name: str,
+    farm_latitude: float | None,
+    farm_longitude: float | None,
+) -> dict:
+    if historical_weather is None:
+        return {
+            "available": False,
+            "role": "HISTORICAL_DAILY_WEATHER_REANALYSIS",
+            "status": "UNAVAILABLE",
+            "reason": "HISTORICAL_WEATHER_EVIDENCE_MISSING",
+        }
+
+    source_id, evidence_class = _source(historical_weather, "historical_weather")
+    if source_id != "open_meteo_era5_seamless_reanalysis":
+        raise FarmEvidenceAssessmentError("Unexpected historical weather source.")
+    if evidence_class != "MODEL_ESTIMATE":
+        raise FarmEvidenceAssessmentError(
+            "Historical ERA5-Seamless evidence must remain MODEL_ESTIMATE."
+        )
+    if historical_weather.get("data_kind") != "REANALYSIS_NOT_FIELD_OBSERVATION":
+        raise FarmEvidenceAssessmentError("Historical weather data kind is invalid.")
+    if historical_weather.get("raw_precipitation_is_effective_rainfall") is not False:
+        raise FarmEvidenceAssessmentError(
+            "Raw historical precipitation cannot be relabelled effective rainfall."
+        )
+    if historical_weather.get("operational_recommendation_allowed") is not False:
+        raise FarmEvidenceAssessmentError(
+            "Historical reanalysis cannot authorize operational recommendations."
+        )
+
+    start_date = _iso_date(
+        historical_weather.get("start_date"), "historical_weather.start_date"
+    )
+    end_date = _iso_date(
+        historical_weather.get("end_date"), "historical_weather.end_date"
+    )
+    interval_days = (end_date - start_date).days + 1
+    if start_date > end_date or not 1 <= interval_days <= 366:
+        raise FarmEvidenceAssessmentError(
+            "Historical weather date window must contain 1 to 366 ordered days."
+        )
+    if end_date > assessment_date:
+        raise FarmEvidenceAssessmentError(
+            "Historical weather cannot include dates after assessment_date."
+        )
+    if historical_weather.get("recency_status") != "PAST_EXPECTED_PUBLICATION_DELAY":
+        raise FarmEvidenceAssessmentError(
+            "Historical weather is not confirmed beyond the provider publication delay."
+        )
+
+    timezone_name = _text(historical_weather.get("timezone"), "historical_weather.timezone")
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise FarmEvidenceAssessmentError(
+            "historical_weather.timezone must be a valid IANA timezone."
+        ) from exc
+    timezone_match = timezone_name == farm_timezone_name
+
+    requested_latitude = _number(
+        historical_weather.get("requested_latitude"),
+        "historical_weather.requested_latitude",
+        -90,
+        90,
+    )
+    requested_longitude = _number(
+        historical_weather.get("requested_longitude"),
+        "historical_weather.requested_longitude",
+        -180,
+        180,
+    )
+    if farm_latitude is None or farm_longitude is None:
+        raise FarmEvidenceAssessmentError(
+            "Farm coordinates are required to assess historical weather provenance."
+        )
+    coordinates_match = (
+        abs(requested_latitude - farm_latitude) <= 1e-6
+        and abs(requested_longitude - farm_longitude) <= 1e-6
+    )
+    if not coordinates_match:
+        raise FarmEvidenceAssessmentError(
+            "Historical weather coordinates do not match the assessed farm."
+        )
+
+    units = historical_weather.get("units")
+    if not isinstance(units, dict) or (
+        units.get("precipitation_sum") != "mm/day"
+        or units.get("et0_fao_evapotranspiration") != "mm/day"
+    ):
+        raise FarmEvidenceAssessmentError(
+            "Historical precipitation and ET0 must both use mm/day."
+        )
+
+    records = historical_weather.get("records")
+    if not isinstance(records, list) or len(records) != interval_days:
+        raise FarmEvidenceAssessmentError(
+            "Historical weather must preserve one record per requested calendar day."
+        )
+    daily_records = []
+    usable_count = 0
+    complete_count = 0
+    expected_date = start_date
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise FarmEvidenceAssessmentError(
+                f"historical_weather.records[{index}] must be an object."
+            )
+        record_date = _iso_date(
+            record.get("date"), f"historical_weather.records[{index}].date"
+        )
+        if record_date != expected_date:
+            raise FarmEvidenceAssessmentError(
+                "Historical weather dates must be unique, ordered and contiguous."
+            )
+        expected_date += timedelta(days=1)
+        record_status = _text(
+            record.get("record_status"),
+            f"historical_weather.records[{index}].record_status",
+        )
+        if record_status not in {"COMPLETE", "PARTIAL", "MISSING_DATE"}:
+            raise FarmEvidenceAssessmentError(
+                f"historical_weather.records[{index}].record_status is unsupported."
+            )
+        precipitation = record.get("precipitation_sum")
+        et0 = record.get("et0_fao_evapotranspiration")
+        precipitation_value = (
+            None if precipitation is None else _number(
+                precipitation,
+                f"historical_weather.records[{index}].precipitation_sum",
+                0,
+                1000,
+            )
+        )
+        et0_value = (
+            None if et0 is None else _number(
+                et0,
+                f"historical_weather.records[{index}].et0_fao_evapotranspiration",
+                0,
+                25,
+            )
+        )
+        if record_status == "MISSING_DATE" and (
+            precipitation_value is not None or et0_value is not None
+        ):
+            raise FarmEvidenceAssessmentError(
+                "MISSING_DATE records cannot carry precipitation or ET0 values."
+            )
+        if record_status == "COMPLETE":
+            complete_count += 1
+            if precipitation_value is None or et0_value is None:
+                raise FarmEvidenceAssessmentError(
+                    "COMPLETE records must include precipitation and ET0."
+                )
+        day_usable = precipitation_value is not None and et0_value is not None
+        if day_usable and timezone_match:
+            usable_count += 1
+        daily_records.append({
+            "date": record_date.isoformat(),
+            "record_status": record_status,
+            "raw_precipitation_mm_day": precipitation_value,
+            "et0_reference_mm_day": et0_value,
+            "usable_for_daily_water_balance": bool(day_usable and timezone_match),
+            "raw_precipitation_is_effective_rainfall": False,
+        })
+
+    if not timezone_match:
+        status = "QUALITY_CONFLICTED"
+        reason = "FARM_AND_HISTORICAL_PROVIDER_TIMEZONES_DIFFER"
+    elif usable_count == interval_days and complete_count == interval_days:
+        status = "AVAILABLE"
+        reason = None
+    elif usable_count > 0:
+        status = "PARTIAL"
+        reason = "SOME_DAILY_RECORDS_ARE_PARTIAL_OR_MISSING"
+    else:
+        status = "NO_VALID_DAILY_WATER_BALANCE_RECORDS"
+        reason = "NO_DAYS_WITH_BOTH_RAW_PRECIPITATION_AND_ET0"
+
+    return {
+        "available": usable_count > 0 and timezone_match,
+        "role": "HISTORICAL_DAILY_WEATHER_REANALYSIS",
+        "status": status,
+        "reason": reason,
+        "source_id": source_id,
+        "evidence_class": evidence_class,
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "date_window": {
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "day_count": interval_days,
+        },
+        "timezone": timezone_name,
+        "timezone_match": timezone_match,
+        "coordinates_match": coordinates_match,
+        "daily_record_count": interval_days,
+        "daily_complete_record_count": complete_count,
+        "daily_water_balance_usable_record_count": usable_count,
+        "daily_records": daily_records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "et0_fao56_recalculation_is_independent_validation": False,
+        "api_usage_mode": historical_weather.get("api_usage_mode"),
+        "attribution": historical_weather.get("attribution"),
+        "data_license": historical_weather.get("data_license"),
+        "publication_delay_days": historical_weather.get("publication_delay_days"),
+        "provider_billing_call_equivalent_estimate": historical_weather.get(
+            "provider_billing_call_equivalent_estimate"
+        ),
+        "grid_cell": {
+            "latitude": historical_weather.get("grid_cell_latitude"),
+            "longitude": historical_weather.get("grid_cell_longitude"),
+            "elevation_m": historical_weather.get("grid_elevation_m"),
+            "spatial_resolution_note": historical_weather.get("spatial_resolution_note"),
+        },
+        "et0_cross_check_semantics": historical_weather.get(
+            "et0_cross_check_semantics"
+        ),
+        "operational_use_allowed": False,
+        "limitations": [
+            "ERA5-Seamless is gridded reanalysis, not an in-field weather-station observation.",
+            "Raw precipitation is not effective rainfall or infiltrated water.",
+            "ET0 is atmospheric reference demand, not crop ET or root-zone moisture.",
+            "The FAO-56 recalculation from daily aggregated reanalysis inputs is diagnostic, not independent validation.",
+            "This daily series does not initialize or update root-zone depletion without a continuous soil-water balance and operation history.",
         ],
     }
 
@@ -524,6 +754,21 @@ def assess_farm_evidence(payload: dict) -> dict:
         raise FarmEvidenceAssessmentError("operations must be a list.")
 
     weather = _assess_weather(payload.get("weather"), assessment_date)
+    farm_latitude = (
+        None if farm.get("latitude") is None
+        else _number(farm.get("latitude"), "farm.latitude", -90, 90)
+    )
+    farm_longitude = (
+        None if farm.get("longitude") is None
+        else _number(farm.get("longitude"), "farm.longitude", -180, 180)
+    )
+    historical_weather = _assess_historical_weather(
+        payload.get("historical_weather"),
+        assessment_date,
+        timezone_name,
+        farm_latitude,
+        farm_longitude,
+    )
     balance = _assess_water_balance(
         payload.get("water_balance"), assessment_date, operations, farm_timezone
     )
@@ -541,7 +786,7 @@ def assess_farm_evidence(payload: dict) -> dict:
         ) from exc
 
     available = [
-        item for item in (weather, balance, sentinel, wapor, calendar, soil)
+        item for item in (weather, historical_weather, balance, sentinel, wapor, calendar, soil)
         if item.get("available")
     ]
     if balance["status"] == "REPLAY_REQUIRED":
@@ -562,6 +807,7 @@ def assess_farm_evidence(payload: dict) -> dict:
         "available_evidence_count": len(available),
         "evidence": {
             "weather": weather,
+            "historical_weather": historical_weather,
             "root_zone_water_balance": balance,
             "sentinel2": sentinel,
             "wapor": wapor,
@@ -577,6 +823,9 @@ def assess_farm_evidence(payload: dict) -> dict:
             "root_zone_taw_derived_from_soilgrids": False,
             "crop_root_depth_reference_used_as_stage_specific": False,
             "soil_capacity_reference_used_as_current_root_zone_state": False,
+            "historical_reanalysis_used_as_weather_station": False,
+            "historical_raw_precipitation_used_as_effective_rainfall": False,
+            "historical_et0_recalculation_used_as_independent_validation": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
