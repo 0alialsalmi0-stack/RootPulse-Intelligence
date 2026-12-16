@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /** Farmer-facing view of the sourced, historical monthly Hadhramaut calendar. */
 public final class AgriculturalCalendarActivity extends Activity {
@@ -67,7 +68,7 @@ public final class AgriculturalCalendarActivity extends Activity {
         monthSpinner = new Spinner(this);
         monthSpinner.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, MONTHS));
-        int currentMonth = Calendar.getInstance().get(Calendar.MONTH);
+        int currentMonth = Calendar.getInstance(TimeZone.getTimeZone("Asia/Aden")).get(Calendar.MONTH);
         monthSpinner.setSelection(currentMonth);
         page.addView(monthSpinner);
 
