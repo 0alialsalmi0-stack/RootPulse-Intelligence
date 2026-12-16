@@ -65,7 +65,7 @@ public final class PlotBoundaryActivity extends Activity {
     private static final double MAX_TRACK_ACCURACY_M = 20.0;
     private static final double MIN_TRACK_SPACING_M = 2.5;
     private static final double MAX_CENTER_ACCURACY_M = 100.0;
-    private static final long LOCATION_TIMEOUT_MS = 15000L;
+    private static final long LOCATION_TIMEOUT_MS = 30000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<GeoPoint> vertices = new ArrayList<>();
@@ -559,7 +559,7 @@ public final class PlotBoundaryActivity extends Activity {
             try {
                 if (!locationManager.isProviderEnabled(provider)) continue;
                 Location candidate = locationManager.getLastKnownLocation(provider);
-                if (candidate != null && (best == null
+                if (isFreshUsableLocation(candidate) && (best == null
                         || candidate.getTime() > best.getTime()
                         || (candidate.getTime() == best.getTime()
                         && hasLocationAccuracy(candidate)
@@ -621,8 +621,7 @@ public final class PlotBoundaryActivity extends Activity {
                 if (location == null) return;
                 if (walking) {
                     recordTrackPoint(location);
-                } else if (acquiringLocation && hasLocationAccuracy(location)
-                        && location.getAccuracy() <= MAX_CENTER_ACCURACY_M) {
+                } else if (acquiringLocation && isFreshUsableLocation(location)) {
                     acceptCurrentLocation(location);
                 } else if (acquiringLocation) {
                     statusText.setText("دقة الموقع الحالية " + Math.round(location.getAccuracy())
@@ -645,10 +644,21 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private boolean hasLocationAccuracy(Location location) {
-        if (location == null) return false;
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? location.hasAccuracy()
-                : location.getAccuracy() > 0f;
+        return location != null && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? location.hasAccuracy() : location.getAccuracy() > 0f);
+    }
+
+    private boolean isFreshUsableLocation(Location location) {
+        if (!hasLocationAccuracy(location)
+                || !Double.isFinite(location.getLatitude())
+                || !Double.isFinite(location.getLongitude())
+                || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
+                || location.getLongitude() < -180.0 || location.getLongitude() > 180.0
+                || location.getAccuracy() < 0f || location.getAccuracy() > MAX_CENTER_ACCURACY_M) {
+            return false;
+        }
+        long age = System.currentTimeMillis() - location.getTime();
+        return location.getTime() > 0L && age >= 0L && age <= 120000L;
     }
 
     private void acceptCurrentLocation(Location location) {
@@ -912,7 +922,23 @@ public final class PlotBoundaryActivity extends Activity {
                 }
             }
 
-            Toast.makeText(this, "تم حفظ حدود " + name + " محلياً بنجاح.", Toast.LENGTH_LONG).show();
+            boolean createdWeatherAnchor = false;
+            if (farm.getLatitude() == null || farm.getLongitude() == null) {
+                GeoPoint center = PlotGeometry.centroid(checked);
+                FarmProfile locatedFarm = farm.withLocation(
+                        center.getLatitude(), center.getLongitude(),
+                        FarmProfile.LOCATION_BOUNDARY_CENTROID);
+                if (farms.update(locatedFarm) != 1) {
+                    throw new IllegalStateException(
+                            "تم حفظ حدود القطعة، لكن تعذر تحديث موقع المزرعة. أعد فتح المزرعة وحاول تحديث الموقع.");
+                }
+                farm = locatedFarm;
+                createdWeatherAnchor = true;
+            }
+
+            Toast.makeText(this, createdWeatherAnchor
+                    ? "تم حفظ الحدود وتحديد مركز المزرعة من المضلع لربط الطقس."
+                    : "تم حفظ حدود " + name + " محلياً بنجاح.", Toast.LENGTH_LONG).show();
             setResult(RESULT_OK);
             finish();
         } catch (Exception error) {
