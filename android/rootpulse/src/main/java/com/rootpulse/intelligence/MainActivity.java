@@ -297,6 +297,15 @@ public final class MainActivity extends Activity {
             loadFarmWeather(farm, weatherResult, weatherButton);
         }
         layout.addView(weatherButton);
+        Button calendarButton = new Button(this);
+        calendarButton.setText("التقويم الزراعي الموسمي");
+        calendarButton.setOnClickListener(v -> {
+            Intent calendarIntent = new Intent(this, AgriculturalCalendarActivity.class);
+            calendarIntent.putExtra(AgriculturalCalendarActivity.EXTRA_CROP_CODE,
+                    farm.getCropCode());
+            startActivity(calendarIntent);
+        });
+        layout.addView(calendarButton);
         Button manageButton = new Button(this);
         manageButton.setText("إدارة المزرعة");
         manageButton.setOnClickListener(v ->
