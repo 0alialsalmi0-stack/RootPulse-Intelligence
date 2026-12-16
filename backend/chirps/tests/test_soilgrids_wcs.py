@@ -65,7 +65,7 @@ def test_point_sample_converts_soilgrids_mapped_units_to_m3_m3(monkeypatch):
         "transform_geom",
         lambda src, dst, geometry, precision=3: {
             "type": "Point",
-            "coordinates": [125.0, 125.0],
+            "coordinates": [125.0, 375.0],
         },
     )
     result = soil._sample_coverage(
