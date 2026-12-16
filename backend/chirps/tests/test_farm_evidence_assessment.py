@@ -54,6 +54,41 @@ def valid_bundle():
     }
 
 
+def valid_historical_weather():
+    from datetime import date, timedelta
+
+    start = date(2026, 12, 1)
+    records = []
+    for offset in range(3):
+        day = start + timedelta(days=offset)
+        records.append({
+            "date": day.isoformat(),
+            "record_status": "COMPLETE",
+            "precipitation_sum": 2.5 + offset,
+            "et0_fao_evapotranspiration": 4.0 + offset * 0.1,
+        })
+    return {
+        "source_id": "open_meteo_era5_seamless_reanalysis",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.2,
+        "timezone": "Asia/Aden",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-03",
+        "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
+        "units": {
+            "precipitation_sum": "mm/day",
+            "et0_fao_evapotranspiration": "mm/day",
+        },
+        "records": records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+        "provider_usage_mode": "NON_COMMERCIAL",
+        "provider_billing_call_equivalent_estimate": 0.25,
+    }
+
+
 def valid_soilgrids():
     depths = (
         "0-5cm", "5-15cm", "15-30cm",
@@ -286,4 +321,94 @@ def test_soilgrids_cannot_be_promoted_to_measured_or_operational_evidence():
     soil["evidence_class"] = "MODEL_ESTIMATE"
     soil["operational_recommendation_allowed"] = True
     with pytest.raises(FarmEvidenceAssessmentError, match="cannot authorize"):
+        assess_farm_evidence(payload)
+
+def test_historical_weather_assessment_preserves_daily_reanalysis_without_effective_rainfall_promotion():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    payload["historical_weather"] = valid_historical_weather()
+
+    result = assess_farm_evidence(payload)
+    history = result["evidence"]["historical_weather"]
+
+    assert result["available_evidence_count"] == 6
+    assert history["available"] is True
+    assert history["status"] == "AVAILABLE"
+    assert history["daily_record_count"] == 3
+    assert history["daily_water_balance_usable_record_count"] == 3
+    assert history["daily_records"][0]["raw_precipitation_mm_day"] == 2.5
+    assert history["daily_records"][0]["et0_reference_mm_day"] == 4.0
+    assert history["daily_records"][0]["raw_precipitation_is_effective_rainfall"] is False
+    assert history["operational_use_allowed"] is False
+    assert result["cross_source_policy"]["historical_reanalysis_used_as_weather_station"] is False
+    assert result["cross_source_policy"]["historical_raw_precipitation_used_as_effective_rainfall"] is False
+
+
+def test_partial_historical_weather_days_remain_partial_and_are_not_filled():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["records"][1]["record_status"] = "PARTIAL"
+    history["records"][1]["precipitation_sum"] = None
+    payload["historical_weather"] = history
+
+    assessed = assess_farm_evidence(payload)["evidence"]["historical_weather"]
+
+    assert assessed["status"] == "PARTIAL"
+    assert assessed["daily_water_balance_usable_record_count"] == 2
+    assert assessed["daily_records"][1]["raw_precipitation_mm_day"] is None
+    assert assessed["daily_records"][1]["usable_for_daily_water_balance"] is False
+
+
+def test_historical_weather_timezone_mismatch_is_not_usable():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["timezone"] = "UTC"
+    payload["historical_weather"] = history
+
+    assessed = assess_farm_evidence(payload)["evidence"]["historical_weather"]
+
+    assert assessed["status"] == "QUALITY_CONFLICTED"
+    assert assessed["available"] is False
+    assert assessed["timezone_match"] is False
+    assert assessed["daily_water_balance_usable_record_count"] == 0
+
+
+def test_historical_weather_rejects_date_gaps_duplicate_dates_and_coordinate_mismatch():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["records"][1]["date"] = history["records"][0]["date"]
+    payload["historical_weather"] = history
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="unique, ordered and contiguous"):
+        assess_farm_evidence(payload)
+
+    history = valid_historical_weather()
+    history["requested_longitude"] = 48.3
+    payload["historical_weather"] = history
+    with pytest.raises(FarmEvidenceAssessmentError, match="do not match"):
+        assess_farm_evidence(payload)
+
+
+def test_historical_weather_cannot_be_promoted_to_effective_rainfall_or_field_measurement():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    history = valid_historical_weather()
+    history["raw_precipitation_is_effective_rainfall"] = True
+    payload["historical_weather"] = history
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="cannot be relabelled"):
+        assess_farm_evidence(payload)
+
+    history["raw_precipitation_is_effective_rainfall"] = False
+    history["evidence_class"] = "MEASURED"
+    payload["historical_weather"] = history
+    with pytest.raises(FarmEvidenceAssessmentError, match="MODEL_ESTIMATE"):
         assess_farm_evidence(payload)
