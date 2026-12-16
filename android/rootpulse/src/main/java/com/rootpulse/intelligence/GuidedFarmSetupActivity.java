@@ -656,9 +656,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         String[] providers = fine
-                ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER,
-                    LocationManager.PASSIVE_PROVIDER}
-                : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER};
+                ? new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}
+                : new String[]{LocationManager.NETWORK_PROVIDER};
 
         Location bestLastKnown = null;
         List<String> enabledProviders = new ArrayList<>();
