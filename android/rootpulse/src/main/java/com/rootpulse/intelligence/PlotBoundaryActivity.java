@@ -57,7 +57,7 @@ import org.maplibre.android.plugins.annotation.SymbolManager;
 import org.maplibre.android.plugins.annotation.SymbolOptions;
 import org.maplibre.android.utils.ColorUtils;
 
-import org.osmdroid.util.GeoPoint;
+import com.rootpulse.intelligence.geo.GeoPoint;
 
 import java.util.ArrayList;
 import java.util.List;
