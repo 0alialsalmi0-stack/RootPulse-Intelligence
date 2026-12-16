@@ -46,6 +46,19 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_chirps_v3_geometry", fake_fetcher)
 
+    def fake_soilgrids_fetcher(geometry):
+        return {
+            "source_id": "isric_soilgrids_v2_wcs_water_retention",
+            "geometry_type": geometry["type"],
+            "successful_coverage_count": 36,
+            "expected_coverage_count": 36,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(
+        ingestion, "fetch_soilgrids_water_retention", fake_soilgrids_fetcher
+    )
+
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
     records = []
@@ -366,3 +379,74 @@ def test_chirps_rejects_negative_or_non_finite_rainfall_values():
 
     with pytest.raises(ingestion.ChirpsV3RemoteError, match="valid range"):
         ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
+
+def test_soilgrids_uses_saved_farm_point_when_plot_polygon_is_missing():
+    calls = []
+
+    def fetcher(geometry):
+        calls.append(geometry)
+        return {
+            "successful_coverage_count": 36,
+            "expected_coverage_count": 36,
+            "geometry_type": geometry["type"],
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert calls == [{"type": "Point", "coordinates": [48.2, 15.5]}]
+    assert result["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert result["sources"]["soilgrids"]["evidence_class"] == "MODEL_ESTIMATE"
+    assert result["sources"]["soilgrids"]["operational_recommendation_allowed"] is False
+
+
+def test_soilgrids_uses_existing_plot_polygon_and_preserves_partial_coverage():
+    geometry = polygon()
+    calls = []
+
+    def fetcher(request_geometry):
+        calls.append(request_geometry)
+        return {
+            "successful_coverage_count": 27,
+            "expected_coverage_count": 36,
+            "geometry_type": request_geometry["type"],
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(geometry),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=lambda request_geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert calls == [geometry]
+    assert result["sources"]["soilgrids"]["status"] == "PARTIAL"
+
+
+def test_soilgrids_outage_does_not_block_other_evidence_sources():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=lambda *args: (_ for _ in ()).throw(RuntimeError("WCS unavailable")),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["soilgrids"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
