@@ -33,6 +33,7 @@ public class AgriculturalCalendarCatalogTest {
         assertEquals(Arrays.asList("HARVEST"), wheat.getActivitiesForMonth(2));
         assertEquals(Arrays.asList("LAND_PREPARATION"), wheat.getActivitiesForMonth(9));
         assertEquals(Arrays.asList("PLANTING"), wheat.getActivitiesForMonth(10));
+        assertEquals("FAO_FSIS_HADHRAMAUT_2018", wheat.getSourceId());
 
         AgriculturalCalendarCatalog.CropSeason tomato =
                 catalog.findCropSeason("TOMATO_AUTUMN");
