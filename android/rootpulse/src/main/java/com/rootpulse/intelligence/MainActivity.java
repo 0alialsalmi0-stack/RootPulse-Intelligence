@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -266,9 +268,11 @@ public final class MainActivity extends Activity {
         weatherHeading.setOrientation(LinearLayout.HORIZONTAL);
         weatherHeading.setGravity(Gravity.CENTER_VERTICAL);
         weatherHeading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        TextView weatherIcon = text("🌤️", 27, COLOR_TEXT, true);
-        weatherIcon.setPadding(0, 0, dp(8), 0);
-        weatherHeading.addView(weatherIcon);
+        WeatherIconView weatherIcon = new WeatherIconView(this);
+        LinearLayout.LayoutParams weatherIconParams =
+                new LinearLayout.LayoutParams(dp(42), dp(42));
+        weatherIconParams.setMargins(0, 0, dp(8), 0);
+        weatherHeading.addView(weatherIcon, weatherIconParams);
         weatherHeading.addView(text("الطقس المحلي للمزرعة", 16, COLOR_PRIMARY, true));
         layout.addView(weatherHeading);
 
@@ -297,6 +301,50 @@ public final class MainActivity extends Activity {
                 showFarmActions(farm, weatherResult, weatherButton));
         layout.addView(manageButton);
         return layout;
+    }
+
+    /**
+     * Draws the farm weather glyph with Canvas so it does not depend on the
+     * device's emoji font or colour-emoji support.
+     */
+    private final class WeatherIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        WeatherIconView(Context context) {
+            super(context);
+            setContentDescription("أيقونة الطقس المحلي للمزرعة");
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float scale = getResources().getDisplayMetrics().density;
+            canvas.save();
+            canvas.scale(scale, scale);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.2f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(Color.rgb(226, 157, 39));
+            float sunX = 15f, sunY = 15f;
+            canvas.drawCircle(sunX, sunY, 6f, paint);
+            for (int angle = 0; angle < 360; angle += 45) {
+                double radians = Math.toRadians(angle);
+                canvas.drawLine(
+                        sunX + (float) Math.cos(radians) * 9f,
+                        sunY + (float) Math.sin(radians) * 9f,
+                        sunX + (float) Math.cos(radians) * 12f,
+                        sunY + (float) Math.sin(radians) * 12f,
+                        paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.rgb(105, 139, 157));
+            canvas.drawCircle(23f, 27f, 7f, paint);
+            canvas.drawCircle(31f, 24f, 9f, paint);
+            canvas.drawCircle(38f, 28f, 6f, paint);
+            canvas.drawRoundRect(19f, 27f, 42f, 34f, 4f, 4f, paint);
+            canvas.restore();
+        }
     }
 
     private LinearLayout summaryTile(String emoji, String label, String value) {
