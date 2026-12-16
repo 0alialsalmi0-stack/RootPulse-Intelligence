@@ -158,3 +158,26 @@ def test_rejects_non_finite_or_reversed_crop_root_depth_reference(monkeypatch):
     )
     with pytest.raises(CropSoilCapacityError, match="reversed"):
         build_crop_soil_capacity_reference("MAIZE_GRAIN", assessed_soilgrids())
+
+def test_lower_bound_also_refuses_root_depth_beyond_available_soil_profile(monkeypatch):
+    import crop_soil_capacity as capacity
+
+    monkeypatch.setattr(
+        capacity,
+        "_crop_reference",
+        lambda crop_code: {
+            "code": crop_code,
+            "root_depth_m": {"min": 2.5, "max": 3.0},
+            "sources": ["FAO56_REV1_2025"],
+        },
+    )
+    result = build_crop_soil_capacity_reference(
+        "DEEP_ROOTED_TEST_CROP",
+        assessed_soilgrids(),
+    )
+
+    assert result["status"] == "REFERENCE_ENVELOPE_UNAVAILABLE"
+    assert result["outer_sensitivity_envelope"]["lower_taw_mm"] is None
+    assert result["outer_sensitivity_envelope"]["lower_bound"]["reason"] == (
+        "ROOT_DEPTH_EXCEEDS_SOILGRIDS_PROFILE"
+    )
