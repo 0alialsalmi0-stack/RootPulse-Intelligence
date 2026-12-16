@@ -18,6 +18,8 @@ public final class FarmProfile {
     public static final String LOCATION_MANUAL = "MANUAL";
     public static final String LOCATION_GPS = "GPS";
     public static final String LOCATION_DEVICE = "DEVICE";
+    /** Weather anchor derived from the centroid of a farmer-confirmed plot polygon. */
+    public static final String LOCATION_BOUNDARY_CENTROID = "BOUNDARY_CENTROID";
 
     private final String farmId;
     private final String name;
@@ -127,7 +129,8 @@ public final class FarmProfile {
             }
         } else if (!LOCATION_MANUAL.equals(cleanLocationSource)
                 && !LOCATION_GPS.equals(cleanLocationSource)
-                && !LOCATION_DEVICE.equals(cleanLocationSource)) {
+                && !LOCATION_DEVICE.equals(cleanLocationSource)
+                && !LOCATION_BOUNDARY_CENTROID.equals(cleanLocationSource)) {
             throw new IllegalArgumentException(
                     "Coordinates require MANUAL, GPS, or DEVICE location provenance."
             );
@@ -322,6 +325,20 @@ public final class FarmProfile {
 
     private static boolean finite(double value) {
         return !Double.isNaN(value) && !Double.isInfinite(value);
+    }
+
+    /**
+     * Returns a copy with a new geographic anchor while preserving all farm metadata.
+     * This is used when the farmer saves the first verified parcel boundary.
+     */
+    public FarmProfile withLocation(Double newLatitude, Double newLongitude, String source) {
+        return new FarmProfile(
+                farmId, name, newLatitude, newLongitude, areaHectares, cropCode,
+                cultivar, plantingDateIso, soilType, fieldCapacity, wiltingPoint,
+                soilParameterSource, soilParameterQuality, irrigationMethod,
+                waterSource, flowRateM3PerHour, applicationEfficiency, source,
+                createdAtEpochMillis
+        );
     }
 
     public String getFarmId() { return farmId; }
