@@ -332,3 +332,37 @@ def test_chirps_temporal_coverage_guard_prevents_invalid_remote_requests():
 
     assert result["sources"]["chirps_v3"]["status"] == "OUTSIDE_TEMPORAL_COVERAGE"
     assert calls == []
+
+def test_chirps_rejects_incomplete_or_reordered_daily_series():
+    start_date = date(2026, 9, 18)
+    end_date = date(2026, 10, 18)
+    payload = make_chirps_payload(start_date, end_date, "rnl")
+    payload["records"].pop(4)
+    payload["record_count"] = len(payload["records"])
+
+    with pytest.raises(ingestion.ChirpsV3RemoteError, match="missing, duplicated"):
+        ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
+
+
+def test_chirps_rejects_unexpected_product_and_invalid_pixel_support():
+    start_date = date(2026, 9, 18)
+    end_date = date(2026, 10, 18)
+    payload = make_chirps_payload(start_date, end_date, "sat")
+
+    with pytest.raises(ingestion.ChirpsV3RemoteError, match="version or daily product"):
+        ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
+
+    payload = make_chirps_payload(start_date, end_date, "rnl")
+    payload["records"][0]["valid_pixel_count"] = 2
+    with pytest.raises(ingestion.ChirpsV3RemoteError, match="pixel support"):
+        ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
+
+
+def test_chirps_rejects_negative_or_non_finite_rainfall_values():
+    start_date = date(2026, 9, 18)
+    end_date = date(2026, 10, 18)
+    payload = make_chirps_payload(start_date, end_date, "rnl")
+    payload["records"][0]["precipitation_mean_mm"] = -0.1
+
+    with pytest.raises(ingestion.ChirpsV3RemoteError, match="valid range"):
+        ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
