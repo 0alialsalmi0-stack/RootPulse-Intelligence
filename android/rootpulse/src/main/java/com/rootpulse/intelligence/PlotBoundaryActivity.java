@@ -622,7 +622,6 @@ public final class PlotBoundaryActivity extends Activity {
                     .setMessage("لتوسيط الخريطة تلقائياً، فعّل خدمة الموقع في الهاتف. يمكنك الاستمرار يدوياً دونها.")
                     .setPositiveButton("فتح إعدادات الموقع", (d, w) ->
                             resumeLocationAfterSettings = true;
-                            resumeWalkAfterSettings = true;
                             startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
                     .setNegativeButton("رسم يدوي", null)
                     .show();
@@ -773,8 +772,10 @@ public final class PlotBoundaryActivity extends Activity {
             statusText.setText("خدمة GPS مغلقة. فعّلها ثم أعد بدء تسجيل المسار.");
             new AlertDialog.Builder(this)
                     .setMessage("يحتاج تسجيل حدود القطعة بالمشي إلى تشغيل GPS.")
-                    .setPositiveButton("فتح إعدادات الموقع", (d, w) ->
-                            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                    .setPositiveButton("فتح إعدادات الموقع", (d, w) -> {
+                            resumeWalkAfterSettings = true;
+                            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                    })
                     .setNegativeButton("إلغاء", null)
                     .show();
             return;
