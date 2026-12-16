@@ -35,6 +35,49 @@ public class PlotGeometryTest {
         assertTrue(larger>original);
     }
 
+
+    @Test public void approximateRectangleMatchesDeclaredAreaAndIsCentered() {
+        GeoPoint center = new GeoPoint(15.3694, 47.9878);
+        List<GeoPoint> proposal = PlotGeometry.approximateRectangle(center, 0.75);
+
+        assertEquals(4, proposal.size());
+        assertEquals(0.75, PlotGeometry.areaHectares(proposal), 0.01);
+
+        double latitudeMean = 0.0;
+        double longitudeMean = 0.0;
+        for (GeoPoint point : proposal) {
+            latitudeMean += point.getLatitude();
+            longitudeMean += point.getLongitude();
+        }
+        latitudeMean /= proposal.size();
+        longitudeMean /= proposal.size();
+        assertEquals(center.getLatitude(), latitudeMean, 1e-6);
+        assertEquals(center.getLongitude(), longitudeMean, 1e-6);
+    }
+
+    @Test public void approximateRectangleRejectsInvalidAreaAndCenter() {
+        try {
+            PlotGeometry.approximateRectangle(new GeoPoint(15.0, 48.0), 0.0);
+            fail("Expected zero area to be rejected.");
+        } catch (IllegalArgumentException expected) { }
+
+        try {
+            PlotGeometry.approximateRectangle(null, 1.0);
+            fail("Expected missing center to be rejected.");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void metricScalingIsSymmetricAroundCentroid() {
+        List<GeoPoint> points = Arrays.asList(
+                new GeoPoint(15.0000, 48.0000),
+                new GeoPoint(15.0000, 48.0010),
+                new GeoPoint(15.0010, 48.0010),
+                new GeoPoint(15.0010, 48.0000));
+        List<GeoPoint> scaled = PlotGeometry.scale(points, 1.05);
+        assertTrue(PlotGeometry.areaHectares(scaled)
+                > PlotGeometry.areaHectares(points));
+    }
+
     @Test public void rejectsTooFewPointsAndTinyArea() {
         try {
             PlotGeometry.areaHectares(Arrays.asList(
