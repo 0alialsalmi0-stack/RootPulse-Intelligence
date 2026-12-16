@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
 }
