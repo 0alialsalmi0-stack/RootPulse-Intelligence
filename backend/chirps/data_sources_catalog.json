@@ -52,15 +52,20 @@
         "ET0"
       ],
       "coverage": "Global",
-      "spatial_resolution": "Variable and product dependent; coarse relative to individual farms",
-      "temporal_resolution": "Hourly and daily historical series",
-      "access": "Public API; no key for eligible non-commercial use",
+      "spatial_resolution": "ERA5-Seamless combines ERA5 and ERA5-Land grids; no single spatial resolution applies to all variables",
+      "temporal_resolution": "Daily; rolling 90-day collection window; five-day conservative publication lag",
+      "access": "Open-Meteo Archive API; no key for eligible non-commercial use; historical access mode and terms are enforced by open_meteo_access.py",
       "license_or_terms": "Data CC BY 4.0; API service terms apply",
-      "status": "implemented_separate_provider",
+      "status": "implemented_backend",
       "role": "Historical climate context, forecast back-testing and weather comparison",
       "limitations": [
         "Reanalysis is a model/data-assimilation product, not a local station record",
-        "Do not silently replace forecast or CHIRPS rainfall with reanalysis"
+        "Daily raw precipitation is not effective rainfall and must not be used as infiltrated water without a separate bounded rainfall-loss model",
+        "Provider ET0 is reference evapotranspiration, not crop ET or soil moisture",
+        "FAO-56 recalculation from daily aggregated reanalysis inputs is a diagnostic comparison, not independent validation",
+        "ERA5-Seamless combines ERA5 and ERA5-Land; preserve returned grid coordinates and do not claim a single spatial resolution",
+        "The collector ends the requested window at least five UTC days before collection to respect the publication delay",
+        "Historical usage mode and provider billing-equivalent estimate must be preserved; commercial access may require a paid usage mode"
       ],
       "url": "https://open-meteo.com/"
     },
