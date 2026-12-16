@@ -120,6 +120,7 @@ public final class PlotBoundaryActivity extends Activity {
         Configuration.getInstance().setUserAgentValue(getPackageName() + "/" + BuildConfig.VERSION_NAME);
 
         setContentView(buildUi());
+        installMapTapOverlay();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
         }
