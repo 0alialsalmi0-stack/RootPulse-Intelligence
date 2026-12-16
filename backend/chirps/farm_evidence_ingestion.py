@@ -130,9 +130,15 @@ def collect_farm_evidence(
                 timezone_source = "OPEN_METEO"
             except (ZoneInfoNotFoundError, ValueError):
                 pass
+        freshness = weather.get("freshness")
+        weather_status = (
+            "AVAILABLE" if freshness == "FRESH"
+            else "STALE" if freshness == "STALE"
+            else "QUALITY_UNKNOWN"
+        )
         sources["weather"] = {
             "provider": "Open-Meteo",
-            "status": "AVAILABLE" if weather.get("freshness") == "FRESH" else "STALE",
+            "status": weather_status,
             "evidence": weather,
             "raw_precipitation_is_effective_rainfall": False,
         }
@@ -225,14 +231,15 @@ def collect_farm_evidence(
         wapor = wapor_client_factory()
         mapsets = wapor.list_mapsets()
         configured_mapset = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
-        if not configured_mapset:
+        configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
+        if not configured_mapset or not configured_raster:
             sources["wapor"] = {
                 "provider": "FAO",
                 "dataset": "WaPOR v3",
                 "status": "CATALOGUE_AVAILABLE_SELECTION_REQUIRED",
                 "mapsets": mapsets,
                 "polygon_summary": None,
-                "reason": "NO_EXPLICIT_WAPOR_MAPSET_CONFIGURED",
+                "reason": "EXPLICIT_MAPSET_AND_RASTER_SELECTION_REQUIRED",
             }
         elif geometry is None:
             sources["wapor"] = {
@@ -243,7 +250,9 @@ def collect_farm_evidence(
                 "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
             }
         else:
-            summary = wapor.summarize_polygon(configured_mapset, geometry)
+            summary = wapor.summarize_polygon(
+                configured_mapset, geometry, raster_code=configured_raster
+            )
             sources["wapor"] = {
                 "provider": "FAO",
                 "dataset": "WaPOR v3",
