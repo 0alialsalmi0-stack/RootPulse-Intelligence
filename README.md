@@ -21,7 +21,7 @@ The merged backend includes the initial Sentinel-2 L2A processing path and valid
 
 **Not production-ready:** the backend has not been deployed; authenticated multi-user farm synchronization is not implemented; physical-device acceptance of map/GPS behavior remains open; and irrigation recommendations are not field-validated or authorized for operational use.
 
-The branch `feat/background-weather-refresh` is a separate follow-on task. It adds a six-hour WorkManager refresh schedule and a persistent per-farm forecast snapshot cache. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. Its CI result must be recorded before the branch is considered verified.
+The six-hour WorkManager refresh schedule and persistent per-farm forecast snapshot cache were merged in PR #16. This is forecast-data maintenance only: it does not generate alerts or irrigation instructions. The user confirmed the weather refresh worked on a physical Android device; the final concise summary wording still needs a visual device check.
 
 ## Latest verified status — 2026-12-17
 
