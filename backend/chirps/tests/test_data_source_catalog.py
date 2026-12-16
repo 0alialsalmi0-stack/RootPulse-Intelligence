@@ -40,14 +40,17 @@ def test_wapor_level_one_connector_is_implemented_but_not_field_validated():
     )
 
 
-def test_soilgrids_registry_does_not_hide_paused_rest_api():
+def test_soilgrids_registry_exposes_wcs_integration_and_paused_rest_api():
     source = next(
         item for item in list_data_sources()
         if item["id"] == "soilgrids_v2"
     )
 
-    assert source["status"] == "candidate_api_paused"
-    assert any("REST API" in limitation for limitation in source["limitations"])
+    assert source["status"] == "implemented_backend"
+    assert "volumetric_water_content_at_33_kpa" in source["variables"]
+    assert "volumetric_water_content_at_1500_kpa" in source["variables"]
+    assert "WCS" in source["access"]
+    assert any("REST API v2 is paused" in limitation for limitation in source["limitations"])
 
 
 def test_domain_and_status_filters_are_exact():
