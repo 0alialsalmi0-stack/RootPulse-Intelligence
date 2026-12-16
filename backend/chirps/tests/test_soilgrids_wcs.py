@@ -291,3 +291,19 @@ def test_soilgrids_reports_hydraulic_consistency_without_calculating_taw(monkeyp
     )
     assert "total_available_water_mm" not in result
     assert result["operational_recommendation_allowed"] is False
+
+def test_wcs_collection_stops_after_three_consecutive_provider_failures(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    calls = []
+
+    def failed_fetch(mapfile, coverage_id, *bounds):
+        calls.append(coverage_id)
+        raise soil.SoilGridsWcsError("service unavailable")
+
+    monkeypatch.setattr(soil, "_fetch_coverage_bytes", failed_fetch)
+
+    with pytest.raises(soil.SoilGridsWcsError, match="No SoilGrids water-retention"):
+        soil.fetch_soilgrids_water_retention(POINT)
+
+    assert len(calls) == 3
+    assert all("wv0033" in coverage_id for coverage_id in calls)
