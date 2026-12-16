@@ -54,6 +54,10 @@ from historical_forecast import HistoricalForecastError, fetch_historical_foreca
 from weather_comparison import WeatherComparisonError, compare_weather_products
 
 from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
+from farm_evidence_assessment import (
+    FarmEvidenceAssessmentError,
+    assess_farm_evidence,
+)
 from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
@@ -134,6 +138,21 @@ class WaPORPolygonSummaryRequest(BaseModel):
     mapset_code: str = Field(pattern=r"^L[12]-[A-Z0-9]+-[A-Z]$")
     raster_code: str | None = Field(default=None, min_length=1, max_length=160)
     geometry: dict[str, Any]
+
+
+class FarmEvidenceAssessmentRequest(BaseModel):
+    """Normalized multi-source evidence for one farm and local assessment date."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm: dict[str, Any]
+    assessment_date: date
+    weather: dict[str, Any] | None = None
+    water_balance: dict[str, Any] | None = None
+    operations: list[dict[str, Any]] = Field(default_factory=list)
+    sentinel2: dict[str, Any] | None = None
+    wapor: dict[str, Any] | None = None
+    calendar: dict[str, Any] | None = None
 
 
 def authenticate(
@@ -346,6 +365,35 @@ async def get_data_source_catalog(
             "automatic_cross_provider_substitution": False,
             "operational_recommendations_require_quality_gates": True,
         },
+    }
+
+
+@app.post(
+    "/v1/agronomy/farm-evidence/assess",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_farm_evidence_endpoint(
+    payload: FarmEvidenceAssessmentRequest,
+    request: Request,
+):
+    """Assess normalized multi-source evidence for one farm without issuing an irrigation order."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_farm_evidence(payload.model_dump(mode="json"))
+    except FarmEvidenceAssessmentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_farm_evidence_assessment",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "operational_recommendation_allowed": False,
     }
 
 
