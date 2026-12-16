@@ -271,20 +271,24 @@
         "silt",
         "clay",
         "cation_exchange_capacity",
-        "total_nitrogen"
+        "total_nitrogen",
+        "volumetric_water_content_at_33_kpa",
+        "volumetric_water_content_at_1500_kpa"
       ],
       "coverage": "Global",
-      "spatial_resolution": "250 m",
-      "temporal_resolution": "Static modelled maps; six standard depth intervals",
-      "access": "WCS/WebDAV global rasters; REST API v2 currently paused and should not be used as a dependable production dependency",
-      "license_or_terms": "CC BY 4.0",
-      "status": "candidate_api_paused",
-      "role": "Initial soil texture and chemical-property prior with prediction uncertainty",
+      "spatial_resolution": "Read from returned WCS GeoTIFF; water-retention layers may differ from 250 m texture layers",
+      "temporal_resolution": "Static model predictions; six standard depth intervals; Q0.05, Q0.5 and Q0.95 quantiles",
+      "access": "OGC WCS 2.0.1 and WebDAV; backend uses WCS. SoilGrids REST API v2 is paused and is not used.",
+      "license_or_terms": "CC BY 4.0; ISRIC attribution required",
+      "status": "implemented_backend",
+      "role": "Depth-specific soil water-retention reference predictions and uncertainty quantiles for initializing a bounded root-zone soil hydraulic context",
       "limitations": [
-        "Predicted map values, not field or laboratory tests",
-        "Use 90% prediction interval and depth-specific layers",
-        "Cannot infer field capacity, wilting point, salinity or infiltration as measured values without suitable source data",
-        "SoilGrids REST API v2 is currently paused; prefer WCS or bulk data access"
+        "Predicted model values, not field or laboratory measurements",
+        "33 kPa water content is a field-capacity reference proxy; 1500 kPa is a permanent-wilting-point reference proxy; actual soil-specific interpretation still requires validation",
+        "Prediction quantiles are marginal distributions and must not be treated as independent joint probability samples",
+        "Water-retention raster spatial resolution is read from each returned GeoTIFF and may differ from the 250 m texture layers",
+        "Static soil maps do not measure current root-zone moisture or replace a dynamic water balance",
+        "REST API v2 is paused; this integration uses the public WCS path"
       ],
       "url": "https://docs.isric.org/globaldata/soilgrids/"
     },
