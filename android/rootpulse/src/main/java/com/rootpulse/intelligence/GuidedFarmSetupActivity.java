@@ -789,6 +789,12 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     static boolean isAcceptableLocation(Location location, long maximumAgeMillis) {
+        return isAcceptableLocation(location, maximumAgeMillis, Build.VERSION.SDK_INT);
+    }
+
+    static boolean isAcceptableLocation(
+            Location location, long maximumAgeMillis, int sdkInt
+    ) {
         if (location == null || !isFinite(location.getLatitude())
                 || !isFinite(location.getLongitude())
                 || location.getLatitude() < -90.0 || location.getLatitude() > 90.0
