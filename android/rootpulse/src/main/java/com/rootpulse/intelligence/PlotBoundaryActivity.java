@@ -664,8 +664,13 @@ public final class PlotBoundaryActivity extends Activity {
         return locationListener;
     }
 
+    private boolean hasLocationAccuracy(Location location) {
+        return location != null && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? location.hasAccuracy() : location.getAccuracy() > 0f);
+    }
+
     private boolean isFreshUsableLocation(Location location) {
-        if (location == null || !location.hasAccuracy()
+        if (!hasLocationAccuracy(location)
                 || Double.isNaN(location.getLatitude()) || Double.isInfinite(location.getLatitude())
                 || Double.isNaN(location.getLongitude()) || Double.isInfinite(location.getLongitude())
                 || location.getLatitude() < -90 || location.getLatitude() > 90
@@ -790,7 +795,7 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void recordTrackPoint(Location location) {
         if (!walking) return;
-        if (!location.hasAccuracy() || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
+        if (!hasLocationAccuracy(location) || location.getAccuracy() > MAX_TRACK_ACCURACY_M) {
             statusText.setText("دقة GPS " + Math.round(location.getAccuracy())
                     + " م؛ ننتظر دقة 20 م أو أفضل قبل اعتماد النقطة.");
             return;
