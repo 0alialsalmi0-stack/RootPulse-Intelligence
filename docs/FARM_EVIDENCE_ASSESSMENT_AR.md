@@ -4,7 +4,7 @@
 
 The first integration layer aligns already-normalized observations to one farm,
 crop and assessment date. It keeps weather, root-zone water balance, Sentinel-2,
-WaPOR and seasonal-calendar evidence separate while exposing a common status
+WaPOR, SoilGrids and seasonal-calendar evidence separate while exposing a common status
 and provenance envelope.
 
 ## Important boundaries
@@ -15,9 +15,13 @@ and provenance envelope.
   direct measurements of soil water content.
 - WaPOR relative soil moisture is a remote-sensing/model estimate and is not
   direct volumetric root-zone water content.
+- SoilGrids wv0033 (33 kPa) and wv1500 (1500 kPa) remain static model predictions
+  with separate depth/quantile layers; they are not field or laboratory
+  measurements and do not alone establish a root-zone TAW or depletion state.
 - A monthly crop calendar is seasonal context, not a daily farm operation.
 - No provider values are averaged. No satellite index is converted into
-  field capacity, wilting point or root-zone depletion.
+  field capacity, wilting point or root-zone depletion. SoilGrids retention
+  quantiles are kept separate and are not treated as joint probability samples.
 - If a farm operation occurred after the stored water-balance state, the state
   is marked for replay. A recommendation must not use that stale state.
 - This module always sets
@@ -27,8 +31,8 @@ and provenance envelope.
 ## Input contract
 
 The normalized payload has `farm`, `assessment_date`, and optional
-`weather`, `water_balance`, `operations`, `sentinel2`, `wapor`, and
-`calendar` sections. Each source carries a source identifier and evidence
+`weather`, `water_balance`, `operations`, `sentinel2`, `wapor`, `calendar`,
+and `soilgrids` sections. Each source carries a source identifier and evidence
 classification. Timestamps must be timezone-aware ISO-8601 strings.
 
 ## Status interpretation
