@@ -9,6 +9,8 @@ def assessment_payload():
             "farm_id": "farm-api-01",
             "crop_code": "TOMATO",
             "timezone": "Asia/Aden",
+            "latitude": 15.5,
+            "longitude": 48.2,
         },
         "assessment_date": "2026-12-17",
         "weather": {
@@ -52,6 +54,41 @@ def assessment_payload():
             "date_precision": "MONTH",
             "evidence_class": "HISTORICAL_REFERENCE",
         },
+    }
+
+
+def historical_weather_payload():
+    records = [
+        {
+            "date": "2026-12-01",
+            "record_status": "COMPLETE",
+            "precipitation_sum": 2.5,
+            "et0_fao_evapotranspiration": 4.0,
+        },
+        {
+            "date": "2026-12-02",
+            "record_status": "COMPLETE",
+            "precipitation_sum": 1.5,
+            "et0_fao_evapotranspiration": 4.2,
+        },
+    ]
+    return {
+        "source_id": "open_meteo_era5_seamless_reanalysis",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.2,
+        "timezone": "Asia/Aden",
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-02",
+        "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
+        "units": {
+            "precipitation_sum": "mm/day",
+            "et0_fao_evapotranspiration": "mm/day",
+        },
+        "records": records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
     }
 
 
@@ -174,3 +211,21 @@ def test_farm_evidence_assessment_endpoint_accepts_soilgrids_without_operational
     assert body["evidence"]["soil_capacity_reference"]["status"] == "REFERENCE_ENVELOPE_AVAILABLE"
     assert body["evidence"]["soil_capacity_reference"]["operational_use_allowed"] is False
     assert body["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False
+
+def test_farm_evidence_assessment_endpoint_accepts_historical_daily_weather(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    payload["historical_weather"] = historical_weather_payload()
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    history = body["evidence"]["historical_weather"]
+    assert history["available"] is True
+    assert history["daily_water_balance_usable_record_count"] == 2
+    assert history["raw_precipitation_is_effective_rainfall"] is False
+    assert body["cross_source_policy"]["historical_reanalysis_used_as_weather_station"] is False
