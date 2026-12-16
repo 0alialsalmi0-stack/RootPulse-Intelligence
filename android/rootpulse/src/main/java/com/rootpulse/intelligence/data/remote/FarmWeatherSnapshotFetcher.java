@@ -27,15 +27,17 @@ public final class FarmWeatherSnapshotFetcher {
                 new OpenMeteoForecastClient().fetchForecast(
                         farm.getLatitude(), farm.getLongitude());
 
+        long validationNowMillis = Math.max(
+                nowMillis, Math.max(response.getRetrievedAtMillis(), System.currentTimeMillis()));
         TimeZone timezone = TimeZone.getTimeZone(response.getTimezone());
         Calendar calendar = Calendar.getInstance(timezone);
-        calendar.setTimeInMillis(nowMillis);
+        calendar.setTimeInMillis(validationNowMillis);
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
         dateFormat.setTimeZone(timezone);
         String targetDate = dateFormat.format(calendar.getTime());
 
         OpenMeteoEt0Adapter.DailyWeatherEvidence evidence =
-                OpenMeteoEt0Adapter.select(response, targetDate, nowMillis);
+                OpenMeteoEt0Adapter.select(response, targetDate, validationNowMillis);
 
         OpenMeteoForecastClient.DailyForecast selected = null;
         for (OpenMeteoForecastClient.DailyForecast daily : response.getDailyForecasts()) {
