@@ -247,3 +247,47 @@ def test_invalid_quantile_order_is_blocked_not_repaired(monkeypatch):
         for key in soil.PREDICTION_QUANTILES
     )
     assert result["properties"]["wv1500"]["depth_intervals"]["0-5cm"]["status"] == "AVAILABLE"
+
+def test_projected_subset_bbox_uses_custom_homolosine_projection_and_padding(monkeypatch):
+    observed = {}
+
+    def fake_transform(src, dst, geometry, precision=3):
+        observed["src"] = src
+        observed["dst"] = dst
+        return {"type": "Point", "coordinates": [1000.0, 2000.0]}
+
+    monkeypatch.setattr(soil, "transform_geom", fake_transform)
+    bounds = soil._coverage_bbox_projected(POINT, "Point")
+
+    assert observed["src"] == "EPSG:4326"
+    assert observed["dst"] == soil.SOILGRIDS_PROJECTED_CRS
+    assert bounds == (-500.0, 500.0, 2500.0, 3500.0)
+
+
+def test_soilgrids_reports_hydraulic_consistency_without_calculating_taw(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+
+    def fake_fetch(mapfile, coverage_id, *bounds):
+        return coverage_id.encode("ascii")
+
+    def fake_sample(content, geometry, geometry_type):
+        coverage_id = content.decode("ascii")
+        if "wv0033" in coverage_id:
+            value = 0.30 if "Q0.5" in coverage_id else (
+                0.20 if "Q0.05" in coverage_id else 0.40
+            )
+        else:
+            value = 0.15 if "Q0.5" in coverage_id else (
+                0.10 if "Q0.05" in coverage_id else 0.20
+            )
+        return {"status": "AVAILABLE", "value_m3_m3": value}
+
+    monkeypatch.setattr(soil, "_fetch_coverage_bytes", fake_fetch)
+    monkeypatch.setattr(soil, "_sample_coverage", fake_sample)
+    result = soil.fetch_soilgrids_water_retention(POINT)
+
+    assert result["hydraulic_consistency_by_depth"]["0-5cm"]["status"] == (
+        "CONSISTENT_WV0033_ABOVE_WV1500"
+    )
+    assert "total_available_water_mm" not in result
+    assert result["operational_recommendation_allowed"] is False
