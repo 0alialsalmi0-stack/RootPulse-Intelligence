@@ -150,3 +150,31 @@ def test_invalid_farm_context_is_rejected_before_provider_calls(bad_farm):
             date(2026, 12, 17),
             forecast_fetcher=lambda *args, **kwargs: pytest.fail("provider must not be called"),
         )
+
+def test_timezone_is_resolved_from_weather_before_satellite_date_window(monkeypatch):
+    geometry = polygon()
+    monkeypatch.delenv("ROOTPULSE_WAPOR_MAPSET_CODE", raising=False)
+    observed_window = {}
+
+    def stac_searcher(geometry_arg, start, end, **kwargs):
+        observed_window["start"] = start
+        observed_window["end"] = end
+        return {"collection": "sentinel-2-l2a", "query": {}, "items": []}
+
+    result = ingestion.collect_farm_evidence(
+        {**farm(geometry), "timezone": None},
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        stac_searcher=stac_searcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["farm_context"]["timezone"] == "Asia/Aden"
+    assert result["farm_context"]["timezone_source"] == "OPEN_METEO"
+    # Asia/Aden is UTC+03:00; local midnight must be converted to the prior UTC day.
+    assert observed_window["end"].startswith("2026-12-17T20:59:59")
+    assert result["sources"]["sentinel2"]["status"] == "NO_SUITABLE_SCENE"
