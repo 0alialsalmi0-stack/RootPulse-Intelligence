@@ -38,7 +38,8 @@ silently substituting missing data or confusing different provider periods.
 
 - Returns farm ID, crop code, assessment date and a status.
 - Reports each evidence source separately, including quality and limitations.
-- Accepts SoilGrids 2.0 water-retention predictions with six depth intervals and Q0.05/Q0.5/Q0.95 quantiles; reports hydraulic consistency without calculating TAW.
+- Accepts SoilGrids 2.0 water-retention predictions with six depth intervals and Q0.05/Q0.5/Q0.95 quantiles; reports hydraulic consistency.
+- Derives a non-operational crop-soil TAW outer sensitivity envelope from marginal SoilGrids quantiles and the FAO crop root-depth reference range; it is not a current root-zone state or statistical confidence interval.
 - Returns HTTP 422 for malformed or contextually invalid input.
 - Always returns `operational_recommendation_allowed=false`.
 
