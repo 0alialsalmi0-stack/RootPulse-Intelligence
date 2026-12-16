@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 EVIDENCE_CLASSES = {
@@ -103,7 +104,7 @@ def _assess_weather(weather: dict | None, assessment_date: date) -> dict:
 
 
 def _assess_water_balance(balance: dict | None, assessment_date: date,
-                          operations: list[dict]) -> dict:
+                          operations: list[dict], farm_timezone: ZoneInfo) -> dict:
     if balance is None:
         return {"available": False, "role": "ROOT_ZONE_WATER_BALANCE",
                 "status": "UNAVAILABLE", "reason": "ROOT_ZONE_STATE_MISSING"}
@@ -133,7 +134,7 @@ def _assess_water_balance(balance: dict | None, assessment_date: date,
             )
         occurred = _iso_datetime(operation.get("occurred_at"),
                                   f"operations[{index}].occurred_at")
-        if occurred.date() > state_date:
+        if occurred.astimezone(farm_timezone).date() > state_date:
             later_operations.append({
                 "type": operation_type,
                 "occurred_at": occurred.isoformat(),
@@ -302,13 +303,18 @@ def assess_farm_evidence(payload: dict) -> dict:
     farm_id = _text(farm.get("farm_id"), "farm.farm_id")
     crop_code = _text(farm.get("crop_code"), "farm.crop_code").upper()
     assessment_date = _iso_date(payload.get("assessment_date"), "assessment_date")
+    timezone_name = _text(farm.get("timezone"), "farm.timezone")
+    try:
+        farm_timezone = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise FarmEvidenceAssessmentError("farm.timezone must be a valid IANA timezone.") from exc
     operations = payload.get("operations", [])
     if not isinstance(operations, list):
         raise FarmEvidenceAssessmentError("operations must be a list.")
 
     weather = _assess_weather(payload.get("weather"), assessment_date)
     balance = _assess_water_balance(
-        payload.get("water_balance"), assessment_date, operations
+        payload.get("water_balance"), assessment_date, operations, farm_timezone
     )
     sentinel = _assess_sentinel(payload.get("sentinel2"))
     wapor = _assess_wapor(payload.get("wapor"))
