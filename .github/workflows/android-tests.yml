@@ -66,19 +66,27 @@ jobs:
       - name: Check Gradle version
         run: bash ./gradlew --version
 
-      - name: Run unit tests (retry transient Maven throttling)
+      - name: Run unit tests (retry only transient Maven 429)
         shell: bash
         run: |
           for attempt in 1 2 3 4; do
-            if bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace; then
+            set +e
+            bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
+            result=${PIPESTATUS[0]}
+            set -e
+            if [ "$result" -eq 0 ]; then
               exit 0
             fi
+            if ! grep -Eiq 'HTTP 429|Too Many Requests|Received status code 429|Could not GET.*maven' /tmp/rootpulse-unit-tests.log; then
+              echo "Unit tests failed for a reason other than Maven Central throttling; not retrying."
+              exit "$result"
+            fi
             if [ "$attempt" -eq 4 ]; then
-              echo "Unit tests failed after four attempts."
+              echo "Maven Central throttling persisted after four attempts."
               exit 1
             fi
             delay=$((attempt * 20))
-            echo "Gradle dependency resolution or tests failed; retrying in ${delay}s (attempt ${attempt}/4)."
+            echo "Maven Central returned HTTP 429; retrying in ${delay}s (attempt ${attempt}/4)."
             sleep "$delay"
           done
 
