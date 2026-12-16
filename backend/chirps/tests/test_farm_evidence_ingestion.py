@@ -12,8 +12,8 @@ class FakeWaPOR:
     def list_mapsets(self):
         return [{"code": "L1-RSM-D", "caption": "Relative soil moisture"}]
 
-    def summarize_polygon(self, mapset_code, geometry):
-        self.summarized.append((mapset_code, geometry))
+    def summarize_polygon(self, mapset_code, geometry, raster_code=None):
+        self.summarized.append((mapset_code, geometry, raster_code))
         return {
             "source_id": "fao_wapor_v3_l1",
             "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
@@ -71,6 +71,7 @@ def test_collection_processes_latest_suitable_sentinel_scene_and_wapor_polygon(m
     geometry = polygon()
     fake_wapor = FakeWaPOR()
     monkeypatch.setenv("ROOTPULSE_WAPOR_MAPSET_CODE", "L1-RSM-D")
+    monkeypatch.setenv("ROOTPULSE_WAPOR_RASTER_CODE", "L1-RSM-D.2026-12-15")
     stac_calls = []
     processed_calls = []
 
@@ -113,7 +114,7 @@ def test_collection_processes_latest_suitable_sentinel_scene_and_wapor_polygon(m
     assert processed_calls == ["newer"]
     assert result["sources"]["sentinel2"]["status"] == "USABLE_SURFACE_INDICATORS"
     assert result["sources"]["wapor"]["status"] == "AVAILABLE"
-    assert fake_wapor.summarized == [("L1-RSM-D", geometry)]
+    assert fake_wapor.summarized == [("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")]
 
 
 def test_provider_failure_does_not_block_other_provider_results(monkeypatch):
