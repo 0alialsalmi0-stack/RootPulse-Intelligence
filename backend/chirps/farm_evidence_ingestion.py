@@ -157,6 +157,8 @@ def _validate_historical_weather_payload(
     payload: Any,
     start_date: date,
     end_date: date,
+    latitude: float,
+    longitude: float,
 ) -> tuple[list[dict], int]:
     if not isinstance(payload, dict):
         raise HistoricalWeatherError("Historical weather adapter returned a malformed result.")
@@ -164,12 +166,30 @@ def _validate_historical_weather_payload(
         raise HistoricalWeatherError("Unexpected historical weather source identity.")
     if payload.get("evidence_class") != "MODEL_ESTIMATE":
         raise HistoricalWeatherError("Historical ERA5 evidence must remain MODEL_ESTIMATE.")
+    if payload.get("data_kind") != "REANALYSIS_NOT_FIELD_OBSERVATION":
+        raise HistoricalWeatherError("Historical ERA5 data kind is not correctly classified.")
     if payload.get("raw_precipitation_is_effective_rainfall") is not False:
         raise HistoricalWeatherError("Historical raw precipitation cannot be relabelled effective rainfall.")
     if payload.get("operational_recommendation_allowed") is not False:
         raise HistoricalWeatherError("Historical reanalysis cannot authorize operational recommendations.")
     if payload.get("start_date") != start_date.isoformat() or payload.get("end_date") != end_date.isoformat():
         raise HistoricalWeatherError("Historical weather date window does not match the request.")
+    requested_latitude = payload.get("requested_latitude")
+    requested_longitude = payload.get("requested_longitude")
+    if (
+        requested_latitude is None or requested_longitude is None
+        or abs(float(requested_latitude) - latitude) > 1e-6
+        or abs(float(requested_longitude) - longitude) > 1e-6
+    ):
+        raise HistoricalWeatherError("Historical weather coordinates do not match the farm.")
+    units = payload.get("units")
+    if not isinstance(units, dict) or (
+        units.get("precipitation_sum") != "mm/day"
+        or units.get("et0_fao_evapotranspiration") != "mm/day"
+    ):
+        raise HistoricalWeatherError("Historical precipitation or ET0 units are unsupported.")
+    if payload.get("recency_status") != "PAST_EXPECTED_PUBLICATION_DELAY":
+        raise HistoricalWeatherError("Historical weather window is inside the provider publication delay.")
     timezone_name = payload.get("timezone")
     if not isinstance(timezone_name, str) or not timezone_name.strip():
         raise HistoricalWeatherError("Historical weather timezone is missing.")
@@ -344,7 +364,11 @@ def collect_farm_evidence(
                 now=now,
             )
             records, usable_days = _validate_historical_weather_payload(
-                historical, historical_start_date, historical_end_date
+                historical,
+                historical_start_date,
+                historical_end_date,
+                latitude,
+                longitude,
             )
             provider_timezone = historical.get("timezone")
             if provider_timezone != resolved_timezone:
