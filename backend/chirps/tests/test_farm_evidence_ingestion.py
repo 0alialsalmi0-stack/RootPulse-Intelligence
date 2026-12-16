@@ -626,3 +626,56 @@ def test_historical_weather_failure_does_not_block_chirps_or_soilgrids():
     assert result["sources"]["historical_weather"]["status"] == "UNAVAILABLE"
     assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
     assert result["sources"]["soilgrids"]["status"] == "AVAILABLE"
+
+def test_historical_payload_rejects_wrong_source_identity_units_and_recent_unpublished_window():
+    from historical_weather import HistoricalWeatherError
+
+    start = date(2026, 9, 14)
+    end = date(2026, 12, 12)
+    payload = make_historical_payload(15.5, 48.2, start, end)
+
+    wrong_source = dict(payload)
+    wrong_source["source_id"] = "other_provider"
+    with pytest.raises(HistoricalWeatherError, match="source identity"):
+        ingestion._validate_historical_weather_payload(
+            wrong_source, start, end, 15.5, 48.2
+        )
+
+    wrong_units = dict(payload)
+    wrong_units["units"] = {
+        "precipitation_sum": "mm",
+        "et0_fao_evapotranspiration": "mm/day",
+    }
+    with pytest.raises(HistoricalWeatherError, match="units are unsupported"):
+        ingestion._validate_historical_weather_payload(
+            wrong_units, start, end, 15.5, 48.2
+        )
+
+    unpublished = dict(payload)
+    unpublished["recency_status"] = "WITHIN_EXPECTED_PUBLICATION_DELAY"
+    with pytest.raises(HistoricalWeatherError, match="publication delay"):
+        ingestion._validate_historical_weather_payload(
+            unpublished, start, end, 15.5, 48.2
+        )
+
+
+def test_historical_payload_rejects_mismatched_coordinates_and_effective_rainfall_claim():
+    from historical_weather import HistoricalWeatherError
+
+    start = date(2026, 9, 14)
+    end = date(2026, 12, 12)
+    payload = make_historical_payload(15.5, 48.2, start, end)
+
+    wrong_coordinates = dict(payload)
+    wrong_coordinates["requested_longitude"] = 48.3
+    with pytest.raises(HistoricalWeatherError, match="coordinates do not match"):
+        ingestion._validate_historical_weather_payload(
+            wrong_coordinates, start, end, 15.5, 48.2
+        )
+
+    effective_rainfall_claim = dict(payload)
+    effective_rainfall_claim["raw_precipitation_is_effective_rainfall"] = True
+    with pytest.raises(HistoricalWeatherError, match="cannot be relabelled"):
+        ingestion._validate_historical_weather_payload(
+            effective_rainfall_claim, start, end, 15.5, 48.2
+        )
