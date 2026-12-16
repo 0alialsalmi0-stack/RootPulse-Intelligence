@@ -757,12 +757,12 @@ public final class MainActivity extends Activity {
             Button button
     ) {
         if (farm.getLatitude() == null || farm.getLongitude() == null) {
-            resultView.setText("لا يمكن جلب الطقس دون إحداثيات معروفة.");
+            resultView.setText("أضف موقع المزرعة لعرض الطقس.");
             return;
         }
 
         button.setEnabled(false);
-        resultView.setText("جارٍ الاتصال بمصدر الطقس Open-Meteo...");
+        resultView.setText("جارٍ تحديث الطقس...");
         networkExecutor.execute(() -> {
             String result;
             try {
@@ -771,8 +771,15 @@ public final class MainActivity extends Activity {
                                 getApplicationContext(), farm, System.currentTimeMillis());
                 result = buildFarmWeatherNarrative(farm, snapshot);
             } catch (Exception exception) {
-                result = "تعذر جلب التوقعات أو التحقق منها: "
-                        + safeMessage(exception);
+                FarmWeatherSnapshotStore.Snapshot cached =
+                        FarmWeatherSnapshotStore.get(getApplicationContext(), farm.getFarmId());
+                if (cached != null && cached.matchesCoordinates(
+                        farm.getLatitude(), farm.getLongitude())) {
+                    result = buildFarmWeatherNarrative(farm, cached)
+                            + "\\nتعذر التحديث الآن؛ نعرض آخر بيانات محفوظة.";
+                } else {
+                    result = "تعذر تحديث الطقس الآن. حاول مجدداً عند توفر الإنترنت.";
+                }
             }
 
             final String finalResult = result;
