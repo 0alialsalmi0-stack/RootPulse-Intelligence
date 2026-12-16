@@ -35,6 +35,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.local.FarmPlotBoundaryRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -87,6 +88,7 @@ public final class PlotBoundaryActivity extends Activity {
 
     private FarmRepository farms;
     private PlotRepository plots;
+    private FarmPlotBoundaryRepository boundaryRepository;
     private FarmProfile farm;
     private MapView mapView;
     private MapLibreMap map;
@@ -134,6 +136,7 @@ public final class PlotBoundaryActivity extends Activity {
 
         farms = new FarmRepository(this);
         plots = new PlotRepository(this);
+        boundaryRepository = new FarmPlotBoundaryRepository(this);
         farm = farms.getById(farmId.trim());
         if (farm == null) {
             Toast.makeText(this, "تعذر العثور على المزرعة المحددة. أعد فتحها من قائمة المزارع.",
@@ -1016,7 +1019,6 @@ public final class PlotBoundaryActivity extends Activity {
                         farm.getFieldCapacity(), farm.getWiltingPoint(), farm.getSoilParameterSource(),
                         farm.getIrrigationMethod(), farm.getFlowRateM3PerHour(),
                         farm.getApplicationEfficiency());
-                plots.insert(result);
             } else {
                 result = new PlotProfile(
                         editing.getPlotId(), farm.getFarmId(), name, geometry, area,
@@ -1026,23 +1028,16 @@ public final class PlotBoundaryActivity extends Activity {
                         editing.getSoilParameterQuality(), editing.getIrrigationMethod(),
                         editing.getFlowRateM3PerHour(), editing.getApplicationEfficiency(),
                         editing.getCreatedAtEpochMillis(), System.currentTimeMillis());
-                if (plots.update(result) != 1) {
-                    throw new IllegalStateException("لم يُحدّث السجل. أعد فتح القطعة وحاول مرة أخرى.");
-                }
             }
 
-            boolean createdWeatherAnchor = false;
-            if (farm.getLatitude() == null || farm.getLongitude() == null) {
-                GeoPoint center = PlotGeometry.centroid(checked);
-                FarmProfile locatedFarm = farm.withLocation(
-                        center.getLatitude(), center.getLongitude(),
+            GeoPoint weatherAnchor = farm.getLatitude() == null || farm.getLongitude() == null
+                    ? PlotGeometry.centroid(checked) : null;
+            boolean createdWeatherAnchor = boundaryRepository.save(
+                    result, editing != null, weatherAnchor);
+            if (createdWeatherAnchor) {
+                farm = farm.withLocation(
+                        weatherAnchor.getLatitude(), weatherAnchor.getLongitude(),
                         FarmProfile.LOCATION_BOUNDARY_CENTROID);
-                if (farms.update(locatedFarm) != 1) {
-                    throw new IllegalStateException(
-                            "تم حفظ حدود القطعة، لكن تعذر تحديث موقع المزرعة. أعد فتح المزرعة وحاول تحديث الموقع.");
-                }
-                farm = locatedFarm;
-                createdWeatherAnchor = true;
             }
 
             Toast.makeText(this, createdWeatherAnchor
@@ -1154,6 +1149,7 @@ public final class PlotBoundaryActivity extends Activity {
         if (mapView != null) mapView.onDestroy();
         if (farms != null) farms.close();
         if (plots != null) plots.close();
+        if (boundaryRepository != null) boundaryRepository.close();
         super.onDestroy();
     }
 }
