@@ -728,8 +728,7 @@
       "reference_date": "2026-10-13",
       "geographic_scope": "National context; GIEWS report text specifies Northern and Central Highlands for winter wheat",
       "crop_codes": [
-        "WHEAT",
-        "SORGHUM_SPRING"
+        "WHEAT"
       ],
       "observations": [
         {
