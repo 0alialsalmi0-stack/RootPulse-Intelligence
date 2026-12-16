@@ -75,7 +75,11 @@ public final class AgriculturalCalendarCatalog {
             }
         }
 
-        if (!root.has("crops") || !root.get("crops").isJsonArray()) {
+        JsonObject activityLabels = requiredObject(root, "activity_codes");
+        if (activityLabels.size() == 0) {
+            throw new IllegalArgumentException("Calendar activity code dictionary is required.");
+        }
+
             throw new IllegalArgumentException("Calendar crops array is required.");
         }
         Map<String, CropSeason> crops = new LinkedHashMap<>();
@@ -86,6 +90,10 @@ public final class AgriculturalCalendarCatalog {
             String nameArabic = requiredString(item, "name_ar");
             String nameEnglish = requiredString(item, "name_en");
             String season = requiredString(item, "season");
+            String sourceId = requiredString(item, "source_id");
+            if (!sources.containsKey(sourceId)) {
+                throw new IllegalArgumentException("Crop " + code + " references unknown source " + sourceId);
+            }
             JsonObject activities = requiredObject(item, "activities");
             Map<Integer, List<String>> byMonth = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> entry : activities.entrySet()) {
@@ -103,7 +111,11 @@ public final class AgriculturalCalendarCatalog {
                             || activity.getAsString().trim().isEmpty()) {
                         throw new IllegalArgumentException("Invalid activity code for " + code);
                     }
-                    codesForMonth.add(activity.getAsString());
+                    String activityCode = activity.getAsString();
+                    if (!activityLabels.has(activityCode)) {
+                        throw new IllegalArgumentException("Unknown activity code: " + activityCode);
+                    }
+                    codesForMonth.add(activityCode);
                 }
                 if (codesForMonth.isEmpty()) {
                     throw new IllegalArgumentException("Empty activity month for " + code);
@@ -111,7 +123,8 @@ public final class AgriculturalCalendarCatalog {
                 byMonth.put(month, Collections.unmodifiableList(codesForMonth));
             }
             if (byMonth.isEmpty()) throw new IllegalArgumentException("Crop has no seasonal activities: " + code);
-            CropSeason crop = new CropSeason(code, nameArabic, nameEnglish, season, byMonth);
+            CropSeason crop = new CropSeason(code, nameArabic, nameEnglish, season,
+                    sourceId, byMonth);
             if (crops.put(code, crop) != null) {
                 throw new IllegalArgumentException("Duplicate crop season: " + code);
             }
@@ -173,17 +186,19 @@ public final class AgriculturalCalendarCatalog {
     }
 
     public static final class CropSeason {
-        private final String code, nameArabic, nameEnglish, season;
+        private final String code, nameArabic, nameEnglish, season, sourceId;
         private final Map<Integer, List<String>> activitiesByMonth;
         private CropSeason(String code, String nameArabic, String nameEnglish, String season,
-                           Map<Integer, List<String>> activitiesByMonth) {
-            this.code=code; this.nameArabic=nameArabic; this.nameEnglish=nameEnglish; this.season=season;
+                           String sourceId, Map<Integer, List<String>> activitiesByMonth) {
+            this.code=code; this.nameArabic=nameArabic; this.nameEnglish=nameEnglish;
+            this.season=season; this.sourceId=sourceId;
             this.activitiesByMonth=Collections.unmodifiableMap(new LinkedHashMap<>(activitiesByMonth));
         }
         public String getCode(){return code;}
         public String getNameArabic(){return nameArabic;}
         public String getNameEnglish(){return nameEnglish;}
         public String getSeason(){return season;}
+        public String getSourceId(){return sourceId;}
         public Map<Integer, List<String>> getActivitiesByMonth(){return activitiesByMonth;}
         public List<String> getActivitiesForMonth(int month) {
             if (month < 1 || month > 12) throw new IllegalArgumentException("Month must be 1..12.");
