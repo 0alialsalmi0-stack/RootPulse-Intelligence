@@ -1,7 +1,6 @@
 package com.rootpulse.intelligence.geo;
 
 import org.junit.Test;
-import org.osmdroid.util.GeoPoint;
 
 import java.util.Arrays;
 import java.util.List;
