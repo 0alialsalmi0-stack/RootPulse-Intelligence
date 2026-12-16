@@ -270,10 +270,18 @@ class WaPORV3Client:
                         scale_value = _first_metadata_value(
                             band_tags, ("scale", "scale_factor", "SCALE")
                         )
+                    if scale_value is None and dataset.scales:
+                        band_scale = float(dataset.scales[0])
+                        if band_scale != 1.0:
+                            scale_value = band_scale
                     if offset_value is None:
                         offset_value = _first_metadata_value(
                             band_tags, ("offset", "add_offset", "OFFSET")
                         )
+                    if offset_value is None and dataset.offsets:
+                        band_offset = float(dataset.offsets[0])
+                        if band_offset != 0.0:
+                            offset_value = band_offset
                     if unit_value is None:
                         unit_value = _first_metadata_value(
                             band_tags, ("unit", "units", "UNIT")
