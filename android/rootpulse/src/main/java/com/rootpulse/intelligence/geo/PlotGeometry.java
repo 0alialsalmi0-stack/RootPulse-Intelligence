@@ -2,7 +2,6 @@ package com.rootpulse.intelligence.geo;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import org.osmdroid.util.GeoPoint;
 
 import java.util.ArrayList;
 import java.util.Collections;
