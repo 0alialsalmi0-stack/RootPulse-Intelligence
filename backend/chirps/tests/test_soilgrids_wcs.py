@@ -40,7 +40,7 @@ def geotiff_bytes(array, transform=None, nodata=-32768):
             width=values.shape[1],
             count=1,
             dtype="int16",
-            crs="EPSG:152160",
+            crs="EPSG:4326",
             transform=transform or from_origin(0, 500, 250, 250),
             nodata=nodata,
         ) as dataset:
@@ -173,6 +173,8 @@ def test_fetch_coverage_bytes_uses_official_wcs_201_request_and_duplicate_subset
     assert ("VERSION", "2.0.1") in params
     assert ("REQUEST", "GetCoverage") in params
     assert ("COVERAGEID", "wv0033_0-5cm_Q0.5") in params
+    assert ("SUBSETTINGCRS", soil.SOILGRIDS_PROJECTED_CRS_URI) in params
+    assert ("OUTPUTCRS", soil.SOILGRIDS_OUTPUT_CRS_URI) in params
     assert sum(1 for key, _ in params if key == "SUBSET") == 2
     assert observed["kwargs"]["timeout"] == (15, 60)
 
