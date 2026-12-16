@@ -143,6 +143,7 @@ def _sample_coverage(
             with memory_file.open() as dataset:
                 if dataset.count != 1 or dataset.crs is None:
                     raise SoilGridsWcsError("SoilGrids coverage has invalid raster metadata.")
+                resolution_units = "degrees" if dataset.crs.is_geographic else "map_units"
                 projected = transform_geom(
                     "EPSG:4326",
                     dataset.crs,
@@ -209,6 +210,7 @@ def _sample_coverage(
                             abs(float(dataset.transform.a)),
                             abs(float(dataset.transform.e)),
                         ],
+                        "raster_resolution_units": resolution_units,
                         "raster_nodata": dataset.nodata,
                     }
 
@@ -229,6 +231,7 @@ def _sample_coverage(
                         abs(float(dataset.transform.a)),
                         abs(float(dataset.transform.e)),
                     ],
+                    "raster_resolution_units": resolution_units,
                     "raster_nodata": dataset.nodata,
                 }
     except SoilGridsWcsError:
