@@ -24,7 +24,8 @@ development-only environment switch is explicitly enabled.
   "operations": [],
   "sentinel2": null,
   "wapor": null,
-  "calendar": null
+  "calendar": null,
+  "soilgrids": null
 }
 ```
 
@@ -37,6 +38,7 @@ silently substituting missing data or confusing different provider periods.
 
 - Returns farm ID, crop code, assessment date and a status.
 - Reports each evidence source separately, including quality and limitations.
+- Accepts SoilGrids 2.0 water-retention predictions with six depth intervals and Q0.05/Q0.5/Q0.95 quantiles; reports hydraulic consistency without calculating TAW.
 - Returns HTTP 422 for malformed or contextually invalid input.
 - Always returns `operational_recommendation_allowed=false`.
 

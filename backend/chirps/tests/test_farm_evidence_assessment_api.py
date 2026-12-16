@@ -55,6 +55,55 @@ def assessment_payload():
     }
 
 
+def soilgrids_payload():
+    depths = (
+        "0-5cm", "5-15cm", "15-30cm",
+        "30-60cm", "60-100cm", "100-200cm",
+    )
+
+    def property_data(interpretation, values):
+        return {
+            "interpretation": interpretation,
+            "units": "m3/m3",
+            "depth_intervals": {
+                depth: {
+                    "status": "AVAILABLE",
+                    "quantiles": {
+                        quantile: {
+                            "status": "AVAILABLE",
+                            "value_m3_m3": value,
+                        }
+                        for quantile, value in zip(
+                            ("Q0.05", "Q0.5", "Q0.95"), values
+                        )
+                    },
+                }
+                for depth in depths
+            },
+        }
+
+    return {
+        "source_id": "isric_soilgrids_v2_wcs_water_retention",
+        "dataset_version": "2.0",
+        "evidence_class": "MODEL_ESTIMATE",
+        "geometry_type": "Point",
+        "spatial_resolution": "Read from WCS GeoTIFF",
+        "operational_recommendation_allowed": False,
+        "properties": {
+            "wv0033": property_data(
+                "field_capacity_reference_at_33_kPa", (0.20, 0.30, 0.40)
+            ),
+            "wv1500": property_data(
+                "wilting_point_reference_at_1500_kPa", (0.10, 0.15, 0.20)
+            ),
+        },
+        "hydraulic_consistency_by_depth": {
+            depth: {"status": "CONSISTENT_WV0033_ABOVE_WV1500"}
+            for depth in depths
+        },
+    }
+
+
 def enable_dev_auth(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_API_TOKEN", raising=False)
     monkeypatch.delenv("APP_ENV", raising=False)
@@ -107,3 +156,19 @@ def test_farm_evidence_assessment_endpoint_requires_authentication_outside_dev(m
         json=assessment_payload(),
     )
     assert response.status_code == 503
+
+def test_farm_evidence_assessment_endpoint_accepts_soilgrids_without_operational_promotion(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    payload["soilgrids"] = soilgrids_payload()
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["evidence"]["soilgrids"]["available"] is True
+    assert body["evidence"]["soilgrids"]["root_zone_taw_calculated"] is False
+    assert body["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False

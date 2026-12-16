@@ -54,6 +54,58 @@ def valid_bundle():
     }
 
 
+def valid_soilgrids():
+    depths = (
+        "0-5cm", "5-15cm", "15-30cm",
+        "30-60cm", "60-100cm", "100-200cm",
+    )
+    def property_data(interpretation, values):
+        return {
+            "interpretation": interpretation,
+            "units": "m3/m3",
+            "depth_intervals": {
+                depth: {
+                    "status": "AVAILABLE",
+                    "quantiles": {
+                        quantile: {
+                            "status": "AVAILABLE",
+                            "value_m3_m3": value,
+                        }
+                        for quantile, value in zip(
+                            ("Q0.05", "Q0.5", "Q0.95"), values
+                        )
+                    },
+                }
+                for depth in depths
+            },
+        }
+
+    return {
+        "source_id": "isric_soilgrids_v2_wcs_water_retention",
+        "dataset_version": "2.0",
+        "evidence_class": "MODEL_ESTIMATE",
+        "geometry_type": "Point",
+        "spatial_resolution": "Read from WCS GeoTIFF",
+        "operational_recommendation_allowed": False,
+        "properties": {
+            "wv0033": property_data(
+                "field_capacity_reference_at_33_kPa", (0.20, 0.30, 0.40)
+            ),
+            "wv1500": property_data(
+                "wilting_point_reference_at_1500_kPa", (0.10, 0.15, 0.20)
+            ),
+        },
+        "hydraulic_consistency_by_depth": {
+            depth: {
+                "status": "CONSISTENT_WV0033_ABOVE_WV1500",
+                "wv0033_q50_m3_m3": 0.30,
+                "wv1500_q50_m3_m3": 0.15,
+            }
+            for depth in depths
+        },
+    }
+
+
 def test_aligns_all_sources_to_one_farm_and_keeps_roles_distinct():
     result = assess_farm_evidence(valid_bundle())
     assert result["farm_id"] == "farm-01"
@@ -150,3 +202,77 @@ def test_operation_replay_uses_farm_local_date_not_utc_date():
     result = assess_farm_evidence(payload)
     assert result["assessment_status"] == "BALANCE_REPLAY_REQUIRED"
     assert result["evidence"]["root_zone_water_balance"]["reason"] == "FARM_OPERATIONS_AFTER_BALANCE_STATE"
+
+def test_soilgrids_quantiles_are_assessed_as_static_references_not_measurements():
+    payload = valid_bundle()
+    payload["soilgrids"] = valid_soilgrids()
+
+    result = assess_farm_evidence(payload)
+    soil = result["evidence"]["soilgrids"]
+
+    assert result["available_evidence_count"] == 6
+    assert soil["available"] is True
+    assert soil["status"] == "AVAILABLE"
+    assert soil["usable_depth_count"] == 6
+    assert soil["role"] == "STATIC_SOIL_WATER_RETENTION_REFERENCE"
+    assert soil["depth_profiles"]["30-60cm"]["field_capacity_reference_33kPa_m3_m3"]["Q0.5"] == 0.30
+    assert soil["depth_profiles"]["30-60cm"]["wilting_point_reference_1500kPa_m3_m3"]["Q0.5"] == 0.15
+    assert soil["root_zone_taw_calculated"] is False
+    assert soil["root_zone_hydraulic_reference_ready"] is False
+    assert result["cross_source_policy"]["soilgrids_used_as_field_measurement"] is False
+    assert result["cross_source_policy"]["root_zone_taw_derived_from_soilgrids"] is False
+
+
+def test_partial_soilgrids_depth_coverage_is_not_reported_as_complete():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    soil["properties"]["wv1500"]["depth_intervals"]["100-200cm"]["status"] = "UNAVAILABLE"
+    for item in soil["properties"]["wv1500"]["depth_intervals"]["100-200cm"]["quantiles"].values():
+        item["status"] = "NO_VALID_PIXELS"
+        item["value_m3_m3"] = None
+    soil["hydraulic_consistency_by_depth"]["100-200cm"]["status"] = "INCOMPLETE"
+    payload["soilgrids"] = soil
+
+    result = assess_farm_evidence(payload)["evidence"]["soilgrids"]
+
+    assert result["status"] == "PARTIAL"
+    assert result["usable_depth_count"] == 5
+    assert result["depth_profiles"]["100-200cm"]["available"] is False
+
+
+def test_soilgrids_physical_conflicts_are_retained_but_not_used():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    soil["hydraulic_consistency_by_depth"]["30-60cm"]["status"] = "PHYSICALLY_INCONSISTENT"
+    payload["soilgrids"] = soil
+
+    result = assess_farm_evidence(payload)["evidence"]["soilgrids"]
+
+    assert result["status"] == "PARTIAL"
+    assert result["hydraulic_conflict_depth_count"] == 1
+    assert result["depth_profiles"]["30-60cm"]["available"] is False
+
+
+def test_soilgrids_quantile_order_and_physical_consistency_are_validated():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    soil["properties"]["wv0033"]["depth_intervals"]["0-5cm"]["quantiles"]["Q0.05"]["value_m3_m3"] = 0.35
+    payload["soilgrids"] = soil
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="quantiles are not ordered"):
+        assess_farm_evidence(payload)
+
+
+def test_soilgrids_cannot_be_promoted_to_measured_or_operational_evidence():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    soil["evidence_class"] = "MEASURED"
+    payload["soilgrids"] = soil
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="MODEL_ESTIMATE"):
+        assess_farm_evidence(payload)
+
+    soil["evidence_class"] = "MODEL_ESTIMATE"
+    soil["operational_recommendation_allowed"] = True
+    with pytest.raises(FarmEvidenceAssessmentError, match="cannot authorize"):
+        assess_farm_evidence(payload)
