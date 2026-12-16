@@ -16,15 +16,27 @@ import static org.junit.Assert.*;
 public class AgriculturalCalendarActivityTest {
 
     @Test
-    public void rendersSourcedMonthlyCalendarAndCropSelector() {
+    public void requiresEcologicalZoneAndLoadsBothSourcedCalendars() {
         AgriculturalCalendarActivity activity = Robolectric
                 .buildActivity(AgriculturalCalendarActivity.class)
                 .setup()
                 .get();
 
-        assertNotNull(activity.getWindow().getDecorView());
-        assertTrue(findSpinner(activity.getWindow().getDecorView(), 0).getCount() >= 20);
-        assertTrue(findSpinner(activity.getWindow().getDecorView(), 1).getCount() == 12);
+        Spinner zone = findSpinner(activity.getWindow().getDecorView(), 0);
+        Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
+        Spinner month = findSpinner(activity.getWindow().getDecorView(), 2);
+
+        assertEquals(3, zone.getCount());
+        assertFalse(crop.isEnabled());
+        assertEquals(12, month.getCount());
+
+        zone.setSelection(1);
+        assertTrue(crop.isEnabled());
+        assertTrue("Inland Hadhramaut calendar should load", crop.getCount() >= 20);
+
+        zone.setSelection(2);
+        assertTrue(crop.isEnabled());
+        assertTrue("Coastal Hadhramaut calendar should load", crop.getCount() >= 20);
     }
 
     private static Spinner findSpinner(android.view.View root, int index) {
