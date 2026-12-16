@@ -133,6 +133,62 @@ public final class PlotGeometry {
         return result;
     }
 
+    /**
+     * Returns an area-weighted polygon centroid in WGS84.
+     * This is a representative farm-weather coordinate, not a survey control point.
+     */
+    public static GeoPoint centroid(List<GeoPoint> raw) {
+        List<GeoPoint> points = normalize(raw);
+        areaHectares(points);
+
+        double latitudeOrigin = 0.0;
+        double longitudeOrigin = 0.0;
+        for (GeoPoint point : points) {
+            latitudeOrigin += point.getLatitude();
+            longitudeOrigin += point.getLongitude();
+        }
+        latitudeOrigin /= points.size();
+        longitudeOrigin /= points.size();
+
+        double cosLatitude = Math.cos(Math.toRadians(latitudeOrigin));
+        if (Math.abs(cosLatitude) < 0.01) {
+            throw new IllegalArgumentException("لا يمكن حساب مركز هذه القطعة قرب القطبين.");
+        }
+
+        double[] x = new double[points.size()];
+        double[] y = new double[points.size()];
+        for (int i = 0; i < points.size(); i++) {
+            GeoPoint point = points.get(i);
+            x[i] = Math.toRadians(point.getLongitude() - longitudeOrigin)
+                    * EARTH_RADIUS_M * cosLatitude;
+            y[i] = Math.toRadians(point.getLatitude() - latitudeOrigin)
+                    * EARTH_RADIUS_M;
+        }
+
+        double crossSum = 0.0;
+        double centroidXSum = 0.0;
+        double centroidYSum = 0.0;
+        for (int i = 0; i < points.size(); i++) {
+            int next = (i + 1) % points.size();
+            double cross = x[i] * y[next] - x[next] * y[i];
+            crossSum += cross;
+            centroidXSum += (x[i] + x[next]) * cross;
+            centroidYSum += (y[i] + y[next]) * cross;
+        }
+
+        if (Math.abs(crossSum) < 1.0e-6) {
+            return new GeoPoint(latitudeOrigin, longitudeOrigin);
+        }
+
+        double centroidX = centroidXSum / (3.0 * crossSum);
+        double centroidY = centroidYSum / (3.0 * crossSum);
+        double latitude = latitudeOrigin
+                + Math.toDegrees(centroidY / EARTH_RADIUS_M);
+        double longitude = longitudeOrigin
+                + Math.toDegrees(centroidX / (EARTH_RADIUS_M * cosLatitude));
+        return new GeoPoint(latitude, longitude);
+    }
+
     /** Scale a polygon around its centroid in local metric coordinates. */
     public static List<GeoPoint> scale(List<GeoPoint> raw, double factor) {
         if (!finite(factor) || factor < 0.5 || factor > 1.5)
