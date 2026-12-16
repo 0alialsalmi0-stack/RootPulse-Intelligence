@@ -109,7 +109,7 @@ def test_summarize_polygon_reads_units_and_applies_explicit_scale(
     tmp_path, monkeypatch
 ):
     path = tmp_path / "wapor.tif"
-    make_geotiff(path, [[10, 20], [30, 40]])
+    make_geotiff(path, [[10, 20], [30, -9999]])
     client = WaPORV3Client()
     raster = WaPORRaster(
         "L1-AETI-D",
@@ -133,8 +133,9 @@ def test_summarize_polygon_reads_units_and_applies_explicit_scale(
     )
 
     assert result["unit"] == "mm"
-    assert result["statistics"]["mean"] == pytest.approx(2.5)
-    assert result["valid_pixel_count"] == 4
+    assert result["statistics"]["mean"] == pytest.approx(2.0)
+    assert result["valid_pixel_count"] == 3
+    assert result["valid_pixel_fraction"] == pytest.approx(0.75)
     assert result["quality_status"] == "SPATIAL_SUPPORT_AVAILABLE"
     assert result["evidence_class"] == "REMOTE_SENSING_ESTIMATE"
     assert result["not_direct_root_zone_measurement"] is True
