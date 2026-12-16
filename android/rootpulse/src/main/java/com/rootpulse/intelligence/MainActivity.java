@@ -815,16 +815,16 @@ public final class MainActivity extends Activity {
         long ageMillis = Math.max(0L,
                 System.currentTimeMillis() - snapshot.getRetrievedAtMillis());
         String updated;
-        if (ageMillis < 60L * 60L * 1000L) {
-            long minutes = Math.max(1L, ageMillis / (60L * 1000L));
-            updated = minutes <= 2L ? "آخر تحديث: قبل قليل"
-                    : "آخر تحديث: منذ " + minutes + " دقيقة";
+        if (ageMillis < 10L * 60L * 1000L) {
+            updated = "آخر تحديث: قبل قليل";
+        } else if (ageMillis < 60L * 60L * 1000L) {
+            updated = "آخر تحديث: منذ أقل من ساعة";
         } else if (ageMillis < 24L * 60L * 60L * 1000L) {
-            long hours = Math.max(1L, ageMillis / (60L * 60L * 1000L));
-            updated = "آخر تحديث: منذ " + hours + " ساعة";
+            updated = "آخر تحديث: منذ عدة ساعات";
+        } else if (ageMillis < 48L * 60L * 60L * 1000L) {
+            updated = "آخر تحديث: أمس — البيانات قديمة";
         } else {
-            long days = Math.max(1L, ageMillis / (24L * 60L * 60L * 1000L));
-            updated = "آخر تحديث: منذ " + days + " يوم — البيانات قديمة";
+            updated = "آخر تحديث: منذ عدة أيام — البيانات قديمة";
         }
         return condition + "\\n" + updated + "\\nالمصدر: Open-Meteo.";
     }
