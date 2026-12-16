@@ -239,6 +239,8 @@ public final class MainActivity extends Activity {
 
         String location = farm.getLatitude() == null
                 ? "الموقع لم يُحدد بعد"
+                : FarmProfile.LOCATION_BOUNDARY_CENTROID.equals(farm.getLocationSource())
+                ? "تم تحديد مركز المزرعة من حدود القطعة لربط الطقس"
                 : "تم ربط المزرعة بنقطة موقع";
         layout.addView(text(location, 13, COLOR_MUTED, false));
 
@@ -260,9 +262,19 @@ public final class MainActivity extends Activity {
                         : "آخر العمليات المسجلة: " + recentOperations.size(),
                 13, COLOR_MUTED, false));
 
+        LinearLayout weatherHeading = new LinearLayout(this);
+        weatherHeading.setOrientation(LinearLayout.HORIZONTAL);
+        weatherHeading.setGravity(Gravity.CENTER_VERTICAL);
+        weatherHeading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView weatherIcon = text("🌤️", 27, COLOR_TEXT, true);
+        weatherIcon.setPadding(0, 0, dp(8), 0);
+        weatherHeading.addView(weatherIcon);
+        weatherHeading.addView(text("الطقس المحلي للمزرعة", 16, COLOR_PRIMARY, true));
+        layout.addView(weatherHeading);
+
         TextView weatherResult = text(
-                farm.getLatitude() == null
-                        ? "حدد موقع المزرعة لعرض الطقس المحلي."
+                farm.getLatitude() == null || farm.getLongitude() == null
+                        ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
                         : "جارٍ تحميل توقعات الطقس...",
                 14, COLOR_TEXT, false);
         weatherResult.setPadding(0, dp(10), 0, dp(4));
