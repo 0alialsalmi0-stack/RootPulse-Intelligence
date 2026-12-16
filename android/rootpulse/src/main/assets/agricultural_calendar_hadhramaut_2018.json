@@ -696,5 +696,45 @@
       }
     }
   ],
-  "cross_check_policy_ar": "FAO Crop Calendar وFAO DIEM وFAO GIEWS مراجع تحقق مستقلة. لا تُدمج مواعيدها آلياً مع تقويم حضرموت المحلي عند اختلاف النطاق أو الموسم؛ يسجل الاختلاف ويحتاج مراجعة."
+  "cross_check_policy_ar": "FAO Crop Calendar وFAO DIEM وFAO GIEWS مراجع تحقق مستقلة. لا تُدمج مواعيدها آلياً مع تقويم حضرموت المحلي عند اختلاف النطاق أو الموسم؛ يسجل الاختلاف ويحتاج مراجعة.",
+  "national_context_snapshots": [
+    {
+      "source_id": "FAO_GIEWS_YEMEN",
+      "reference_date": "2026-10-13",
+      "geographic_scope": "National context; GIEWS report text specifies Northern and Central Highlands for winter wheat",
+      "crop_codes": [
+        "WHEAT",
+        "SORGHUM_SPRING"
+      ],
+      "observations": [
+        {
+          "crop": "winter wheat",
+          "activity": "harvest completed",
+          "period": "June 2026",
+          "scope": "Northern and Central Highlands; not a Hadhramaut local date"
+        },
+        {
+          "crop": "sorghum and millet",
+          "activity": "Kharif crop development; harvest expected to start",
+          "period": "mid-October 2026",
+          "scope": "national seasonal context"
+        }
+      ],
+      "usage_note_ar": "تُستخدم هذه اللقطة للمقارنة السنوية الوطنية فقط. لا تستبدل تقويم حضرموت المحلي ولا تُدمج تواريخها تلقائياً."
+    },
+    {
+      "source_id": "FAO_DIEM_YEMEN_2023",
+      "reference_date": "2023-10-16",
+      "geographic_scope": "Yemen national agricultural calendar; detailed regional applicability must be checked against original map/data",
+      "observations": [
+        {
+          "crop": "multiple crops",
+          "activity": "national agricultural calendar published",
+          "period": "2023",
+          "scope": "national; do not assume Hadhramaut district-level precision"
+        }
+      ],
+      "usage_note_ar": "مرجع وطني مستقل للمقارنة وليس مصدراً لتوليد تواريخ يومية."
+    }
+  ]
 }
