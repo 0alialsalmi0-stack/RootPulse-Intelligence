@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -19,6 +19,32 @@ class FakeWaPOR:
             "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
             "not_direct_root_zone_measurement": True,
         }
+
+
+@pytest.fixture(autouse=True)
+def fake_default_chirps_fetcher(monkeypatch):
+    def fake_fetcher(geometry, start_date, end_date, product):
+        records = []
+        day = start_date
+        while day <= end_date:
+            records.append({
+                "date": day.isoformat(),
+                "precipitation_mean_mm": 1.25,
+                "precipitation_max_mm": 1.25,
+                "valid_pixel_count": 1,
+                "pixel_count": 1,
+            })
+            day += timedelta(days=1)
+        return {
+            "provider": "Climate Hazards Center",
+            "dataset": "CHIRPS v3 daily final",
+            "dataset_version": "3.0",
+            "product": product,
+            "records": records,
+            "record_count": len(records),
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_chirps_v3_geometry", fake_fetcher)
 
 
 def farm(geometry=None):
@@ -180,3 +206,111 @@ def test_timezone_is_resolved_from_weather_before_satellite_date_window(monkeypa
     # Asia/Aden is UTC+03:00; local midnight must be converted to the prior UTC day.
     assert observed_window["end"].startswith("2026-12-17T20:59:59")
     assert result["sources"]["sentinel2"]["status"] == "NO_SUITABLE_SCENE"
+
+def test_chirps_uses_existing_farm_point_and_conservative_final_publication_window():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append((geometry, start_date, end_date, product))
+        return {
+            "records": [{
+                "date": start_date.isoformat(),
+                "precipitation_mean_mm": 3.0,
+                "valid_pixel_count": 1,
+            }],
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    geometry, start_date, end_date, product = calls[0]
+    assert geometry == {"type": "Point", "coordinates": [48.2, 15.5]}
+    assert end_date == date(2026, 10, 18)
+    assert start_date == date(2026, 9, 18)
+    assert product == "rnl"
+    assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    assert result["sources"]["chirps_v3"]["geometry_type"] == "Point"
+    assert result["sources"]["chirps_v3"]["publication_lag_days"] == 60
+    assert result["sources"]["chirps_v3"]["raw_precipitation_is_effective_rainfall"] is False
+    assert result["cross_source_policy"]["rainfall_sources_averaged"] is False
+
+
+def test_chirps_uses_confirmed_polygon_when_available_without_replacing_it():
+    geometry = polygon()
+    calls = []
+
+    def fetcher(request_geometry, start_date, end_date, product):
+        calls.append(request_geometry)
+        return {
+            "records": [{
+                "date": start_date.isoformat(),
+                "precipitation_mean_mm": 0.0,
+                "valid_pixel_count": 4,
+            }],
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(geometry),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert calls == [geometry]
+    assert result["sources"]["chirps_v3"]["geometry_type"] == "Polygon"
+    assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+
+
+def test_chirps_partial_nodata_is_reported_without_filling_missing_values():
+    def fetcher(geometry, start_date, end_date, product):
+        return {
+            "records": [
+                {"date": start_date.isoformat(), "precipitation_mean_mm": 0.0, "valid_pixel_count": 1},
+                {"date": end_date.isoformat(), "precipitation_mean_mm": None, "valid_pixel_count": 0},
+            ],
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["chirps_v3"]["status"] == "PARTIAL"
+    assert result["sources"]["chirps_v3"]["evidence"]["records"][1]["precipitation_mean_mm"] is None
+
+
+def test_chirps_failure_isolated_from_weather_and_other_providers():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "Asia/Aden"},
+        chirps_fetcher=lambda *args: (_ for _ in ()).throw(RuntimeError("CHIRPS offline")),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["chirps_v3"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["wapor"]["status"] == "CATALOGUE_AVAILABLE_SELECTION_REQUIRED"
+
+
+def test_chirps_temporal_coverage_guard_prevents_invalid_remote_requests():
+    calls = []
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(1981, 2, 1),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "timezone": "UTC"},
+        chirps_fetcher=lambda *args: calls.append(args),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["chirps_v3"]["status"] == "OUTSIDE_TEMPORAL_COVERAGE"
+    assert calls == []
