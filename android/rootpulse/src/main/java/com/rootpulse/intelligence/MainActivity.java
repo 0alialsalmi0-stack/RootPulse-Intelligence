@@ -26,10 +26,12 @@ import android.widget.Toast;
 import android.widget.TextView;
 
 import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.local.FarmWeatherSnapshotStore;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
 import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.remote.OpenMeteoForecastClient;
+import com.rootpulse.intelligence.data.remote.FarmWeatherSnapshotFetcher;
 import com.rootpulse.intelligence.data.remote.RootPulseApiClient;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
@@ -81,6 +83,7 @@ public final class MainActivity extends Activity {
         setContentView(createContentView());
         farmRepository = new FarmRepository(this);
         plotRepository = new PlotRepository(this);
+        WeatherRefreshScheduler.ensureScheduled(this);
         if (!BuildConfig.ROOTPULSE_API_BASE_URL.trim().isEmpty()) {
             checkRootPulseApi();
         }
@@ -277,10 +280,14 @@ public final class MainActivity extends Activity {
         weatherHeading.addView(text("الطقس المحلي للمزرعة", 16, COLOR_PRIMARY, true));
         layout.addView(weatherHeading);
 
+        FarmWeatherSnapshotStore.Snapshot cachedWeather =
+                FarmWeatherSnapshotStore.get(this, farm.getFarmId());
         TextView weatherResult = text(
                 farm.getLatitude() == null || farm.getLongitude() == null
                         ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
-                        : "جارٍ تحميل توقعات الطقس...",
+                        : cachedWeather == null
+                        ? "لا توجد توقعات محفوظة بعد؛ جارٍ طلب أحدث بيانات الطقس..."
+                        : buildFarmWeatherNarrative(farm, cachedWeather),
                 14, COLOR_TEXT, false);
         weatherResult.setPadding(0, dp(10), 0, dp(4));
         layout.addView(weatherResult);
@@ -291,9 +298,15 @@ public final class MainActivity extends Activity {
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
+        long nowMillis = System.currentTimeMillis();
+        boolean cachedWeatherIsRecent = cachedWeather != null
+                && nowMillis >= cachedWeather.getRetrievedAtMillis()
+                && nowMillis - cachedWeather.getRetrievedAtMillis()
+                < AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS;
         if (farm.getLatitude() != null && farm.getLongitude() != null
+                && !cachedWeatherIsRecent
                 && shouldAutomaticallyRefreshWeather(automaticWeatherFetchAt,
-                farm.getFarmId(), System.currentTimeMillis())) {
+                farm.getFarmId(), nowMillis)) {
             loadFarmWeather(farm, weatherResult, weatherButton);
         }
         layout.addView(weatherButton);
@@ -438,6 +451,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("حذف نهائي", (dialog, which) -> {
                     try {
                         int deleted = farmRepository.delete(farm.getFarmId());
+                        FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
                         if (deleted == 1) {
                             refreshFarmList();
                             Toast.makeText(this, "تم حذف المزرعة وسجلها المحلي.",
@@ -746,49 +760,10 @@ public final class MainActivity extends Activity {
         networkExecutor.execute(() -> {
             String result;
             try {
-                OpenMeteoForecastClient client =
-                        new OpenMeteoForecastClient();
-                OpenMeteoForecastClient.ForecastResponse response =
-                        client.fetchForecast(
-                                farm.getLatitude(),
-                                farm.getLongitude()
-                        );
-
-                TimeZone farmTimeZone =
-                        TimeZone.getTimeZone(response.getTimezone());
-                Calendar calendar = Calendar.getInstance(farmTimeZone);
-                SimpleDateFormat dateFormat =
-                        new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
-                dateFormat.setTimeZone(farmTimeZone);
-                String targetDate = dateFormat.format(calendar.getTime());
-
-                OpenMeteoEt0Adapter.DailyWeatherEvidence evidence =
-                        OpenMeteoEt0Adapter.select(
-                                response, targetDate, System.currentTimeMillis());
-
-                OpenMeteoForecastClient.DailyForecast daily = null;
-                for (OpenMeteoForecastClient.DailyForecast record
-                        : response.getDailyForecasts()) {
-                    if (targetDate.equals(record.getDate())) {
-                        daily = record;
-                        break;
-                    }
-                }
-
-                Double minimumTemperature = daily != null && daily.hasTemperatureRange()
-                        ? daily.getTemperatureMinC() : null;
-                Double maximumTemperature = daily != null && daily.hasTemperatureRange()
-                        ? daily.getTemperatureMaxC() : null;
-                String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
-                result = withOpenMeteoAttribution(FarmWeatherNarrative.build(
-                        farm.getCropCode(),
-                        cropNameArabic,
-                        targetDate,
-                        evidence.getEt0MmPerDay(),
-                        evidence.getRawPrecipitationMm(),
-                        minimumTemperature,
-                        maximumTemperature
-                ));
+                FarmWeatherSnapshotStore.Snapshot snapshot =
+                        FarmWeatherSnapshotFetcher.fetchAndStore(
+                                getApplicationContext(), farm, System.currentTimeMillis());
+                result = buildFarmWeatherNarrative(farm, snapshot);
             } catch (Exception exception) {
                 result = "تعذر جلب التوقعات أو التحقق منها: "
                         + safeMessage(exception);
@@ -805,6 +780,36 @@ public final class MainActivity extends Activity {
                 button.setEnabled(true);
             });
         });
+    }
+
+    private String buildFarmWeatherNarrative(
+            FarmProfile farm,
+            FarmWeatherSnapshotStore.Snapshot snapshot
+    ) {
+        if (farm == null || snapshot == null) {
+            throw new IllegalArgumentException("Farm and cached weather snapshot are required.");
+        }
+        String cropNameArabic = resolveCropNameArabic(farm.getCropCode());
+        String narrative = FarmWeatherNarrative.build(
+                farm.getCropCode(),
+                cropNameArabic,
+                snapshot.getDate(),
+                snapshot.getEt0MmPerDay(),
+                snapshot.getRawPrecipitationMm(),
+                snapshot.getTemperatureMinC(),
+                snapshot.getTemperatureMaxC()
+        );
+        SimpleDateFormat updatedAtFormat =
+                new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
+        updatedAtFormat.setTimeZone(TimeZone.getTimeZone(snapshot.getTimezone()));
+        long ageMillis = System.currentTimeMillis() - snapshot.getRetrievedAtMillis();
+        String freshness = ageMillis > 24L * 60L * 60L * 1000L
+                ? "بيانات محفوظة قديمة — آخر تحديث: "
+                : "آخر تحديث: ";
+        return withOpenMeteoAttribution(narrative)
+                + "\\n\\n" + freshness
+                + updatedAtFormat.format(new java.util.Date(snapshot.getRetrievedAtMillis()))
+                + " (" + snapshot.getTimezone() + ").";
     }
 
     private String resolveCropNameArabic(String cropCode) {
