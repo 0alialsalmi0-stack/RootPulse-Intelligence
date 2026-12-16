@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from shapely.geometry import shape
 
 from weather_forecast import WeatherForecastError, get_forecast
+from historical_weather import HistoricalWeatherError, fetch_historical_weather
 from chirps_v3_remote import ChirpsV3RemoteError, fetch_daily_geometry as fetch_chirps_v3_geometry
 from soilgrids_wcs import SoilGridsWcsError, fetch_soilgrids_water_retention
 from copernicus_stac import CopernicusStacError, search_items
@@ -29,6 +30,8 @@ from wapor_v3_client import WaPORClientError, WaPORV3Client
 CHIRPS_FINAL_PUBLICATION_LAG_DAYS = 60
 CHIRPS_MAX_DAYS_PER_REQUEST = 31
 CHIRPS_FINAL_START_DATE = date(1981, 1, 1)
+HISTORICAL_WEATHER_WINDOW_DAYS = 90
+HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS = 5
 
 
 class FarmEvidenceCollectionError(ValueError):
@@ -150,6 +153,82 @@ def _validate_chirps_daily_payload(payload, start_date, end_date):
     return records, valid_records
 
 
+def _validate_historical_weather_payload(
+    payload: Any,
+    start_date: date,
+    end_date: date,
+) -> tuple[list[dict], int]:
+    if not isinstance(payload, dict):
+        raise HistoricalWeatherError("Historical weather adapter returned a malformed result.")
+    if payload.get("source_id") != "open_meteo_era5_seamless_reanalysis":
+        raise HistoricalWeatherError("Unexpected historical weather source identity.")
+    if payload.get("evidence_class") != "MODEL_ESTIMATE":
+        raise HistoricalWeatherError("Historical ERA5 evidence must remain MODEL_ESTIMATE.")
+    if payload.get("raw_precipitation_is_effective_rainfall") is not False:
+        raise HistoricalWeatherError("Historical raw precipitation cannot be relabelled effective rainfall.")
+    if payload.get("operational_recommendation_allowed") is not False:
+        raise HistoricalWeatherError("Historical reanalysis cannot authorize operational recommendations.")
+    if payload.get("start_date") != start_date.isoformat() or payload.get("end_date") != end_date.isoformat():
+        raise HistoricalWeatherError("Historical weather date window does not match the request.")
+    timezone_name = payload.get("timezone")
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        raise HistoricalWeatherError("Historical weather timezone is missing.")
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HistoricalWeatherError("Historical weather timezone is invalid.") from exc
+
+    records = payload.get("records")
+    interval_days = (end_date - start_date).days + 1
+    if not isinstance(records, list) or len(records) != interval_days:
+        raise HistoricalWeatherError("Historical weather daily record count is incomplete.")
+    expected_dates = [
+        (start_date + timedelta(days=index)).isoformat()
+        for index in range(interval_days)
+    ]
+    actual_dates = []
+    usable_days = 0
+    for record in records:
+        if not isinstance(record, dict):
+            raise HistoricalWeatherError("Historical weather daily record is malformed.")
+        record_date = record.get("date")
+        if not isinstance(record_date, str):
+            raise HistoricalWeatherError("Historical weather daily date is missing.")
+        actual_dates.append(record_date)
+        status = record.get("record_status")
+        if status not in {"COMPLETE", "PARTIAL", "MISSING_DATE"}:
+            raise HistoricalWeatherError("Historical weather record status is invalid.")
+
+        values = {}
+        for key, maximum in (
+            ("precipitation_sum", 1000.0),
+            ("et0_fao_evapotranspiration", 25.0),
+        ):
+            value = record.get(key)
+            if value is None:
+                values[key] = None
+                continue
+            if isinstance(value, bool):
+                raise HistoricalWeatherError(f"Historical {key} must be numeric.")
+            try:
+                number = float(value)
+            except (TypeError, ValueError) as exc:
+                raise HistoricalWeatherError(f"Historical {key} is invalid.") from exc
+            if not math.isfinite(number) or not 0 <= number <= maximum:
+                raise HistoricalWeatherError(f"Historical {key} is outside its valid range.")
+            values[key] = number
+        if status == "MISSING_DATE" and any(value is not None for value in values.values()):
+            raise HistoricalWeatherError("Missing historical dates cannot carry weather values.")
+        if all(value is not None for value in values.values()):
+            usable_days += 1
+
+    if actual_dates != expected_dates:
+        raise HistoricalWeatherError(
+            "Historical weather dates are missing, duplicated, unordered or out of range."
+        )
+    return records, usable_days
+
+
 def collect_farm_evidence(
     farm: dict,
     assessment_date: date,
@@ -161,6 +240,8 @@ def collect_farm_evidence(
     wapor_client_factory: Callable | None = None,
     chirps_fetcher: Callable | None = None,
     soilgrids_fetcher: Callable | None = None,
+    historical_weather_fetcher: Callable | None = None,
+    now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
 
@@ -195,8 +276,13 @@ def collect_farm_evidence(
     wapor_client_factory = wapor_client_factory or WaPORV3Client
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
+    historical_weather_fetcher = historical_weather_fetcher or fetch_historical_weather
 
-    collected_at = datetime.now(timezone.utc).isoformat()
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise FarmEvidenceCollectionError("now must be timezone-aware.")
+    now = now.astimezone(timezone.utc)
+    collected_at = now.isoformat()
     sources: dict[str, dict] = {}
     resolved_timezone = requested_timezone
     timezone_source = "FARM_RECORD" if requested_timezone else "UNRESOLVED"
@@ -229,6 +315,68 @@ def collect_farm_evidence(
         }
     except Exception as exc:  # provider failures must not block other sources
         sources["weather"] = _source_failure("Open-Meteo", exc)
+
+    # ERA5-Seamless supplies a recent daily reanalysis window. End the
+    # request at least five UTC days before collection to respect the provider
+    # publication delay. The data remains a model estimate, not a field station.
+    if resolved_timezone is None:
+        sources["historical_weather"] = {
+            "provider": "Open-Meteo",
+            "dataset": "ERA5-Seamless reanalysis",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "requested_window_days": HISTORICAL_WEATHER_WINDOW_DAYS,
+        }
+    else:
+        historical_end_date = min(
+            assessment_date - timedelta(days=HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS),
+            now.date() - timedelta(days=HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS),
+        )
+        historical_start_date = historical_end_date - timedelta(
+            days=HISTORICAL_WEATHER_WINDOW_DAYS - 1
+        )
+        try:
+            historical = historical_weather_fetcher(
+                latitude,
+                longitude,
+                historical_start_date,
+                historical_end_date,
+                now=now,
+            )
+            records, usable_days = _validate_historical_weather_payload(
+                historical, historical_start_date, historical_end_date
+            )
+            provider_timezone = historical.get("timezone")
+            if provider_timezone != resolved_timezone:
+                historical_status = "QUALITY_CONFLICTED"
+                historical_reason = "FARM_AND_PROVIDER_TIMEZONES_DIFFER"
+            elif usable_days == len(records):
+                historical_status = "AVAILABLE"
+                historical_reason = None
+            elif usable_days > 0:
+                historical_status = "PARTIAL"
+                historical_reason = "SOME_DAILY_PRECIPITATION_OR_ET0_VALUES_MISSING"
+            else:
+                historical_status = "NO_VALID_DAILY_WATER_BALANCE_RECORDS"
+                historical_reason = "NO_DAYS_WITH_BOTH_PRECIPITATION_AND_ET0"
+            sources["historical_weather"] = {
+                "provider": "Open-Meteo",
+                "dataset": "ERA5-Seamless reanalysis",
+                "status": historical_status,
+                "reason": historical_reason,
+                "evidence_class": "MODEL_ESTIMATE",
+                "requested_window_days": HISTORICAL_WEATHER_WINDOW_DAYS,
+                "daily_water_balance_usable_record_count": usable_days,
+                "daily_record_count": len(records),
+                "evidence": historical,
+                "raw_precipitation_is_effective_rainfall": False,
+                "et0_fao56_recalculation_is_independent_validation": False,
+                "operational_recommendation_allowed": False,
+            }
+        except Exception as exc:
+            sources["historical_weather"] = _source_failure(
+                "Open-Meteo ERA5-Seamless historical reanalysis", exc
+            )
 
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
@@ -479,6 +627,8 @@ def collect_farm_evidence(
             "raw_precipitation_is_effective_rainfall": False,
             "rainfall_sources_averaged": False,
             "chirps_v3_final_is_near_real_time": False,
+            "historical_raw_precipitation_is_effective_rainfall": False,
+            "historical_et0_recalculation_is_independent_validation": False,
             "soilgrids_is_field_measured": False,
             "soilgrids_water_retention_quantiles_averaged": False,
             "satellite_indices_are_root_zone_moisture": False,
