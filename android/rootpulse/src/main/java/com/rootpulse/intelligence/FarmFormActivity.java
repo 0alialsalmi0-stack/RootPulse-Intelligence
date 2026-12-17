@@ -3,6 +3,8 @@ package com.rootpulse.intelligence;
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -22,6 +24,8 @@ import com.rootpulse.intelligence.models.FarmProfile;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Farm profile creation form.
@@ -54,6 +58,11 @@ public final class FarmFormActivity extends Activity {
     private EditText efficiencyField;
     private TextView errorText;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean activityDestroyed;
+    private boolean saving;
+    private Button saveButton;
     private FarmRepository repository;
 
     @Override
@@ -65,10 +74,18 @@ public final class FarmFormActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (repository != null) {
-            repository.close();
-            repository = null;
+        activityDestroyed = true;
+        try {
+            databaseExecutor.execute(() -> {
+                if (repository != null) {
+                    repository.close();
+                    repository = null;
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Previously accepted database work has already been drained.
         }
+        databaseExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -123,15 +140,15 @@ public final class FarmFormActivity extends Activity {
         errorText.setPadding(0, dp(12), 0, dp(8));
         page.addView(errorText);
 
-        Button save = new Button(this);
-        save.setText("حفظ المزرعة على الهاتف");
-        save.setTextColor(Color.WHITE);
-        save.setBackgroundTintList(
+        saveButton = new Button(this);
+        saveButton.setText("حفظ المزرعة على الهاتف");
+        saveButton.setTextColor(Color.WHITE);
+        saveButton.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(COLOR_PRIMARY)
         );
-        save.setEnabled(cropCodes.size() > 1);
-        save.setOnClickListener(v -> saveFarm());
-        page.addView(save);
+        saveButton.setEnabled(cropCodes.size() > 1);
+        saveButton.setOnClickListener(v -> saveFarm());
+        page.addView(saveButton);
 
         Button cancel = new Button(this);
         cancel.setText("إلغاء");
@@ -238,6 +255,7 @@ public final class FarmFormActivity extends Activity {
     }
 
     private void saveFarm() {
+        if (saving || activityDestroyed) return;
         try {
             String name = requiredText(nameField, "اسم المزرعة");
             String cropCode = selectedCropCode();
@@ -287,14 +305,41 @@ public final class FarmFormActivity extends Activity {
                     locationSource
             );
 
-            repository.insert(farm);
-            Toast.makeText(this, "تم حفظ بيانات المزرعة محلياً", Toast.LENGTH_SHORT).show();
-            setResult(RESULT_OK);
-            finish();
+            final FarmProfile farmToSave = farm;
+            saving = true;
+            saveButton.setEnabled(false);
+            saveButton.setText("جارٍ الحفظ...");
+            errorText.setText("جارٍ حفظ بيانات المزرعة محلياً...");
+            databaseExecutor.execute(() -> {
+                try {
+                    repository.insert(farmToSave);
+                    mainHandler.post(() -> {
+                        if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                        Toast.makeText(this, "تم حفظ بيانات المزرعة محلياً",
+                                Toast.LENGTH_SHORT).show();
+                        setResult(RESULT_OK);
+                        finish();
+                    });
+                } catch (Exception exception) {
+                    mainHandler.post(() -> {
+                        if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                        saving = false;
+                        saveButton.setEnabled(true);
+                        saveButton.setText("حفظ المزرعة على الهاتف");
+                        errorText.setText(
+                                "تعذر حفظ المزرعة. تحقق من البيانات وحاول مجدداً.");
+                    });
+                }
+            });
 
         } catch (IllegalArgumentException ex) {
             errorText.setText(ex.getMessage());
         } catch (Exception ex) {
+            saving = false;
+            if (saveButton != null) {
+                saveButton.setEnabled(true);
+                saveButton.setText("حفظ المزرعة على الهاتف");
+            }
             errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مجدداً.");
         }
     }
