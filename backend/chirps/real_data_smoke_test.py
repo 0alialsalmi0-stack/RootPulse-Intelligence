@@ -199,32 +199,59 @@ def main():
             ),
             flush=True,
         )
-        try:
-            rsm_rasters = WaPORV3Client(
-                timeout_seconds=5, max_pages=20
-            ).list_rasters("L1-RSM-D")
-            if not rsm_rasters:
-                raise WaPORClientError("WaPOR L1-RSM-D returned no raster records.")
-            latest_raster = rsm_rasters[-1]
-            report["sources"]["wapor_l1_rsm_d_rasters"] = {
-                "status": "passed",
-                "mapset_code": "L1-RSM-D",
-                "raster_count": len(rsm_rasters),
-                "first_raster_code": rsm_rasters[0].raster_code,
-                "last_raster_code": latest_raster.raster_code,
-                "latest_raster_metadata": latest_raster.metadata,
-                "note": (
-                    "Raster catalogue metadata only. No raster pixels were "
-                    "downloaded or interpreted as measured root-zone moisture."
-                ),
-            }
-            print(
-                "WaPOR L1-RSM-D raster catalogue passed: "
-                f"{len(rsm_rasters)} records; latest code "
-                f"{latest_raster.raster_code}; metadata keys "
-                f"{sorted(latest_raster.metadata.keys())}.",
-                flush=True,
-            )
+        rsm_catalogues = {}
+        for mapset_code in ("L1-RSM-D", "L2-RSM-D"):
+            try:
+                rsm_rasters = WaPORV3Client(
+                    timeout_seconds=5, max_pages=20
+                ).list_rasters(mapset_code)
+                if not rsm_rasters:
+                    raise WaPORClientError(
+                        f"WaPOR {mapset_code} returned no raster records."
+                    )
+                latest_raster = rsm_rasters[-1]
+                metadata = latest_raster.metadata
+                metadata_summary = {
+                    key: metadata.get(key)
+                    for key in (
+                        "measureCaption", "measureUnit", "extent", "scale",
+                        "offset", "updated", "dimensions", "srs",
+                        "noDataValue", "width", "height",
+                    )
+                    if metadata.get(key) is not None
+                }
+                rsm_catalogues[mapset_code] = {
+                    "status": "passed",
+                    "raster_count": len(rsm_rasters),
+                    "first_raster_code": rsm_rasters[0].raster_code,
+                    "latest_raster_code": latest_raster.raster_code,
+                    "latest_raster_metadata": metadata_summary,
+                }
+                print(
+                    f"WaPOR {mapset_code}: {len(rsm_rasters)} rasters; "
+                    f"latest {latest_raster.raster_code}; "
+                    f"metadata {json.dumps(metadata_summary, ensure_ascii=False, default=str)}.",
+                    flush=True,
+                )
+            except (WaPORClientError, ValueError) as exc:
+                rsm_catalogues[mapset_code] = {
+                    "status": "unavailable",
+                    "error": str(exc),
+                }
+                print(f"WaPOR {mapset_code} raster catalogue unavailable: {exc}", flush=True)
+        report["sources"]["wapor_rsm_raster_catalogues"] = {
+            "status": (
+                "passed" if any(
+                    item.get("status") == "passed"
+                    for item in rsm_catalogues.values()
+                ) else "unavailable"
+            ),
+            "mapsets": rsm_catalogues,
+            "note": (
+                "Raster catalogue metadata only. No raster pixels were "
+                "downloaded or interpreted as measured root-zone moisture."
+            ),
+        }
         except (WaPORClientError, ValueError) as exc:
             report["sources"]["wapor_l1_rsm_d_rasters"] = {
                 "status": "unavailable",
