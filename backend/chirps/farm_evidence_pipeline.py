@@ -13,6 +13,11 @@ from farm_evidence_ingestion import (
     collect_farm_evidence,
 )
 
+from forecast_root_zone_sensitivity import (
+    ForecastWaterBalanceError,
+    simulate_forecast_root_zone_sensitivity,
+)
+
 
 class FarmEvidenceEvaluationError(ValueError):
     """Raised when collected evidence cannot be safely normalized for assessment."""
@@ -199,6 +204,123 @@ def build_assessment_payload(
     }
 
 
+def _forecast_water_balance_sensitivity(
+    collection: dict,
+    assessment: dict,
+    farm: dict,
+    water_balance_input: dict | None,
+) -> dict:
+    evidence = assessment.get("evidence")
+    if not isinstance(evidence, dict):
+        return {"status": "DEFERRED", "reason": "ASSESSMENT_EVIDENCE_UNAVAILABLE"}
+
+    weather_source = (
+        collection.get("sources", {}).get("weather")
+        if isinstance(collection.get("sources"), dict) else None
+    )
+    weather_evidence = _source_evidence(collection, "weather")
+    if (
+        not isinstance(weather_source, dict)
+        or weather_source.get("status") != "AVAILABLE"
+        or not isinstance(weather_evidence, dict)
+        or weather_evidence.get("source_id") != "open_meteo_forecast"
+    ):
+        return {"status": "DEFERRED", "reason": "CURRENT_FORECAST_UNAVAILABLE"}
+
+    assessment_date_text = collection.get("assessment_date")
+    try:
+        assessment_day = date.fromisoformat(assessment_date_text)
+    except (TypeError, ValueError):
+        return {"status": "DEFERRED", "reason": "ASSESSMENT_DATE_INVALID"}
+
+    records = weather_evidence.get("records")
+    if not isinstance(records, list):
+        return {"status": "DEFERRED", "reason": "FORECAST_DAILY_RECORDS_UNAVAILABLE"}
+    future_records = []
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("date"), str):
+            continue
+        try:
+            record_day = date.fromisoformat(record["date"])
+        except ValueError:
+            continue
+        if record_day > assessment_day:
+            future_records.append(record)
+    if not future_records:
+        return {"status": "DEFERRED", "reason": "FUTURE_FORECAST_DAYS_UNAVAILABLE"}
+
+    soil_capacity = evidence.get("soil_capacity_reference")
+    envelope = (
+        soil_capacity.get("outer_sensitivity_envelope")
+        if isinstance(soil_capacity, dict) else None
+    )
+    water_balance_evidence = evidence.get("root_zone_water_balance")
+    source_ids = (
+        water_balance_input.get("source_ids")
+        if isinstance(water_balance_input, dict) else None
+    )
+    if (
+        isinstance(water_balance_evidence, dict)
+        and water_balance_evidence.get("available") is True
+        and isinstance(source_ids, list)
+        and source_ids
+    ):
+        taw_value = water_balance_evidence.get("total_available_water_mm")
+        depletion_value = water_balance_evidence.get("depletion_mm")
+        state_date = water_balance_evidence.get("state_date")
+        taw_range = {
+            "min": taw_value,
+            "max": taw_value,
+            "source_ids": source_ids,
+        }
+        initial_range = {
+            "state_date": state_date,
+            "min": depletion_value,
+            "max": depletion_value,
+            "source_ids": source_ids,
+        }
+    elif isinstance(envelope, dict):
+        lower_taw = envelope.get("lower_taw_mm")
+        upper_taw = envelope.get("upper_taw_mm")
+        if lower_taw is None or upper_taw is None:
+            return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_ENVELOPE_UNAVAILABLE"}
+        soil_source = soil_capacity.get("soilgrids_source_id")
+        crop_sources = soil_capacity.get("crop_reference_sources") or []
+        taw_source_ids = [
+            item for item in [soil_source, *crop_sources]
+            if isinstance(item, str) and item.strip()
+        ]
+        if not taw_source_ids:
+            return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_PROVENANCE_UNAVAILABLE"}
+        taw_range = {
+            "min": lower_taw,
+            "max": upper_taw,
+            "source_ids": taw_source_ids,
+        }
+        initial_range = None
+    else:
+        return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_REFERENCE_UNAVAILABLE"}
+
+    farm_context = collection.get("farm_context") or {}
+    crop_code = collection.get("crop_code")
+    try:
+        return simulate_forecast_root_zone_sensitivity(
+            crop_code=crop_code,
+            planting_date_iso=farm_context.get("planting_date_iso"),
+            assessment_date=assessment_day,
+            forecast_records=future_records,
+            taw_range_mm=taw_range,
+            initial_depletion_range_mm=initial_range,
+            forecast_source_id="open_meteo_forecast",
+        )
+    except ForecastWaterBalanceError as exc:
+        return {
+            "status": "DEFERRED",
+            "reason": "FORECAST_SENSITIVITY_INPUTS_INCOMPLETE_OR_INVALID",
+            "detail": str(exc),
+        }
+
+
 def evaluate_farm_evidence(
     farm: dict,
     assessment_date: date,
@@ -235,10 +357,17 @@ def evaluate_farm_evidence(
         assessment = assess_farm_evidence(assessment_payload)
     except FarmEvidenceAssessmentError:
         raise
+    forecast_water_balance = _forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        farm,
+        water_balance,
+    )
     return {
         "collection": collection,
         "assessment": assessment,
         "assessment_mapping": mapping,
+        "forecast_water_balance": forecast_water_balance,
         "assessment_status": "COMPLETED",
         "operational_recommendation_allowed": False,
     }

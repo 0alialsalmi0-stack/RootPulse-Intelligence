@@ -1,0 +1,429 @@
+"""Multi-day, non-operational root-zone water-balance sensitivity envelope.
+
+The model propagates endpoint scenarios from reference Kc, SoilGrids-derived
+potential TAW, a current depletion interval, forecast ET0 and raw precipitation.
+Raw precipitation is bounded as 0..P for effective rainfall; it is never treated
+as an effective-rainfall estimate. Results are not probabilities or irrigation
+instructions.
+"""
+from __future__ import annotations
+
+import itertools
+import math
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from crop_phenology import CropPhenologyError, resolve_crop_phenology
+from crop_reference_catalog import CropReferenceError, load_crop_catalog
+
+
+MODEL_VERSION = "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.0"
+MAX_FORECAST_DAYS = 7
+MAX_SCENARIOS = 262144
+
+
+class ForecastWaterBalanceError(ValueError):
+    """Invalid or insufficiently traceable forecast water-balance input."""
+
+
+def _finite(value: Any, label: str, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool):
+        raise ForecastWaterBalanceError(f"{label} must be numeric, not boolean.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ForecastWaterBalanceError(f"{label} must be numeric.") from exc
+    if not math.isfinite(number) or not minimum <= number <= maximum:
+        raise ForecastWaterBalanceError(
+            f"{label} must be finite and within [{minimum}, {maximum}]."
+        )
+    return number
+
+
+def _source_ids(value: Any, label: str) -> list[str]:
+    if not isinstance(value, list) or not value or any(
+        not isinstance(item, str) or not item.strip() for item in value
+    ):
+        raise ForecastWaterBalanceError(
+            f"{label} must contain at least one non-empty provenance ID."
+        )
+    return [item.strip() for item in value]
+
+
+def _endpoints(minimum: float, maximum: float) -> tuple[float, ...]:
+    return (minimum,) if minimum == maximum else (minimum, maximum)
+
+
+def _load_crop_reference(crop_code: str) -> dict:
+    try:
+        catalog = load_crop_catalog()
+    except CropReferenceError as exc:
+        raise ForecastWaterBalanceError(
+            "Versioned crop reference catalogue is unavailable."
+        ) from exc
+    if catalog.get("operational_use_allowed") is not False:
+        raise ForecastWaterBalanceError(
+            "Crop reference catalogue must remain non-operational."
+        )
+    crop = next(
+        (
+            item for item in catalog.get("crops", [])
+            if item.get("code") == crop_code.strip().upper()
+        ),
+        None,
+    )
+    if crop is None:
+        raise ForecastWaterBalanceError("Crop is not present in the reference catalogue.")
+    p_value = _finite(crop.get("p_at_etc_5"), "crop.p_at_etc_5", 0.1, 0.8)
+    return {**crop, "p_at_etc_5": p_value}
+
+
+def _read_taw_range(taw_range: dict) -> tuple[float, float, list[str]]:
+    if not isinstance(taw_range, dict):
+        raise ForecastWaterBalanceError("taw_range_mm is required.")
+    minimum = _finite(taw_range.get("min"), "taw_range_mm.min", 0.000001, 2000.0)
+    maximum = _finite(taw_range.get("max"), "taw_range_mm.max", 0.000001, 2000.0)
+    if minimum > maximum:
+        raise ForecastWaterBalanceError("TAW range is reversed.")
+    sources = _source_ids(taw_range.get("source_ids"), "taw_range_mm.source_ids")
+    return minimum, maximum, sources
+
+
+def _read_initial_depletion(
+    initial_range: dict | None,
+    taw_max: float,
+    assessment_date: date,
+) -> tuple[float, float, list[str], bool]:
+    if initial_range is None:
+        return (
+            0.0,
+            taw_max,
+            ["UNINITIALIZED_STATE_FULL_TAW_BOUND"],
+            False,
+        )
+    if not isinstance(initial_range, dict):
+        raise ForecastWaterBalanceError("initial_depletion_range_mm must be an object.")
+    state_date = initial_range.get("state_date")
+    try:
+        parsed_state_date = date.fromisoformat(state_date)
+    except (TypeError, ValueError) as exc:
+        raise ForecastWaterBalanceError(
+            "initial_depletion_range_mm.state_date must use YYYY-MM-DD."
+        ) from exc
+    if parsed_state_date.isoformat() != state_date or parsed_state_date != assessment_date:
+        raise ForecastWaterBalanceError(
+            "Initial depletion state must be current for assessment_date; replay is required."
+        )
+    minimum = _finite(
+        initial_range.get("min"), "initial_depletion_range_mm.min", 0.0, 2000.0
+    )
+    maximum = _finite(
+        initial_range.get("max"), "initial_depletion_range_mm.max", 0.0, 2000.0
+    )
+    if minimum > maximum or maximum > taw_max:
+        raise ForecastWaterBalanceError(
+            "Initial depletion range must be ordered and not exceed the maximum TAW."
+        )
+    sources = _source_ids(
+        initial_range.get("source_ids"), "initial_depletion_range_mm.source_ids"
+    )
+    return minimum, maximum, sources, True
+
+
+def _forecast_inputs(
+    forecast_records: list[dict],
+    assessment_date: date,
+) -> list[dict]:
+    if not isinstance(forecast_records, list) or not 1 <= len(forecast_records) <= MAX_FORECAST_DAYS:
+        raise ForecastWaterBalanceError(
+            f"forecast_records must contain 1 to {MAX_FORECAST_DAYS} future daily records."
+        )
+    normalized = []
+    expected_date = assessment_date + timedelta(days=1)
+    for index, record in enumerate(forecast_records):
+        if not isinstance(record, dict):
+            raise ForecastWaterBalanceError(f"forecast_records[{index}] must be an object.")
+        raw_date = record.get("date")
+        try:
+            record_date = date.fromisoformat(raw_date)
+        except (TypeError, ValueError) as exc:
+            raise ForecastWaterBalanceError(
+                f"forecast_records[{index}].date must use YYYY-MM-DD."
+            ) from exc
+        if record_date.isoformat() != raw_date or record_date != expected_date:
+            raise ForecastWaterBalanceError(
+                "Forecast records must be consecutive and start the day after assessment_date."
+            )
+        et0 = _finite(
+            record.get("et0_fao_evapotranspiration"),
+            f"forecast_records[{index}].et0_fao_evapotranspiration",
+            0.0,
+            25.0,
+        )
+        raw_rain = _finite(
+            record.get("precipitation_sum"),
+            f"forecast_records[{index}].precipitation_sum",
+            0.0,
+            1000.0,
+        )
+        normalized.append({
+            "date": record_date.isoformat(),
+            "et0_mm_day": et0,
+            "raw_precipitation_mm": raw_rain,
+        })
+        expected_date += timedelta(days=1)
+    return normalized
+
+
+def _daily_kc_ranges(
+    crop_code: str,
+    planting_date_iso: str | None,
+    forecast_records: list[dict],
+) -> tuple[list[dict], list[str]]:
+    resolved = []
+    crop_sources = []
+    for record in forecast_records:
+        try:
+            phenology = resolve_crop_phenology(
+                crop_code,
+                planting_date_iso,
+                date.fromisoformat(record["date"]),
+            )
+        except CropPhenologyError as exc:
+            raise ForecastWaterBalanceError(
+                f"Unable to resolve reference Kc for {record['date']}: {exc}"
+            ) from exc
+        kc = phenology.get("kc_reference_range")
+        if not isinstance(kc, dict):
+            raise ForecastWaterBalanceError(
+                f"No reference Kc range is available for {crop_code} on {record['date']}."
+            )
+        minimum = _finite(kc.get("min"), f"kc[{record['date']}].min", 0.0, 2.5)
+        maximum = _finite(kc.get("max"), f"kc[{record['date']}].max", 0.0, 2.5)
+        if minimum > maximum:
+            raise ForecastWaterBalanceError(
+                f"Reference Kc range is reversed for {record['date']}."
+            )
+        sources = phenology.get("crop_reference_sources")
+        if not isinstance(sources, list) or not sources:
+            raise ForecastWaterBalanceError(
+                "Crop coefficient reference source provenance is missing."
+            )
+        crop_sources.extend(
+            item for item in sources
+            if isinstance(item, str) and item.strip()
+        )
+        resolved.append({
+            "date": record["date"],
+            "kc_min": minimum,
+            "kc_max": maximum,
+            "phenology_status": phenology.get("status"),
+            "possible_stages": phenology.get("possible_stages", []),
+            "management_scenarios_aggregated": phenology.get(
+                "management_scenarios_aggregated", False
+            ),
+            "management_scenario_count": phenology.get("management_scenario_count", 0),
+            "kc_source_id": "ROOTPULSE_FAO56_CROP_REFERENCE_CATALOG",
+            "phenology_source_id": "FAO56_TABLE11",
+        })
+    return resolved, sorted(set(crop_sources))
+
+
+def simulate_forecast_root_zone_sensitivity(
+    *,
+    crop_code: str,
+    planting_date_iso: str | None,
+    assessment_date: date,
+    forecast_records: list[dict],
+    taw_range_mm: dict,
+    initial_depletion_range_mm: dict | None = None,
+    forecast_source_id: str = "open_meteo_forecast",
+    max_scenarios: int = MAX_SCENARIOS,
+) -> dict:
+    """Propagate low/high parameter endpoints through up to seven forecast days."""
+    if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
+        raise ForecastWaterBalanceError("assessment_date must be a calendar date.")
+    if not isinstance(crop_code, str) or not crop_code.strip():
+        raise ForecastWaterBalanceError("crop_code is required.")
+    if forecast_source_id != "open_meteo_forecast":
+        raise ForecastWaterBalanceError("Only the validated Open-Meteo forecast source is currently supported.")
+    if (
+        isinstance(max_scenarios, bool)
+        or not isinstance(max_scenarios, int)
+        or not 1 <= max_scenarios <= MAX_SCENARIOS
+    ):
+        raise ForecastWaterBalanceError(
+            f"max_scenarios must be from 1 to {MAX_SCENARIOS}."
+        )
+
+    crop = _load_crop_reference(crop_code)
+    taw_min, taw_max, taw_sources = _read_taw_range(taw_range_mm)
+    initial_min, initial_max, initial_sources, initial_known = _read_initial_depletion(
+        initial_depletion_range_mm, taw_max, assessment_date
+    )
+    records = _forecast_inputs(forecast_records, assessment_date)
+    kc_ranges, crop_sources = _daily_kc_ranges(
+        crop_code, planting_date_iso, records
+    )
+
+    taw_values = _endpoints(taw_min, taw_max)
+    initial_values = _endpoints(initial_min, initial_max)
+    per_day_options = []
+    for record, kc in zip(records, kc_ranges):
+        kc_values = _endpoints(kc["kc_min"], kc["kc_max"])
+        effective_rain_values = _endpoints(0.0, record["raw_precipitation_mm"])
+        per_day_options.append(list(itertools.product(kc_values, effective_rain_values)))
+
+    scenario_count = (
+        len(taw_values)
+        * len(initial_values)
+        * math.prod(len(options) for options in per_day_options)
+    )
+    if scenario_count > max_scenarios:
+        raise ForecastWaterBalanceError(
+            f"Forecast sensitivity grid has {scenario_count} scenarios; limit is {max_scenarios}."
+        )
+
+    daily_rows = [
+        {
+            "date": record["date"],
+            "depletion_mm": [],
+            "raw_mm": [],
+            "etc_potential_mm": [],
+            "effective_rainfall_mm": [],
+            "triggered": [],
+        }
+        for record in records
+    ]
+    valid_scenario_count = 0
+    excluded_scenario_count = 0
+
+    for combination in itertools.product(
+        taw_values,
+        initial_values,
+        *per_day_options,
+    ):
+        taw = combination[0]
+        depletion = combination[1]
+        if depletion > taw:
+            excluded_scenario_count += 1
+            continue
+        valid_scenario_count += 1
+
+        for index, record in enumerate(records):
+            kc_value, effective_rain = combination[index + 2]
+            etc_potential = record["et0_mm_day"] * kc_value
+            p_adjusted = min(
+                0.8,
+                max(0.1, crop["p_at_etc_5"] + 0.04 * (5.0 - etc_potential)),
+            )
+            raw = p_adjusted * taw
+            if depletion <= raw:
+                ks = 1.0
+            else:
+                denominator = (1.0 - p_adjusted) * taw
+                ks = 0.0 if denominator <= 0 else min(
+                    1.0,
+                    max(0.0, (taw - depletion) / denominator),
+                )
+            available_for_et = max(0.0, taw - depletion + effective_rain)
+            etc_actual = min(ks * etc_potential, available_for_et)
+            depletion = min(
+                taw,
+                max(0.0, depletion + etc_actual - effective_rain),
+            )
+            daily_rows[index]["depletion_mm"].append(depletion)
+            daily_rows[index]["raw_mm"].append(raw)
+            daily_rows[index]["etc_potential_mm"].append(etc_potential)
+            daily_rows[index]["effective_rainfall_mm"].append(effective_rain)
+            daily_rows[index]["triggered"].append(depletion >= raw)
+
+    if valid_scenario_count == 0:
+        raise ForecastWaterBalanceError(
+            "No physically valid forecast scenarios remain."
+        )
+
+    daily_results = []
+    for row in daily_rows:
+        triggered_count = sum(1 for item in row["triggered"] if item)
+        if excluded_scenario_count > 0:
+            status = "UNCERTAIN_OR_INCOMPLETE_RANGE"
+        elif triggered_count == valid_scenario_count:
+            status = "IRRIGATION_TRIGGERED_ACROSS_GRID"
+        elif triggered_count == 0:
+            status = "NO_IRRIGATION_TRIGGER_ACROSS_GRID"
+        else:
+            status = "UNCERTAIN_OR_INCOMPLETE_RANGE"
+
+        def span(key: str) -> dict:
+            values = row[key]
+            return {
+                "minimum": round(min(values), 4),
+                "maximum": round(max(values), 4),
+            }
+
+        daily_index = len(daily_results)
+        daily_results.append({
+            "date": row["date"],
+            "status": status,
+            "phenology_status": kc_ranges[daily_index]["phenology_status"],
+            "possible_stages": kc_ranges[daily_index]["possible_stages"],
+            "management_scenarios_aggregated": kc_ranges[daily_index][
+                "management_scenarios_aggregated"
+            ],
+            "management_scenario_count": kc_ranges[daily_index][
+                "management_scenario_count"
+            ],
+            "kc_reference_range": {
+                "min": kc_ranges[daily_index]["kc_min"],
+                "max": kc_ranges[daily_index]["kc_max"],
+            },
+            "depletion_range_mm": span("depletion_mm"),
+            "readily_available_water_range_mm": span("raw_mm"),
+            "potential_crop_et_range_mm": span("etc_potential_mm"),
+            "effective_rainfall_bound_mm": span("effective_rainfall_mm"),
+            "triggered_scenario_count": triggered_count,
+            "not_triggered_scenario_count": valid_scenario_count - triggered_count,
+            "scenario_count": valid_scenario_count,
+        })
+
+    return {
+        "model_version": MODEL_VERSION,
+        "status": (
+            "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+            if not initial_known
+            else "SENSITIVITY_ONLY"
+        ),
+        "scenario_semantics": "LOW_HIGH_ENDPOINT_GRID_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
+        "forecast_source_id": forecast_source_id,
+        "effective_rainfall_bound_method": "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE",
+        "crop_code": crop_code.strip().upper(),
+        "crop_reference_sources": crop_sources,
+        "crop_p_at_etc_5": crop["p_at_etc_5"],
+        "soil_water_capacity_source_ids": taw_sources,
+        "initial_depletion_source_ids": initial_sources,
+        "initial_state_range_supplied": initial_known,
+        "initial_depletion_range_mm": {
+            "min": round(initial_min, 4),
+            "max": round(initial_max, 4),
+        },
+        "total_available_water_range_mm": {
+            "min": round(taw_min, 4),
+            "max": round(taw_max, 4),
+        },
+        "scenario_count": scenario_count,
+        "valid_scenario_count": valid_scenario_count,
+        "excluded_scenario_count": excluded_scenario_count,
+        "daily": daily_results,
+        "operational_recommendation_allowed": False,
+        "irrigation_instruction": None,
+        "limitations": [
+            "This is a deterministic endpoint sensitivity envelope, not a probability distribution or confidence interval.",
+            "SoilGrids-derived TAW is a static potential capacity reference and does not establish the current stage-specific root-zone water store.",
+            "Without a valid current depletion state, the model spans the full 0..TAW range and cannot determine whether irrigation is needed.",
+            "Reference Kc is not locally calibrated or adjusted for daily minimum humidity, mean 2 m wind and crop height.",
+            "Effective rainfall is bounded from zero to raw forecast precipitation; it is not estimated or treated as equal to raw rainfall.",
+            "The model omits runoff, deep percolation, capillary rise, salinity, layered hydraulic flow and partial wetting.",
+            "Agreement across endpoint scenarios is not field validation and never releases an irrigation instruction.",
+        ],
+    }
