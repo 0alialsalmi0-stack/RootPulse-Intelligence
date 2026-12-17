@@ -138,10 +138,11 @@ The sensitivity simulator can start from a continuous water-balance state dated
 the assessment day or the preceding local farm day. For a preceding-day state,
 current-day irrigation and observed-rainfall operations are mapped into separate
 daily bounds:
-- Observed rainfall replaces, rather than averages with, forecast precipitation.
-- Logged irrigation depth is treated as gross applied depth; net root-zone input
-  is bounded from zero to the reported amount because application efficiency
-  and retained water are not independently measured.
+- Measured observed rainfall replaces, rather than averages with, forecast precipitation. Estimated rainfall is retained in the output but does not replace the forecast rainfall bound.
+- Measured irrigation depth is treated as gross applied depth; net root-zone input
+  is bounded from zero to the measured amount because application efficiency
+  and retained water are not independently measured. Estimated or unquantified
+  irrigation expands the net-input interval to zero through TAW.
 - Unquantified irrigation expands the net-input bound from zero to the full TAW.
 - Operation timestamps are converted to the farm's IANA timezone and matched
   to farm/plot scope.
