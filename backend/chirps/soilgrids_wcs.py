@@ -371,7 +371,15 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
                 quantile_results[key].get("value_m3_m3")
                 for key in PREDICTION_QUANTILES
             ]
-            if all(value is not None for value in available):
+            has_quality_conflict = any(
+                quantile_results[key].get("status") == "QUALITY_CONFLICTED"
+                for key in PREDICTION_QUANTILES
+            )
+            if has_quality_conflict:
+                # Preserve metadata conflicts explicitly and prevent this
+                # depth from entering the soil-capacity calculation.
+                depth_status = "QUALITY_CONFLICTED"
+            elif all(value is not None for value in available):
                 ordered = available[0] <= available[1] <= available[2]
                 depth_status = "AVAILABLE" if ordered else "INVALID_QUANTILE_ORDER"
             elif any(value is not None for value in available):
@@ -419,6 +427,13 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         for depth_result in property_result["depth_intervals"].values()
         for quantile_result in depth_result["quantiles"].values()
         if quantile_result.get("status") == "AVAILABLE"
+    )
+    quality_conflict_coverages = sum(
+        1
+        for property_result in result.values()
+        for depth_result in property_result["depth_intervals"].values()
+        for quantile_result in depth_result["quantiles"].values()
+        if quantile_result.get("status") == "QUALITY_CONFLICTED"
     )
     if successful_layers == 0:
         raise SoilGridsWcsError("No SoilGrids water-retention coverages were available.")
