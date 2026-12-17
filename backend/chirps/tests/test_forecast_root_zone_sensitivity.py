@@ -56,7 +56,7 @@ def test_multi_day_forecast_uses_saved_state_and_returns_non_operational_envelop
     assert result["daily"][0]["kc_reference_range"]["min"] < (
         result["daily"][0]["kc_reference_range"]["max"]
     )
-    assert result["daily"][0]["status"] == "NO_IRRIGATION_TRIGGER_ACROSS_GRID"
+    assert result["daily"][0]["status"] == "RAW_DEPLETION_THRESHOLD_NOT_CROSSED_ACROSS_GRID"
     assert result["operational_recommendation_allowed"] is False
     assert result["irrigation_instruction"] is None
 
@@ -69,7 +69,7 @@ def test_depletion_near_raw_can_trigger_across_all_scenarios_without_releasing_a
         "source_ids": ["plot_water_balance_state_2026_11_20"],
     })
 
-    assert result["daily"][0]["status"] == "IRRIGATION_TRIGGERED_ACROSS_GRID"
+    assert result["daily"][0]["status"] == "RAW_DEPLETION_THRESHOLD_CROSSED_ACROSS_GRID"
     assert result["daily"][0]["triggered_scenario_count"] == result["daily"][0]["scenario_count"]
     assert result["operational_recommendation_allowed"] is False
     assert result["irrigation_instruction"] is None
