@@ -131,7 +131,7 @@ def _complete_stage_means(
     humidity = means.get("relative_humidity_2m_min_stage_mean_percent")
     wind = means.get("wind_speed_10m_mean_stage_mean_m_s")
     for value, label, low, high in (
-        (humidity, "stage RHmin", 20.0, 80.0),
+        (humidity, "stage RHmin", 0.0, 100.0),
         (wind, "stage mean 10 m wind", 0.0, 100.0),
     ):
         if isinstance(value, bool):
