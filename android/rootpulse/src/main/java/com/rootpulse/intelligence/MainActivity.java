@@ -248,11 +248,13 @@ public final class MainActivity extends Activity {
         databaseExecutor.execute(() -> {
             try {
                 List<FarmProfile> farms = farmRepository.getAll();
+                Map<String, Integer> operationCounts =
+                        farmRepository.getRecentOperationCounts(3);
                 List<FarmCardData> cards = new java.util.ArrayList<>();
                 long nowMillis = System.currentTimeMillis();
                 for (FarmProfile farm : farms) {
-                    List<FarmOperation> operations =
-                            farmRepository.getRecentOperationsForFarm(farm.getFarmId(), 3);
+                    int recentOperationCount = operationCounts.containsKey(farm.getFarmId())
+                            ? operationCounts.get(farm.getFarmId()) : 0;
                     FarmWeatherSnapshotStore.Snapshot weather =
                             FarmWeatherSnapshotStore.get(getApplicationContext(), farm.getFarmId());
                     if (weather != null && !weather.matchesCoordinates(
@@ -264,7 +266,7 @@ public final class MainActivity extends Activity {
                             CropPhenologyReferenceResolver.resolveForFarm(
                                     getApplicationContext(), farm, weather, nowMillis);
                     cards.add(new FarmCardData(
-                            farm, operations.size(), weather, phenology,
+                            farm, recentOperationCount, weather, phenology,
                             resolveCropNameArabic(farm.getCropCode())));
                 }
                 final List<FarmCardData> result = cards;
@@ -275,7 +277,13 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     farmListContainer.removeAllViews();
-                    emptyState.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
+                    if (result.isEmpty()) {
+                        emptyState.setText(
+                                "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء.");
+                        emptyState.setVisibility(View.VISIBLE);
+                    } else {
+                        emptyState.setVisibility(View.GONE);
+                    }
                     for (FarmCardData data : result) {
                         farmListContainer.addView(createFarmCard(data));
                     }
@@ -288,8 +296,8 @@ public final class MainActivity extends Activity {
                             || farmListContainer == null) return;
                     farmListContainer.removeAllViews();
                     if (emptyState != null) {
-                        emptyState.setVisibility(View.VISIBLE);
                         emptyState.setText("تعذر تحميل المزارع محليًا: " + message);
+                        emptyState.setVisibility(View.VISIBLE);
                     }
                 });
             }
