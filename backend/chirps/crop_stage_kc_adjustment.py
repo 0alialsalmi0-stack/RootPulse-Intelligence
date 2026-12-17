@@ -140,6 +140,10 @@ def build_crop_stage_kc_adjustment(
         catalog = load_crop_catalog()
     except CropReferenceError as exc:
         raise CropStageKcAdjustmentError("Crop reference catalogue is unavailable.") from exc
+    if catalog.get("operational_use_allowed") is not False:
+        raise CropStageKcAdjustmentError(
+            "Crop coefficient reference catalogue must remain non-operational."
+        )
     crop = next(
         (item for item in catalog.get("crops", []) if item.get("code") == crop_code.strip().upper()),
         None,
