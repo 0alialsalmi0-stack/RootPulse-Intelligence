@@ -23,7 +23,14 @@ def _numeric_range(value: Any, name: str, minimum: float, maximum: float) -> tup
     if isinstance(value, bool):
         raise Fao56KcAdjustmentError(f"{name} must be numeric, not boolean.")
     if isinstance(value, dict):
-        low, high = value.get("min"), value.get("max")
+        if value.get("value") is not None:
+            low = high = value.get("value")
+        elif isinstance(value.get("range"), (list, tuple)) and len(value["range"]) == 2:
+            low, high = value["range"]
+        elif isinstance(value.get("values"), list) and value["values"]:
+            low, high = min(value["values"]), max(value["values"])
+        else:
+            low, high = value.get("min"), value.get("max")
     else:
         low = high = value
     try:
@@ -138,7 +145,6 @@ def adjust_fao56_stage_kc_for_climate(
         if end[1] <= 0.45 else None
     )
     end_status = "NOT_REQUIRED_KC_END_AT_OR_BELOW_0_45"
-    end_deltas = []
     end_wind2 = None
     end_height = None
     end_rhmin = None
