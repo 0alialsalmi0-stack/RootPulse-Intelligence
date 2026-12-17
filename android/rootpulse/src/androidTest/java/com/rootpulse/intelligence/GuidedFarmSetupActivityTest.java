@@ -1,0 +1,447 @@
+package com.rootpulse.intelligence;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.models.FarmProfile;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class GuidedFarmSetupActivityTest {
+    private Context context;
+
+    @Before
+    public void setUp() {
+        context = ApplicationProvider.getApplicationContext();
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @After
+    public void tearDown() {
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @Test
+    public void automaticVoiceGuidanceCanBeMutedAndReenabled() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                Button voice = findButton(activity.getWindow().getDecorView(),
+                        "🔊 الشرح الصوتي التلقائي: يعمل");
+                assertNotNull(voice);
+                voice.performClick();
+                assertNotNull(findButton(activity.getWindow().getDecorView(),
+                        "🔇 الشرح الصوتي التلقائي: متوقف"));
+                findButton(activity.getWindow().getDecorView(),
+                        "🔇 الشرح الصوتي التلقائي: متوقف").performClick();
+                assertNotNull(findButton(activity.getWindow().getDecorView(),
+                        "🔊 الشرح الصوتي التلقائي: يعمل"));
+            });
+        }
+    }
+
+    @Test
+    public void rendersArabicFirstOnboardingAndThreeStepProgress() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                TextView title = findText(activity.getWindow().getDecorView(), "نبض الجذور");
+                assertNotNull(title);
+                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 1 من 3"));
+                assertEquals(View.LAYOUT_DIRECTION_RTL,
+                        ((View) title.getParent()).getLayoutDirection());
+            });
+        }
+    }
+
+    @Test
+    public void preventsMovingForwardWithoutFarmNameAndArea() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                Button next = findButton(activity.getWindow().getDecorView(), "التالي");
+                assertNotNull(next);
+                next.performClick();
+                TextView error = findTextContaining(
+                        activity.getWindow().getDecorView(), "أدخل اسم المزرعة");
+                assertNotNull(error);
+                assertTrue(error.getText().toString().contains("من فضلك"));
+                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 1 من 3"));
+            });
+        }
+    }
+
+    @Test
+    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() {
+        FarmRepository seedRepository = new FarmRepository(context);
+        FarmProfile original = FarmProfile.create(
+                "Original farm", null, null, 2.0, "TOMATO",
+                "Roma", "2026-03-10", "", null, null, "", "",
+                "WELL", null, null, FarmProfile.LOCATION_UNKNOWN
+        );
+        seedRepository.insert(original);
+        seedRepository.close();
+
+        Intent intent = new Intent(context, GuidedFarmSetupActivity.class);
+        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                assertNotNull(findText(activity.getWindow().getDecorView(),
+                        "تعديل بيانات المزرعة"));
+                EditText name = findEditTextByHint(activity.getWindow().getDecorView(),
+                        "مثال: مزرعة الوادي");
+                assertNotNull(name);
+                name.setText("Updated farm");
+                findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+                findButton(activity.getWindow().getDecorView(), "التالي").performClick();
+                Button save = findButton(activity.getWindow().getDecorView(), "احفظ التعديلات");
+                assertNotNull(save);
+                save.performClick();
+            });
+        }
+
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            assertEquals(1, verifyRepository.getAll().size());
+            FarmProfile updated = verifyRepository.getById(original.getFarmId());
+            assertNotNull(updated);
+            assertEquals("Updated farm", updated.getName());
+            assertEquals(original.getFarmId(), updated.getFarmId());
+            assertEquals(original.getCreatedAtEpochMillis(), updated.getCreatedAtEpochMillis());
+            assertEquals("WELL", updated.getWaterSource());
+        } finally {
+            verifyRepository.close();
+        }
+    }
+
+    @Test
+    public void boundaryCentroidCanBecomeFarmWeatherAnchorWithoutChangingIdentity() {
+        FarmProfile farm = FarmProfile.create(
+                "Boundary-derived farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        FarmProfile located = farm.withLocation(
+                15.25, 48.15, FarmProfile.LOCATION_BOUNDARY_CENTROID);
+
+        assertEquals(farm.getFarmId(), located.getFarmId());
+        assertEquals(farm.getCreatedAtEpochMillis(), located.getCreatedAtEpochMillis());
+        assertEquals(Double.valueOf(15.25), located.getLatitude());
+        assertEquals(Double.valueOf(48.15), located.getLongitude());
+        assertEquals(FarmProfile.LOCATION_BOUNDARY_CENTROID, located.getLocationSource());
+        assertEquals(farm.getCropCode(), located.getCropCode());
+        assertEquals(farm.getAreaHectares(), located.getAreaHectares(), 0.0);
+    }
+
+    @Test
+    public void acceptsOnlyFreshAccurateAndValidLocationFixes() {
+        long now = System.currentTimeMillis();
+        Location valid = new Location("network");
+        valid.setLatitude(15.3);
+        valid.setLongitude(49.1);
+        valid.setAccuracy(80f);
+        valid.setTime(now);
+        assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L));
+
+        Location inaccurate = new Location(valid);
+        inaccurate.setAccuracy(1001f);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(inaccurate, 300000L));
+
+        Location stale = new Location(valid);
+        stale.setTime(now - 360000L);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(stale, 300000L));
+
+        Location future = new Location(valid);
+        future.setTime(now + 60000L);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(future, 300000L));
+
+        Location invalidLatitude = new Location(valid);
+        invalidLatitude.setLatitude(91.0);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(invalidLatitude, 300000L));
+
+        Location withoutAccuracy = new Location("network");
+        withoutAccuracy.setLatitude(15.3);
+        withoutAccuracy.setLongitude(49.1);
+        withoutAccuracy.setTime(now);
+        assertFalse(GuidedFarmSetupActivity.isAcceptableLocation(withoutAccuracy, 300000L));
+    }
+
+    @Test
+    public void validatesLocationFixOnMinimumSupportedAndroidApi() {
+        Location valid = new Location("network");
+        valid.setLatitude(15.3);
+        valid.setLongitude(49.1);
+        valid.setAccuracy(100f);
+        valid.setTime(System.currentTimeMillis());
+        assertTrue(GuidedFarmSetupActivity.isAcceptableLocation(valid, 300000L, 23));
+    }
+
+    @Test
+    public void normalizesArabicNumeralsAndDecimalSeparatorsForOperationDepth() {
+        assertEquals("12.5", MainActivity.normalizeNumericInput("١٢٫٥"));
+        assertEquals("12.5", MainActivity.normalizeNumericInput("۱۲,۵"));
+        assertEquals("1234", MainActivity.normalizeNumericInput("١٬٢٣٤"));
+    }
+
+    @Test
+    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Simple farm");
+                findEditTextByHint(root, "مثال: 1.5").setText("1.25");
+                findButton(root, "التالي").performClick();
+
+                findSpinnerAt(root, 0).setSelection(1);
+                findSpinnerAt(root, 1).setSelection(1);
+                findSpinnerAt(root, 2).setSelection(1);
+                findButton(root, "التالي").performClick();
+
+                assertNotNull(findButton(root, "📍 حدّد موقعي داخل المزرعة"));
+                assertNotNull(findButton(root, "تخطي / مسح الموقع"));
+                assertTrue(findTextContaining(root, "لا يرسم حدود الحقل") != null);
+                assertNull(findTextContaining(root, "FC"));
+                assertNull(findTextContaining(root, "WP"));
+                assertNull(findEditTextByHint(root, "مثال: 15.3694"));
+
+                findButton(root, "احفظ المزرعة").performClick();
+            });
+        }
+
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            assertEquals(1, verifyRepository.getAll().size());
+            FarmProfile saved = verifyRepository.getAll().get(0);
+            assertEquals("Simple farm", saved.getName());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
+            assertEquals("WELL", saved.getWaterSource());
+            assertEquals("DRIP", saved.getIrrigationMethod());
+            assertEquals("", saved.getSoilParameterSource());
+            assertNull(saved.getFieldCapacity());
+            assertNull(saved.getWiltingPoint());
+        } finally {
+            verifyRepository.close();
+        }
+    }
+
+    @Test
+    public void canSkipLocationAndStillCreateOfflineFarm() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("No location farm");
+                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
+                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findButton(root, "التالي").performClick();
+                findButton(root, "تخطي / مسح الموقع").performClick();
+                findButton(root, "احفظ المزرعة").performClick();
+            });
+        }
+
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            assertEquals(1, verifyRepository.getAll().size());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN,
+                    verifyRepository.getAll().get(0).getLocationSource());
+        } finally {
+            verifyRepository.close();
+        }
+    }
+
+    @Test
+    public void preservesGuidedFormValuesAndSelectionsAcrossActivityRecreation() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Lifecycle farm");
+                findEditTextByHint(root, "مثال: 1.5").setText("1.5");
+                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findSpinnerAt(root, 1).setSelection(1);
+                findSpinnerAt(root, 2).setSelection(1);
+                findButton(root, "التالي").performClick();
+            });
+
+            scenario.recreate();
+            scenario.onActivity(restored -> {
+                View root = restored.getWindow().getDecorView();
+                assertNotNull(findText(root, "الخطوة 3 من 3"));
+                assertEquals("Lifecycle farm",
+                        findEditTextByHint(root, "مثال: مزرعة الوادي").getText().toString());
+                assertEquals(1, findSpinnerAt(root, 1).getSelectedItemPosition());
+                assertEquals(1, findSpinnerAt(root, 2).getSelectedItemPosition());
+            });
+        }
+    }
+
+    @Test
+    public void permissionDenialLeavesManualAndNoLocationPathsAvailable() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                activity.onRequestPermissionsResult(
+                        741,
+                        new String[]{
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                        },
+                        new int[]{
+                                PackageManager.PERMISSION_DENIED,
+                                PackageManager.PERMISSION_DENIED
+                        }
+                );
+                View root = activity.getWindow().getDecorView();
+                assertNotNull(findTextContaining(root,
+                        "لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده."));
+                assertNotNull(findButton(root, "تخطي / مسح الموقع"));
+                assertNull(findEditTextByHint(root, "مثال: 15.3694"));
+            });
+        }
+    }
+
+    @Test
+    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() {
+        FarmRepository seedRepository = new FarmRepository(context);
+        FarmProfile original = FarmProfile.create(
+                "Legacy crop farm", null, null, 1.0, "LEGACY_UNLISTED_CROP",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        seedRepository.insert(original);
+        seedRepository.close();
+
+        Intent intent = new Intent(context, GuidedFarmSetupActivity.class);
+        intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                assertTrue(findSpinner(root).getSelectedItem().toString()
+                        .contains("LEGACY_UNLISTED_CROP"));
+                findButton(root, "التالي").performClick();
+                findButton(root, "التالي").performClick();
+                findButton(root, "احفظ التعديلات").performClick();
+            });
+        }
+
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            FarmProfile saved = verifyRepository.getById(original.getFarmId());
+            assertNotNull(saved);
+            assertEquals("LEGACY_UNLISTED_CROP", saved.getCropCode());
+        } finally {
+            verifyRepository.close();
+        }
+    }
+
+    private static Button findButton(View root, String label) {
+        if (root instanceof Button && label.contentEquals(((Button) root).getText())) {
+            return (Button) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Button result = findButton(group.getChildAt(i), label);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static TextView findText(View root, String label) {
+        if (root instanceof TextView && label.contentEquals(((TextView) root).getText())) {
+            return (TextView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView result = findText(group.getChildAt(i), label);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static TextView findTextContaining(View root, String fragment) {
+        if (root instanceof TextView
+                && ((TextView) root).getText().toString().contains(fragment)) {
+            return (TextView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView result = findTextContaining(group.getChildAt(i), fragment);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static EditText findEditTextByHint(View root, String hint) {
+        if (root instanceof EditText && hint.contentEquals(((EditText) root).getHint())) {
+            return (EditText) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                EditText result = findEditTextByHint(group.getChildAt(i), hint);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static Spinner findSpinner(View root) {
+        if (root instanceof Spinner) return (Spinner) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Spinner result = findSpinner(group.getChildAt(i));
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static Spinner findSpinnerAt(View root, int targetIndex) {
+        java.util.List<Spinner> spinners = new java.util.ArrayList<>();
+        collectSpinners(root, spinners);
+        return targetIndex >= 0 && targetIndex < spinners.size()
+                ? spinners.get(targetIndex) : null;
+    }
+
+    private static void collectSpinners(View root, java.util.List<Spinner> out) {
+        if (root instanceof Spinner) out.add((Spinner) root);
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectSpinners(group.getChildAt(i), out);
+            }
+        }
+    }
+}
