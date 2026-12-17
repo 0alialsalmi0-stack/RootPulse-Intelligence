@@ -351,11 +351,18 @@ def test_forecast_uses_adjusted_kcend_only_during_resolved_late_season():
         crop_code="TOMATO",
         planting_date_iso="2026-10-01",
         assessment_date=date(2027, 2, 28),
-        forecast_records=[{
-            "date": "2027-03-01",
-            "et0_fao_evapotranspiration": 5.0,
-            "precipitation_sum": 0.0,
-        }],
+        forecast_records=[
+            {
+                "date": "2027-03-01",
+                "et0_fao_evapotranspiration": 5.0,
+                "precipitation_sum": 0.0,
+            },
+            {
+                "date": "2027-03-02",
+                "et0_fao_evapotranspiration": 5.0,
+                "precipitation_sum": 0.0,
+            },
+        ],
         taw_range_mm=taw_range(),
         initial_depletion_range_mm={
             "state_date": "2027-02-28",
@@ -374,6 +381,8 @@ def test_forecast_uses_adjusted_kcend_only_during_resolved_late_season():
     assert day["kc_applied_range"]["min"] == pytest.approx(1.19, abs=1e-6)
     assert day["kc_applied_range"]["max"] == pytest.approx(1.24, abs=1e-6)
     assert day["stage_progress_fraction_range"]["min"] == pytest.approx(1 / 30, abs=1e-6)
+    assert result["daily"][1]["stage_progress_fraction_range"]["min"] == pytest.approx(2 / 30, abs=1e-6)
+    assert result["daily"][1]["kc_applied_range"]["min"] < day["kc_applied_range"]["min"]
     assert result["climate_adjusted_kc_context_applied"] is True
 
 
