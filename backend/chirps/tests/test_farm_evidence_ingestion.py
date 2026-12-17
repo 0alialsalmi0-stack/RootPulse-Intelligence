@@ -674,6 +674,30 @@ def test_soilgrids_physical_conflict_downgrades_source_status():
 
     assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
 
+def test_soilgrids_raster_metadata_conflict_downgrades_source_status():
+    def conflicted_soilgrids(geometry):
+        evidence = fake_soilgrids_evidence(geometry, successful=35, expected=36)
+        evidence["quality_conflict_coverage_count"] = 1
+        return evidence
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+        },
+        chirps_fetcher=lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=conflicted_soilgrids,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
+    assert result["sources"]["soilgrids"]["evidence"]["quality_conflict_coverage_count"] == 1
+
+
 def test_historical_weather_uses_90_day_window_and_five_day_publication_lag():
     from datetime import datetime, timezone
 
