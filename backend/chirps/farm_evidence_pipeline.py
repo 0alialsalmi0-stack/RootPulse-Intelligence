@@ -584,6 +584,9 @@ def _forecast_water_balance_sensitivity(
             taw_range_mm=taw_range,
             initial_depletion_range_mm=initial_range,
             forecast_source_id="open_meteo_forecast",
+            climate_adjusted_crop_coefficients=evidence.get(
+                "climate_adjusted_crop_coefficients"
+            ),
         )
         result["replayed_from_previous_day_state"] = replay_from_previous_day
         result["operation_log_used_count"] = sum(
