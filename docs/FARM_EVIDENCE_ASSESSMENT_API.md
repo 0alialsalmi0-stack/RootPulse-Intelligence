@@ -107,3 +107,26 @@ and operation history is supplied. It always returns
 `operational_recommendation_allowed=false`; it is not an irrigation-order
 endpoint. The route uses the same protected API authentication as other
 agronomy endpoints.
+
+
+### Multi-day root-zone forecast sensitivity
+
+When the current forecast and SoilGrids/FAO crop-soil TAW envelope are available,
+the combined evaluation also returns `forecast_water_balance` for up to seven
+consecutive future days.
+
+- It propagates low/high endpoint scenarios for TAW, current depletion, daily
+  reference Kc, and effective-rainfall bounds.
+- If no current depletion state is supplied and validated for the assessment
+  date, the initial depletion interval spans `0..TAW_max`; the response is
+  marked `SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN`.
+- Raw forecast precipitation is used only to bound effective rainfall between
+  zero and raw precipitation. It is not converted into an effective-rainfall
+  point estimate.
+- It uses reference Kc without local climate adjustment and a mature-rooting
+  TAW sensitivity envelope; neither is a measured current root-zone state.
+- Scenario counts describe deterministic endpoints, not probabilities.
+
+The response never emits an irrigation depth, timing or runtime and always
+sets `operational_recommendation_allowed=false`. Missing or discontinuous
+forecast records defer this sub-result without discarding the other evidence.
