@@ -130,3 +130,25 @@ consecutive future days.
 The response never emits an irrigation depth, timing or runtime and always
 sets `operational_recommendation_allowed=false`. Missing or discontinuous
 forecast records defer this sub-result without discarding the other evidence.
+
+
+### Logged operation propagation
+
+The sensitivity simulator can start from a continuous water-balance state dated
+the assessment day or the preceding local farm day. For a preceding-day state,
+current-day irrigation and observed-rainfall operations are mapped into separate
+daily bounds:
+- Observed rainfall replaces, rather than averages with, forecast precipitation.
+- Logged irrigation depth is treated as gross applied depth; net root-zone input
+  is bounded from zero to the reported amount because application efficiency
+  and retained water are not independently measured.
+- Unquantified irrigation expands the net-input bound from zero to the full TAW.
+- Operation timestamps are converted to the farm's IANA timezone and matched
+  to farm/plot scope.
+- A same-day operation whose order relative to a same-day state is unknown is
+  deferred. A stale state with intervening operations is also deferred rather
+  than silently ignored.
+
+A missing irrigation log is not proof that irrigation did not occur. The
+simulation records zero *logged* irrigation for that day and explicitly keeps
+this limitation in its output.
