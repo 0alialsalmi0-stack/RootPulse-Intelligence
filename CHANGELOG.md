@@ -6,6 +6,57 @@ The project follows a staged development process. A feature is not considered co
 
 ## [Unreleased]
 
+### Step 23 — WaPOR Live Farm Polygon Acceptance Harness
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `50f6529e6b466788d1743ebabaa51cd9d699c8a2`; Backend CI passed with 523 tests and Android CI passed including APK build and Gradle verification. Actual live farm-polygon execution remains pending an explicit farm GeoJSON and dated WaPOR raster.
+
+- Added an opt-in live WaPOR v3 COG acceptance script requiring explicit GeoJSON, mapset and raster code.
+- Independently recomputes zonal statistics through a separate Rasterio path and compares statistics, pixel counts, unit, scale, offset and geometry coverage.
+- Requires temporal metadata and adequate spatial support; insufficient support fails acceptance.
+- Does not treat WaPOR RSM as direct root-zone moisture or issue irrigation instructions.
+
+### Step 22 — Monthly Sentinel-2 Farm Time Series
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `3fba9f00a81702d9711ef867cbc0074f806169a2`; Backend CI passed with 521 tests and Android CI passed including APK build and Gradle verification. Live multi-month farm-polygon processing remains a separate acceptance gate.
+
+- Added bounded Copernicus STAC pagination restricted to the official HTTPS search endpoint, with duplicate-ID, date and cloud-cover validation.
+- Added a farm Polygon/MultiPolygon endpoint selecting one lowest-cloud scene per calendar month, with newest-scene tie-break.
+- Processes each Sentinel-2 L2A scene independently and preserves item ID, acquisition time, cloud metadata and NDVI/NDMI output.
+- Missing months, failed scenes and catalogue truncation remain explicit; no cross-scene averaging or temporal gap filling.
+- NDVI/NDMI are not root-zone moisture measurements and do not enable irrigation recommendations.
+
+### Step 21 — Require Explicit Dated WaPOR Raster Selection
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `2a64945c433890ea7e43a555de03476f1eed11e0`; Backend CI passed with 510 tests and Android CI passed.
+
+- Made the raster code mandatory for farm-polygon summaries.
+- Removed implicit selection of the last catalogue raster when the caller omits a dated raster identifier.
+- Preserved temporal provenance and existing unit, scale, NoData and spatial-support safeguards.
+
+### Step 20 — Preserve SoilGrids Quality Conflicts Through Root-zone Evidence
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `b94a58a847bdf7c4e45092cd12c604596e29ba2b`; Backend and Android CI passed.
+
+- Preserved conflicted depth-layer identity through crop/stage TAW, forecast sensitivity and historical spin-up.
+- Excluded conflicted layers from TAW calculations and deferred when required root-depth evidence is conflicted.
+- No substitution, interpolation, extrapolation or zero-filling was introduced.
+
+### FAO-56 Stage-climate proposal superseded
+
+Date: 2026-12-17
+
+- Closed PR #44 because `main` already contains the newer FAO-56 Revised Edition 2025 climate-adjusted Kc implementation.
+- The current implementation requires complete stage-period climate means; provisional stage-to-date means are not eligible for Kc adjustment.
+
+
 ### Step 19 — Correct WaPOR v3 Resolution and Coverage Metadata
 
 Date: 2026-12-17
