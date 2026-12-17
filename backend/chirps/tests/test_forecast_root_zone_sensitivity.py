@@ -50,8 +50,16 @@ def test_multi_day_forecast_uses_saved_state_and_returns_non_operational_envelop
     assert result["status"] == "SENSITIVITY_ONLY"
     assert result["initial_state_range_supplied"] is True
     assert result["scenario_count"] == 4
+    assert result["range_semantics"] == (
+        "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY_NOT_PROVEN_BOUNDS"
+    )
+    assert result["corner_scenario_grid"]["interior_parameter_values_evaluated"] is False
+    assert result["corner_scenario_grid"]["continuous_parameter_space_extrema_guaranteed"] is False
     assert len(result["daily"]) == 2
     assert result["daily"][0]["date"] == "2026-11-21"
+    assert result["daily"][0]["range_semantics"] == (
+        "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY"
+    )
     assert result["daily"][0]["phenology_status"] == "STAGE_RESOLVED"
     assert result["daily"][0]["kc_reference_range"]["min"] < (
         result["daily"][0]["kc_reference_range"]["max"]
