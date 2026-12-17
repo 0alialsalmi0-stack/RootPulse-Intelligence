@@ -435,7 +435,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         for quantile_result in depth_result["quantiles"].values()
         if quantile_result.get("status") == "QUALITY_CONFLICTED"
     )
-    if successful_layers == 0:
+    if successful_layers == 0 and quality_conflict_coverages == 0:
         raise SoilGridsWcsError("No SoilGrids water-retention coverages were available.")
 
     return {
