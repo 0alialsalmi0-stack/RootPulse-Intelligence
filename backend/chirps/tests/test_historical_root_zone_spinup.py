@@ -59,6 +59,40 @@ def test_replays_complete_daily_sequence_and_never_releases_irrigation_instructi
     assert result["irrigation_instruction"] is None
 
 
+def test_fao56_daily_balance_matches_unstressed_reference_case():
+    record = day_record("2026-01-01")
+    result = replay(
+        [record],
+        initial_depletion_range_mm={
+            "min": 0.0, "max": 0.0, "source_ids": ["known-initial-state"]
+        },
+    )
+
+    assert result["current_depletion_range_mm"] == {
+        "minimum": 5.0, "maximum": 5.0
+    }
+    assert result["daily"][0]["actual_crop_et_sensitivity_range_mm"] == {
+        "minimum": 5.0, "maximum": 5.0
+    }
+
+
+def test_fao56_daily_balance_applies_water_stress_when_depletion_exceeds_raw():
+    record = day_record("2026-01-01")
+    result = replay(
+        [record],
+        initial_depletion_range_mm={
+            "min": 80.0, "max": 80.0, "source_ids": ["known-initial-state"]
+        },
+    )
+
+    assert result["current_depletion_range_mm"] == {
+        "minimum": 82.0, "maximum": 82.0
+    }
+    assert result["daily"][0]["actual_crop_et_sensitivity_range_mm"] == {
+        "minimum": 2.0, "maximum": 2.0
+    }
+
+
 def test_root_zone_growth_adds_unknown_capacity_once_and_does_not_repeat_static_range_width():
     records = [
         day_record("2026-01-01", root=(0.2, 0.2), taw=(100, 120)),
