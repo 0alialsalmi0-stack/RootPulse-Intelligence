@@ -681,7 +681,10 @@ def collect_farm_evidence(
                     polygon_summary = wapor.summarize_polygon(
                         mapset_code,
                         geometry,
-                        raster_code=configured_raster or None,
+                        raster_code=(
+                            configured_raster
+                            if configured_mapset else None
+                        ),
                     )
                     if polygon_summary.get("quality_status") == "SPATIAL_SUPPORT_AVAILABLE":
                         wapor_evidence = polygon_summary
@@ -692,7 +695,7 @@ def collect_farm_evidence(
                         "reason": "POLYGON_SPATIAL_SUPPORT_INSUFFICIENT",
                         "quality_status": polygon_summary.get("quality_status"),
                     })
-                except WaPORUnavailableError as exc:
+                except WaPORClientError as exc:
                     candidate_failures.append({
                         "mapset_code": mapset_code,
                         "reason": str(exc)[:200],
@@ -734,7 +737,7 @@ def collect_farm_evidence(
                     if not configured_mapset else "EXPLICIT_MAPSET_CONFIGURATION"
                 )
                 break
-            except WaPORUnavailableError as exc:
+            except WaPORClientError as exc:
                 candidate_failures.append({
                     "mapset_code": mapset_code,
                     "reason": str(exc)[:200],
