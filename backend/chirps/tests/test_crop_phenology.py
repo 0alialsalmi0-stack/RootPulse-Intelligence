@@ -141,3 +141,24 @@ def test_invalid_planting_date_is_rejected():
             "15/12/2026",
             date(2027, 1, 5),
         )
+
+def test_sorghum_preserves_fao56_published_total_stage_sum_conflict():
+    conflict = resolve_crop_phenology(
+        "SORGHUM_GRAIN",
+        "2026-03-01",
+        date(2026, 7, 14),
+    )
+    assert conflict["status"] == "REFERENCE_DURATION_CONFLICT"
+    assert conflict["resolved_stage_code"] is None
+    assert conflict["reason"] == "FAO56_PUBLISHED_TOTAL_DOES_NOT_MATCH_STAGE_DURATION_SUM"
+    scenario = conflict["reference_scenarios"][0]
+    assert scenario["stage_duration_sum_days"] == [130]
+    assert scenario["total_days"] == {"min": 140, "max": 140}
+    assert scenario["published_total_matches_stage_duration_sum"] is False
+
+    completed = resolve_crop_phenology(
+        "SORGHUM_GRAIN",
+        "2026-03-01",
+        date(2026, 7, 24),
+    )
+    assert completed["status"] == "REFERENCE_CYCLE_COMPLETE"
