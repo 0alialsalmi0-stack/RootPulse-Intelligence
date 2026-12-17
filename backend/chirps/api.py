@@ -139,12 +139,12 @@ class RainfallRequest(BaseModel):
 
 
 class WaPORPolygonSummaryRequest(BaseModel):
-    """A farm polygon and one explicit WaPOR v3 mapset."""
+    """A farm polygon and one explicitly selected, dated WaPOR v3 raster."""
 
     model_config = ConfigDict(extra="forbid")
 
     mapset_code: str = Field(pattern=r"^L[12]-[A-Z0-9]+-[A-Z]$")
-    raster_code: str | None = Field(default=None, min_length=1, max_length=160)
+    raster_code: str = Field(min_length=1, max_length=160)
     geometry: dict[str, Any]
 
 
