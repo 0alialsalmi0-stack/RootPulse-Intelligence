@@ -98,7 +98,7 @@ def test_raw_precipitation_is_only_used_as_zero_to_raw_effective_rainfall_bound(
     )
 
     assert result["effective_rainfall_bound_method"] == (
-        "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE"
+        "BOUNDED_INTERVAL_NOT_EFFECTIVE_RAINFALL_POINT_ESTIMATE"
     )
     assert result["daily"][0]["effective_rainfall_bound_mm"] == {
         "minimum": 0.0,
