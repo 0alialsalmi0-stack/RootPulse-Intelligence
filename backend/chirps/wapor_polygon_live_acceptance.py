@@ -128,11 +128,17 @@ def _independent_rasterio_summary(raster, geometry: dict) -> dict:
                     )
 
                 unit = (
-                    metadata.get("measureUnit")
-                    or metadata.get("unit")
+                    metadata.get("unit")
                     or metadata.get("units")
+                    or metadata.get("unitOfMeasure")
+                    or metadata.get("unit_of_measure")
+                    or metadata.get("measureUnit")
+                    or metadata.get("measure_unit")
                     or band_tags.get("unit")
                     or band_tags.get("units")
+                    or band_tags.get("UNIT")
+                    or band_tags.get("measureUnit")
+                    or band_tags.get("measure_unit")
                     or (dataset.units[0] if dataset.units else None)
                 )
                 if not isinstance(unit, str) or not unit.strip():
