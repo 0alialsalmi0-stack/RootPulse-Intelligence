@@ -9,7 +9,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
