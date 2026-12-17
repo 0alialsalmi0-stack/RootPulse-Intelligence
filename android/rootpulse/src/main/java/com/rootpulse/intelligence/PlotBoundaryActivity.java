@@ -93,6 +93,8 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean editingLoadPending;
     private boolean activityStarted;
     private boolean activityResumed;
+    private boolean locationEntryRequested;
+    private boolean plotGeometryLoading;
     private String pendingEditingPlotId;
     private Button saveButton;
 
@@ -223,7 +225,7 @@ public final class PlotBoundaryActivity extends Activity {
                 retryMapButton.setVisibility(View.VISIBLE);
             }
         });
-        requestLocationOnEntry();
+        requestLocationOnEntryOnce();
 
         mapView.getMapAsync(mapLibreMap -> {
             if (activityDestroyed || isFinishing() || isDestroyed()) return;
@@ -602,6 +604,12 @@ public final class PlotBoundaryActivity extends Activity {
         } else if (!walking && vertices.size() >= 3 && userEditedBoundary) {
             statusText.setText("راجع شكل الحدود. اسحب العلامات لتعديلها أو أضف نقاطاً أو احذف آخر نقطة.");
         }
+    }
+
+    private void requestLocationOnEntryOnce() {
+        if (!activityResumed || mapView == null || locationEntryRequested) return;
+        locationEntryRequested = true;
+        requestLocationOnEntry();
     }
 
     private void requestLocationOnEntry() {
@@ -1067,29 +1075,68 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void loadPlot(PlotProfile plot) {
-        try {
-            editing = plot;
-            pendingEditingPlotId = null;
-            nameInput.setText(plot.getName());
-            vertices.clear();
-            JsonObject json = JsonParser.parseString(plot.getGeometryGeoJson()).getAsJsonObject();
-            JsonArray ring = json.getAsJsonArray("coordinates").get(0).getAsJsonArray();
-            for (int i = 0; i < ring.size() - 1; i++) {
-                JsonArray xy = ring.get(i).getAsJsonArray();
-                vertices.add(new GeoPoint(xy.get(1).getAsDouble(), xy.get(0).getAsDouble()));
+        if (plotGeometryLoading || saveInProgress || editingLoadPending) return;
+        plotGeometryLoading = true;
+        saveButton.setEnabled(false);
+        statusText.setText("جارٍ تحميل هندسة القطعة المحفوظة...");
+        databaseExecutor.execute(() -> {
+            List<GeoPoint> loadedVertices = new ArrayList<>();
+            Exception loadError = null;
+            try {
+                JsonObject json = JsonParser.parseString(
+                        plot.getGeometryGeoJson()).getAsJsonObject();
+                if (!"Polygon".equals(json.get("type").getAsString())) {
+                    throw new IllegalArgumentException("Saved plot geometry is not a Polygon.");
+                }
+                JsonArray coordinates = json.getAsJsonArray("coordinates");
+                if (coordinates == null || coordinates.size() != 1) {
+                    throw new IllegalArgumentException("Saved polygon must contain one exterior ring.");
+                }
+                JsonArray ring = coordinates.get(0).getAsJsonArray();
+                if (ring.size() < 4) {
+                    throw new IllegalArgumentException("Saved polygon ring has fewer than four coordinates.");
+                }
+                for (int i = 0; i < ring.size() - 1; i++) {
+                    JsonArray xy = ring.get(i).getAsJsonArray();
+                    if (xy.size() < 2) {
+                        throw new IllegalArgumentException("Saved polygon coordinate is incomplete.");
+                    }
+                    loadedVertices.add(new GeoPoint(
+                            xy.get(1).getAsDouble(), xy.get(0).getAsDouble()));
+                }
+                PlotGeometry.normalize(loadedVertices);
+            } catch (Exception invalid) {
+                loadError = invalid;
             }
-            suggestedBoundary = false;
-            userEditedBoundary = true;
-            zoomToBoundary();
-            refreshBoundary();
-        } catch (Exception invalid) {
-            Toast.makeText(this, "تعذر تحميل حدود القطعة المحفوظة.", Toast.LENGTH_LONG).show();
-        }
+            final List<GeoPoint> result = loadedVertices;
+            final Exception error = loadError;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                plotGeometryLoading = false;
+                if (error != null) {
+                    saveButton.setEnabled(true);
+                    statusText.setText("تعذر تحميل حدود القطعة المحفوظة. لم نغيّر الرسم الحالي.");
+                    Toast.makeText(this, "تعذر تحميل حدود القطعة المحفوظة.",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                editing = plot;
+                pendingEditingPlotId = null;
+                nameInput.setText(plot.getName());
+                vertices.clear();
+                vertices.addAll(result);
+                suggestedBoundary = false;
+                userEditedBoundary = true;
+                saveButton.setEnabled(true);
+                zoomToBoundary();
+                refreshBoundary();
+            });
+        });
     }
 
     private void savePlot() {
         if (walking) stopWalking();
-        if (saveInProgress || editingLoadPending) return;
+        if (saveInProgress || editingLoadPending || plotGeometryLoading) return;
         final String requestedName = nameInput.getText().toString().trim();
         final FarmProfile farmSnapshot = farm;
         final PlotProfile editingSnapshot = editing;
@@ -1263,6 +1310,7 @@ public final class PlotBoundaryActivity extends Activity {
         super.onResume();
         activityResumed = true;
         if (mapView != null) mapView.onResume();
+        requestLocationOnEntryOnce();
         if (resumeWalkAfterSettings || resumeLocationAfterSettings) {
             mainHandler.post(() -> {
                 if (resumeWalkAfterSettings) {
