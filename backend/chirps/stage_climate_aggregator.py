@@ -147,7 +147,7 @@ def aggregate_stage_climate(
     missing_dates = []
     for day in expected_dates:
         record = by_date.get(day)
-        if record is None or record.get("record_status") != "COMPLETE":
+        if record is None or record.get("climate_adjustment_inputs_available") is not True:
             missing_dates.append(day.isoformat())
             continue
         humidity = _daily_value(
