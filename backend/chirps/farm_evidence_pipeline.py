@@ -94,6 +94,7 @@ def build_assessment_payload(
         isinstance(weather_source, dict)
         and weather_source.get("status") == "AVAILABLE"
         and weather_raw is not None
+        and weather_raw.get("source_id") == "open_meteo_forecast"
     ):
         records = weather_raw.get("records")
         if isinstance(records, list):
@@ -124,7 +125,7 @@ def build_assessment_payload(
             retained_but_not_normalized.append("weather:DAILY_RECORDS_MISSING")
     else:
         retained_but_not_normalized.append(
-            "weather:SOURCE_NOT_CURRENT_AND_QUALITY_AVAILABLE"
+            "weather:SOURCE_NOT_CURRENT_QUALITY_AVAILABLE_OR_EXPECTED_SOURCE"
         )
 
     historical_weather = _source_evidence(collection, "historical_weather")
