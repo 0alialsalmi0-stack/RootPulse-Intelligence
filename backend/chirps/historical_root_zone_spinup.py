@@ -1,18 +1,20 @@
 """Historical, provenance-aware root-zone water-balance replay.
 
-This module propagates deterministic outer bounds. It is deliberately not a
-probability model, field measurement, or irrigation controller. The caller must
-supply qualified daily crop-coefficient and stage-specific root-zone capacity
-ranges; this module never invents either one.
+The model propagates conservative daily intervals. It is not a probability
+model, field measurement, or irrigation controller. The caller must supply
+qualified daily crop-coefficient and stage-specific root-zone capacity ranges.
 """
 from __future__ import annotations
 
-import itertools
 import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
 MAX_REPLAY_DAYS = 366
+COMPLETE_IRRIGATION_BASES = {
+    "COMPLETE_LOG_CONFIRMED_NONE",
+    "MEASURED_NET_IRRIGATION_COMPLETE_DAY",
+}
 
 
 class HistoricalSpinupError(ValueError):
@@ -32,8 +34,11 @@ def _finite(value: Any, label: str, low: float, high: float) -> float:
 
 
 def _sources(value: Any, label: str) -> list[str]:
-    if (not isinstance(value, list) or not value
-            or any(not isinstance(item, str) or not item.strip() for item in value)):
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(not isinstance(item, str) or not item.strip() for item in value)
+    ):
         raise HistoricalSpinupError(f"{label} must contain non-empty provenance IDs.")
     return list(dict.fromkeys(item.strip() for item in value))
 
@@ -48,13 +53,6 @@ def _range(item: Any, label: str, low: float, high: float) -> tuple[float, float
     return minimum, maximum, _sources(item.get("source_ids"), f"{label}.source_ids")
 
 
-def _grid(bounds: tuple[float, float]) -> tuple[float, ...]:
-    low, high = bounds
-    if low == high:
-        return (low,)
-    return (low, (low + high) / 2.0, high)
-
-
 def _date(value: Any, label: str) -> date:
     try:
         parsed = date.fromisoformat(value)
@@ -65,17 +63,26 @@ def _date(value: Any, label: str) -> date:
     return parsed
 
 
-def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[float, float, float, float] | None) -> dict:
+def _daily_record(
+    record: Any,
+    index: int,
+    expected: date,
+    previous_root: tuple[float, float, float, float] | None,
+) -> dict:
     label = f"daily_records[{index}]"
     if not isinstance(record, dict):
         raise HistoricalSpinupError(f"{label} must be an object.")
     record_date = _date(record.get("date"), f"{label}.date")
     if record_date != expected:
-        raise HistoricalSpinupError("Daily replay records must be consecutive from planting_date through assessment_date.")
+        raise HistoricalSpinupError(
+            "Daily replay records must be consecutive from planting_date through assessment_date."
+        )
 
     et0 = _finite(record.get("et0_mm_day"), f"{label}.et0_mm_day", 0.0, 25.0)
     et0_sources = _sources(record.get("et0_source_ids"), f"{label}.et0_source_ids")
-    kc_min, kc_max, kc_sources = _range(record.get("kc_range"), f"{label}.kc_range", 0.0, 2.5)
+    kc_min, kc_max, kc_sources = _range(
+        record.get("kc_range"), f"{label}.kc_range", 0.0, 2.5
+    )
     p_min, p_max, p_sources = _range(
         record.get("p_at_et0_5_range"), f"{label}.p_at_et0_5_range", 0.1, 0.8
     )
@@ -85,6 +92,7 @@ def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[
     root_min, root_max, root_sources = _range(
         record.get("root_depth_range_m"), f"{label}.root_depth_range_m", 0.01, 5.0
     )
+
     if previous_root is not None and (
         root_min + 1e-9 < previous_root[0] or root_max + 1e-9 < previous_root[1]
     ):
@@ -101,7 +109,9 @@ def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[
     raw_rain = _finite(
         record.get("raw_precipitation_mm"), f"{label}.raw_precipitation_mm", 0.0, 1000.0
     )
-    rain_sources = _sources(record.get("precipitation_source_ids"), f"{label}.precipitation_source_ids")
+    rain_sources = _sources(
+        record.get("precipitation_source_ids"), f"{label}.precipitation_source_ids"
+    )
     rain_bound = record.get("effective_rainfall_bound_mm")
     if rain_bound is None:
         rain_min, rain_max = 0.0, raw_rain
@@ -119,7 +129,9 @@ def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[
         if not isinstance(rain_basis, list) or any(
             not isinstance(item, str) or not item.strip() for item in rain_basis
         ):
-            raise HistoricalSpinupError(f"{label}.effective_rainfall_bound_mm.quantity_bases is invalid.")
+            raise HistoricalSpinupError(
+                f"{label}.effective_rainfall_bound_mm.quantity_bases is invalid."
+            )
 
     irrigation = record.get("net_irrigation_bound_mm")
     if irrigation is None:
@@ -135,33 +147,51 @@ def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[
         if not isinstance(irrigation_basis, list) or any(
             not isinstance(item, str) or not item.strip() for item in irrigation_basis
         ):
-            raise HistoricalSpinupError(f"{label}.net_irrigation_bound_mm.quantity_bases is invalid.")
+            raise HistoricalSpinupError(
+                f"{label}.net_irrigation_bound_mm.quantity_bases is invalid."
+            )
         if irrigation_max > taw_max + 1e-9:
             raise HistoricalSpinupError(
                 f"{label}.net_irrigation_bound_mm cannot exceed daily maximum TAW."
             )
-        irrigation_unknown = any(
-            item in {"ESTIMATED", "NOT_QUANTIFIED", "UNLOGGED_IRRIGATION_UNKNOWN_NOT_ZERO"}
-            for item in irrigation_basis
-        )
+        irrigation_unknown = not set(irrigation_basis).issubset(COMPLETE_IRRIGATION_BASES)
 
     return {
         "date": record_date.isoformat(),
         "et0_mm_day": et0,
         "et0_source_ids": et0_sources,
-        "kc_min": kc_min, "kc_max": kc_max, "kc_source_ids": kc_sources,
-        "p_min": p_min, "p_max": p_max, "p_source_ids": p_sources,
-        "taw_min": taw_min, "taw_max": taw_max, "taw_source_ids": taw_sources,
-        "root_min": root_min, "root_max": root_max, "root_source_ids": root_sources,
+        "kc_min": kc_min,
+        "kc_max": kc_max,
+        "kc_source_ids": kc_sources,
+        "p_min": p_min,
+        "p_max": p_max,
+        "p_source_ids": p_sources,
+        "taw_min": taw_min,
+        "taw_max": taw_max,
+        "taw_source_ids": taw_sources,
+        "root_min": root_min,
+        "root_max": root_max,
+        "root_source_ids": root_sources,
         "raw_precipitation_mm": raw_rain,
-        "effective_rain_min": rain_min, "effective_rain_max": rain_max,
+        "effective_rain_min": rain_min,
+        "effective_rain_max": rain_max,
         "effective_rain_source_ids": effective_rain_sources,
         "effective_rain_quantity_bases": rain_basis,
-        "irrigation_min": irrigation_min, "irrigation_max": irrigation_max,
+        "irrigation_min": irrigation_min,
+        "irrigation_max": irrigation_max,
         "irrigation_source_ids": irrigation_sources,
         "irrigation_quantity_bases": irrigation_basis,
         "irrigation_unknown": irrigation_unknown,
     }
+
+
+def _ks(depletion: float, taw: float, p: float) -> float:
+    if depletion <= p * taw:
+        return 1.0
+    denominator = (1.0 - p) * taw
+    if denominator <= 0:
+        return 0.0
+    return min(1.0, max(0.0, (taw - depletion) / denominator))
 
 
 def replay_historical_root_zone_balance(
@@ -177,15 +207,12 @@ def replay_historical_root_zone_balance(
     Every day must have qualified ET0, Kc, p, root-depth and TAW ranges.
     Effective rainfall defaults to [0, raw precipitation]. Missing or
     incomplete irrigation logs default to [0, daily maximum TAW], not zero.
-    Root-zone expansion adds an explicitly unknown depletion envelope for the
-    newly explored soil. The result is never an irrigation instruction.
+    Root-zone expansion adds unknown depletion capacity for newly explored soil.
     """
     if not isinstance(crop_code, str) or not crop_code.strip():
         raise HistoricalSpinupError("crop_code is required.")
-    if not isinstance(assessment_date, date):
-        raise HistoricalSpinupError("assessment_date must be a calendar date.")
-    if isinstance(assessment_date, datetime):
-        raise HistoricalSpinupError("assessment_date must not include a time.")
+    if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
+        raise HistoricalSpinupError("assessment_date must be a calendar date without a time.")
     planting_day = _date(planting_date_iso, "planting_date_iso")
     if planting_day > assessment_date:
         raise HistoricalSpinupError("planting_date_iso cannot be after assessment_date.")
@@ -193,13 +220,19 @@ def replay_historical_root_zone_balance(
     if not 1 <= day_count <= MAX_REPLAY_DAYS:
         raise HistoricalSpinupError(f"Replay must contain 1 to {MAX_REPLAY_DAYS} calendar days.")
     if not isinstance(daily_records, list) or len(daily_records) != day_count:
-        raise HistoricalSpinupError("daily_records must cover every day from planting_date through assessment_date.")
+        raise HistoricalSpinupError(
+            "daily_records must cover every day from planting_date through assessment_date."
+        )
+
     records = []
     previous_root = None
     for index, item in enumerate(daily_records):
         record = _daily_record(item, index, planting_day + timedelta(days=index), previous_root)
         previous_root = (
-            record["root_min"], record["root_max"], record["taw_min"], record["taw_max"]
+            record["root_min"],
+            record["root_max"],
+            record["taw_min"],
+            record["taw_max"],
         )
         records.append(record)
 
@@ -217,81 +250,84 @@ def replay_historical_root_zone_balance(
                 "Initial depletion maximum cannot exceed the minimum planting-day TAW."
             )
         initial_state_known = True
+
     initial_depletion_min = depletion_min
     initial_depletion_max = depletion_max
-
-    previous_taw_min = first["taw_min"]
     previous_taw_max = first["taw_max"]
     daily_results = []
-    total_excluded = 0
     operation_history_incomplete_days = 0
     source_ids_used = set(initial_sources)
 
     for record in records:
-        # Newly explored soil has an unknown water state. Preserve the old
-        # depletion lower bound and expand only the upper bound by the largest
-        # possible additional root-zone capacity.
+        # New root-zone capacity has an unknown water state. Keep the previous
+        # lower depletion bound and widen the upper bound by the maximum TAW
+        # increase; do not assume the newly explored layer is at field capacity.
         added_capacity_max = max(0.0, record["taw_max"] - previous_taw_max)
         day_depletion_min = min(depletion_min, record["taw_max"])
         day_depletion_max = min(record["taw_max"], depletion_max + added_capacity_max)
         if day_depletion_min > day_depletion_max:
-            raise HistoricalSpinupError("Root-zone expansion produced an invalid depletion envelope.")
-
-        taw_values = _grid((record["taw_min"], record["taw_max"]))
-        depletion_values = _grid((day_depletion_min, day_depletion_max))
-        kc_values = _grid((record["kc_min"], record["kc_max"]))
-        p_values = _grid((record["p_min"], record["p_max"]))
-        rain_values = _grid((record["effective_rain_min"], record["effective_rain_max"]))
-        irrigation_values = _grid((record["irrigation_min"], record["irrigation_max"]))
-        scenario_count = math.prod(map(len, (
-            taw_values, depletion_values, kc_values, p_values, rain_values, irrigation_values
-        )))
-        if scenario_count > max_daily_scenarios:
             raise HistoricalSpinupError(
-                f"Daily sensitivity grid has {scenario_count} scenarios; limit is {max_daily_scenarios}."
+                "Root-zone expansion produced an invalid depletion interval."
             )
 
-        end_depletions = []
-        raw_values = []
-        etc_values = []
-        excluded = 0
-        for taw, depletion, kc, p_at_five, effective_rain, irrigation in itertools.product(
-            taw_values, depletion_values, kc_values, p_values, rain_values, irrigation_values
-        ):
-            if depletion > taw + 1e-9:
-                excluded += 1
-                continue
-            etc_potential = record["et0_mm_day"] * kc
-            p_adjusted = min(0.8, max(0.1, p_at_five + 0.04 * (5.0 - etc_potential)))
-            raw_available = p_adjusted * taw
-            if depletion <= raw_available:
-                ks = 1.0
-            else:
-                denominator = (1.0 - p_adjusted) * taw
-                ks = 0.0 if denominator <= 0 else min(
-                    1.0, max(0.0, (taw - depletion) / denominator)
-                )
-            water_available = max(0.0, taw - depletion + effective_rain + irrigation)
-            etc_actual = min(ks * etc_potential, water_available)
-            next_depletion = min(
-                taw, max(0.0, depletion + etc_actual - effective_rain - irrigation)
-            )
-            end_depletions.append(next_depletion)
-            raw_values.append(raw_available)
-            etc_values.append(etc_actual)
+        taw_min, taw_max = record["taw_min"], record["taw_max"]
+        etc_min = record["et0_mm_day"] * record["kc_min"]
+        etc_max = record["et0_mm_day"] * record["kc_max"]
+        p_adjusted_min = min(0.8, max(0.1, record["p_min"] + 0.04 * (5.0 - etc_max)))
+        p_adjusted_max = min(0.8, max(0.1, record["p_max"] + 0.04 * (5.0 - etc_min)))
 
-        if not end_depletions:
+        # Ks decreases with depletion and increases with TAW and p. These
+        # monotone endpoint evaluations bound Ks over the input intervals.
+        ks_min = (
+            0.0
+            if day_depletion_max >= taw_min
+            else _ks(day_depletion_max, taw_min, p_adjusted_min)
+        )
+        ks_max = (
+            0.0
+            if day_depletion_min >= taw_max
+            else _ks(day_depletion_min, taw_max, p_adjusted_max)
+        )
+
+        available_min = max(
+            0.0,
+            taw_min - day_depletion_max
+            + record["effective_rain_min"]
+            + record["irrigation_min"],
+        )
+        available_max = max(
+            0.0,
+            taw_max - day_depletion_min
+            + record["effective_rain_max"]
+            + record["irrigation_max"],
+        )
+        etc_actual_min = min(ks_min * etc_min, available_min)
+        etc_actual_max = min(ks_max * etc_max, available_max)
+
+        depletion_raw_min = (
+            day_depletion_min + etc_actual_min
+            - record["effective_rain_max"] - record["irrigation_max"]
+        )
+        depletion_raw_max = (
+            day_depletion_max + etc_actual_max
+            - record["effective_rain_min"] - record["irrigation_min"]
+        )
+        depletion_min = max(0.0, min(taw_min, depletion_raw_min))
+        depletion_max = min(taw_max, max(0.0, depletion_raw_max))
+        if depletion_min > depletion_max:
             raise HistoricalSpinupError(
-                f"No physically valid scenarios remain on {record['date']}."
+                f"Interval propagation failed on {record['date']}."
             )
-        depletion_min = min(end_depletions)
-        depletion_max = max(end_depletions)
-        previous_taw_min = record["taw_min"]
         previous_taw_max = record["taw_max"]
 
         for key in (
-            "et0_source_ids", "kc_source_ids", "p_source_ids", "taw_source_ids",
-            "root_source_ids", "effective_rain_source_ids", "irrigation_source_ids",
+            "et0_source_ids",
+            "kc_source_ids",
+            "p_source_ids",
+            "taw_source_ids",
+            "root_source_ids",
+            "effective_rain_source_ids",
+            "irrigation_source_ids",
         ):
             source_ids_used.update(record[key])
         if record["irrigation_unknown"]:
@@ -300,30 +336,36 @@ def replay_historical_root_zone_balance(
         daily_results.append({
             "date": record["date"],
             "root_depth_range_m": {
-                "minimum": record["root_min"], "maximum": record["root_max"],
+                "minimum": record["root_min"],
+                "maximum": record["root_max"],
                 "source_ids": record["root_source_ids"],
             },
             "total_available_water_range_mm": {
-                "minimum": record["taw_min"], "maximum": record["taw_max"],
+                "minimum": taw_min,
+                "maximum": taw_max,
                 "source_ids": record["taw_source_ids"],
             },
             "depletion_range_mm": {
-                "minimum": round(depletion_min, 4), "maximum": round(depletion_max, 4),
+                "minimum": round(depletion_min, 4),
+                "maximum": round(depletion_max, 4),
             },
             "readily_available_water_sensitivity_range_mm": {
                 "minimum": round(p_adjusted_min * taw_min, 4),
                 "maximum": round(p_adjusted_max * taw_max, 4),
             },
             "actual_crop_et_sensitivity_range_mm": {
-                "minimum": round(etc_actual_min, 4), "maximum": round(etc_actual_max, 4),
+                "minimum": round(etc_actual_min, 4),
+                "maximum": round(etc_actual_max, 4),
             },
             "effective_rainfall_bound_mm": {
-                "minimum": record["effective_rain_min"], "maximum": record["effective_rain_max"],
+                "minimum": record["effective_rain_min"],
+                "maximum": record["effective_rain_max"],
                 "source_ids": record["effective_rain_source_ids"],
                 "quantity_bases": record["effective_rain_quantity_bases"],
             },
             "net_irrigation_bound_mm": {
-                "minimum": record["irrigation_min"], "maximum": record["irrigation_max"],
+                "minimum": record["irrigation_min"],
+                "maximum": record["irrigation_max"],
                 "source_ids": record["irrigation_source_ids"],
                 "quantity_bases": record["irrigation_quantity_bases"],
             },
@@ -332,7 +374,7 @@ def replay_historical_root_zone_balance(
 
     return {
         "status": "HISTORICAL_BOUNDED_REPLAY_COMPLETE",
-        "method": "DAILY_FAO56_KS_ROOT_ZONE_DEPLETION_OUTER_SENSITIVITY_GRID",
+        "method": "DAILY_FAO56_KS_CONSERVATIVE_INTERVAL_PROPAGATION",
         "crop_code": crop_code,
         "planting_date": planting_day.isoformat(),
         "state_date": assessment_date.isoformat(),
@@ -353,7 +395,7 @@ def replay_historical_root_zone_balance(
             "source_ids": records[-1]["taw_source_ids"],
         },
         "daily": daily_results,
-        "scenario_semantics": "CONSERVATIVE_INTERVAL_ARITHMETIC_ENVELOPE_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
+        "interval_semantics": "CONSERVATIVE_INTERVAL_ENVELOPE_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
         "operation_history_incomplete_days": operation_history_incomplete_days,
         "source_ids_used": sorted(source_ids_used),
         "operational_recommendation_allowed": False,
@@ -364,7 +406,7 @@ def replay_historical_root_zone_balance(
             "Newly explored root-zone soil is assigned an unknown depletion envelope from zero to its maximum added capacity.",
             "Missing irrigation history is bounded from zero to daily maximum TAW; it is not interpreted as zero irrigation.",
             "Effective rainfall is bounded from zero to raw precipitation unless a separately sourced bound is supplied.",
-            "Daily scenario extrema are deterministic sensitivity bounds, not probabilities or statistical confidence intervals.",
+            "Interval propagation is conservative and may widen uncertainty; it is not a probability or statistical confidence interval.",
             "ERA5 reanalysis, satellite products, and model-derived soil references are not field measurements.",
             "This replay does not resolve runoff, drainage, capillary rise, salinity, layered uptake, partial wetting, or local irrigation efficiency.",
             "The output is not field validated and cannot independently authorize irrigation.",
