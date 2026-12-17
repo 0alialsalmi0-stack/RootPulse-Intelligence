@@ -89,6 +89,10 @@ def fetch_daily_geometry(
         with rasterio.Env(
             GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
             CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".cog,.tif",
+            GDAL_HTTP_USERAGENT=(
+                "RootPulse-Intelligence/0.3 "
+                "(+https://github.com/0alialsalmi0-stack/RootPulse-Intelligence)"
+            ),
             GDAL_HTTP_MULTIRANGE="YES",
             GDAL_HTTP_MAX_RETRY="2",
             GDAL_HTTP_RETRY_DELAY="1",
