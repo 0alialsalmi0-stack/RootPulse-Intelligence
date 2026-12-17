@@ -192,7 +192,7 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
     assert result["assessment_status"] == "COMPLETED"
     assert result["assessment"]["overall_status"] == "INSUFFICIENT_ROOT_ZONE_STATE"
     assert result["forecast_water_balance"]["status"] == (
-        "SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN"
+        "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
     )
     assert len(result["forecast_water_balance"]["daily"]) == 2
     assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-18"
