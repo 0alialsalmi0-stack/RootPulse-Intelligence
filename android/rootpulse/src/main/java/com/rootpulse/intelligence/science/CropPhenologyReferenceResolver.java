@@ -3,7 +3,11 @@ package com.rootpulse.intelligence.science;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import android.content.Context;
+
 import com.google.gson.JsonParser;
+import com.rootpulse.intelligence.data.local.FarmWeatherSnapshotStore;
+import com.rootpulse.intelligence.models.FarmProfile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,7 +83,7 @@ public final class CropPhenologyReferenceResolver {
                 assessmentDate.getTime() - plantingDate.getTime(),
                 MILLIS_PER_DAY
         );
-        if (daysLong < 0 || daysLong > 10000) {
+        if (daysLong < 0) {
             return result("NOT_PLANTED", null, (int) daysLong,
                     "تاريخ الزراعة يأتي بعد تاريخ التقييم.", 
                     "PLANTING_DATE_IS_AFTER_ASSESSMENT_DATE");
@@ -202,6 +206,51 @@ public final class CropPhenologyReferenceResolver {
         } catch (Exception exception) {
             return result("REFERENCE_CATALOG_UNAVAILABLE", null, daysAfterPlanting,
                     "تعذر قراءة مرجع مراحل النمو.", "PHENOLOGY_CATALOG_INVALID");
+        }
+    }
+
+    public static Result resolveForFarm(
+            Context context,
+            FarmProfile farm,
+            FarmWeatherSnapshotStore.Snapshot weatherSnapshot,
+            long nowMillis
+    ) {
+        if (context == null || farm == null) {
+            return result("FARM_CONTEXT_UNAVAILABLE", null, null,
+                    "بيانات المزرعة غير متاحة.", "FARM_CONTEXT_MISSING");
+        }
+        if (farm.getPlantingDateIso() == null
+                || farm.getPlantingDateIso().trim().isEmpty()) {
+            return result("PLANTING_DATE_MISSING", null, null,
+                    "تاريخ الزراعة غير مسجل؛ لا يمكن تحديد المرحلة الحالية.",
+                    "EXISTING_FARM_RECORD_HAS_NO_PLANTING_DATE");
+        }
+        if (weatherSnapshot == null
+                || !weatherSnapshot.matchesCoordinates(
+                        farm.getLatitude(), farm.getLongitude())) {
+            return result("FARM_TIMEZONE_UNAVAILABLE", null, null,
+                    "سيتم تحديد المرحلة بعد توفر المنطقة الزمنية للمزرعة.",
+                    "FARM_TIMEZONE_NOT_YET_RESOLVED_FROM_WEATHER");
+        }
+        String timezone = weatherSnapshot.getTimezone();
+        if (timezone == null || !Arrays.asList(TimeZone.getAvailableIDs()).contains(timezone)) {
+            return result("FARM_TIMEZONE_UNAVAILABLE", null, null,
+                    "تعذر التحقق من المنطقة الزمنية للمزرعة.",
+                    "FARM_TIMEZONE_INVALID");
+        }
+        SimpleDateFormat localDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        localDateFormat.setTimeZone(TimeZone.getTimeZone(timezone));
+        String localAssessmentDate = localDateFormat.format(new Date(nowMillis));
+        try {
+            return resolve(
+                    context.getAssets().open("crop_phenology_reference.json"),
+                    farm.getCropCode(),
+                    farm.getPlantingDateIso(),
+                    localAssessmentDate
+            );
+        } catch (IOException exception) {
+            return result("REFERENCE_CATALOG_UNAVAILABLE", null, null,
+                    "تعذر تحميل مرجع مراحل النمو.", "PHENOLOGY_ASSET_UNAVAILABLE");
         }
     }
 
