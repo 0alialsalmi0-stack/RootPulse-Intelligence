@@ -357,6 +357,13 @@ def resolve_crop_phenology(
         "current_effective_root_depth_inferred": False,
         "current_root_zone_depletion_calculated": False,
         "kc_semantics": "UNADJUSTED_FAO56_SINGLE_CROP_COEFFICIENT_REFERENCE",
+        "stage_window": {
+            "status": "UNRESOLVED",
+            "resolved_stage_code": None,
+            "start_date": None,
+            "end_date_range": None,
+            "candidate_windows": [],
+        },
     }
 
     if planting_date_iso is None or (
