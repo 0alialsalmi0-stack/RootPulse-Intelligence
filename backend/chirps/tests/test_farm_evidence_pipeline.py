@@ -353,9 +353,21 @@ def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
         "quantity_basis": "MEASURED",
     }]
 
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            }
+        }
+    }
     result = pipeline._forecast_water_balance_sensitivity(
         collection,
-        {"evidence": {}},
+        assessment,
         {"farm_id": "farm-01"},
         water_balance,
         operations,
@@ -403,7 +415,7 @@ def test_current_day_irrigation_is_used_even_when_initial_depletion_state_is_una
     assert result["daily"][0]["date"] == "2026-12-17"
     assert result["daily"][0]["net_irrigation_bound_mm"] == {
         "minimum": 0.0,
-        "maximum": 10.0,
+        "maximum": 120.0,
     }
     assert result["daily"][0]["net_irrigation_quantity_bases"] == ["ESTIMATED"]
 
