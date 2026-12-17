@@ -483,6 +483,8 @@ def test_farm_assessment_resolves_crop_stage_from_existing_planting_date():
     payload = valid_bundle()
     payload["assessment_date"] = "2026-11-20"
     payload["farm"]["planting_date_iso"] = "2026-10-01"
+    payload["sentinel2"]["acquired_at"] = "2026-11-19T10:20:00Z"
+    payload["wapor"]["period_end"] = "2026-11-15"
 
     result = assess_farm_evidence(payload)
     phenology = result["evidence"]["crop_phenology"]
@@ -512,6 +514,8 @@ def test_farm_assessment_builds_provisional_stage_climate_context_from_era5_reco
 
     payload = valid_bundle()
     payload["assessment_date"] = "2026-04-30"
+    payload["sentinel2"]["acquired_at"] = "2026-04-29T10:20:00Z"
+    payload["wapor"]["period_end"] = "2026-04-15"
     payload["farm"].update({
         "latitude": 15.5,
         "longitude": 48.2,
