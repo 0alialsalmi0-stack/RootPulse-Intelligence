@@ -148,6 +148,21 @@ def build_crop_climate_kc_forecast(
         raise CropClimateKcForecastError("Forecast coordinates do not match the assessed farm.")
     if forecast.get("timezone") != farm_timezone:
         raise CropClimateKcForecastError("Forecast timezone does not match the assessed farm.")
+    aggregation = forecast.get("hourly_climate_aggregation")
+    if (
+        not isinstance(aggregation, dict)
+        or aggregation.get("source_id") != "open_meteo_forecast_hourly"
+        or aggregation.get("method") != "LOCAL_DAY_MIN_RH_AND_ARITHMETIC_MEAN_10M_WIND"
+        or aggregation.get("timezone") != farm_timezone
+    ):
+        raise CropClimateKcForecastError("Forecast hourly climate aggregation provenance is invalid.")
+    units = forecast.get("units")
+    if (
+        not isinstance(units, dict)
+        or units.get("relative_humidity_2m_min_from_hourly") != "%"
+        or units.get("wind_speed_10m_mean_from_hourly") != "m/s"
+    ):
+        raise CropClimateKcForecastError("Forecast climate input units are invalid.")
 
     records = forecast.get("records")
     if not isinstance(records, list) or not 1 <= len(records) <= 7:
