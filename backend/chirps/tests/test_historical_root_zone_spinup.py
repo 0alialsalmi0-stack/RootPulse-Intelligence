@@ -143,6 +143,10 @@ def test_initial_depletion_cannot_exceed_planting_day_taw():
 
 
 def test_replay_is_limited_to_366_days():
-    records = [day_record("2026-01-01")]
-    with pytest.raises(HistoricalSpinupError, match="cover every day"):
-        replay(records)
+    with pytest.raises(HistoricalSpinupError, match="1 to 366"):
+        replay_historical_root_zone_balance(
+            crop_code="WHEAT",
+            planting_date_iso="2025-01-01",
+            assessment_date=date(2026, 1, 2),
+            daily_records=[],
+        )
