@@ -245,7 +245,6 @@ public final class PlotBoundaryActivity extends Activity {
             loadMapStyle();
         });
     }
-    }
 
     private void loadMapStyle() {
         if (map == null) return;
