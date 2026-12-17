@@ -322,6 +322,8 @@ def test_assessment_api_returns_non_operational_climate_adjusted_kc_status(monke
     payload = assessment_payload()
     payload["assessment_date"] = "2026-11-20"
     payload["farm"]["planting_date_iso"] = "2026-10-01"
+    payload["sentinel2"]["acquired_at"] = "2026-11-19T10:20:00Z"
+    payload["wapor"]["period_end"] = "2026-11-15"
 
     response = TestClient(api.app).post(
         "/v1/agronomy/farm-evidence/assess",
