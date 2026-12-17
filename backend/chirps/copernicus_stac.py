@@ -226,12 +226,15 @@ def search_items(
             STAC_SEARCH_URL,
             json=payload,
             timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+            allow_redirects=False,
             headers={
                 "Accept": "application/geo+json, application/json",
                 "Content-Type": "application/json",
                 "User-Agent": "RootPulse-Intelligence/0.2",
             },
         )
+        if 300 <= response.status_code < 400:
+            raise CopernicusStacError("Copernicus STAC search returned a redirect; refusing to follow it.")
         response.raise_for_status()
         body = response.json()
     except (requests.RequestException, ValueError) as exc:
@@ -379,6 +382,7 @@ def search_items_all_pages(
                 response = http.get(
                     url,
                     timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+                    allow_redirects=False,
                     headers={"Accept": "application/geo+json, application/json"},
                 )
             elif method == "POST":
@@ -390,6 +394,7 @@ def search_items_all_pages(
                     url,
                     json=next_body,
                     timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+                    allow_redirects=False,
                     headers={
                         "Accept": "application/geo+json, application/json",
                         "Content-Type": "application/json",
@@ -398,6 +403,10 @@ def search_items_all_pages(
             else:
                 raise CopernicusStacError(
                     "Copernicus pagination method must be GET or POST."
+                )
+            if 300 <= response.status_code < 400:
+                raise CopernicusStacError(
+                    "Copernicus pagination returned a redirect; refusing to follow it."
                 )
             response.raise_for_status()
             body = response.json()
