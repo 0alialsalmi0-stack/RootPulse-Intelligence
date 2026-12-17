@@ -314,3 +314,16 @@ def test_combined_farm_evidence_evaluate_endpoint_rejects_unknown_fields(monkeyp
     )
 
     assert response.status_code == 422
+
+
+def test_assessment_api_exposes_non_operational_climate_adjusted_crop_coefficients(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=assessment_payload(),
+    )
+
+    assert response.status_code == 200
+    coefficients = response.json()["data"]["evidence"]["climate_adjusted_crop_coefficients"]
+    assert coefficients["status"] == "UNAVAILABLE"
+    assert coefficients["operational_use_allowed"] is False
