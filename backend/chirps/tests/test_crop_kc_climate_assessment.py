@@ -53,8 +53,8 @@ def test_tomato_uses_complete_separate_mid_and_late_stage_means():
     assert result["status"] == "FULLY_ADJUSTED"
     assert result["mid_season_status"] == "ADJUSTED"
     assert result["late_season_status"] == "ADJUSTED"
-    assert result["adjustment"]["equation_kc_mid"] == "FAO56_EQ_62"
-    assert result["adjustment"]["equation_kc_end"] == "FAO56_EQ_65"
+    assert result["adjustment"]["equation_kc_mid"] == "FAO56_REV1_2025_EQ_6_16"
+    assert result["adjustment"]["equation_kc_end"] == "FAO56_REV1_2025_EQ_6_19"
     assert result["reference_parameters"]["kc_mid"] == {"min": 1.1, "max": 1.15}
     assert result["reference_parameters"]["height_m"] == {"min": 0.6, "max": 1.5}
     assert result["adjustment"]["operational_use_allowed"] is False
