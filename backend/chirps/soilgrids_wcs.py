@@ -438,6 +438,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         "properties": result,
         "hydraulic_consistency_by_depth": hydraulic_consistency,
         "successful_coverage_count": successful_layers,
+        "quality_conflict_coverage_count": quality_conflict_coverages,
         "expected_coverage_count": (
             len(properties) * len(DEPTH_INTERVALS) * len(PREDICTION_QUANTILES)
         ),
