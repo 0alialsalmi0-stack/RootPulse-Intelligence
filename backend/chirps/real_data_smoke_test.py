@@ -206,11 +206,16 @@ def main():
         print(f"WaPOR v3 catalogue unavailable: {exc}", flush=True)
 
     rsm_catalogues = {}
-    for mapset_code in ("L1-RSM-D", "L2-RSM-D"):
+    rsm_point = {
+        "type": "Point",
+        "coordinates": [LONGITUDE, LATITUDE],
+    }
+    for mapset_code in ("L2-RSM-D", "L1-RSM-D"):
         try:
-            rsm_rasters = WaPORV3Client(
+            wapor_rsm_client = WaPORV3Client(
                 timeout_seconds=5, max_pages=20
-            ).list_rasters(mapset_code)
+            )
+            rsm_rasters = wapor_rsm_client.list_rasters(mapset_code)
             if not rsm_rasters:
                 raise WaPORClientError(
                     f"WaPOR {mapset_code} returned no raster records."
@@ -226,17 +231,29 @@ def main():
                 )
                 if metadata.get(key) is not None
             }
+            # Reuse the exact latest raster already discovered above; avoid
+            # a second full catalogue traversal inside sample_point.
+            wapor_rsm_client.select_raster = (
+                lambda selected_mapset, selected_code=None: latest_raster
+            )
+            point_sample = wapor_rsm_client.sample_point(
+                mapset_code,
+                rsm_point,
+                raster_code=latest_raster.raster_code,
+            )
             rsm_catalogues[mapset_code] = {
                 "status": "passed",
                 "raster_count": len(rsm_rasters),
                 "first_raster_code": rsm_rasters[0].raster_code,
                 "latest_raster_code": latest_raster.raster_code,
                 "latest_raster_metadata": metadata_summary,
+                "point_sample": point_sample,
             }
             print(
                 f"WaPOR {mapset_code}: {len(rsm_rasters)} rasters; "
                 f"latest {latest_raster.raster_code}; "
-                f"metadata {json.dumps(metadata_summary, ensure_ascii=False, default=str)}.",
+                f"point sample {point_sample['value']} {point_sample['unit']}; "
+                f"period {point_sample['temporal_support']}.",
                 flush=True,
             )
         except (WaPORClientError, ValueError) as exc:
@@ -244,7 +261,7 @@ def main():
                 "status": "unavailable",
                 "error": str(exc),
             }
-            print(f"WaPOR {mapset_code} raster catalogue unavailable: {exc}", flush=True)
+            print(f"WaPOR {mapset_code} point sampling unavailable: {exc}", flush=True)
 
     report["sources"]["wapor_rsm_raster_catalogues"] = {
         "status": (
@@ -255,8 +272,9 @@ def main():
         ),
         "mapsets": rsm_catalogues,
         "note": (
-            "Raster catalogue metadata only. No raster pixels were downloaded "
-            "or interpreted as measured root-zone moisture."
+            "The containing pixel at the saved farm coordinate is sampled "
+            "as contextual remote-sensing evidence, not a parcel mean or "
+            "measured root-zone moisture."
         ),
     }
 
