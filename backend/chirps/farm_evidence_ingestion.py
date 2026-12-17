@@ -948,6 +948,7 @@ def collect_farm_evidence(
             isinstance(quality_conflicts, bool)
             or not isinstance(quality_conflicts, int)
             or quality_conflicts < 0
+            or quality_conflicts > expected - successful
         ):
             raise SoilGridsWcsError("SoilGrids quality-conflict count is invalid.")
         consistency = soil_evidence.get("hydraulic_consistency_by_depth", {})
