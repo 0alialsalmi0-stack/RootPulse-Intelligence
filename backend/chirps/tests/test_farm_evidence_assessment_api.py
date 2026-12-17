@@ -316,8 +316,8 @@ def test_combined_farm_evidence_evaluate_endpoint_rejects_unknown_fields(monkeyp
     assert response.status_code == 422
 
 
-def test_assessment_api_accepts_farm_bound_climate_forecast():
-    enable_dev_auth()
+def test_assessment_api_accepts_farm_bound_climate_forecast(monkeypatch):
+    enable_dev_auth(monkeypatch)
     payload = assessment_payload()
     payload["weather_forecast"] = {
         "source_id": "open_meteo_forecast",
