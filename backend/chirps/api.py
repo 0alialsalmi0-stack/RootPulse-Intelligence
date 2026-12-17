@@ -1943,12 +1943,17 @@ async def process_sentinel2_time_series(
             and item["data"].get("status") == "USABLE_SURFACE_INDICATORS"
             for item in observations
         )
-        if catalogue.get("pagination_truncated") or omitted_month_count:
+        non_usable_count = sum(
+            isinstance(item.get("data"), dict)
+            and item["data"].get("status") != "USABLE_SURFACE_INDICATORS"
+            for item in observations
+        )
+        if catalogue.get("pagination_truncated") or omitted_month_count or failed_count or non_usable_count:
             overall_status = "PARTIAL_TIME_SERIES"
         elif not observations:
             overall_status = "NO_PROCESSABLE_SCENES"
-        elif failed_count:
-            overall_status = "PARTIAL_TIME_SERIES"
+        elif usable_count == 0:
+            overall_status = "NO_USABLE_SURFACE_OBSERVATIONS"
         else:
             overall_status = "MONTHLY_TIME_SERIES_PROCESSED"
 
@@ -1973,6 +1978,7 @@ async def process_sentinel2_time_series(
             "summary": {
                 "usable_scene_count": usable_count,
                 "failed_scene_count": failed_count,
+                "non_usable_scene_count": non_usable_count,
                 "missing_months_are_not_interpolated": True,
                 "cross_scene_averaging_performed": False,
             },
