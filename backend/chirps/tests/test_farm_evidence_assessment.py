@@ -473,3 +473,77 @@ def test_farm_assessment_keeps_stage_unknown_when_planting_date_is_absent():
     assert phenology["resolved_stage_code"] is None
     assert phenology["kc_reference_range"] is not None
     assert phenology["operational_use_allowed"] is False
+
+
+def test_farm_assessment_includes_non_operational_climate_adjusted_kc_forecast():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    payload["weather_forecast"] = {
+        "source_id": "open_meteo_forecast",
+        "freshness": "FRESH",
+        "cache_status": "NETWORK",
+        "operational_recommendation_allowed": False,
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.2,
+        "timezone": "Asia/Aden",
+        "attribution": "Open-Meteo",
+        "data_license": "CC BY 4.0",
+        "units": {
+            "relative_humidity_2m_min_from_hourly": "%",
+            "wind_speed_10m_mean_from_hourly": "m/s",
+        },
+        "hourly_climate_aggregation": {
+            "source_id": "open_meteo_forecast_hourly",
+            "method": "LOCAL_DAY_MIN_RH_AND_ARITHMETIC_MEAN_10M_WIND",
+            "timezone": "Asia/Aden",
+        },
+        "records": [{
+            "date": "2026-12-17",
+            "climate_input_status": "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE",
+            "relative_humidity_2m_min_from_hourly": 30.0,
+            "wind_speed_10m_mean_from_hourly": 4.0,
+        }],
+    }
+
+    result = assess_farm_evidence(payload)
+    climate = result["evidence"]["climate_adjusted_kc_forecast"]
+
+    assert climate["status"] == "AVAILABLE"
+    assert climate["daily"][0]["status"] == "ADJUSTED"
+    assert climate["daily"][0]["kc_mid_adjusted_range"] is not None
+    assert climate["operational_use_allowed"] is False
+    assert result["cross_source_policy"]["climate_adjusted_kc_forecast_used_as_operational_value"] is False
+
+
+def test_farm_assessment_rejects_climate_forecast_for_another_farm():
+    payload = valid_bundle()
+    payload["farm"]["latitude"] = 15.5
+    payload["farm"]["longitude"] = 48.2
+    payload["weather_forecast"] = {
+        "source_id": "open_meteo_forecast",
+        "freshness": "FRESH",
+        "cache_status": "NETWORK",
+        "operational_recommendation_allowed": False,
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.3,
+        "timezone": "Asia/Aden",
+        "units": {
+            "relative_humidity_2m_min_from_hourly": "%",
+            "wind_speed_10m_mean_from_hourly": "m/s",
+        },
+        "hourly_climate_aggregation": {
+            "source_id": "open_meteo_forecast_hourly",
+            "method": "LOCAL_DAY_MIN_RH_AND_ARITHMETIC_MEAN_10M_WIND",
+            "timezone": "Asia/Aden",
+        },
+        "records": [{
+            "date": "2026-12-17",
+            "climate_input_status": "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE",
+            "relative_humidity_2m_min_from_hourly": 30.0,
+            "wind_speed_10m_mean_from_hourly": 4.0,
+        }],
+    }
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="coordinates"):
+        assess_farm_evidence(payload)
