@@ -31,7 +31,7 @@ class FakeResponse:
         return None
 
 
-def geotiff_bytes(array, transform=None, nodata=-32768):
+def geotiff_bytes(array, transform=None, nodata=-32768, scale=1.0, offset=0.0):
     values = np.asarray(array, dtype=np.int16)
     with MemoryFile() as memory:
         with memory.open(
@@ -45,6 +45,8 @@ def geotiff_bytes(array, transform=None, nodata=-32768):
             nodata=nodata,
         ) as dataset:
             dataset.write(values, 1)
+            dataset.scales = (scale,)
+            dataset.offsets = (offset,)
         return memory.read()
 
 
@@ -79,6 +81,35 @@ def test_point_sample_converts_soilgrids_mapped_units_to_m3_m3(monkeypatch):
     assert result["valid_pixel_count"] == 1
     assert result["sampling_method"] == "CONTAINING_PIXEL"
     assert result["raster_resolution"] == [250.0, 250.0]
+
+
+def test_point_sample_applies_geotiff_band_scale_and_offset():
+    result = soil._sample_coverage(
+        geotiff_bytes([[150]], scale=2.0, offset=10.0),
+        POINT,
+        "Point",
+    )
+
+    assert result["status"] == "AVAILABLE"
+    assert result["raw_value_mean"] == pytest.approx(150.0)
+    assert result["raster_band_scale"] == pytest.approx(2.0)
+    assert result["raster_band_offset"] == pytest.approx(10.0)
+    assert result["mapped_value_mean"] == pytest.approx(310.0)
+    assert result["value_m3_m3"] == pytest.approx(0.31)
+
+
+def test_zero_soilgrids_value_is_preserved_and_exposed_as_raw_diagnostic():
+    result = soil._sample_coverage(
+        geotiff_bytes([[0]]),
+        POINT,
+        "Point",
+    )
+
+    assert result["status"] == "AVAILABLE"
+    assert result["raw_value_min"] == 0.0
+    assert result["raw_value_max"] == 0.0
+    assert result["mapped_value_mean"] == 0.0
+    assert result["value_m3_m3"] == 0.0
 
 
 def test_polygon_summary_uses_pixel_centers_and_preserves_spatial_range(monkeypatch):
