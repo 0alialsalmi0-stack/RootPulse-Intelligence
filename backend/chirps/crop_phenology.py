@@ -384,6 +384,11 @@ def resolve_crop_phenology(
             "regional_applicability": scenario["regional_applicability"],
             "stage_days": scenario["stage_days"],
             "total_days": scenario["total_days"],
+            "stage_duration_sum_days": sorted({sum(item) for item in durations_list}),
+            "published_total_matches_stage_duration_sum": all(
+                scenario["total_days"]["min"] <= sum(item) <= scenario["total_days"]["max"]
+                for item in durations_list
+            ),
             "possible_stages": sorted(set(scenario_stage_values)),
             "source_page": scenario.get("source_page"),
         })
@@ -420,8 +425,11 @@ def resolve_crop_phenology(
         "management_scenarios_aggregated": bool(crop.get("management_scenarios")),
         "management_scenario_count": len(variants),
         "reference_scenarios": scenario_summaries,
-        "reason": None if status == "STAGE_RESOLVED" else (
-            "MULTIPLE_REFERENCE_DURATION_SCENARIOS_GIVE_DIFFERENT_STAGES"
+        "reason": (
+            None if status == "STAGE_RESOLVED"
+            else "FAO56_PUBLISHED_TOTAL_DOES_NOT_MATCH_STAGE_DURATION_SUM"
+            if status == "REFERENCE_DURATION_CONFLICT"
+            else "MULTIPLE_REFERENCE_DURATION_SCENARIOS_GIVE_DIFFERENT_STAGES"
             if status == "STAGE_AMBIGUOUS"
             else "FAO56_REFERENCE_GROWING_CYCLE_COMPLETE"
         ),
