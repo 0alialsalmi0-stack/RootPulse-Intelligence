@@ -49,7 +49,17 @@ def sample_collection():
                             "date": "2026-12-17",
                             "et0_fao_evapotranspiration": 4.8,
                             "precipitation_sum": 0.0,
-                        }
+                        },
+                        {
+                            "date": "2026-12-18",
+                            "et0_fao_evapotranspiration": 4.7,
+                            "precipitation_sum": 1.0,
+                        },
+                        {
+                            "date": "2026-12-19",
+                            "et0_fao_evapotranspiration": 4.9,
+                            "precipitation_sum": 0.0,
+                        },
                     ],
                 },
             },
@@ -148,6 +158,21 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
         captured["payload"] = payload
         return {
             "overall_status": "INSUFFICIENT_ROOT_ZONE_STATE",
+            "evidence": {
+                "soil_capacity_reference": {
+                    "status": "REFERENCE_ENVELOPE_AVAILABLE",
+                    "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                    "crop_reference_sources": ["FAO56_REV1_2025"],
+                    "outer_sensitivity_envelope": {
+                        "lower_taw_mm": 90.0,
+                        "upper_taw_mm": 120.0,
+                    },
+                },
+                "root_zone_water_balance": {
+                    "available": False,
+                    "status": "UNAVAILABLE",
+                },
+            },
             "operational_recommendation_allowed": False,
         }
 
@@ -166,5 +191,11 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
 
     assert result["assessment_status"] == "COMPLETED"
     assert result["assessment"]["overall_status"] == "INSUFFICIENT_ROOT_ZONE_STATE"
+    assert result["forecast_water_balance"]["status"] == (
+        "SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN"
+    )
+    assert len(result["forecast_water_balance"]["daily"]) == 2
+    assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-18"
+    assert result["forecast_water_balance"]["operational_recommendation_allowed"] is False
     assert result["operational_recommendation_allowed"] is False
     assert captured["payload"]["farm"]["planting_date_iso"] == "2026-10-01"
