@@ -445,23 +445,43 @@ def collect_farm_evidence(
                             candidate_start = date.fromisoformat(candidate_window["start_date"])
                             if candidate_start <= historical_end_date:
                                 selected_stage_windows[stage_code] = candidate_window
-                    if selected_stage_windows:
-                        earliest_stage_start = min(
-                            date.fromisoformat(item["start_date"])
-                            for item in selected_stage_windows.values()
-                        )
-                        requested_start = max(
-                            earliest_stage_start,
-                            historical_end_date - timedelta(days=365),
-                        )
-                        historical_start_date = requested_start
-                        historical_window_reason = (
-                            "MID_AND_LATE_STAGE_TO_DATE"
-                            if len(selected_stage_windows) == 2 and requested_start == earliest_stage_start
-                            else "CURRENT_STAGE_TO_DATE"
-                            if requested_start == earliest_stage_start
-                            else "CURRENT_STAGE_WINDOWS_CLAMPED_TO_366_DAYS"
-                        )
+
+                # A supported annual-crop phenology cycle in progress needs
+                # weather from planting, not merely from the current stage.
+                # ERA5 publication lag remains in force, and the provider's
+                # 366-day request limit is enforced without fabricating dates.
+                if (
+                    phenology.get("status") in {"STAGE_RESOLVED", "STAGE_AMBIGUOUS"}
+                    and planting_date_iso <= historical_end_date.isoformat()
+                ):
+                    planting_day = date.fromisoformat(planting_date_iso)
+                    requested_start = max(
+                        planting_day,
+                        historical_end_date - timedelta(days=365),
+                    )
+                    historical_start_date = requested_start
+                    historical_window_reason = (
+                        "PLANTING_TO_DATE"
+                        if requested_start == planting_day
+                        else "PLANTING_TO_DATE_CLAMPED_TO_366_DAYS"
+                    )
+                elif selected_stage_windows:
+                    earliest_stage_start = min(
+                        date.fromisoformat(item["start_date"])
+                        for item in selected_stage_windows.values()
+                    )
+                    requested_start = max(
+                        earliest_stage_start,
+                        historical_end_date - timedelta(days=365),
+                    )
+                    historical_start_date = requested_start
+                    historical_window_reason = (
+                        "MID_AND_LATE_STAGE_TO_DATE"
+                        if len(selected_stage_windows) == 2 and requested_start == earliest_stage_start
+                        else "CURRENT_STAGE_TO_DATE"
+                        if requested_start == earliest_stage_start
+                        else "CURRENT_STAGE_WINDOWS_CLAMPED_TO_366_DAYS"
+                    )
             except (CropPhenologyError, ValueError):
                 # Reference phenology must never block independent weather/satellite collection.
                 selected_stage_windows = {}
