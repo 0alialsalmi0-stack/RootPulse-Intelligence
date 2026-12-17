@@ -63,6 +63,8 @@ import com.rootpulse.intelligence.geo.GeoPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Farmer-first plot editor rendered with MapLibre Native and OpenFreeMap.
@@ -84,7 +86,12 @@ public final class PlotBoundaryActivity extends Activity {
     private static final long LOCATION_TIMEOUT_MS = 30000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private final List<GeoPoint> vertices = new ArrayList<>();
+    private volatile boolean activityDestroyed;
+    private boolean saveInProgress;
+    private boolean editingLoadPending;
+    private Button saveButton;
 
     private FarmRepository farms;
     private PlotRepository plots;
@@ -137,16 +144,49 @@ public final class PlotBoundaryActivity extends Activity {
         farms = new FarmRepository(this);
         plots = new PlotRepository(this);
         boundaryRepository = new FarmPlotBoundaryRepository(this);
-        farm = farms.getById(farmId.trim());
-        if (farm == null) {
-            Toast.makeText(this, "تعذر العثور على المزرعة المحددة. أعد فتحها من قائمة المزارع.",
-                    Toast.LENGTH_LONG).show();
-            setResult(RESULT_CANCELED);
-            finish();
-            return;
-        }
-
         pendingRestoreState = state;
+        setContentView(createLoadingView());
+        final String requestedFarmId = farmId.trim();
+        databaseExecutor.execute(() -> {
+            FarmProfile loadedFarm = null;
+            Exception loadError = null;
+            try {
+                loadedFarm = farms.getById(requestedFarmId);
+            } catch (Exception exception) {
+                loadError = exception;
+            }
+            final FarmProfile result = loadedFarm;
+            final Exception error = loadError;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                if (error != null || result == null) {
+                    Toast.makeText(this, error == null
+                                    ? "تعذر العثور على المزرعة المحددة. أعد فتحها من قائمة المزارع."
+                                    : "تعذر تحميل بيانات المزرعة. حاول مرة أخرى.",
+                            Toast.LENGTH_LONG).show();
+                    setResult(RESULT_CANCELED);
+                    finish();
+                    return;
+                }
+                farm = result;
+                initializeBoundaryEditor(state);
+            });
+        });
+    }
+
+    private View createLoadingView() {
+        TextView loading = new TextView(this);
+        loading.setText("جارٍ تحميل بيانات المزرعة...");
+        loading.setTextSize(18);
+        loading.setTextColor(Color.rgb(28, 65, 48));
+        loading.setGravity(Gravity.CENTER);
+        loading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        loading.setBackgroundColor(Color.rgb(247, 249, 247));
+        return loading;
+    }
+
+    private void initializeBoundaryEditor(Bundle state) {
+        if (activityDestroyed || isFinishing() || isDestroyed()) return;
         setContentView(buildUi());
         mapView.onCreate(state);
 
@@ -170,7 +210,7 @@ public final class PlotBoundaryActivity extends Activity {
         });
         root.requestApplyInsets();
         mapView.addOnDidFailLoadingMapListener(errorMessage -> {
-            if (isFinishing() || statusText == null) return;
+            if (activityDestroyed || isFinishing() || statusText == null) return;
             statusText.setText("تعذر تحميل خرائط OpenFreeMap. تحقق من الإنترنت ثم اضغط «إعادة تحميل الخريطة». "
                     + "يمكنك استخدام GPS للمشي، لكن يلزم ظهور الخريطة لمراجعة الرسم يدوياً.");
             if (retryMapButton != null) {
@@ -181,6 +221,7 @@ public final class PlotBoundaryActivity extends Activity {
         requestLocationOnEntry();
 
         mapView.getMapAsync(mapLibreMap -> {
+            if (activityDestroyed || isFinishing() || isDestroyed()) return;
             map = mapLibreMap;
             map.getUiSettings().setRotateGesturesEnabled(false);
             map.getUiSettings().setTiltGesturesEnabled(false);
@@ -198,6 +239,7 @@ public final class PlotBoundaryActivity extends Activity {
             });
             loadMapStyle();
         });
+    }
     }
 
     private void loadMapStyle() {
@@ -396,11 +438,11 @@ public final class PlotBoundaryActivity extends Activity {
         addWeighted(row3, existing);
         controls.addView(row3);
 
-        Button save = button("حفظ حدود القطعة", true);
-        save.setTextSize(16);
-        save.setMinHeight(dp(50));
-        save.setOnClickListener(v -> savePlot());
-        root.addView(save, new LinearLayout.LayoutParams(-1, dp(52)));
+        saveButton = button("حفظ حدود القطعة", true);
+        saveButton.setTextSize(16);
+        saveButton.setMinHeight(dp(50));
+        saveButton.setOnClickListener(v -> savePlot());
+        root.addView(saveButton, new LinearLayout.LayoutParams(-1, dp(52)));
         return root;
     }
 
@@ -979,21 +1021,43 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void chooseExistingPlot() {
-        List<PlotProfile> list = plots.getByFarmId(farm.getFarmId());
-        if (list.isEmpty()) {
-            Toast.makeText(this, "لا توجد قطع محفوظة لهذه المزرعة.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String[] labels = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            labels[i] = list.get(i).getName() + " — "
-                    + String.format(Locale.ROOT, "%.3f", list.get(i).getAreaHectares()) + " هكتار";
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("اختر قطعة لتعديل حدودها")
-                .setItems(labels, (d, which) -> loadPlot(list.get(which)))
-                .setNegativeButton("إغلاق", null)
-                .show();
+        if (activityDestroyed || isFinishing()) return;
+        statusText.setText("جارٍ تحميل القطع المحفوظة...");
+        databaseExecutor.execute(() -> {
+            List<PlotProfile> loaded = null;
+            Exception loadError = null;
+            try {
+                loaded = plots.getByFarmId(farm.getFarmId());
+            } catch (Exception exception) {
+                loadError = exception;
+            }
+            final List<PlotProfile> list = loaded;
+            final Exception error = loadError;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                if (error != null) {
+                    statusText.setText("تعذر تحميل القطع المحفوظة.");
+                    Toast.makeText(this, "تعذر تحميل القطع المحفوظة.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (list == null || list.isEmpty()) {
+                    statusText.setText("لا توجد قطع محفوظة لهذه المزرعة.");
+                    Toast.makeText(this, "لا توجد قطع محفوظة لهذه المزرعة.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] labels = new String[list.size()];
+                for (int i = 0; i < list.size(); i++) {
+                    labels[i] = list.get(i).getName() + " — "
+                            + String.format(Locale.ROOT, "%.3f",
+                            list.get(i).getAreaHectares()) + " هكتار";
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("اختر قطعة لتعديل حدودها")
+                        .setItems(labels, (d, which) -> loadPlot(list.get(which)))
+                        .setNegativeButton("إغلاق", null)
+                        .show();
+            });
+        });
     }
 
     private void loadPlot(PlotProfile plot) {
@@ -1018,59 +1082,98 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void savePlot() {
         if (walking) stopWalking();
-        try {
-            String name = nameInput.getText().toString().trim();
-            if (name.isEmpty()) {
-                name = editing == null
-                        ? farm.getName() + " - قطعة " + (plots.getByFarmId(farm.getFarmId()).size() + 1)
-                        : editing.getName();
+        if (saveInProgress || editingLoadPending) return;
+        final String requestedName = nameInput.getText().toString().trim();
+        final FarmProfile farmSnapshot = farm;
+        final PlotProfile editingSnapshot = editing;
+        final List<GeoPoint> boundarySnapshot = new ArrayList<>(vertices);
+        saveInProgress = true;
+        saveButton.setEnabled(false);
+        saveButton.setText("جارٍ التحقق والحفظ...");
+        statusText.setText("جارٍ التحقق من صحة المضلع وحفظ الحدود محلياً...");
+        databaseExecutor.execute(() -> {
+            String resolvedName = requestedName;
+            boolean createdWeatherAnchor = false;
+            GeoPoint weatherAnchor = null;
+            PlotProfile result = null;
+            Exception saveError = null;
+            try {
+                if (resolvedName.isEmpty()) {
+                    resolvedName = editingSnapshot == null
+                            ? farmSnapshot.getName() + " - قطعة "
+                            + (plots.getByFarmId(farmSnapshot.getFarmId()).size() + 1)
+                            : editingSnapshot.getName();
+                }
+
+                List<GeoPoint> checked = PlotGeometry.normalize(boundarySnapshot);
+                double area = PlotGeometry.areaHectares(checked);
+                String geometry = PlotGeometry.toGeoJson(checked);
+
+                if (editingSnapshot == null) {
+                    result = PlotProfile.create(
+                            farmSnapshot.getFarmId(), resolvedName, geometry, area,
+                            farmSnapshot.getCropCode(), farmSnapshot.getCultivar(),
+                            farmSnapshot.getPlantingDateIso(), "", farmSnapshot.getSoilType(),
+                            farmSnapshot.getFieldCapacity(), farmSnapshot.getWiltingPoint(),
+                            farmSnapshot.getSoilParameterSource(),
+                            farmSnapshot.getIrrigationMethod(),
+                            farmSnapshot.getFlowRateM3PerHour(),
+                            farmSnapshot.getApplicationEfficiency());
+                } else {
+                    result = new PlotProfile(
+                            editingSnapshot.getPlotId(), farmSnapshot.getFarmId(),
+                            resolvedName, geometry, area,
+                            editingSnapshot.getCropCode(), editingSnapshot.getCultivar(),
+                            editingSnapshot.getPlantingDateIso(),
+                            editingSnapshot.getCropStageCode(), editingSnapshot.getSoilType(),
+                            editingSnapshot.getFieldCapacity(), editingSnapshot.getWiltingPoint(),
+                            editingSnapshot.getSoilParameterSource(),
+                            editingSnapshot.getSoilParameterQuality(),
+                            editingSnapshot.getIrrigationMethod(),
+                            editingSnapshot.getFlowRateM3PerHour(),
+                            editingSnapshot.getApplicationEfficiency(),
+                            editingSnapshot.getCreatedAtEpochMillis(),
+                            System.currentTimeMillis());
+                }
+
+                weatherAnchor = farmSnapshot.getLatitude() == null
+                        || farmSnapshot.getLongitude() == null
+                        ? PlotGeometry.centroid(checked) : null;
+                createdWeatherAnchor = boundaryRepository.save(
+                        result, editingSnapshot != null, weatherAnchor);
+            } catch (Exception exception) {
+                saveError = exception;
             }
-
-            List<GeoPoint> checked = PlotGeometry.normalize(vertices);
-            double area = PlotGeometry.areaHectares(checked);
-            String geometry = PlotGeometry.toGeoJson(checked);
-            PlotProfile result;
-
-            if (editing == null) {
-                result = PlotProfile.create(
-                        farm.getFarmId(), name, geometry, area, farm.getCropCode(),
-                        farm.getCultivar(), farm.getPlantingDateIso(), "", farm.getSoilType(),
-                        farm.getFieldCapacity(), farm.getWiltingPoint(), farm.getSoilParameterSource(),
-                        farm.getIrrigationMethod(), farm.getFlowRateM3PerHour(),
-                        farm.getApplicationEfficiency());
-            } else {
-                result = new PlotProfile(
-                        editing.getPlotId(), farm.getFarmId(), name, geometry, area,
-                        editing.getCropCode(), editing.getCultivar(), editing.getPlantingDateIso(),
-                        editing.getCropStageCode(), editing.getSoilType(), editing.getFieldCapacity(),
-                        editing.getWiltingPoint(), editing.getSoilParameterSource(),
-                        editing.getSoilParameterQuality(), editing.getIrrigationMethod(),
-                        editing.getFlowRateM3PerHour(), editing.getApplicationEfficiency(),
-                        editing.getCreatedAtEpochMillis(), System.currentTimeMillis());
-            }
-
-            GeoPoint weatherAnchor = farm.getLatitude() == null || farm.getLongitude() == null
-                    ? PlotGeometry.centroid(checked) : null;
-            boolean createdWeatherAnchor = boundaryRepository.save(
-                    result, editing != null, weatherAnchor);
-            if (createdWeatherAnchor) {
-                farm = farm.withLocation(
-                        weatherAnchor.getLatitude(), weatherAnchor.getLongitude(),
-                        FarmProfile.LOCATION_BOUNDARY_CENTROID);
-            }
-
-            Toast.makeText(this, createdWeatherAnchor
-                    ? "تم حفظ الحدود وتحديد مركز المزرعة من المضلع لربط الطقس."
-                    : "تم حفظ حدود " + name + " محلياً بنجاح.", Toast.LENGTH_LONG).show();
-            setResult(RESULT_OK);
-            finish();
-        } catch (Exception error) {
-            String message = error.getMessage() == null
-                    ? "تعذر حفظ القطعة. تحقق من الحدود وحاول مرة أخرى."
-                    : error.getMessage();
-            statusText.setText(message);
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-        }
+            final String savedName = resolvedName;
+            final boolean anchorCreated = createdWeatherAnchor;
+            final GeoPoint anchor = weatherAnchor;
+            final Exception error = saveError;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                saveInProgress = false;
+                if (error != null) {
+                    saveButton.setEnabled(true);
+                    saveButton.setText("حفظ حدود القطعة");
+                    String message = error.getMessage() == null
+                            ? "تعذر حفظ القطعة. تحقق من الحدود وحاول مرة أخرى."
+                            : error.getMessage();
+                    statusText.setText(message);
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (anchorCreated && anchor != null) {
+                    farm = farmSnapshot.withLocation(
+                            anchor.getLatitude(), anchor.getLongitude(),
+                            FarmProfile.LOCATION_BOUNDARY_CENTROID);
+                }
+                Toast.makeText(this, anchorCreated
+                        ? "تم حفظ الحدود وتحديد مركز المزرعة من المضلع لربط الطقس."
+                        : "تم حفظ حدود " + savedName + " محلياً بنجاح.",
+                        Toast.LENGTH_LONG).show();
+                setResult(RESULT_OK);
+                finish();
+            });
+        });
     }
 
     private void restoreVertices(Bundle state) {
@@ -1085,7 +1188,34 @@ public final class PlotBoundaryActivity extends Activity {
         userEditedBoundary = state.getBoolean("user_edited_boundary", false);
         nameInput.setText(state.getString("plot_name", ""));
         String editingId = state.getString("editing_plot_id");
-        if (editingId != null) editing = plots.getById(editingId);
+        if (editingId != null) {
+            editingLoadPending = true;
+            if (saveButton != null) saveButton.setEnabled(false);
+            statusText.setText("جارٍ استعادة بيانات القطعة المحفوظة...");
+            databaseExecutor.execute(() -> {
+                PlotProfile loaded = null;
+                Exception loadError = null;
+                try {
+                    loaded = plots.getById(editingId);
+                } catch (Exception exception) {
+                    loadError = exception;
+                }
+                final PlotProfile restoredPlot = loaded;
+                final Exception error = loadError;
+                mainHandler.post(() -> {
+                    if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                    editingLoadPending = false;
+                    if (error != null || restoredPlot == null) {
+                        statusText.setText("تعذر استعادة سجل القطعة. راجع الحدود قبل الحفظ.");
+                        if (saveButton != null) saveButton.setEnabled(false);
+                        return;
+                    }
+                    editing = restoredPlot;
+                    if (saveButton != null) saveButton.setEnabled(true);
+                    statusText.setText("تمت استعادة بيانات القطعة. راجع الحدود قبل الحفظ.");
+                });
+            });
+        }
 
         LatLng center = vertices.isEmpty()
                 ? (farm.getLatitude() != null && farm.getLongitude() != null
@@ -1160,15 +1290,26 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        activityDestroyed = true;
         stopLocationUpdates();
         if (fillManager != null) fillManager.onDestroy();
         if (lineManager != null) lineManager.onDestroy();
         if (vertexSymbolManager != null) vertexSymbolManager.onDestroy();
         if (deviceSymbolManager != null) deviceSymbolManager.onDestroy();
         if (mapView != null) mapView.onDestroy();
-        if (farms != null) farms.close();
-        if (plots != null) plots.close();
-        if (boundaryRepository != null) boundaryRepository.close();
+        try {
+            databaseExecutor.execute(() -> {
+                if (farms != null) farms.close();
+                if (plots != null) plots.close();
+                if (boundaryRepository != null) boundaryRepository.close();
+                farms = null;
+                plots = null;
+                boundaryRepository = null;
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // All accepted database operations already completed or are closing.
+        }
+        databaseExecutor.shutdown();
         super.onDestroy();
     }
 }
