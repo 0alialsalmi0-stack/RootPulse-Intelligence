@@ -2,17 +2,19 @@
 
 ## Primary historical rainfall source: direct CHIRPS v3
 
-RootPulse uses the Climate Hazards Center's official CHIRPS v3 daily-final GeoTIFF archive as its primary historical rainfall source when daily rainfall is required.
+RootPulse uses the Climate Hazards Center's official CHIRPS v3 daily-final archive as its primary historical rainfall source when daily rainfall is required.
 
-- Official directory pattern: https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/final/{rnl|sat}/{year}/
-- Official filename pattern: chirps-v3.0.{rnl|sat}.{YYYY.MM.DD}.tif
+- For direct downloads, CHC publishes daily GeoTIFF files using the directory pattern daily/final/{rnl|sat}/{year}/ and the filename pattern chirps-v3.0.{rnl|sat}.{YYYY.MM.DD}.tif.
+- For remote GDAL/Rasterio window reads, CHC documents a Cloud Optimized GeoTIFF variant under daily/final/{rnl|sat}/cogs/{year}/ with the filename chirps-v3.0.{rnl|sat}.{YYYY.MM.DD}.cog. RootPulse uses this remote-read COG endpoint.
+- The remote COG reader sets GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR and CPL_VSIL_CURL_ALLOWED_EXTENSIONS=.tif,.cog before opening a raster to avoid unnecessary directory listings.
+- The reader identifies itself with a project-specific GDAL HTTP User-Agent containing the repository contact URL.
 - rnl daily allocation uses ECMWF ERA5 daily precipitation to partition CHIRPS v3 pentadal totals.
 - sat daily allocation uses NASA IMERG Late V07 daily precipitation to partition the same pentadal totals.
 - The two daily products share pentadal totals but can allocate rainfall differently among days.
 - CHIRPS v3 is fundamentally a pentadal/monthly product; daily values are disaggregated, not independent daily gauge-blended observations.
-- Direct remote reads use GDAL/Rasterio byte-range access. A successful request validates transport and extraction for the tested point/date only; it does not establish field-gauge accuracy.
+- A successful request validates transport and extraction for the tested point/date only; it does not establish field-gauge accuracy.
 
-The implementation must follow the official .tif directory and filename pattern. Do not add undocumented /cogs/ path segments or .cog extensions to the v3 daily-final URL.
+Do not confuse the direct-download .tif archive with the separate remote-read COG path. Do not remove the /cogs/ segment or change the .cog extension when using the documented remote COG endpoint.
 
 ## Separate comparison sources
 
