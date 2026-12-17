@@ -450,6 +450,32 @@ def _forecast_water_balance_sensitivity(
             }
         else:
             operation_bounds = {}
+            if (
+                candidate_state_date is not None
+                and candidate_state_date < assessment_day - timedelta(days=1)
+                and taw_value is not None
+                and math.isfinite(taw_value)
+                and taw_value > 0
+            ):
+                try:
+                    stale_state_operations = _operation_bounds_by_local_date(
+                        operations or [], farm_id, timezone_name,
+                        target_plot_id, taw_value,
+                    )
+                except FarmEvidenceEvaluationError as exc:
+                    return {
+                        "status": "DEFERRED",
+                        "reason": "OPERATION_LOG_INVALID",
+                        "detail": str(exc),
+                    }
+                if any(
+                    candidate_state_date < date.fromisoformat(day) <= assessment_day
+                    for day in stale_state_operations
+                ):
+                    return {
+                        "status": "DEFERRED",
+                        "reason": "STALE_WATER_STATE_WITH_UNREPLAYED_OPERATIONS",
+                    }
     else:
         operation_bounds = {}
 
