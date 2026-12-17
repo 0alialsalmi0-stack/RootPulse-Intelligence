@@ -241,7 +241,7 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
         raise WeatherForecastError("Open-Meteo response has no daily object.")
     daily = payload["daily"]
     units = payload.get("daily_units") or {}
-    expected_units = {
+    provider_expected_units = {
         "et0_fao_evapotranspiration": "mm",
         "precipitation_sum": "mm",
         "temperature_2m_max": "°C",
@@ -249,14 +249,17 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
         "relative_humidity_2m_mean": "%",
         "wind_speed_10m_max": "m/s",
         "shortwave_radiation_sum": "MJ/m²",
-        "relative_humidity_2m_min_from_hourly": "%",
-        "wind_speed_10m_mean_from_hourly": "m/s",
     }
-    for variable, expected in {key: expected_units[key] for key in expected_units if key in units}.items():
+    for variable, expected in provider_expected_units.items():
         if units.get(variable) != expected:
             raise WeatherForecastError(
                 f"Unsupported or missing unit for {variable}: {units.get(variable)!r}"
             )
+    normalized_units = {
+        **provider_expected_units,
+        "relative_humidity_2m_min_from_hourly": "%",
+        "wind_speed_10m_mean_from_hourly": "m/s",
+    }
 
     dates = daily.get("time")
     if not isinstance(dates, list) or not dates:
@@ -270,6 +273,15 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
             )
         arrays[variable] = values
 
+    if len(set(dates)) != len(dates):
+        raise WeatherForecastError("Forecast daily dates must be unique.")
+    for day in dates:
+        if not isinstance(day, str):
+            raise WeatherForecastError("Forecast date must be a string.")
+        try:
+            datetime.strptime(day, "%Y-%m-%d")
+        except ValueError as exc:
+            raise WeatherForecastError(f"Invalid forecast date: {day!r}") from exc
     hourly_climate = _aggregate_hourly_climate_inputs(payload, dates)
     records = []
     missing = set()
@@ -323,7 +335,7 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
         "requested_longitude": longitude,
         "timezone": payload.get("timezone"),
         "retrieved_at_utc": now.isoformat(),
-        "units": expected_units,
+        "units": normalized_units,
         "records": records,
         "hourly_climate_aggregation": {
             "source_id": "open_meteo_forecast_hourly",
