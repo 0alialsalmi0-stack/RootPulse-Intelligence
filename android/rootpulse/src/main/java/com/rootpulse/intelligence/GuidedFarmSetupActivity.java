@@ -159,7 +159,8 @@ public final class GuidedFarmSetupActivity extends Activity {
     private void initializeScreen(Bundle savedInstanceState) {
         if (activityDestroyed || isFinishing() || isDestroyed()) return;
         setContentView(createScreen());
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null
+                && savedInstanceState.getBoolean("guided_screen_initialized", false)) {
             restoreScreenState(savedInstanceState);
         } else if (editingFarm != null) {
             populateExistingFarm();
@@ -182,6 +183,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        outState.putBoolean("guided_screen_initialized", nameField != null);
         saveField(outState, "farm_name", nameField);
         saveField(outState, "farm_area", areaField);
         saveField(outState, "latitude", latitudeField);
