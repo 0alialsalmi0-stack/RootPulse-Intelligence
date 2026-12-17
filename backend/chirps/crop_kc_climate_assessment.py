@@ -147,6 +147,20 @@ def _complete_stage_means(
         or stage_context.get("operational_use_allowed") is not False
     ):
         return None
+    period = stage_context.get("stage_period")
+    if not isinstance(period, dict):
+        return None
+    valid_days = period.get("valid_day_count")
+    expected_days = period.get("expected_observed_day_count")
+    coverage = period.get("coverage_fraction")
+    if (
+        isinstance(valid_days, bool) or not isinstance(valid_days, int)
+        or valid_days <= 0 or isinstance(expected_days, bool)
+        or not isinstance(expected_days, int) or expected_days != valid_days
+        or isinstance(coverage, bool) or not isinstance(coverage, (int, float))
+        or not math.isfinite(float(coverage)) or abs(float(coverage) - 1.0) > 1e-9
+    ):
+        return None
     means = stage_context.get("stage_mean_inputs")
     if not isinstance(means, dict):
         return None
