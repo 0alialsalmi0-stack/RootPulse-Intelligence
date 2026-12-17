@@ -29,6 +29,7 @@ def historical(start="2026-03-12", days=3, missing=None):
         records.append({
             "date": day.isoformat(),
             "record_status": "COMPLETE",
+            "climate_adjustment_inputs_available": True,
             "relative_humidity_2m_min_percent": 30.0 + offset,
             "wind_speed_10m_mean_m_s": 2.0 + offset * 0.1,
         })
