@@ -273,7 +273,7 @@ class WaPORV3Client:
                         metadata, ("offset", "addOffset", "add_offset")
                     )
                     unit_value = _first_metadata_value(
-                        metadata, ("unit", "units", "unitOfMeasure", "unit_of_measure")
+                        metadata, ("unit", "units", "unitOfMeasure", "unit_of_measure", "measureUnit", "measure_unit")
                     )
                     if scale_value is None:
                         scale_value = _first_metadata_value(
@@ -293,7 +293,7 @@ class WaPORV3Client:
                             offset_value = band_offset
                     if unit_value is None:
                         unit_value = _first_metadata_value(
-                            band_tags, ("unit", "units", "UNIT")
+                            band_tags, ("unit", "units", "UNIT", "measureUnit", "measure_unit")
                         )
                     if unit_value is None and dataset.units:
                         unit_value = dataset.units[0]
@@ -369,6 +369,7 @@ class WaPORV3Client:
                         ),
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": unit_value.strip(),
+                        "measure_caption": metadata.get("measureCaption"),
                         "value": value,
                         "scale_factor": scale,
                         "scale_offset": offset,
@@ -465,7 +466,7 @@ class WaPORV3Client:
                         metadata, ("offset", "addOffset", "add_offset")
                     )
                     unit_value = _first_metadata_value(
-                        metadata, ("unit", "units", "unitOfMeasure", "unit_of_measure")
+                        metadata, ("unit", "units", "unitOfMeasure", "unit_of_measure", "measureUnit", "measure_unit")
                     )
                     if scale_value is None:
                         scale_value = _first_metadata_value(
@@ -485,7 +486,7 @@ class WaPORV3Client:
                             offset_value = band_offset
                     if unit_value is None:
                         unit_value = _first_metadata_value(
-                            band_tags, ("unit", "units", "UNIT")
+                            band_tags, ("unit", "units", "UNIT", "measureUnit", "measure_unit")
                         )
                     if unit_value is None and dataset.units:
                         unit_value = dataset.units[0]
@@ -554,6 +555,7 @@ class WaPORV3Client:
                         "period_code": raster.raster_code.rsplit(".", 1)[-1],
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": unit_value.strip(),
+                        "measure_caption": metadata.get("measureCaption"),
                         "scale_factor": scale,
                         "scale_offset": offset,
                         "scale_provenance": scale_provenance,
