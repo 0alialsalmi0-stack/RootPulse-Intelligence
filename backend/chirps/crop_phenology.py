@@ -396,6 +396,16 @@ def resolve_crop_phenology(
             "end_date_range": None,
             "candidate_windows": [],
         },
+        "stage_windows_by_code": {
+            stage_code: {
+                "status": "UNRESOLVED",
+                "resolved_stage_code": stage_code,
+                "start_date": None,
+                "end_date_range": None,
+                "candidate_windows": [],
+            }
+            for stage_code in STAGES
+        },
     }
 
     if planting_date_iso is None or (
