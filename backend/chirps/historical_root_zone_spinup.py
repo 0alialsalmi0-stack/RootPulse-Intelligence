@@ -155,6 +155,11 @@ def _daily_record(
                 f"{label}.net_irrigation_bound_mm cannot exceed daily maximum TAW."
             )
         irrigation_unknown = not set(irrigation_basis).issubset(COMPLETE_IRRIGATION_BASES)
+        if irrigation_unknown:
+            # A partial or estimated log cannot cap the day's total irrigation.
+            # Retain its lower bound, but widen the upper bound to the physical
+            # maximum capacity rather than silently treating the log as complete.
+            irrigation_max = taw_max
 
     return {
         "date": record_date.isoformat(),
