@@ -92,16 +92,34 @@ def _normalize_wapor_rsm_for_assessment(collection: dict, assessment_day: date) 
     if not math.isfinite(value):
         return None, "wapor:RSM_MEAN_INVALID"
 
-    if normalized_unit in {"%", "percent", "percentage"}:
-        if not 0.0 <= value <= 100.0:
-            return None, "wapor:RSM_PERCENT_VALUE_OUT_OF_RANGE"
-        relative_moisture_percent = value
-    elif normalized_unit in {"1", "-", "fraction", "dimensionless"}:
-        if not 0.0 <= value <= 1.0:
-            return None, "wapor:RSM_FRACTION_VALUE_OUT_OF_RANGE"
-        relative_moisture_percent = value * 100.0
-    else:
+    if normalized_unit not in {"%", "percent", "percentage", "1", "-", "fraction", "dimensionless"}:
         return None, "wapor:RSM_UNIT_NOT_RECOGNIZED"
+    scale_factor = summary.get("scale_factor")
+    if isinstance(scale_factor, bool):
+        return None, "wapor:RSM_SCALE_FACTOR_INVALID"
+    try:
+        scale_factor = float(scale_factor)
+    except (TypeError, ValueError):
+        return None, "wapor:RSM_SCALE_FACTOR_MISSING"
+    if not math.isfinite(scale_factor) or scale_factor == 0.0:
+        return None, "wapor:RSM_SCALE_FACTOR_INVALID"
+
+    # WaPOR RSM is a normalized relative root-zone moisture fraction:
+    # 0 = wilting point and 1 = field capacity. The catalogue may label the
+    # layer as percent with scale 0.001, but after raster scaling its physical
+    # domain remains 0..1; convert that fraction to a display percentage.
+    if 0.0 <= value <= 1.0:
+        relative_moisture_percent = value * 100.0
+        normalization = "WAPOR_RSM_NORMALIZED_FRACTION_MULTIPLIED_BY_100"
+    elif (
+        normalized_unit in {"%", "percent", "percentage"}
+        and scale_factor == 1.0
+        and 1.0 < value <= 100.0
+    ):
+        relative_moisture_percent = value
+        normalization = "PUBLISHED_PERCENT_IDENTITY_SCALE"
+    else:
+        return None, "wapor:RSM_VALUE_OUT_OF_PRODUCT_DOMAIN"
 
     valid_count = summary.get("valid_pixel_count")
     valid_fraction = summary.get("valid_pixel_fraction")
@@ -129,8 +147,12 @@ def _normalize_wapor_rsm_for_assessment(collection: dict, assessment_day: date) 
         return None, "wapor:ROOT_ZONE_SEMANTICS_NOT_DECLARED"
 
     source_id = summary.get("source_id")
-    if source_id not in {"fao_wapor_v3_l1", "fao_wapor_v3_l2"}:
-        return None, "wapor:SOURCE_ID_UNSUPPORTED"
+    expected_source_id = (
+        "fao_wapor_v3_l1" if mapset_code.startswith("L1-")
+        else "fao_wapor_v3_l2"
+    )
+    if source_id != expected_source_id:
+        return None, "wapor:SOURCE_ID_DOES_NOT_MATCH_MAPSET"
 
     return {
         "source_id": source_id,
@@ -145,11 +167,8 @@ def _normalize_wapor_rsm_for_assessment(collection: dict, assessment_day: date) 
         "raster_code": summary.get("raster_code"),
         "period_code": summary.get("period_code"),
         "unit_as_published": unit.strip(),
-        "normalization": (
-            "PERCENT_DIRECT_FROM_PUBLISHED_UNIT"
-            if normalized_unit in {"%", "percent", "percentage"}
-            else "FRACTION_MULTIPLIED_BY_100"
-        ),
+        "normalization": normalization,
+        "scale_factor": scale_factor,
         "evidence_class": "REMOTE_SENSING_ESTIMATE",
         "operational_recommendation_allowed": False,
     }, "wapor:WAPOR_RSM_NORMALIZED"
