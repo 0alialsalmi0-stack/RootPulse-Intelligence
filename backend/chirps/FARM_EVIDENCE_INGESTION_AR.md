@@ -93,3 +93,5 @@ unchanged. The API must be deployed and securely connected before Android can
 consume this endpoint in production.
 
 The forecast response also derives an hourly-sampled daily minimum relative humidity at 2 m and arithmetic mean wind speed at 10 m. These fields are produced only for complete local days; partial current days and missing hourly samples remain unavailable. They remain weather evidence only. FAO-56 climate adjustment of Kc requires representative mean wind and minimum humidity over the relevant crop growth stage; a seven-day forecast is not substituted for those stage-period means.
+
+When an existing planting date and an unambiguous mid-season or late-season FAO-56 reference window are available, the collector expands the ERA5-Seamless request from the start of that stage to the latest publishable date (up to the provider's 366-day request limit). Otherwise it retains the default recent-history window. The farmer is not asked for additional fields. Assessment preserves daily RHmin and mean 10 m wind separately and reports stage-to-date averages as provisional until the stage is fully covered.
