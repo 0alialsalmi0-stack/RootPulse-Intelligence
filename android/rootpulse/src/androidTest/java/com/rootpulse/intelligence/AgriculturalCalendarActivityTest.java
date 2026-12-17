@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -27,13 +28,21 @@ public class AgriculturalCalendarActivityTest {
                 assertEquals(3, zone.getCount());
                 assertFalse(crop.isEnabled());
                 assertEquals(12, month.getCount());
-
                 zone.setSelection(1);
-                assertTrue(crop.isEnabled());
-                assertTrue("Inland Hadhramaut calendar should load", crop.getCount() >= 20);
+            });
 
-                zone.setSelection(2);
-                assertTrue(crop.isEnabled());
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
+                assertTrue("Inland Hadhramaut crop selector should be enabled", crop.isEnabled());
+                assertTrue("Inland Hadhramaut calendar should load", crop.getCount() >= 20);
+                findSpinner(activity.getWindow().getDecorView(), 0).setSelection(2);
+            });
+
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
+                assertTrue("Coastal Hadhramaut crop selector should be enabled", crop.isEnabled());
                 assertTrue("Coastal Hadhramaut calendar should load", crop.getCount() >= 20);
             });
         }
