@@ -727,11 +727,11 @@ def test_mid_season_collection_expands_era5_window_to_existing_crop_stage_start(
         wapor_client_factory=FakeWaPOR,
     )
 
-    assert captured["start"] == date(2026, 3, 12)
+    assert captured["start"] == date(2026, 1, 1)
     assert captured["end"] == date(2026, 4, 10)
-    assert result["sources"]["historical_weather"]["requested_window_days"] == 30
+    assert result["sources"]["historical_weather"]["requested_window_days"] == 100
     assert result["sources"]["historical_weather"]["window_selection_reason"] == (
-        "CURRENT_STAGE_TO_DATE"
+        "PLANTING_TO_DATE"
     )
     assert result["sources"]["historical_weather"]["stage_windows_context"]["MID_SEASON"]["resolved_stage_code"] == (
         "MID_SEASON"
@@ -786,11 +786,11 @@ def test_late_season_collection_includes_previous_mid_season_climate_window():
         wapor_client_factory=FakeWaPOR,
     )
 
-    assert captured["start"] == date(2026, 3, 12)
+    assert captured["start"] == date(2026, 1, 1)
     assert captured["end"] == date(2026, 4, 25)
-    assert result["sources"]["historical_weather"]["requested_window_days"] == 45
+    assert result["sources"]["historical_weather"]["requested_window_days"] == 115
     assert result["sources"]["historical_weather"]["window_selection_reason"] == (
-        "MID_AND_LATE_STAGE_TO_DATE"
+        "PLANTING_TO_DATE"
     )
     assert set(result["sources"]["historical_weather"]["stage_windows_context"]) == {
         "MID_SEASON", "LATE_SEASON"
