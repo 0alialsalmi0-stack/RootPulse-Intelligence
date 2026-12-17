@@ -253,6 +253,8 @@ def test_sample_point_applies_scale_and_marks_result_as_context_only(
     assert result["value"] == pytest.approx(1.0)
     assert result["unit"] == "%"
     assert result["measure_caption"] == "Relative Soil Moisture"
+    assert result["spatial_resolution_m"] == pytest.approx(1109, rel=0.02)
+    assert result["valid_pixel_fraction"] == 1.0
     assert result["temporal_support"]["start_date"] == "2026-12-01"
     assert result["temporal_support"]["end_date"] == "2026-12-10"
     assert result["sampling_method"] == "CONTAINING_PIXEL"
@@ -329,3 +331,41 @@ def test_sample_point_rejects_non_point_geometry():
             "L1-RSM-D",
             {"type": "Polygon", "coordinates": []},
         )
+
+
+def test_select_raster_uses_time_dimension_not_lexicographic_code_order():
+    session = FakeSession([{"response": {
+        "items": [
+            {
+                "code": "WAPOR-3.L1-RSM-D.Z-OLDER",
+                "downloadUrl": "https://storage.googleapis.com/fao-gismgr-wapor-3-data/older.tif",
+                "dimensions": [{
+                    "type": "TIME",
+                    "member": {"startDate": "2026-11-21", "endDate": "2026-11-30"},
+                }],
+            },
+            {
+                "code": "WAPOR-3.L1-RSM-D.A-NEWER",
+                "downloadUrl": "https://storage.googleapis.com/fao-gismgr-wapor-3-data/newer.tif",
+                "dimensions": [{
+                    "type": "TIME",
+                    "member": {"startDate": "2026-12-01", "endDate": "2026-12-10"},
+                }],
+            },
+        ],
+        "links": [],
+    }}])
+    client = WaPORV3Client(session=session)
+
+    selected = client.select_raster("L1-RSM-D")
+
+    assert selected.raster_code == "WAPOR-3.L1-RSM-D.A-NEWER"
+
+
+def test_select_raster_rejects_empty_catalogue():
+    client = WaPORV3Client(
+        session=FakeSession([{"response": {"items": [], "links": []}}])
+    )
+
+    with pytest.raises(WaPORUnavailableError, match="No public rasters"):
+        client.select_raster("L1-RSM-D")
