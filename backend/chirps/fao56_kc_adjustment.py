@@ -167,7 +167,10 @@ def adjust_fao56_stage_kc_for_climate(
             end_deltas = _correction_envelope(end_height, end_wind2, end_rhmin)
             # Kc_end values at or below 0.45 are not adjusted. If a supplied
             # range straddles the threshold, preserve both branches.
-            end_values = [end[0]] if end[0] <= 0.45 else []
+            end_values = (
+                [end[0], min(end[1], 0.45)]
+                if end[0] <= 0.45 else []
+            )
             adjusted_start = max(end[0], 0.4500000001)
             if end[1] >= adjusted_start:
                 end_values.extend(
