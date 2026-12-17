@@ -165,3 +165,8 @@ The normalized operation object uses `operation_id`, `farm_id`, optional
 `NOT_QUANTIFIED`). Plot-specific operations are applied only when the supplied
 water-balance state identifies that plot; otherwise only farm-level operations
 are considered.
+
+
+## Stage climate context
+
+The assessment response includes `evidence.stage_climate_context`. It uses the resolved FAO-56 stage window and validated ERA5-Seamless daily RHmin and mean 10 m wind records. Complete stage means are emitted only when the entire stage window is covered; otherwise the response reports a provisional stage-to-date mean or an explicit coverage gap. This context is not an irrigation instruction.
