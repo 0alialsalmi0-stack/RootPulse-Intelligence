@@ -56,7 +56,7 @@ def test_multi_day_forecast_uses_saved_state_and_returns_non_operational_envelop
     assert result["daily"][0]["kc_reference_range"]["min"] < (
         result["daily"][0]["kc_reference_range"]["max"]
     )
-    assert result["daily"][0]["status"] == "NO_IRRIGATION_TRIGGER_ACROSS_GRID"
+    assert result["daily"][0]["status"] == "RAW_DEPLETION_THRESHOLD_NOT_CROSSED_ACROSS_GRID"
     assert result["operational_recommendation_allowed"] is False
     assert result["irrigation_instruction"] is None
 
@@ -69,7 +69,7 @@ def test_depletion_near_raw_can_trigger_across_all_scenarios_without_releasing_a
         "source_ids": ["plot_water_balance_state_2026_11_20"],
     })
 
-    assert result["daily"][0]["status"] == "IRRIGATION_TRIGGERED_ACROSS_GRID"
+    assert result["daily"][0]["status"] == "RAW_DEPLETION_THRESHOLD_CROSSED_ACROSS_GRID"
     assert result["daily"][0]["triggered_scenario_count"] == result["daily"][0]["scenario_count"]
     assert result["operational_recommendation_allowed"] is False
     assert result["irrigation_instruction"] is None
@@ -98,7 +98,7 @@ def test_raw_precipitation_is_only_used_as_zero_to_raw_effective_rainfall_bound(
     )
 
     assert result["effective_rainfall_bound_method"] == (
-        "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE"
+        "BOUNDED_INTERVAL_NOT_EFFECTIVE_RAINFALL_POINT_ESTIMATE"
     )
     assert result["daily"][0]["effective_rainfall_bound_mm"] == {
         "minimum": 0.0,
@@ -182,3 +182,78 @@ def test_scenario_count_is_bounded():
             records=forecast_records(days=7, rain=10.0),
             max_scenarios=10,
         )
+
+def test_operation_aware_daily_bounds_are_propagated_without_assuming_gross_equals_net():
+    records = forecast_records()
+    records[0]["net_irrigation_bound_mm"] = {
+        "min": 0.0,
+        "max": 20.0,
+        "source_ids": ["irrigation-operation-logged-depth"],
+    }
+    result = run(
+        {
+            "state_date": "2026-11-20",
+            "min": 20.0,
+            "max": 20.0,
+            "source_ids": ["plot_water_balance_state_2026_11_20"],
+        },
+        records=records,
+    )
+
+    day = result["daily"][0]
+    assert day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
+    assert day["net_irrigation_source_ids"] == [
+        "irrigation-operation-logged-depth"
+    ]
+    assert day["depletion_range_mm"]["minimum"] < day["depletion_range_mm"]["maximum"]
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_separately_sourced_observed_rainfall_bound_can_replace_missing_raw_forecast_rain():
+    records = forecast_records()
+    records[0]["precipitation_sum"] = None
+    records[0]["effective_rainfall_bound_mm"] = {
+        "min": 0.0,
+        "max": 6.0,
+        "source_ids": ["farm-observed-rainfall-log-001"],
+    }
+    result = run(
+        {
+            "state_date": "2026-11-20",
+            "min": 20.0,
+            "max": 20.0,
+            "source_ids": ["plot_water_balance_state_2026_11_20"],
+        },
+        records=records,
+    )
+
+    assert result["daily"][0]["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 6.0,
+    }
+    assert result["daily"][0]["effective_rainfall_source_ids"] == [
+        "farm-observed-rainfall-log-001"
+    ]
+
+
+def test_daily_irrigation_and_rainfall_bounds_require_provenance_and_physical_order():
+    records = forecast_records()
+    records[0]["net_irrigation_bound_mm"] = {
+        "min": 0.0,
+        "max": 10.0,
+        "source_ids": [],
+    }
+    with pytest.raises(ForecastWaterBalanceError, match="source_ids"):
+        run(records=records)
+
+    records = forecast_records(rain=4.0)
+    records[0]["effective_rainfall_bound_mm"] = {
+        "min": 0.0,
+        "max": 5.0,
+        "source_ids": ["rain-source"],
+    }
+    with pytest.raises(ForecastWaterBalanceError, match="cannot exceed raw"):
+        run(records=records)

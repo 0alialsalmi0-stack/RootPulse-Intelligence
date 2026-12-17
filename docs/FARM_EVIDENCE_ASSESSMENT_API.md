@@ -130,3 +130,38 @@ consecutive future days.
 The response never emits an irrigation depth, timing or runtime and always
 sets `operational_recommendation_allowed=false`. Missing or discontinuous
 forecast records defer this sub-result without discarding the other evidence.
+
+
+### Logged operation propagation
+
+The sensitivity simulator can start from a continuous water-balance state dated
+the assessment day or the preceding local farm day. For a preceding-day state,
+current-day irrigation and observed-rainfall operations are mapped into separate
+daily bounds:
+- Measured observed rainfall replaces, rather than averages with, forecast precipitation. Estimated rainfall is retained in the output but does not replace the forecast rainfall bound.
+- Measured irrigation depth is treated as gross applied depth; net root-zone input
+  is bounded from zero to the measured amount because application efficiency
+  and retained water are not independently measured. Estimated or unquantified
+  irrigation expands the net-input interval to zero through TAW.
+- Unquantified irrigation expands the net-input bound from zero to the full TAW.
+- Operation timestamps are converted to the farm's IANA timezone and matched
+  to farm/plot scope.
+- If same-day operation order relative to a same-day state is unknown, the
+  same-day depletion point is discarded and the model starts from a full
+  unknown prior-day depletion interval while applying that day's operation.
+- A state older than the prior local day is not reused. The model starts from
+  a full unknown prior-day interval; older operations are not replayed and are
+  subsumed by that unknown interval, while current-day operations are applied.
+
+A missing irrigation log is not proof that irrigation did not occur. The
+simulation records zero *logged* irrigation for that day and explicitly keeps
+this limitation in its output.
+
+
+The normalized operation object uses `operation_id`, `farm_id`, optional
+`plot_id`, `type` (`IRRIGATION`, `OBSERVED_RAINFALL`, or
+`FIELD_OBSERVATION`), timezone-aware `occurred_at`, optional
+`water_depth_mm`, and `quantity_basis` (`MEASURED`, `ESTIMATED`, or
+`NOT_QUANTIFIED`). Plot-specific operations are applied only when the supplied
+water-balance state identifies that plot; otherwise only farm-level operations
+are considered.

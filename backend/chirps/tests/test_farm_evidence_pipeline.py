@@ -194,8 +194,312 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
     assert result["forecast_water_balance"]["status"] == (
         "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
     )
-    assert len(result["forecast_water_balance"]["daily"]) == 2
-    assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-18"
+    assert len(result["forecast_water_balance"]["daily"]) == 3
+    assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-17"
     assert result["forecast_water_balance"]["operational_recommendation_allowed"] is False
     assert result["operational_recommendation_allowed"] is False
     assert captured["payload"]["farm"]["planting_date_iso"] == "2026-10-01"
+
+
+def test_previous_day_state_replays_logged_irrigation_and_observed_rainfall():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [
+        {
+            "operation_id": "irrigation-operation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "IRRIGATION",
+            "occurred_at": "2026-12-17T08:00:00+03:00",
+            "water_depth_mm": 20.0,
+            "quantity_basis": "MEASURED",
+        },
+        {
+            "operation_id": "rainfall-observation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "OBSERVED_RAINFALL",
+            "occurred_at": "2026-12-17T10:00:00+03:00",
+            "water_depth_mm": 5.0,
+            "quantity_basis": "MEASURED",
+        },
+    ]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY"
+    assert result["replayed_from_previous_day_state"] is True
+    assert result["operation_log_used_count"] == 2
+    first_day = result["daily"][0]
+    assert first_day["date"] == "2026-12-17"
+    assert first_day["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 5.0,
+    }
+    assert first_day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
+    assert first_day["effective_rainfall_source_ids"] == [
+        "rainfall-observation-001"
+    ]
+    assert first_day["net_irrigation_source_ids"] == [
+        "irrigation-operation-001"
+    ]
+    assert first_day["net_irrigation_quantity_bases"] == ["MEASURED"]
+    assert first_day["effective_rainfall_quantity_bases"] == ["MEASURED"]
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_unquantified_irrigation_creates_wide_net_input_bound():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [{
+        "operation_id": "irrigation-operation-unquantified",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": None,
+        "quantity_basis": "NOT_QUANTIFIED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 100.0,
+    }
+    assert result["daily"][0]["status"] == "UNCERTAIN_OR_INCOMPLETE_RANGE"
+
+
+def test_same_day_operation_after_same_day_state_is_not_silently_replayed():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-17",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-17"],
+    }
+    operations = [{
+        "operation_id": "irrigation-operation-same-day",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": 20.0,
+        "quantity_basis": "MEASURED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["initial_state_range_supplied"] is False
+    assert result["operation_log_used_count"] == 1
+    assert result["daily"][0]["date"] == "2026-12-17"
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
+
+
+def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-14",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 30.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["stale-plot-water-state"],
+    }
+    operations = [{
+        "operation_id": "irrigation-after-stale-state",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-16T08:00:00+03:00",
+        "water_depth_mm": 15.0,
+        "quantity_basis": "MEASURED",
+    }]
+
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            }
+        }
+    }
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["initial_state_range_supplied"] is False
+    assert result["operation_log_used_count"] == 0
+
+
+def test_current_day_irrigation_is_used_even_when_initial_depletion_state_is_unavailable():
+    collection = sample_collection()
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "status": "REFERENCE_ENVELOPE_AVAILABLE",
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            }
+        }
+    }
+    operations = [{
+        "operation_id": "irrigation-current-day-no-state",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": 10.0,
+        "quantity_basis": "ESTIMATED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        None,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["daily"][0]["date"] == "2026-12-17"
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 120.0,
+    }
+    assert result["daily"][0]["net_irrigation_quantity_bases"] == ["ESTIMATED"]
+
+
+def test_current_day_continuous_water_state_is_used_when_no_same_day_operation_exists():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-17",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 20.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-17"],
+    }
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        [],
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY"
+    assert result["initial_state_range_supplied"] is True
+    assert result["replayed_from_previous_day_state"] is False
+    assert result["daily"][0]["date"] == "2026-12-18"
+    assert result["initial_depletion_range_mm"] == {
+        "min": 20.0,
+        "max": 20.0,
+    }
+
+
+def test_estimated_rainfall_is_not_promoted_and_estimated_irrigation_widens_to_full_taw():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 30.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [
+        {
+            "operation_id": "estimated-rainfall-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "OBSERVED_RAINFALL",
+            "occurred_at": "2026-12-17T07:00:00+03:00",
+            "water_depth_mm": 5.0,
+            "quantity_basis": "ESTIMATED",
+        },
+        {
+            "operation_id": "estimated-irrigation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "IRRIGATION",
+            "occurred_at": "2026-12-17T08:00:00+03:00",
+            "water_depth_mm": 10.0,
+            "quantity_basis": "ESTIMATED",
+        },
+    ]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    first_day = result["daily"][0]
+    assert first_day["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 0.0,
+    }
+    assert first_day["effective_rainfall_source_ids"] == [
+        "OPEN_METEO_RAW_PRECIPITATION_ZERO_TO_RAW_BOUND"
+    ]
+    assert first_day["estimated_rainfall_operation_source_ids_not_used"] == [
+        "estimated-rainfall-001"
+    ]
+    assert first_day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 100.0,
+    }
+    assert first_day["net_irrigation_quantity_bases"] == ["ESTIMATED"]
+    assert result["estimated_rainfall_operations_not_used_count"] == 1
