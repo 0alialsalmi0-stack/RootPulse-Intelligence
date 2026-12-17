@@ -119,20 +119,29 @@ def adjust_fao56_stage_kc_for_climate(
         crop_height_m=mid_season_crop_height_m,
         wind_speed_10m_mean_m_s=mid_season_wind_speed_10m_mean_m_s,
         relative_humidity_2m_min_percent=mid_season_relative_humidity_2m_min_percent,
-        height_min=0.1000001,
-        height_max=9.9999999,
+        height_min=0.1,
+        height_max=10.0,
         stage_name="mid_season",
     )
+    if mid_height[0] <= 0.1 or mid_height[1] >= 10.0:
+        raise Fao56KcAdjustmentError(
+            "mid_season.crop_height_m must remain strictly within (0.1, 10) m."
+        )
     mid_deltas = _correction_envelope(mid_height, mid_wind2, mid_rhmin)
     mid_adjusted = _kc_envelope(
         [base + delta for base, delta in itertools.product(mid, mid_deltas)],
         "Adjusted Kc_mid",
     )
 
-    end_adjusted = None
+    end_adjusted = (
+        {"min": round(end[0], 6), "max": round(end[1], 6), "units": "dimensionless"}
+        if end[1] <= 0.45 else None
+    )
     end_status = "NOT_REQUIRED_KC_END_AT_OR_BELOW_0_45"
     end_deltas = []
     end_wind2 = None
+    end_height = None
+    end_rhmin = None
     if end[1] > 0.45:
         if (
             late_season_crop_height_m is None
@@ -194,20 +203,12 @@ def adjust_fao56_stage_kc_for_climate(
         "kc_end_adjusted_range": end_adjusted,
         "late_season_stage_mean_inputs": (
             None if end_wind2 is None else {
-                "crop_height_m": {
-                    "min": float(late_season_crop_height_m.get("min", late_season_crop_height_m.get("max")))
-                    if isinstance(late_season_crop_height_m, dict) else float(late_season_crop_height_m),
-                    "max": float(late_season_crop_height_m.get("max", late_season_crop_height_m.get("min")))
-                    if isinstance(late_season_crop_height_m, dict) else float(late_season_crop_height_m),
-                },
+                "crop_height_m": {"min": end_height[0], "max": end_height[1]},
                 "wind_speed_2m_m_s": {
                     "min": round(end_wind2[0], 6), "max": round(end_wind2[1], 6)
                 },
                 "relative_humidity_2m_min_percent": {
-                    "min": float(late_season_relative_humidity_2m_min_percent.get("min", late_season_relative_humidity_2m_min_percent.get("max")))
-                    if isinstance(late_season_relative_humidity_2m_min_percent, dict) else float(late_season_relative_humidity_2m_min_percent),
-                    "max": float(late_season_relative_humidity_2m_min_percent.get("max", late_season_relative_humidity_2m_min_percent.get("min")))
-                    if isinstance(late_season_relative_humidity_2m_min_percent, dict) else float(late_season_relative_humidity_2m_min_percent),
+                    "min": end_rhmin[0], "max": end_rhmin[1]
                 },
                 "climate_period_semantics": "MEAN_OVER_LATE_SEASON_GROWTH_STAGE",
             }
