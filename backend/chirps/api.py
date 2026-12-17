@@ -1889,7 +1889,6 @@ async def process_sentinel2_time_series(
         for item in candidates:
             month = item["acquired_at"][:7]
             current = monthly.get(month)
-            rank = (item["cloud_cover_percent"], -len(item["acquired_at"]), item["acquired_at"])
             if current is None:
                 monthly[month] = item
                 continue
