@@ -49,6 +49,7 @@ def payload(
     return {
         "farm_id": "farm-test-01",
         "crop_code": "TOMATO",
+        "timezone": "Asia/Aden",
         "start_date": start,
         "parameter_ranges": parameter_ranges,
         "daily_forcing": daily_forcing,
