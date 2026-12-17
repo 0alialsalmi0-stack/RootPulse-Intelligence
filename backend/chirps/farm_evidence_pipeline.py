@@ -20,6 +20,11 @@ from forecast_root_zone_sensitivity import (
     simulate_forecast_root_zone_sensitivity,
 )
 
+from historical_spinup_evidence_assembler import (
+    HistoricalSpinupAssemblyError,
+    assemble_historical_root_zone_spinup,
+)
+
 
 class FarmEvidenceEvaluationError(ValueError):
     """Raised when collected evidence cannot be safely normalized for assessment."""
@@ -804,11 +809,28 @@ def evaluate_farm_evidence(
         water_balance,
         operations,
     )
+    try:
+        historical_root_zone_spinup = assemble_historical_root_zone_spinup(
+            collection=collection,
+            assessment=assessment,
+            farm=farm,
+            operations=operations,
+        )
+    except HistoricalSpinupAssemblyError as exc:
+        historical_root_zone_spinup = {
+            "status": "DEFERRED",
+            "reason": "HISTORICAL_SPINUP_ASSEMBLY_INPUT_INVALID",
+            "detail": str(exc),
+            "current_state_available": False,
+            "operational_recommendation_allowed": False,
+            "irrigation_instruction": None,
+        }
     return {
         "collection": collection,
         "assessment": assessment,
         "assessment_mapping": mapping,
         "forecast_water_balance": forecast_water_balance,
+        "historical_root_zone_spinup": historical_root_zone_spinup,
         "assessment_status": "COMPLETED",
         "operational_recommendation_allowed": False,
     }
