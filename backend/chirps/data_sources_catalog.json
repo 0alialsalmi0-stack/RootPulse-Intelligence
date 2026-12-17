@@ -70,6 +70,37 @@
       "url": "https://open-meteo.com/"
     },
     {
+      "id": "open_meteo_ecmwf_ifs_historical_forecast",
+      "provider": "Open-Meteo / ECMWF",
+      "dataset": "ECMWF IFS 0.4 degree Historical Forecast archive",
+      "domain": "weather",
+      "variables": [
+        "ET0",
+        "precipitation",
+        "temperature",
+        "humidity",
+        "wind",
+        "solar_radiation"
+      ],
+      "coverage": "Global; archived model output available from 2022-11-07",
+      "spatial_resolution": "0.4 degree (~44 km)",
+      "temporal_resolution": "Daily aggregates; collector requests the latest available window of up to 31 days",
+      "access": "Open-Meteo Historical Forecast API; no key for eligible non-commercial use; commercial historical access requires a configured Professional or Enterprise customer plan",
+      "license_or_terms": "Data CC BY 4.0; API service terms and attribution requirements apply",
+      "status": "implemented_backend",
+      "role": "Independent recent-weather model cross-check against ERA5 and visibility into the ERA5 publication-lag gap; not used to extend root-zone state",
+      "limitations": [
+        "Archived operational forecast model output stitched from the initial hours of successive runs; it is not reanalysis or a field observation",
+        "Model versions can change over time, so this product is not a homogeneous long-term climate series",
+        "Model-to-model differences against ERA5 are disagreement metrics, not validation, ground truth, calibrated uncertainty or a bias-correction factor",
+        "Values are never averaged with ERA5, substituted for ERA5, or stitched into the ERA5 historical root-zone replay",
+        "Recent weather estimates do not establish current root-zone water state and cannot authorize irrigation instructions",
+        "The integration requests at most 31 days per call and preserves missing daily values",
+        "Commercial historical-forecast access requires a supported paid usage mode; verify the application's actual use and licence before enabling it"
+      ],
+      "url": "https://open-meteo.com/en/docs/historical-forecast-api"
+    },
+    {
       "id": "chirps_v3",
       "provider": "Climate Hazards Center, UC Santa Barbara",
       "dataset": "CHIRPS v3 daily precipitation",
