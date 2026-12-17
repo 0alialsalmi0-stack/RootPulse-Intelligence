@@ -62,6 +62,10 @@ from farm_evidence_ingestion import (
     FarmEvidenceCollectionError,
     collect_farm_evidence,
 )
+from farm_evidence_pipeline import (
+    FarmEvidenceEvaluationError,
+    evaluate_farm_evidence,
+)
 from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
@@ -173,6 +177,13 @@ class FarmEvidenceIngestionRequest(BaseModel):
     farm: FarmIngestionContext
     assessment_date: date
     forecast_days: int = Field(default=7, ge=1, le=7)
+
+
+class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
+    """Collect and assess evidence in one protected request."""
+
+    operations: list[dict[str, Any]] = Field(default_factory=list)
+    water_balance: dict[str, Any] | None = None
 
 
 class FarmEvidenceAssessmentRequest(BaseModel):
@@ -429,6 +440,46 @@ async def collect_farm_evidence_endpoint(
             detail={
                 "request_id": request_id,
                 "error": "invalid_farm_evidence_context",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "operational_recommendation_allowed": False,
+    }
+
+
+@app.post(
+    "/v1/agronomy/farm-evidence/evaluate",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def evaluate_farm_evidence_endpoint(
+    payload: FarmEvidenceEvaluationRequest,
+    request: Request,
+):
+    """Collect available providers and assess compatible evidence for one saved farm."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            evaluate_farm_evidence,
+            payload.farm.model_dump(mode="json"),
+            payload.assessment_date,
+            payload.forecast_days,
+            operations=payload.operations,
+            water_balance=payload.water_balance,
+        )
+    except (
+        FarmEvidenceCollectionError,
+        FarmEvidenceEvaluationError,
+        FarmEvidenceAssessmentError,
+    ) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "farm_evidence_evaluation_failed",
                 "detail": str(exc),
             },
         ) from exc

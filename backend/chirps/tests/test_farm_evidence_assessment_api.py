@@ -245,3 +245,72 @@ def test_farm_evidence_assessment_endpoint_uses_saved_planting_date_for_stage(mo
     phenology = response.json()["data"]["evidence"]["crop_phenology"]
     assert phenology["status"] == "STAGE_RESOLVED"
     assert phenology["resolved_stage_code"] == "DEVELOPMENT"
+
+def test_combined_farm_evidence_evaluate_endpoint_calls_pipeline(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    captured = {}
+
+    def fake_evaluate(farm, assessment_date, forecast_days, operations, water_balance):
+        captured["farm"] = farm
+        captured["assessment_date"] = assessment_date
+        captured["forecast_days"] = forecast_days
+        captured["operations"] = operations
+        captured["water_balance"] = water_balance
+        return {
+            "collection": {"farm_id": farm["farm_id"]},
+            "assessment": None,
+            "assessment_mapping": {
+                "status": "DEFERRED",
+                "reason": "FARM_TIMEZONE_UNRESOLVED",
+            },
+            "assessment_status": "DEFERRED",
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(api, "evaluate_farm_evidence", fake_evaluate)
+    body = {
+        "farm": {
+            "farm_id": "farm-evaluate-01",
+            "latitude": 15.5,
+            "longitude": 48.2,
+            "crop_code": "TOMATO",
+            "planting_date_iso": "2026-10-01",
+        },
+        "assessment_date": "2026-12-17",
+        "forecast_days": 7,
+        "operations": [],
+    }
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/evaluate",
+        json=body,
+    )
+
+    assert response.status_code == 200
+    assert captured["farm"]["planting_date_iso"] == "2026-10-01"
+    assert captured["forecast_days"] == 7
+    assert captured["operations"] == []
+    assert captured["water_balance"] is None
+    assert response.json()["data"]["assessment_status"] == "DEFERRED"
+    assert response.json()["operational_recommendation_allowed"] is False
+
+
+def test_combined_farm_evidence_evaluate_endpoint_rejects_unknown_fields(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    body = {
+        "farm": {
+            "farm_id": "farm-evaluate-02",
+            "latitude": 15.5,
+            "longitude": 48.2,
+            "crop_code": "TOMATO",
+            "unexpected": "not allowed",
+        },
+        "assessment_date": "2026-12-17",
+    }
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/evaluate",
+        json=body,
+    )
+
+    assert response.status_code == 422
