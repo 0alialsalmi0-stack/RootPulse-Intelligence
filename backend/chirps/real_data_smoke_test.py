@@ -199,6 +199,39 @@ def main():
             ),
             flush=True,
         )
+        try:
+            rsm_rasters = WaPORV3Client(
+                timeout_seconds=5, max_pages=20
+            ).list_rasters("L1-RSM-D")
+            if not rsm_rasters:
+                raise WaPORClientError("WaPOR L1-RSM-D returned no raster records.")
+            latest_raster = rsm_rasters[-1]
+            report["sources"]["wapor_l1_rsm_d_rasters"] = {
+                "status": "passed",
+                "mapset_code": "L1-RSM-D",
+                "raster_count": len(rsm_rasters),
+                "first_raster_code": rsm_rasters[0].raster_code,
+                "last_raster_code": latest_raster.raster_code,
+                "latest_raster_metadata": latest_raster.metadata,
+                "note": (
+                    "Raster catalogue metadata only. No raster pixels were "
+                    "downloaded or interpreted as measured root-zone moisture."
+                ),
+            }
+            print(
+                "WaPOR L1-RSM-D raster catalogue passed: "
+                f"{len(rsm_rasters)} records; latest code "
+                f"{latest_raster.raster_code}; metadata keys "
+                f"{sorted(latest_raster.metadata.keys())}.",
+                flush=True,
+            )
+        except (WaPORClientError, ValueError) as exc:
+            report["sources"]["wapor_l1_rsm_d_rasters"] = {
+                "status": "unavailable",
+                "error": str(exc),
+                "note": "Bounded catalogue query only; no raster data were downloaded.",
+            }
+            print(f"WaPOR L1-RSM-D raster catalogue unavailable: {exc}", flush=True)
     except (WaPORClientError, ValueError) as exc:
         report["sources"]["wapor_v3_catalogue"] = {
             "status": "unavailable",
