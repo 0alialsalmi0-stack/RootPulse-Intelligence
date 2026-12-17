@@ -127,3 +127,14 @@ def test_stage_climate_adjustment_rejects_non_finite_inputs():
         adjust_fao56_stage_kc_for_climate(
             **stage_inputs(mid_season_wind_speed_10m_mean_m_s=math.inf)
         )
+
+
+def test_adjustment_accepts_versioned_crop_catalogue_parameter_shapes():
+    result = adjust_fao56_stage_kc_for_climate(
+        **stage_inputs(
+            kc_mid_tab={"value": 1.2},
+            kc_end_tab={"range": [0.8, 0.9]},
+        )
+    )
+    assert result["kc_mid_tabulated_range"]["min"] == 1.2
+    assert result["kc_end_tabulated_range"]["max"] == 0.9
