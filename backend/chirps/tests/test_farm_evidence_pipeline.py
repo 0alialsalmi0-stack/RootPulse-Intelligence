@@ -258,6 +258,8 @@ def test_previous_day_state_replays_logged_irrigation_and_observed_rainfall():
     assert first_day["net_irrigation_source_ids"] == [
         "irrigation-operation-001"
     ]
+    assert first_day["net_irrigation_quantity_bases"] == ["MEASURED", "MEASURED"]
+    assert first_day["effective_rainfall_quantity_bases"] == ["MEASURED", "MEASURED"]
     assert result["operational_recommendation_allowed"] is False
 
 
