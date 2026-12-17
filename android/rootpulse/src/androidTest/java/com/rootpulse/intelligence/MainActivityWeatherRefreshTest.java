@@ -104,6 +104,17 @@ public class MainActivityWeatherRefreshTest {
     }
 
     @Test
+    public void ignoresStaleFarmRefreshResultsAfterANewerRefreshStarts() {
+        assertFalse(MainActivity.isFarmRefreshCurrent(false, 3, 4));
+        assertTrue(MainActivity.isFarmRefreshCurrent(false, 4, 4));
+    }
+
+    @Test
+    public void ignoresFarmRefreshResultsAfterActivityDestruction() {
+        assertFalse(MainActivity.isFarmRefreshCurrent(true, 4, 4));
+    }
+
+    @Test
     public void rejectsInvalidRefreshKeysWithoutMutatingSchedule() {
         Map<String, Long> attempts = new HashMap<>();
         assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(attempts, null, 10_000L));
