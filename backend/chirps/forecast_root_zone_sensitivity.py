@@ -17,7 +17,7 @@ from crop_phenology import CropPhenologyError, resolve_crop_phenology
 from crop_reference_catalog import CropReferenceError, load_crop_catalog
 
 
-MODEL_VERSION = "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.1"
+MODEL_VERSION = "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.2"
 MAX_FORECAST_DAYS = 7
 MAX_SCENARIOS = 262144
 
