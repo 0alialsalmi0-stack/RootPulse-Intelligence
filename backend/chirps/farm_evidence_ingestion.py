@@ -26,6 +26,8 @@ from sentinel2_pipeline import (
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 
+from crop_phenology import CropPhenologyError, resolve_crop_phenology
+
 
 CHIRPS_FINAL_PUBLICATION_LAG_DAYS = 60
 CHIRPS_MAX_DAYS_PER_REQUEST = 31
@@ -396,6 +398,39 @@ def collect_farm_evidence(
         historical_start_date = historical_end_date - timedelta(
             days=HISTORICAL_WEATHER_WINDOW_DAYS - 1
         )
+        historical_window_reason = "DEFAULT_RECENT_90_DAYS"
+        selected_stage_window = None
+        crop_code = farm.get("crop_code")
+        if planting_date_iso and isinstance(crop_code, str) and crop_code.strip():
+            try:
+                phenology = resolve_crop_phenology(
+                    crop_code,
+                    planting_date_iso,
+                    assessment_date,
+                )
+                candidate_window = phenology.get("stage_window") or {}
+                if (
+                    candidate_window.get("status") in {"RESOLVED", "END_DATE_RANGE"}
+                    and candidate_window.get("resolved_stage_code") in {"MID_SEASON", "LATE_SEASON"}
+                    and candidate_window.get("start_date")
+                ):
+                    candidate_start = date.fromisoformat(candidate_window["start_date"])
+                    if candidate_start <= historical_end_date:
+                        requested_start = max(
+                            candidate_start,
+                            historical_end_date - timedelta(days=365),
+                        )
+                        historical_start_date = requested_start
+                        historical_window_reason = (
+                            "CURRENT_MID_OR_LATE_STAGE_TO_DATE"
+                            if requested_start == candidate_start
+                            else "CURRENT_STAGE_WINDOW_CLAMPED_TO_366_DAYS"
+                        )
+                        selected_stage_window = candidate_window
+            except (CropPhenologyError, ValueError):
+                # Reference phenology must never block independent weather/satellite collection.
+                selected_stage_window = None
+        historical_requested_days = (historical_end_date - historical_start_date).days + 1
         try:
             historical = historical_weather_fetcher(
                 latitude,
@@ -430,7 +465,9 @@ def collect_farm_evidence(
                 "status": historical_status,
                 "reason": historical_reason,
                 "evidence_class": "MODEL_ESTIMATE",
-                "requested_window_days": HISTORICAL_WEATHER_WINDOW_DAYS,
+                "requested_window_days": historical_requested_days,
+                "window_selection_reason": historical_window_reason,
+                "stage_window_context": selected_stage_window,
                 "daily_water_balance_usable_record_count": usable_days,
                 "daily_complete_record_count": complete_days,
                 "daily_record_count": len(records),
