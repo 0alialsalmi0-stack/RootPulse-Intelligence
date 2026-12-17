@@ -314,3 +314,22 @@ def test_combined_farm_evidence_evaluate_endpoint_rejects_unknown_fields(monkeyp
     )
 
     assert response.status_code == 422
+
+def test_assessment_api_returns_non_operational_climate_adjusted_kc_status(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    payload["assessment_date"] = "2026-11-20"
+    payload["farm"]["planting_date_iso"] = "2026-10-01"
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    result = response.json()["data"]
+    adjustment = result["evidence"]["climate_adjusted_crop_coefficients"]
+    assert adjustment["status"] == "MID_SEASON_CLIMATE_NOT_COMPLETE"
+    assert adjustment["adjustment"] is None
+    assert adjustment["operational_use_allowed"] is False
+    assert result["cross_source_policy"]["climate_adjusted_kc_used_as_operational_value"] is False
