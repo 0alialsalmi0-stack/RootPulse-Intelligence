@@ -131,3 +131,4 @@ irrigation instruction can be released.
 و`type` ووقتاً يتضمن المنطقة الزمنية `occurred_at` و`water_depth_mm`
 الاختياري و`quantity_basis`. لا تمرر العمليات الخاصة بحقل معين إلى ميزان
 المزرعة العام؛ تطبق فقط عند تحديد الحقل المطابق في حالة ميزان الماء.
+
