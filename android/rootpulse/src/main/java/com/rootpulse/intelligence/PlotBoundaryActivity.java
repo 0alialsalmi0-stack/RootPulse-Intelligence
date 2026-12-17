@@ -91,6 +91,8 @@ public final class PlotBoundaryActivity extends Activity {
     private volatile boolean activityDestroyed;
     private boolean saveInProgress;
     private boolean editingLoadPending;
+    private boolean activityStarted;
+    private boolean activityResumed;
     private Button saveButton;
 
     private FarmRepository farms;
@@ -189,6 +191,8 @@ public final class PlotBoundaryActivity extends Activity {
         if (activityDestroyed || isFinishing() || isDestroyed()) return;
         setContentView(buildUi());
         mapView.onCreate(state);
+        if (activityStarted) mapView.onStart();
+        if (activityResumed) mapView.onResume();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -254,6 +258,7 @@ public final class PlotBoundaryActivity extends Activity {
         deviceSymbolManager = null;
         mapStyle = null;
         map.setStyle(new Style.Builder().fromUri(MAP_STYLE_URI), style -> {
+            if (activityDestroyed || isFinishing() || isDestroyed()) return;
             mapStyle = style;
             configureMapStyle();
             configureAnnotationManagers();
@@ -1022,12 +1027,13 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void chooseExistingPlot() {
         if (activityDestroyed || isFinishing()) return;
+        final String farmId = farm.getFarmId();
         statusText.setText("جارٍ تحميل القطع المحفوظة...");
         databaseExecutor.execute(() -> {
             List<PlotProfile> loaded = null;
             Exception loadError = null;
             try {
-                loaded = plots.getByFarmId(farm.getFarmId());
+                loaded = plots.getByFarmId(farmId);
             } catch (Exception exception) {
                 loadError = exception;
             }
@@ -1245,11 +1251,13 @@ public final class PlotBoundaryActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        activityStarted = true;
         if (mapView != null) mapView.onStart();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        activityResumed = true;
         if (mapView != null) mapView.onResume();
         if (resumeWalkAfterSettings || resumeLocationAfterSettings) {
             mainHandler.post(() -> {
@@ -1270,6 +1278,7 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        activityResumed = false;
         if (walking) {
             walking = false;
             if (walkButton != null) walkButton.setText("تسجيل بالمشي");
@@ -1280,6 +1289,7 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        activityStarted = false;
         if (mapView != null) mapView.onStop();
         super.onStop();
     }
