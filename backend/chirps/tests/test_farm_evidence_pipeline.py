@@ -113,7 +113,7 @@ def test_build_assessment_payload_does_not_promote_stale_weather():
 
     assert payload["weather"] is None
     assert not any(item == "weather" for item in mapping["mapped_sources"])
-    assert "weather:SOURCE_NOT_CURRENT_AND_QUALITY_AVAILABLE" in (
+    assert "weather:SOURCE_NOT_CURRENT_QUALITY_AVAILABLE_OR_EXPECTED_SOURCE" in (
         mapping["retained_but_not_normalized"]
     )
 
