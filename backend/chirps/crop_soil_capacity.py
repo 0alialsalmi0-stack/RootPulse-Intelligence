@@ -257,6 +257,10 @@ def build_stage_specific_soil_capacity_reference(
     upper = _integrate_outer_bound(
         assessed_soilgrids, root_max, bound="UPPER"
     )
+    quality_conflict_layers = sorted(set(
+        lower.get("quality_conflict_layers", [])
+        + upper.get("quality_conflict_layers", [])
+    ))
     if lower["available"] and upper["available"] and lower["value_mm"] <= upper["value_mm"]:
         status = "STAGE_TAW_RANGE_AVAILABLE"
         taw_range = {
@@ -268,10 +272,6 @@ def build_stage_specific_soil_capacity_reference(
     else:
         status = "STAGE_TAW_RANGE_UNAVAILABLE"
         taw_range = None
-        quality_conflict_layers = sorted(set(
-            lower.get("quality_conflict_layers", [])
-            + upper.get("quality_conflict_layers", [])
-        ))
         reason = (
             "SOIL_CAPACITY_OUTER_BOUNDS_INCONSISTENT"
             if lower["available"] and upper["available"]
@@ -281,11 +281,6 @@ def build_stage_specific_soil_capacity_reference(
                 else "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE"
             )
         )
-    if "quality_conflict_layers" not in locals():
-        quality_conflict_layers = sorted(set(
-            lower.get("quality_conflict_layers", [])
-            + upper.get("quality_conflict_layers", [])
-        ))
 
     return {
         "status": status,
