@@ -6,10 +6,11 @@ import android.view.ViewGroup;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.*;
 
@@ -17,7 +18,7 @@ import static org.junit.Assert.*;
 public class AgriculturalCalendarActivityTest {
 
     @Test
-    public void requiresEcologicalZoneAndLoadsBothSourcedCalendars() {
+    public void requiresEcologicalZoneAndLoadsBothSourcedCalendars() throws InterruptedException {
         try (ActivityScenario<AgriculturalCalendarActivity> scenario =
                      ActivityScenario.launch(AgriculturalCalendarActivity.class)) {
             scenario.onActivity(activity -> {
@@ -31,21 +32,28 @@ public class AgriculturalCalendarActivityTest {
                 zone.setSelection(1);
             });
 
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(activity -> {
-                Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
-                assertTrue("Inland Hadhramaut crop selector should be enabled", crop.isEnabled());
-                assertTrue("Inland Hadhramaut calendar should load", crop.getCount() >= 20);
-                findSpinner(activity.getWindow().getDecorView(), 0).setSelection(2);
-            });
-
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            scenario.onActivity(activity -> {
-                Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
-                assertTrue("Coastal Hadhramaut crop selector should be enabled", crop.isEnabled());
-                assertTrue("Coastal Hadhramaut calendar should load", crop.getCount() >= 20);
-            });
+            waitForCropCalendar(scenario, "Inland Hadhramaut calendar did not load");
+            scenario.onActivity(activity ->
+                    findSpinner(activity.getWindow().getDecorView(), 0).setSelection(2));
+            waitForCropCalendar(scenario, "Coastal Hadhramaut calendar did not load");
         }
+    }
+
+    private static void waitForCropCalendar(
+            ActivityScenario<AgriculturalCalendarActivity> scenario,
+            String failureMessage
+    ) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5000L;
+        while (System.currentTimeMillis() < deadline) {
+            AtomicBoolean ready = new AtomicBoolean(false);
+            scenario.onActivity(activity -> {
+                Spinner crop = findSpinner(activity.getWindow().getDecorView(), 1);
+                ready.set(crop.isEnabled() && crop.getCount() >= 20);
+            });
+            if (ready.get()) return;
+            Thread.sleep(50L);
+        }
+        fail(failureMessage);
     }
 
     private static Spinner findSpinner(View root, int index) {
