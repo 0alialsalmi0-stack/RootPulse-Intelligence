@@ -9,7 +9,8 @@ import json
 import math
 import os
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
 import requests
@@ -29,6 +30,7 @@ VARIABLES = (
     "wind_speed_10m_max",
     "shortwave_radiation_sum",
 )
+HOURLY_CLIMATE_VARIABLES = ("relative_humidity_2m", "wind_speed_10m")
 
 
 class WeatherForecastError(RuntimeError):
@@ -115,12 +117,141 @@ def _validate_coordinates(latitude: float, longitude: float):
     return latitude, longitude
 
 
+def _aggregate_hourly_climate_inputs(
+    payload: dict,
+    daily_dates: list[str],
+) -> dict[str, dict]:
+    """Aggregate complete local-day hourly RH and wind for FAO-56 Kc adjustment.
+
+    Partial days (usually the current forecast day), missing hourly values,
+    duplicate timestamps, and invalid timezone metadata never become daily
+    minimum/mean climate inputs.
+    """
+    hourly = payload.get("hourly")
+    if not isinstance(hourly, dict):
+        return {
+            day: {
+                "relative_humidity_2m_min_from_hourly": None,
+                "wind_speed_10m_mean_from_hourly": None,
+                "climate_input_status": "HOURLY_DATA_UNAVAILABLE",
+                "climate_hourly_sample_count": 0,
+                "climate_hourly_expected_count": None,
+            }
+            for day in daily_dates
+        }
+
+    units = payload.get("hourly_units") or {}
+    expected_units = {"relative_humidity_2m": "%", "wind_speed_10m": "m/s"}
+    for variable, expected in expected_units.items():
+        if units.get(variable) != expected:
+            raise WeatherForecastError(
+                f"Unsupported or missing hourly unit for {variable}: {units.get(variable)!r}"
+            )
+
+    times = hourly.get("time")
+    if not isinstance(times, list) or not times:
+        raise WeatherForecastError("Hourly forecast contains no timestamps.")
+    arrays = {}
+    for variable in HOURLY_CLIMATE_VARIABLES:
+        values = hourly.get(variable)
+        if not isinstance(values, list) or len(values) != len(times):
+            raise WeatherForecastError(
+                f"Hourly forecast array {variable} is missing or has inconsistent length."
+            )
+        arrays[variable] = values
+
+    timezone_name = payload.get("timezone")
+    if not isinstance(timezone_name, str) or not timezone_name:
+        raise WeatherForecastError("Forecast timezone is required for daily hourly aggregation.")
+    try:
+        zone = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise WeatherForecastError("Forecast timezone must be a valid IANA timezone.") from exc
+
+    grouped = {day: [] for day in daily_dates}
+    seen = set()
+    previous = None
+    timestamp_mode = None
+    for index, raw_time in enumerate(times):
+        if not isinstance(raw_time, str):
+            raise WeatherForecastError("Hourly forecast timestamps must be strings.")
+        try:
+            raw_stamp = datetime.fromisoformat(raw_time)
+        except ValueError as exc:
+            raise WeatherForecastError(f"Invalid hourly forecast timestamp: {raw_time!r}") from exc
+        current_mode = "OFFSET_AWARE" if raw_stamp.tzinfo is not None else "LOCAL_NAIVE"
+        if timestamp_mode is not None and current_mode != timestamp_mode:
+            raise WeatherForecastError("Hourly timestamps mix offset-aware and local-naive formats.")
+        timestamp_mode = current_mode
+        if raw_stamp.tzinfo is not None:
+            order_key = raw_stamp.astimezone(timezone.utc)
+            local_stamp = raw_stamp.astimezone(zone).replace(tzinfo=None)
+            unique_key = order_key.isoformat(timespec="minutes")
+        else:
+            order_key = raw_stamp
+            local_stamp = raw_stamp
+            unique_key = local_stamp.isoformat(timespec="minutes")
+        if previous is not None and order_key <= previous:
+            raise WeatherForecastError("Hourly forecast timestamps must be unique and ordered.")
+        previous = order_key
+        if unique_key in seen:
+            raise WeatherForecastError("Hourly forecast contains duplicate timestamps.")
+        seen.add(unique_key)
+        day = local_stamp.date().isoformat()
+        if day not in grouped:
+            continue
+        humidity = _finite_number(
+            arrays["relative_humidity_2m"][index],
+            "hourly relative_humidity_2m",
+            0,
+            100,
+        )
+        wind = _finite_number(
+            arrays["wind_speed_10m"][index],
+            "hourly wind_speed_10m",
+            0,
+            100,
+        )
+        grouped[day].append((local_stamp, humidity, wind))
+
+    result = {}
+    for day in daily_dates:
+        local_day = date.fromisoformat(day)
+        start = datetime.combine(local_day, time.min, tzinfo=zone)
+        end = datetime.combine(local_day + timedelta(days=1), time.min, tzinfo=zone)
+        expected = int(
+            (end.astimezone(timezone.utc) - start.astimezone(timezone.utc)).total_seconds()
+            / 3600
+        )
+        samples = grouped[day]
+        complete = (
+            len(samples) == expected
+            and expected in (23, 24, 25)
+            and all(humidity is not None and wind is not None for _, humidity, wind in samples)
+        )
+        result[day] = {
+            "relative_humidity_2m_min_from_hourly": (
+                min(humidity for _, humidity, _ in samples) if complete else None
+            ),
+            "wind_speed_10m_mean_from_hourly": (
+                sum(wind for _, _, wind in samples) / len(samples) if complete else None
+            ),
+            "climate_input_status": (
+                "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE"
+                if complete else "INCOMPLETE_HOURLY_COVERAGE"
+            ),
+            "climate_hourly_sample_count": len(samples),
+            "climate_hourly_expected_count": expected,
+        }
+    return result
+
+
 def _normalize_payload(payload: dict, latitude: float, longitude: float, now: datetime):
     if not isinstance(payload, dict) or not isinstance(payload.get("daily"), dict):
         raise WeatherForecastError("Open-Meteo response has no daily object.")
     daily = payload["daily"]
     units = payload.get("daily_units") or {}
-    expected_units = {
+    provider_expected_units = {
         "et0_fao_evapotranspiration": "mm",
         "precipitation_sum": "mm",
         "temperature_2m_max": "°C",
@@ -129,11 +260,16 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
         "wind_speed_10m_max": "m/s",
         "shortwave_radiation_sum": "MJ/m²",
     }
-    for variable, expected in expected_units.items():
+    for variable, expected in provider_expected_units.items():
         if units.get(variable) != expected:
             raise WeatherForecastError(
                 f"Unsupported or missing unit for {variable}: {units.get(variable)!r}"
             )
+    normalized_units = {
+        **provider_expected_units,
+        "relative_humidity_2m_min_from_hourly": "%",
+        "wind_speed_10m_mean_from_hourly": "m/s",
+    }
 
     dates = daily.get("time")
     if not isinstance(dates, list) or not dates:
@@ -147,6 +283,18 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
             )
         arrays[variable] = values
 
+    if len(set(dates)) != len(dates):
+        raise WeatherForecastError("Forecast daily dates must be unique.")
+    if dates != sorted(dates):
+        raise WeatherForecastError("Forecast daily dates must be ordered.")
+    for day in dates:
+        if not isinstance(day, str):
+            raise WeatherForecastError("Forecast date must be a string.")
+        try:
+            datetime.strptime(day, "%Y-%m-%d")
+        except ValueError as exc:
+            raise WeatherForecastError(f"Invalid forecast date: {day!r}") from exc
+    hourly_climate = _aggregate_hourly_climate_inputs(payload, dates)
     records = []
     missing = set()
     for index, day in enumerate(dates):
@@ -183,6 +331,11 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
             and record["temperature_2m_min"] > record["temperature_2m_max"]
         ):
             raise WeatherForecastError("Daily minimum temperature exceeds maximum.")
+        record.update(hourly_climate[day])
+        if record["relative_humidity_2m_min_from_hourly"] is None:
+            missing.add("relative_humidity_2m_min_from_hourly")
+        if record["wind_speed_10m_mean_from_hourly"] is None:
+            missing.add("wind_speed_10m_mean_from_hourly")
         records.append(record)
 
     return {
@@ -194,8 +347,15 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
         "requested_longitude": longitude,
         "timezone": payload.get("timezone"),
         "retrieved_at_utc": now.isoformat(),
-        "units": expected_units,
+        "units": normalized_units,
         "records": records,
+        "hourly_climate_aggregation": {
+            "source_id": "open_meteo_forecast_hourly",
+            "method": "LOCAL_DAY_MIN_RH_AND_ARITHMETIC_MEAN_10M_WIND",
+            "timezone": payload.get("timezone"),
+            "wind_10m_to_2m_conversion_deferred_to_fao56_eq47": True,
+            "partial_days_are_excluded": True,
+        },
         "missing_variables": sorted(missing),
         "et0_quality": "ESTIMATED",
         "precipitation_quality": "ESTIMATED",
@@ -211,6 +371,7 @@ def _fetch(latitude: float, longitude: float, days: int, session=None, now=None,
                 "latitude": latitude,
                 "longitude": longitude,
                 "daily": ",".join(VARIABLES),
+                "hourly": ",".join(HOURLY_CLIMATE_VARIABLES),
                 "forecast_days": days,
                 "timezone": "auto",
                 "wind_speed_unit": "ms",
@@ -260,7 +421,7 @@ def get_forecast(
         raise WeatherForecastError(str(exc)) from exc
 
     cache = cache or SQLiteForecastCache()
-    key = f"open-meteo:{access['usage_mode']}:{latitude:.5f}:{longitude:.5f}:{days}"
+    key = f"open-meteo:v2-hourly-climate:{access['usage_mode']}:{latitude:.5f}:{longitude:.5f}:{days}"
     cached = cache.get(key)
     cached_time = None
     if cached:
