@@ -484,12 +484,20 @@ def _assess_water_balance(balance: dict | None, assessment_date: date,
     }
 
 
-def _assess_sentinel(satellite: dict | None) -> dict:
+def _assess_sentinel(
+    satellite: dict | None,
+    assessment_date: date,
+    farm_timezone: ZoneInfo,
+) -> dict:
     if satellite is None:
         return {"available": False, "role": "VEGETATION_AND_SURFACE_SPECTRAL_INDICATORS",
                 "reason": "SENTINEL_EVIDENCE_MISSING"}
     source_id = _text(satellite.get("source_id"), "sentinel.source_id")
     acquired = _iso_datetime(satellite.get("acquired_at"), "sentinel.acquired_at")
+    if acquired.astimezone(farm_timezone).date() > assessment_date:
+        raise FarmEvidenceAssessmentError(
+            "Sentinel-2 acquisition date cannot be after assessment_date in the farm timezone."
+        )
     status = _text(satellite.get("status"), "sentinel.status")
     valid_fraction = _number(satellite.get("valid_pixel_fraction"),
                              "sentinel.valid_pixel_fraction", 0, 1)
@@ -521,12 +529,16 @@ def _assess_sentinel(satellite: dict | None) -> dict:
     }
 
 
-def _assess_wapor(wapor: dict | None) -> dict:
+def _assess_wapor(wapor: dict | None, assessment_date: date) -> dict:
     if wapor is None:
         return {"available": False, "role": "REMOTE_SENSING_RELATIVE_MOISTURE",
                 "reason": "WAPOR_EVIDENCE_MISSING"}
     source_id = _text(wapor.get("source_id"), "wapor.source_id")
     period_end = _iso_date(wapor.get("period_end"), "wapor.period_end")
+    if period_end > assessment_date:
+        raise FarmEvidenceAssessmentError(
+            "WaPOR period_end cannot be after assessment_date."
+        )
     quality = _text(wapor.get("quality_status"), "wapor.quality_status")
     pixel_count = int(_number(wapor.get("valid_pixel_count"),
                               "wapor.valid_pixel_count", 0))
@@ -857,8 +869,10 @@ def assess_farm_evidence(payload: dict) -> dict:
     balance = _assess_water_balance(
         payload.get("water_balance"), assessment_date, operations, farm_timezone
     )
-    sentinel = _assess_sentinel(payload.get("sentinel2"))
-    wapor = _assess_wapor(payload.get("wapor"))
+    sentinel = _assess_sentinel(
+        payload.get("sentinel2"), assessment_date, farm_timezone
+    )
+    wapor = _assess_wapor(payload.get("wapor"), assessment_date)
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
     soil = _assess_soilgrids(payload.get("soilgrids"))
     try:
