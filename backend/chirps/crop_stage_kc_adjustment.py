@@ -90,9 +90,13 @@ def _crop_variants(crop):
             continue
         variants.append({
             "id": scenario.get("id"),
-            "kc_mid": scenario.get("kc_mid", crop.get("kc_mid")),
-            "kc_end": scenario.get("kc_end", crop.get("kc_end")),
-            "crop_height_m": scenario.get("crop_height_m", crop.get("crop_height_m")),
+            "kc_mid": scenario.get("kc_mid") if scenario.get("kc_mid") is not None else crop.get("kc_mid"),
+            "kc_end": scenario.get("kc_end") if scenario.get("kc_end") is not None else crop.get("kc_end"),
+            "crop_height_m": (
+                scenario.get("crop_height_m")
+                if scenario.get("crop_height_m") is not None
+                else crop.get("crop_height_m")
+            ),
         })
     return variants
 
@@ -321,6 +325,9 @@ def build_crop_stage_kc_adjustment(
             "late_season": end_height_range,
         },
         "management_scenario_count": len(variants),
+        "management_scenario_ids_considered": [
+            item.get("id") for item in variants if item.get("id") is not None
+        ],
         "management_scenarios_aggregated": len(variants) > 1,
         "management_scenario_values_are_outer_reference_envelope": True,
         "management_variants_included": len(included_variants),
