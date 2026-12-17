@@ -219,6 +219,10 @@ def _daily_kc_ranges(
             "kc_max": maximum,
             "phenology_status": phenology.get("status"),
             "possible_stages": phenology.get("possible_stages", []),
+            "management_scenarios_aggregated": phenology.get(
+                "management_scenarios_aggregated", False
+            ),
+            "management_scenario_count": phenology.get("management_scenario_count", 0),
             "kc_source_id": "ROOTPULSE_FAO56_CROP_REFERENCE_CATALOG",
             "phenology_source_id": "FAO56_TABLE11",
         })
@@ -364,6 +368,12 @@ def simulate_forecast_root_zone_sensitivity(
             "status": status,
             "phenology_status": kc_ranges[daily_index]["phenology_status"],
             "possible_stages": kc_ranges[daily_index]["possible_stages"],
+            "management_scenarios_aggregated": kc_ranges[daily_index][
+                "management_scenarios_aggregated"
+            ],
+            "management_scenario_count": kc_ranges[daily_index][
+                "management_scenario_count"
+            ],
             "kc_reference_range": {
                 "min": kc_ranges[daily_index]["kc_min"],
                 "max": kc_ranges[daily_index]["kc_max"],
