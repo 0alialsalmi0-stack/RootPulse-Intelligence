@@ -70,16 +70,19 @@ never fabricates a parcel boundary around a farm coordinate.
   statistics are produced only when a polygon exists and both
   `ROOTPULSE_WAPOR_MAPSET_CODE` and `ROOTPULSE_WAPOR_RASTER_CODE` explicitly
   select the mapset and dated raster. The assessment mapper promotes only the
-  dekadal RSM products `L1-RSM-D` and `L2-RSM-D`, and only when native units,
+  dekadal RSM products `L1-RSM-D` and `L2-RSM-D`, and only when scale factor,
   temporal dimension metadata, valid-pixel support, geometry coverage and
-  non-direct-measurement semantics pass validation. Dimensionless RSM in
-  `[0,1]` is converted to percent by multiplying by 100; published percent
-  values in `[0,100]` are preserved. Unknown units, AETI/RET/other layers,
-  missing period dates, point samples and inadequate polygon support remain
-  visible in the collection but are not passed to the relative-moisture
-  assessment. The assessment continues to treat WaPOR RSM as a remotely
-  sensed/model-derived relative indicator, never as volumetric root-zone
-  moisture or a standalone irrigation instruction.
+  non-direct-measurement semantics pass validation. WaPOR RSM is a normalized
+  relative root-zone moisture fraction: 0 corresponds to wilting point and 1
+  to field capacity. The catalogue may label it as percent with scale 0.001;
+  after raster scaling the normalized fraction is multiplied by 100 for the
+  assessment's display field. A percent-valued identity-scale representation
+  is accepted only when explicitly declared. Unknown units/scales, AETI/RET/
+  other layers, missing period dates, point samples and inadequate polygon
+  support remain visible in the collection but are not passed to the
+  relative-moisture assessment. The assessment continues to treat WaPOR RSM
+  as a remotely sensed/model-derived relative indicator, never as volumetric
+  root-zone moisture or a standalone irrigation instruction.
 
 Provider failures are isolated: one unavailable provider does not suppress
 results from other providers. Each provider has its own status and provenance.
