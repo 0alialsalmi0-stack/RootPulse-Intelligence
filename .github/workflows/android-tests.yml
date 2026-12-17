@@ -127,13 +127,12 @@ jobs:
       - name: Install Android SDK and emulator image
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \\
-            "platform-tools" \\
-            "emulator" \\
-            "platforms;android-30" \\
-            "platforms;android-35" \\
-            "build-tools;35.0.0" \\
-            "system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-30;google_apis;x86_64"
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm
