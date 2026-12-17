@@ -165,3 +165,8 @@ The normalized operation object uses `operation_id`, `farm_id`, optional
 `NOT_QUANTIFIED`). Plot-specific operations are applied only when the supplied
 water-balance state identifies that plot; otherwise only farm-level operations
 are considered.
+
+
+## Climate-adjusted Kc forecast
+
+The optional `weather_forecast` request field accepts the normalized Open-Meteo forecast object returned by farm evidence collection. It must be fresh, match the farm coordinates and IANA timezone, and include complete local-day hourly-derived `relative_humidity_2m_min_from_hourly` and `wind_speed_10m_mean_from_hourly` inputs. The assessment applies FAO-56 Eq. 62 to Kc_mid/Kc_end only; incomplete days and out-of-domain crop/climate variants remain unavailable. This evidence never authorizes irrigation.
