@@ -93,6 +93,7 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean editingLoadPending;
     private boolean activityStarted;
     private boolean activityResumed;
+    private String pendingEditingPlotId;
     private Button saveButton;
 
     private FarmRepository farms;
@@ -1069,6 +1070,7 @@ public final class PlotBoundaryActivity extends Activity {
     private void loadPlot(PlotProfile plot) {
         try {
             editing = plot;
+            pendingEditingPlotId = null;
             nameInput.setText(plot.getName());
             vertices.clear();
             JsonObject json = JsonParser.parseString(plot.getGeometryGeoJson()).getAsJsonObject();
@@ -1195,6 +1197,7 @@ public final class PlotBoundaryActivity extends Activity {
         nameInput.setText(state.getString("plot_name", ""));
         String editingId = state.getString("editing_plot_id");
         if (editingId != null) {
+            pendingEditingPlotId = editingId;
             editingLoadPending = true;
             if (saveButton != null) saveButton.setEnabled(false);
             statusText.setText("جارٍ استعادة بيانات القطعة المحفوظة...");
@@ -1217,6 +1220,7 @@ public final class PlotBoundaryActivity extends Activity {
                         return;
                     }
                     editing = restoredPlot;
+                    pendingEditingPlotId = null;
                     if (saveButton != null) saveButton.setEnabled(true);
                     statusText.setText("تمت استعادة بيانات القطعة. راجع الحدود قبل الحفظ.");
                 });
@@ -1245,7 +1249,8 @@ public final class PlotBoundaryActivity extends Activity {
         out.putBoolean("suggested_boundary", suggestedBoundary);
         out.putBoolean("user_edited_boundary", userEditedBoundary);
         out.putString("plot_name", nameInput == null ? "" : nameInput.getText().toString());
-        out.putString("editing_plot_id", editing == null ? null : editing.getPlotId());
+        out.putString("editing_plot_id", editing != null
+                ? editing.getPlotId() : pendingEditingPlotId);
         if (mapView != null) mapView.onSaveInstanceState(out);
     }
 
