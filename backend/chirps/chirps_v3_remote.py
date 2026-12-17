@@ -22,6 +22,17 @@ CHIRPS_V3_BASE = (
 MAX_DAYS_PER_REQUEST = 31
 
 
+def _root_cause_summary(error: BaseException) -> str:
+    """Return the deepest exception type/message without losing provider diagnostics."""
+    current = error
+    seen: set[int] = set()
+    while current.__cause__ is not None and id(current.__cause__) not in seen:
+        seen.add(id(current))
+        current = current.__cause__
+    message = str(current).strip()
+    return type(current).__name__ + (f": {message}" if message else "")
+
+
 class ChirpsV3RemoteError(RuntimeError):
     """Raised when a CHIRPS v3 remote COG cannot be read or validated."""
 
@@ -94,8 +105,8 @@ def fetch_daily_geometry(
                 except ChirpsProcessingError as exc:
                     raise ChirpsV3RemoteError(
                         "Unable to read CHIRPS v3 COG for "
-                        f"{day.isoformat()} ({product}). The date may not "
-                        "be published, or the remote COG service may be unavailable."
+                        f"{day.isoformat()} ({product}). "
+                        f"Deepest raster/GDAL cause: {_root_cause_summary(exc)}"
                     ) from exc
 
                 records.append({
