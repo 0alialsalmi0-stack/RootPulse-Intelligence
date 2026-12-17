@@ -37,6 +37,7 @@ def test_mid_and_end_kc_use_separate_fao56_stage_mean_climate_inputs():
     ) * (1.0 / 3.0) ** 0.3
 
     assert result["status"] == "ADJUSTED"
+    assert result["reference_edition"] == "FAO56_REVISED_2025"
     assert result["equation_kc_mid"] == "FAO56_REV1_2025_EQ_6_16"
     assert result["equation_kc_end"] == "FAO56_REV1_2025_EQ_6_19"
     assert result["kc_mid_adjusted_range"]["min"] == pytest.approx(1.2 + delta_mid)
