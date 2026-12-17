@@ -57,6 +57,9 @@ def test_tomato_uses_complete_separate_mid_and_late_stage_means():
     assert result["adjustment"]["equation_kc_end"] == "FAO56_REV1_2025_EQ_6_19"
     assert result["reference_parameters"]["kc_mid"] == {"min": 1.1, "max": 1.15}
     assert result["reference_parameters"]["height_m"] == {"min": 0.6, "max": 1.5}
+    assert result["reference_parameters"]["range_semantics"] == (
+        "INDEPENDENT_CROSS_PRODUCT_ENVELOPE_ACROSS_REFERENCE_SCENARIOS"
+    )
     assert result["adjustment"]["operational_use_allowed"] is False
     assert result["operational_use_allowed"] is False
     assert result["reference_only"] is True
