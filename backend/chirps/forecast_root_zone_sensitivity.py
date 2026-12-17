@@ -480,9 +480,9 @@ def simulate_forecast_root_zone_sensitivity(
         if excluded_scenario_count > 0:
             status = "UNCERTAIN_OR_INCOMPLETE_RANGE"
         elif triggered_count == valid_scenario_count:
-            status = "IRRIGATION_TRIGGERED_ACROSS_GRID"
+            status = "RAW_DEPLETION_THRESHOLD_CROSSED_ACROSS_GRID"
         elif triggered_count == 0:
-            status = "NO_IRRIGATION_TRIGGER_ACROSS_GRID"
+            status = "RAW_DEPLETION_THRESHOLD_NOT_CROSSED_ACROSS_GRID"
         else:
             status = "UNCERTAIN_OR_INCOMPLETE_RANGE"
 
