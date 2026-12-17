@@ -24,6 +24,7 @@ class FakeResponse:
     def __init__(self, body, status=200):
         self.body = body
         self.status = status
+        self.status_code = status
 
     def raise_for_status(self):
         if self.status >= 400:
@@ -486,3 +487,50 @@ def test_search_items_all_pages_reports_bounded_pagination_truncation():
     assert result["returned_items"] == 2
     assert result["has_more_results"] is True
     assert result["pagination_truncated"] is True
+
+
+
+def test_initial_stac_search_refuses_http_redirects():
+    session = FakeSession(FakeResponse({}, status=302))
+    with pytest.raises(CopernicusStacError, match="refusing to follow"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+    assert session.calls[0][1]["allow_redirects"] is False
+
+
+def test_stac_pagination_refuses_redirects_even_from_trusted_search_host():
+    first_page = {
+        "type": "FeatureCollection",
+        "features": [valid_item()],
+        "links": [{
+            "rel": "next",
+            "href": "https://stac.dataspace.copernicus.eu/v1/search?page=2",
+            "method": "GET",
+        }],
+    }
+
+    class RedirectingSession:
+        def __init__(self):
+            self.calls = []
+
+        def post(self, url, **kwargs):
+            self.calls.append(("POST", kwargs))
+            return FakeResponse(first_page)
+
+        def get(self, url, **kwargs):
+            self.calls.append(("GET", kwargs))
+            return FakeResponse({}, status=302)
+
+    session = RedirectingSession()
+    with pytest.raises(CopernicusStacError, match="refusing to follow"):
+        search_items_all_pages(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+    assert session.calls[1][1]["allow_redirects"] is False
