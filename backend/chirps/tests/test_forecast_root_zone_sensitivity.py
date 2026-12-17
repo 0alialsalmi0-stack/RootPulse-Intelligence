@@ -48,7 +48,7 @@ def test_multi_day_forecast_uses_saved_state_and_returns_non_operational_envelop
     })
 
     assert result["status"] == "SENSITIVITY_ONLY"
-    assert result["initial_state_known"] is True
+    assert result["initial_state_range_supplied"] is True
     assert result["scenario_count"] == 4
     assert len(result["daily"]) == 2
     assert result["daily"][0]["date"] == "2026-11-21"
@@ -78,8 +78,8 @@ def test_depletion_near_raw_can_trigger_across_all_scenarios_without_releasing_a
 def test_unknown_initial_depletion_spans_full_taw_and_keeps_result_uncertain():
     result = run()
 
-    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN"
-    assert result["initial_state_known"] is False
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["initial_state_range_supplied"] is False
     assert result["initial_depletion_range_mm"] == {"min": 0.0, "max": 100.0}
     assert result["daily"][0]["status"] == "UNCERTAIN_OR_INCOMPLETE_RANGE"
     assert result["daily"][0]["triggered_scenario_count"] > 0
