@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
@@ -237,14 +237,12 @@ def simulate_forecast_root_zone_sensitivity(
     max_scenarios: int = MAX_SCENARIOS,
 ) -> dict:
     """Propagate low/high parameter endpoints through up to seven forecast days."""
-    if not isinstance(assessment_date, date):
-        raise ForecastWaterBalanceError("assessment_date must be a date.")
-    if isinstance(assessment_date, type(None)):
-        raise ForecastWaterBalanceError("assessment_date is required.")
+    if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
+        raise ForecastWaterBalanceError("assessment_date must be a calendar date.")
     if not isinstance(crop_code, str) or not crop_code.strip():
         raise ForecastWaterBalanceError("crop_code is required.")
-    if not isinstance(forecast_source_id, str) or not forecast_source_id.strip():
-        raise ForecastWaterBalanceError("forecast_source_id is required.")
+    if forecast_source_id != "open_meteo_forecast":
+        raise ForecastWaterBalanceError("Only the validated Open-Meteo forecast source is currently supported.")
     if (
         isinstance(max_scenarios, bool)
         or not isinstance(max_scenarios, int)
@@ -360,9 +358,16 @@ def simulate_forecast_root_zone_sensitivity(
                 "maximum": round(max(values), 4),
             }
 
+        daily_index = len(daily_results)
         daily_results.append({
             "date": row["date"],
             "status": status,
+            "phenology_status": kc_ranges[daily_index]["phenology_status"],
+            "possible_stages": kc_ranges[daily_index]["possible_stages"],
+            "kc_reference_range": {
+                "min": kc_ranges[daily_index]["kc_min"],
+                "max": kc_ranges[daily_index]["kc_max"],
+            },
             "depletion_range_mm": span("depletion_mm"),
             "readily_available_water_range_mm": span("raw_mm"),
             "potential_crop_et_range_mm": span("etc_potential_mm"),
@@ -381,6 +386,7 @@ def simulate_forecast_root_zone_sensitivity(
         ),
         "scenario_semantics": "LOW_HIGH_ENDPOINT_GRID_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
         "forecast_source_id": forecast_source_id,
+        "effective_rainfall_bound_method": "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE",
         "crop_code": crop_code.strip().upper(),
         "crop_reference_sources": crop_sources,
         "crop_p_at_etc_5": crop["p_at_etc_5"],
