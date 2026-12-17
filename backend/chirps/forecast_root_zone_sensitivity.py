@@ -385,6 +385,9 @@ def simulate_forecast_root_zone_sensitivity(
             "triggered_scenario_count": triggered_count,
             "not_triggered_scenario_count": valid_scenario_count - triggered_count,
             "scenario_count": valid_scenario_count,
+            "range_semantics": (
+                "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY"
+            ),
         })
 
     return {
@@ -395,6 +398,19 @@ def simulate_forecast_root_zone_sensitivity(
             else "SENSITIVITY_ONLY"
         ),
         "scenario_semantics": "LOW_HIGH_ENDPOINT_GRID_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
+        "range_semantics": (
+            "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY_NOT_PROVEN_BOUNDS"
+        ),
+        "corner_scenario_grid": {
+            "parameter_values": "LOW_AND_HIGH_ENDPOINTS",
+            "interior_parameter_values_evaluated": False,
+            "continuous_parameter_space_extrema_guaranteed": False,
+            "note": (
+                "The reported minima and maxima summarize only the evaluated "
+                "corner combinations. Nonlinear interactions can produce "
+                "interior extrema that this grid does not establish."
+            ),
+        },
         "forecast_source_id": forecast_source_id,
         "effective_rainfall_bound_method": "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE",
         "crop_code": crop_code.strip().upper(),
@@ -418,7 +434,8 @@ def simulate_forecast_root_zone_sensitivity(
         "operational_recommendation_allowed": False,
         "irrigation_instruction": None,
         "limitations": [
-            "This is a deterministic endpoint sensitivity envelope, not a probability distribution or confidence interval.",
+            "This is a deterministic low/high corner-scenario sensitivity analysis, not a probability distribution or confidence interval.",
+            "Reported minima and maxima cover only tested low/high corner combinations; they are not proven outer bounds over the continuous parameter space, and interior extrema may exist.",
             "SoilGrids-derived TAW is a static potential capacity reference and does not establish the current stage-specific root-zone water store.",
             "Without a valid current depletion state, the model spans the full 0..TAW range and cannot determine whether irrigation is needed.",
             "Reference Kc is not locally calibrated or adjusted for daily minimum humidity, mean 2 m wind and crop height.",
