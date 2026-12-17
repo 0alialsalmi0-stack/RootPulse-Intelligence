@@ -7,6 +7,7 @@ forecast verification dataset.
 from __future__ import annotations
 
 import math
+import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
 import requests
@@ -18,11 +19,18 @@ from historical_weather import (
     NORMALIZED_UNITS,
 )
 from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
+from open_meteo_response_cache import (
+    build_response_cache_key,
+    get_fresh_response,
+    store_response,
+)
+from weather_forecast import SQLiteForecastCache
 
 
 HISTORICAL_FORECAST_START = date(2022, 11, 7)
 MODEL_ID = "ecmwf_ifs"
 MAX_INTERVAL_DAYS = 31
+HISTORICAL_FORECAST_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 
 class HistoricalForecastError(RuntimeError):
@@ -54,6 +62,7 @@ def fetch_historical_forecast(
     end_date: date,
     *,
     session=None,
+    cache=None,
     now: datetime | None = None,
 ):
     if isinstance(latitude, bool) or isinstance(longitude, bool):
@@ -96,23 +105,39 @@ def fetch_historical_forecast(
         "models": MODEL_ID,
     }
     params.update(access["params"])
-    client = session or requests.Session()
     try:
-        response = client.get(
-            access["url"],
-            params=params,
-            timeout=(15, 45),
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "RootPulse-Intelligence/1.0",
-            },
+        cache_store = cache if cache is not None else (
+            SQLiteForecastCache() if session is None else None
         )
-        response.raise_for_status()
-        payload = response.json()
-    except (requests.RequestException, ValueError) as exc:
-        raise HistoricalForecastError(
-            f"Open-Meteo historical forecast request failed ({type(exc).__name__})."
-        ) from exc
+    except (OSError, sqlite3.Error):
+        cache_store = None
+    cache_key = build_response_cache_key("historical_forecast_ifs", access["url"], params)
+    cached = get_fresh_response(
+        cache_store, cache_key, now, HISTORICAL_FORECAST_CACHE_TTL_SECONDS
+    )
+    if cached is not None:
+        payload, retrieved_at_utc = cached
+        cache_status = "FRESH_CACHE"
+    else:
+        client = session or requests.Session()
+        try:
+            response = client.get(
+                access["url"],
+                params=params,
+                timeout=(15, 45),
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "RootPulse-Intelligence/1.0",
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise HistoricalForecastError(
+                f"Open-Meteo historical forecast request failed ({type(exc).__name__})."
+            ) from exc
+        cache_status = "NETWORK" if cache_store is not None else "DISABLED"
+        retrieved_at_utc = now.astimezone(timezone.utc).isoformat()
 
     if not isinstance(payload, dict) or not isinstance(payload.get("daily"), dict):
         raise HistoricalForecastError("Historical forecast response has no daily object.")
@@ -207,7 +232,7 @@ def fetch_historical_forecast(
                 missing_variables.add(variable)
         records.append(record)
 
-    return {
+    result = {
         "source_id": "open_meteo_ecmwf_ifs_historical_forecast",
         "provider": "Open-Meteo / ECMWF",
         "dataset": "Historical Forecast API",
@@ -228,7 +253,8 @@ def fetch_historical_forecast(
         "timezone": timezone_name,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
-        "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
+        "retrieved_at_utc": retrieved_at_utc,
+        "cache_status": cache_status,
         "provider_billing_call_equivalent_estimate": round(
             interval_days / 14.0 * len(DAILY_VARIABLES) / 10.0, 3
         ),
@@ -243,3 +269,9 @@ def fetch_historical_forecast(
         "raw_precipitation_is_effective_rainfall": False,
         "operational_recommendation_allowed": False,
     }
+    if cache_status == "NETWORK":
+        try:
+            store_response(cache_store, cache_key, payload, retrieved_at_utc)
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            pass
+    return result

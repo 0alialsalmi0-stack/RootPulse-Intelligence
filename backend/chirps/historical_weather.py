@@ -7,17 +7,25 @@ precipitation as effective rainfall.
 from __future__ import annotations
 
 import math
+import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
 import requests
 
 from fao56_pm import Fao56Et0Error, calculate_fao56_et0_daily
 from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
+from open_meteo_response_cache import (
+    build_response_cache_key,
+    get_fresh_response,
+    store_response,
+)
+from weather_forecast import SQLiteForecastCache
 
 
 HISTORICAL_WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
 MAX_INTERVAL_DAYS = 366
 REANALYSIS_PUBLICATION_DELAY_DAYS = 5
+HISTORICAL_RESPONSE_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
 MODEL_ID = "era5_seamless"
 
 DAILY_VARIABLES = (
@@ -173,6 +181,7 @@ def fetch_historical_weather(
     end_date: date,
     *,
     session=None,
+    cache=None,
     now: datetime | None = None,
 ):
     """Fetch ERA5-Seamless daily reanalysis and a transparent daily FAO-56 cross-check.
@@ -201,7 +210,6 @@ def fetch_historical_weather(
     except OpenMeteoAccessError as exc:
         raise HistoricalWeatherError(str(exc)) from exc
 
-    client = session or requests.Session()
     params = {
         "latitude": latitude,
         "longitude": longitude,
@@ -216,21 +224,38 @@ def fetch_historical_weather(
     }
     params.update(access["params"])
     try:
-        response = client.get(
-            access["url"],
-            params=params,
-            timeout=(15, 45),
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "RootPulse-Intelligence/1.0",
-            },
+        cache_store = cache if cache is not None else (
+            SQLiteForecastCache() if session is None else None
         )
-        response.raise_for_status()
-        payload = response.json()
-    except (requests.RequestException, ValueError) as exc:
-        raise HistoricalWeatherError(
-            f"Open-Meteo historical weather request failed ({type(exc).__name__})."
-        ) from exc
+    except (OSError, sqlite3.Error):
+        cache_store = None
+    cache_key = build_response_cache_key("historical_era5", access["url"], params)
+    cached = get_fresh_response(
+        cache_store, cache_key, now, HISTORICAL_RESPONSE_CACHE_TTL_SECONDS
+    )
+    if cached is not None:
+        payload, retrieved_at_utc = cached
+        cache_status = "FRESH_CACHE"
+    else:
+        client = session or requests.Session()
+        try:
+            response = client.get(
+                access["url"],
+                params=params,
+                timeout=(15, 45),
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "RootPulse-Intelligence/1.0",
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise HistoricalWeatherError(
+                f"Open-Meteo historical weather request failed ({type(exc).__name__})."
+            ) from exc
+        cache_status = "NETWORK" if cache_store is not None else "DISABLED"
+        retrieved_at_utc = now.astimezone(timezone.utc).isoformat()
 
     if not isinstance(payload, dict) or not isinstance(payload.get("daily"), dict):
         raise HistoricalWeatherError("Historical weather response has no daily object.")
@@ -338,7 +363,7 @@ def fetch_historical_weather(
         else "PAST_EXPECTED_PUBLICATION_DELAY"
     )
 
-    return {
+    result = {
         "source_id": "open_meteo_era5_seamless_reanalysis",
         "provider": "Open-Meteo",
         "dataset": "ERA5-Seamless reanalysis (ERA5 + ERA5-Land)",
@@ -358,7 +383,8 @@ def fetch_historical_weather(
         "timezone": timezone_name,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
-        "retrieved_at_utc": now.astimezone(timezone.utc).isoformat(),
+        "retrieved_at_utc": retrieved_at_utc,
+        "cache_status": cache_status,
         "api_usage_mode": access["usage_mode"],
         "attribution": access["attribution"],
         "data_license": access["data_license"],
@@ -379,3 +405,9 @@ def fetch_historical_weather(
         ),
         "operational_recommendation_allowed": False,
     }
+    if cache_status == "NETWORK":
+        try:
+            store_response(cache_store, cache_key, payload, retrieved_at_utc)
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            pass
+    return result

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 import requests
@@ -166,3 +166,25 @@ def test_network_failure_is_not_replaced_with_fabricated_data():
             session=FakeSession(error=requests.ConnectionError("offline")),
             now=NOW,
         )
+
+
+def test_fresh_exact_request_cache_skips_second_era5_network_call(tmp_path):
+    from weather_forecast import SQLiteForecastCache
+
+    cache = SQLiteForecastCache(str(tmp_path / "provider-cache.sqlite"))
+    first_session = FakeSession(payload())
+    first = fetch_historical_weather(
+        15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+        session=first_session, cache=cache, now=NOW,
+    )
+    second_session = FakeSession(error=requests.ConnectionError("offline"))
+    second = fetch_historical_weather(
+        15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+        session=second_session, cache=cache,
+        now=NOW + timedelta(hours=1),
+    )
+
+    assert first["cache_status"] == "NETWORK"
+    assert second["cache_status"] == "FRESH_CACHE"
+    assert second["retrieved_at_utc"] == first["retrieved_at_utc"]
+    assert second_session.calls == []
