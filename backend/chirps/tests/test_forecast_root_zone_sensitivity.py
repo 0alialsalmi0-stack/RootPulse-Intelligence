@@ -458,3 +458,43 @@ def test_forecast_rejects_climate_adjustment_with_unrecognized_fao_equation_vers
             taw_range_mm=taw_range(),
             climate_adjusted_crop_coefficients=context,
         )
+
+def test_late_season_interpolates_adjusted_kcmid_to_unchanged_kcend_when_end_adjustment_not_required():
+    context = climate_adjusted_kc_context(crop_code="SORGHUM_GRAIN")
+    context["status"] = "FULLY_ADJUSTED"
+    context["late_season_status"] = "NOT_REQUIRED_KC_END_AT_OR_BELOW_0_45"
+    context["late_season_climate_evidence"] = None
+    context["adjustment"]["kc_mid_adjusted_range"] = {
+        "min": 1.1, "max": 1.2, "units": "dimensionless"
+    }
+    context["adjustment"]["kc_end_adjusted_range"] = {
+        "min": 0.45, "max": 0.45, "units": "dimensionless"
+    }
+
+    result = simulate_forecast_root_zone_sensitivity(
+        crop_code="SORGHUM_GRAIN",
+        planting_date_iso="2026-03-01",
+        assessment_date=date(2026, 6, 20),
+        forecast_records=[{
+            "date": "2026-06-21",
+            "et0_fao_evapotranspiration": 5.0,
+            "precipitation_sum": 0.0,
+        }],
+        taw_range_mm=taw_range(),
+        initial_depletion_range_mm={
+            "state_date": "2026-06-20",
+            "min": 20.0,
+            "max": 20.0,
+            "source_ids": ["current-farm-water-state"],
+        },
+        climate_adjusted_crop_coefficients=context,
+    )
+
+    day = result["daily"][0]
+    assert day["resolved_stage_code"] == "LATE_SEASON"
+    assert day["kc_adjustment_status"] == (
+        "LATE_SEASON_KCMID_ADJUSTED_KCEND_UNCHANGED_NO_ADJUSTMENT_REQUIRED"
+    )
+    assert day["stage_progress_fraction_range"]["min"] == pytest.approx(0.4)
+    assert day["kc_applied_range"]["min"] == pytest.approx(0.84)
+    assert day["kc_applied_range"]["max"] == pytest.approx(0.9)
