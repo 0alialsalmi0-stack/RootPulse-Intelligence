@@ -226,12 +226,15 @@ def search_items(
             STAC_SEARCH_URL,
             json=payload,
             timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+            allow_redirects=False,
             headers={
                 "Accept": "application/geo+json, application/json",
                 "Content-Type": "application/json",
                 "User-Agent": "RootPulse-Intelligence/0.2",
             },
         )
+        if 300 <= response.status_code < 400:
+            raise CopernicusStacError("Copernicus STAC search returned a redirect; refusing to follow it.")
         response.raise_for_status()
         body = response.json()
     except (requests.RequestException, ValueError) as exc:
@@ -271,11 +274,15 @@ def search_items(
                 "Copernicus returned an item above the requested cloud-cover limit."
             )
     next_link = None
+    next_link_method = None
+    next_link_body = None
     links = body.get("links", [])
     if isinstance(links, list):
         for link in links:
             if isinstance(link, dict) and link.get("rel") == "next":
                 next_link = link.get("href")
+                next_link_method = str(link.get("method", "GET")).upper()
+                next_link_body = link.get("body")
                 break
 
     return {
@@ -297,6 +304,8 @@ def search_items(
         "items": normalized,
         "has_more_results": next_link is not None,
         "next_link": next_link,
+        "next_link_method": next_link_method,
+        "next_link_body": next_link_body,
         "scientific_limitations": [
             "This response is acquisition metadata, not processed imagery.",
             "Cloud-cover percentage is a scene-level metadata field, not a per-field cloud mask.",
@@ -304,4 +313,158 @@ def search_items(
             "Sentinel-1 backscatter is not direct root-zone soil moisture.",
             "Satellite indicators must not be converted directly into irrigation quantities.",
         ],
+    }
+
+
+
+def _validate_pagination_url(value: str) -> str:
+    """Accept only the official Copernicus STAC search endpoint for paging."""
+    from urllib.parse import urlparse
+
+    if not isinstance(value, str) or not value.strip():
+        raise CopernicusStacError("Copernicus pagination link is missing.")
+    parsed = urlparse(value.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "stac.dataspace.copernicus.eu"
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+        or parsed.path.rstrip("/") != "/v1/search"
+    ):
+        raise CopernicusStacError(
+            "Copernicus pagination link is outside the trusted STAC search endpoint."
+        )
+    return value.strip()
+
+
+def search_items_all_pages(
+    geometry: dict,
+    start_datetime: str,
+    end_datetime: str,
+    collection: str = "sentinel-2-l2a",
+    limit: int = 50,
+    cloud_cover_max: float | None = None,
+    max_pages: int = 10,
+    session=None,
+) -> dict:
+    """Collect bounded STAC pages while following only trusted Copernicus links.
+
+    Pagination is bounded by max_pages and the page-size limit. Every item is
+    normalized and checked against the original geometry/time/cloud query.
+    """
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= 20:
+        raise ValueError("max_pages must be an integer from 1 to 20.")
+    http = session or requests.Session()
+    first = search_items(
+        geometry,
+        start_datetime,
+        end_datetime,
+        collection=collection,
+        limit=limit,
+        cloud_cover_max=cloud_cover_max,
+        session=http,
+    )
+    start = _parse_datetime(start_datetime, "start_datetime")
+    end = _parse_datetime(end_datetime, "end_datetime")
+    items = list(first["items"])
+    seen = {item["item_id"] for item in items}
+    next_url = first.get("next_link")
+    next_method = first.get("next_link_method") or "GET"
+    next_body = first.get("next_link_body")
+    pages = 1
+
+    while next_url and pages < max_pages:
+        url = _validate_pagination_url(next_url)
+        method = str(next_method or "GET").upper()
+        try:
+            if method == "GET":
+                response = http.get(
+                    url,
+                    timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+                    allow_redirects=False,
+                    headers={"Accept": "application/geo+json, application/json"},
+                )
+            elif method == "POST":
+                if not isinstance(next_body, dict):
+                    raise CopernicusStacError(
+                        "Copernicus POST pagination link lacks a valid body."
+                    )
+                response = http.post(
+                    url,
+                    json=next_body,
+                    timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+                    allow_redirects=False,
+                    headers={
+                        "Accept": "application/geo+json, application/json",
+                        "Content-Type": "application/json",
+                    },
+                )
+            else:
+                raise CopernicusStacError(
+                    "Copernicus pagination method must be GET or POST."
+                )
+            if 300 <= response.status_code < 400:
+                raise CopernicusStacError(
+                    "Copernicus pagination returned a redirect; refusing to follow it."
+                )
+            response.raise_for_status()
+            body = response.json()
+        except CopernicusStacError:
+            raise
+        except (requests.RequestException, ValueError) as exc:
+            raise CopernicusStacError(
+                "Copernicus STAC pagination request failed."
+            ) from exc
+
+        if not isinstance(body, dict) or body.get("type") != "FeatureCollection":
+            raise CopernicusStacError(
+                "Copernicus pagination returned an invalid STAC FeatureCollection."
+            )
+        features = body.get("features")
+        if not isinstance(features, list) or len(features) > limit:
+            raise CopernicusStacError(
+                "Copernicus pagination returned an invalid feature page."
+            )
+        normalized = [_normalize_item(item, collection) for item in features]
+        for item in normalized:
+            acquired = _parse_datetime(item["acquired_at"], "STAC item datetime")
+            if acquired < start or acquired > end:
+                raise CopernicusStacError(
+                    "Copernicus returned an item outside the requested datetime interval."
+                )
+            cloud = item["cloud_cover_percent"]
+            if cloud_cover_max is not None and cloud is not None and cloud > cloud_cover_max:
+                raise CopernicusStacError(
+                    "Copernicus returned an item above the requested cloud-cover limit."
+                )
+            if item["item_id"] in seen:
+                raise CopernicusStacError(
+                    "Copernicus pagination returned a duplicate STAC item identifier."
+                )
+            seen.add(item["item_id"])
+            items.append(item)
+
+        next_link = None
+        next_method = None
+        next_body = None
+        page_links = body.get("links", [])
+        if isinstance(page_links, list):
+            for link in page_links:
+                if isinstance(link, dict) and link.get("rel") == "next":
+                    next_link = link.get("href")
+                    next_method = str(link.get("method", "GET")).upper()
+                    next_body = link.get("body")
+                    break
+        next_url = next_link
+        pages += 1
+
+    return {
+        **first,
+        "items": items,
+        "returned_items": len(items),
+        "page_count": pages,
+        "has_more_results": next_url is not None,
+        "next_link": next_url,
+        "pagination_truncated": next_url is not None,
     }

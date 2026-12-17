@@ -782,6 +782,7 @@ from typing import Literal
 from copernicus_stac import (
     CopernicusStacError,
     search_items as search_copernicus_items,
+    search_items_all_pages as search_copernicus_items_all_pages,
 )
 
 from sentinel2_pipeline import (
@@ -1835,5 +1836,188 @@ async def compare_weather_models_endpoint(
                 "request_id": request_id,
                 "error": "invalid_weather_model_comparison_request",
                 "detail": str(exc),
+            },
+        ) from exc
+
+
+
+class Sentinel2TimeSeriesRequest(BaseModel):
+    """Build a monthly sequence of screened Sentinel-2 parcel observations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    intersects: dict
+    start_datetime: str = Field(min_length=20, max_length=40)
+    end_datetime: str = Field(min_length=20, max_length=40)
+    cloud_cover_max: float = Field(default=30, ge=0, le=100)
+    minimum_valid_pixels: int = Field(default=25, ge=1, le=100000)
+    max_scenes: int = Field(default=12, ge=1, le=24)
+
+
+@app.post(
+    "/v1/earth-observation/sentinel-2/time-series",
+    tags=["earth-observation"],
+    dependencies=[Depends(authenticate)],
+)
+async def process_sentinel2_time_series(
+    payload: Sentinel2TimeSeriesRequest,
+    request: Request,
+):
+    """Process one best-available scene per calendar month for a farm polygon.
+
+    Each scene is processed independently. No cross-scene averaging, gap
+    filling, root-zone moisture inference, or irrigation instruction occurs.
+    """
+    request_id = get_request_id(request)
+    try:
+        catalogue = await run_in_threadpool(
+            search_copernicus_items_all_pages,
+            payload.intersects,
+            payload.start_datetime,
+            payload.end_datetime,
+            "sentinel-2-l2a",
+            50,
+            payload.cloud_cover_max,
+            10,
+        )
+        candidates = [
+            item for item in catalogue["items"]
+            if has_required_sentinel2_assets(item)
+            and item.get("cloud_cover_percent") is not None
+        ]
+        monthly = {}
+        for item in candidates:
+            month = item["acquired_at"][:7]
+            current = monthly.get(month)
+            if current is None:
+                monthly[month] = item
+                continue
+            current_rank = (
+                current["cloud_cover_percent"],
+                -len(current["acquired_at"]),
+                current["acquired_at"],
+            )
+            if item["cloud_cover_percent"] < current["cloud_cover_percent"] or (
+                item["cloud_cover_percent"] == current["cloud_cover_percent"]
+                and item["acquired_at"] > current["acquired_at"]
+            ):
+                monthly[month] = item
+
+        selected = [monthly[key] for key in sorted(monthly)]
+        omitted_month_count = max(0, len(selected) - payload.max_scenes)
+        if omitted_month_count:
+            selected = selected[-payload.max_scenes:]
+
+        observations = []
+        for item in selected:
+            try:
+                data = await run_in_threadpool(
+                    process_sentinel2_item,
+                    item,
+                    payload.intersects,
+                    payload.minimum_valid_pixels,
+                )
+                observations.append({
+                    "item_id": item["item_id"],
+                    "acquired_at": item["acquired_at"],
+                    "month": item["acquired_at"][:7],
+                    "scene_cloud_cover_percent": item["cloud_cover_percent"],
+                    "status": data.get("status", "PROCESSED"),
+                    "data": data,
+                    "error": None,
+                })
+            except Sentinel2ProcessingError as exc:
+                observations.append({
+                    "item_id": item["item_id"],
+                    "acquired_at": item["acquired_at"],
+                    "month": item["acquired_at"][:7],
+                    "scene_cloud_cover_percent": item["cloud_cover_percent"],
+                    "status": "PROCESSING_FAILED",
+                    "data": None,
+                    "error": str(exc),
+                })
+
+        failed_count = sum(item["status"] == "PROCESSING_FAILED" for item in observations)
+        usable_count = sum(
+            isinstance(item.get("data"), dict)
+            and item["data"].get("status") == "USABLE_SURFACE_INDICATORS"
+            for item in observations
+        )
+        non_usable_count = sum(
+            isinstance(item.get("data"), dict)
+            and item["data"].get("status") != "USABLE_SURFACE_INDICATORS"
+            for item in observations
+        )
+        if catalogue.get("pagination_truncated") or omitted_month_count or failed_count or non_usable_count:
+            overall_status = "PARTIAL_TIME_SERIES"
+        elif not observations:
+            overall_status = "NO_PROCESSABLE_SCENES"
+        elif usable_count == 0:
+            overall_status = "NO_USABLE_SURFACE_OBSERVATIONS"
+        else:
+            overall_status = "MONTHLY_TIME_SERIES_PROCESSED"
+
+        return {
+            "request_id": request_id,
+            "source_id": "copernicus_sentinel_2_l2a",
+            "status": overall_status,
+            "catalogue": {
+                "returned_items": catalogue["returned_items"],
+                "page_count": catalogue.get("page_count", 1),
+                "pagination_truncated": catalogue.get("pagination_truncated", False),
+                "has_more_results": catalogue.get("has_more_results", False),
+            },
+            "selection": {
+                "policy": "LOWEST_SCENE_CLOUD_COVER_THEN_NEWEST_PER_CALENDAR_MONTH",
+                "candidate_scene_count": len(candidates),
+                "selected_month_count": len(observations),
+                "omitted_month_count_due_to_max_scenes": omitted_month_count,
+                "max_scenes": payload.max_scenes,
+            },
+            "observations": observations,
+            "summary": {
+                "usable_scene_count": usable_count,
+                "failed_scene_count": failed_count,
+                "non_usable_scene_count": non_usable_count,
+                "missing_months_are_not_interpolated": True,
+                "cross_scene_averaging_performed": False,
+            },
+            "operational_recommendation_allowed": False,
+            "root_zone_soil_moisture_estimated": False,
+            "instruction": None,
+            "scientific_note": (
+                "Each monthly observation is an independently processed Sentinel-2 L2A scene. "
+                "Scene-level cloud cover is not a parcel cloud mask; per-pixel SCL screening "
+                "is applied during processing. NDVI/NDMI are spectral indicators, not "
+                "root-zone soil moisture, field measurements, or irrigation instructions. "
+                "Missing months remain gaps and are never filled or averaged."
+            ),
+        }
+    except (ValueError, Sentinel2ProcessingError) as exc:
+        logger.warning(
+            "Sentinel-2 time series rejected request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "sentinel_2_time_series_rejected",
+                "detail": str(exc),
+            },
+        ) from exc
+    except CopernicusStacError as exc:
+        logger.warning(
+            "Sentinel-2 time series catalogue failure request_id=%s error=%s",
+            request_id,
+            str(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "request_id": request_id,
+                "error": "copernicus_catalogue_unavailable",
+                "detail": "Copernicus STAC did not return a valid complete catalogue page.",
             },
         ) from exc

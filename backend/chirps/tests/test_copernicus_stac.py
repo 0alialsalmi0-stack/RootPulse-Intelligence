@@ -4,6 +4,7 @@ import requests
 from copernicus_stac import (
     CopernicusStacError,
     search_items,
+    search_items_all_pages,
 )
 
 
@@ -23,6 +24,7 @@ class FakeResponse:
     def __init__(self, body, status=200):
         self.body = body
         self.status = status
+        self.status_code = status
 
     def raise_for_status(self):
         if self.status >= 400:
@@ -370,3 +372,165 @@ def test_accepts_valid_six_dimensional_wgs84_bbox():
     assert result["items"][0]["bbox_wgs84"] == [
         48.0, 14.0, 0.0, 48.1, 14.1, 100.0
     ]
+
+
+
+def test_search_items_all_pages_follows_only_trusted_copernicus_search_links():
+    first_item = valid_item()
+    second_item = valid_item()
+    second_item["id"] = "S2A_SECOND_ITEM"
+    second_item["properties"]["datetime"] = "2025-11-09T07:15:00Z"
+    first_page = {
+        "type": "FeatureCollection",
+        "features": [first_item],
+        "links": [{
+            "rel": "next",
+            "href": "https://stac.dataspace.copernicus.eu/v1/search?token=page2",
+            "method": "GET",
+        }],
+    }
+    second_page = {
+        "type": "FeatureCollection",
+        "features": [second_item],
+        "links": [],
+    }
+
+    class PagedSession:
+        def __init__(self):
+            self.calls = []
+
+        def post(self, url, **kwargs):
+            self.calls.append(("POST", url))
+            return FakeResponse(first_page)
+
+        def get(self, url, **kwargs):
+            self.calls.append(("GET", url))
+            return FakeResponse(second_page)
+
+    session = PagedSession()
+    result = search_items_all_pages(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        session=session,
+    )
+
+    assert result["returned_items"] == 2
+    assert result["page_count"] == 2
+    assert result["has_more_results"] is False
+    assert result["pagination_truncated"] is False
+    assert [item["item_id"] for item in result["items"]] == [
+        "S2A_TEST_ITEM", "S2A_SECOND_ITEM"
+    ]
+    assert [call[0] for call in session.calls] == ["POST", "GET"]
+
+
+def test_search_items_all_pages_rejects_untrusted_pagination_before_following():
+    session = FakeSession({
+        "type": "FeatureCollection",
+        "features": [],
+        "links": [{
+            "rel": "next",
+            "href": "https://untrusted.invalid/next",
+            "method": "GET",
+        }],
+    })
+
+    with pytest.raises(CopernicusStacError, match="trusted STAC search endpoint"):
+        search_items_all_pages(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+    assert len(session.calls) == 1
+
+
+def test_search_items_all_pages_reports_bounded_pagination_truncation():
+    first_item = valid_item()
+    second_item = valid_item()
+    second_item["id"] = "S2A_SECOND_ITEM"
+    second_item["properties"]["datetime"] = "2025-11-09T07:15:00Z"
+    first_page = {
+        "type": "FeatureCollection",
+        "features": [first_item],
+        "links": [{
+            "rel": "next",
+            "href": "https://stac.dataspace.copernicus.eu/v1/search?page=2",
+            "method": "GET",
+        }],
+    }
+
+    class OnePageSession:
+        def post(self, url, **kwargs):
+            return FakeResponse(first_page)
+
+        def get(self, url, **kwargs):
+            return FakeResponse({
+                "type": "FeatureCollection",
+                "features": [second_item],
+                "links": [{
+                    "rel": "next",
+                    "href": "https://stac.dataspace.copernicus.eu/v1/search?page=3",
+                    "method": "GET",
+                }],
+            })
+
+    result = search_items_all_pages(
+        POLYGON,
+        "2025-11-01T00:00:00Z",
+        "2025-11-30T23:59:59Z",
+        max_pages=2,
+        session=OnePageSession(),
+    )
+    assert result["page_count"] == 2
+    assert result["returned_items"] == 2
+    assert result["has_more_results"] is True
+    assert result["pagination_truncated"] is True
+
+
+
+def test_initial_stac_search_refuses_http_redirects():
+    session = FakeSession(FakeResponse({}, status=302))
+    with pytest.raises(CopernicusStacError, match="refusing to follow"):
+        search_items(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+    assert session.calls[0][1]["allow_redirects"] is False
+
+
+def test_stac_pagination_refuses_redirects_even_from_trusted_search_host():
+    first_page = {
+        "type": "FeatureCollection",
+        "features": [valid_item()],
+        "links": [{
+            "rel": "next",
+            "href": "https://stac.dataspace.copernicus.eu/v1/search?page=2",
+            "method": "GET",
+        }],
+    }
+
+    class RedirectingSession:
+        def __init__(self):
+            self.calls = []
+
+        def post(self, url, **kwargs):
+            self.calls.append(("POST", kwargs))
+            return FakeResponse(first_page)
+
+        def get(self, url, **kwargs):
+            self.calls.append(("GET", kwargs))
+            return FakeResponse({}, status=302)
+
+    session = RedirectingSession()
+    with pytest.raises(CopernicusStacError, match="refusing to follow"):
+        search_items_all_pages(
+            POLYGON,
+            "2025-11-01T00:00:00Z",
+            "2025-11-30T23:59:59Z",
+            session=session,
+        )
+    assert session.calls[1][1]["allow_redirects"] is False
