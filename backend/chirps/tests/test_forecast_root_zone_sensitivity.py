@@ -272,8 +272,9 @@ def climate_adjusted_kc_context(
     crop_code="TOMATO",
     late_status="ADJUSTED",
 ):
-    def stage_evidence():
+    def stage_evidence(stage_code):
         return {
+            "stage_code": stage_code,
             "source_id": "open_meteo_era5_seamless_reanalysis",
             "evidence_class": "MODEL_ESTIMATE",
             "stage_period": {
@@ -293,12 +294,15 @@ def climate_adjusted_kc_context(
         "operational_use_allowed": False,
         "mid_season_status": "ADJUSTED",
         "late_season_status": late_status,
-        "mid_season_climate_evidence": stage_evidence(),
+        "mid_season_climate_evidence": stage_evidence("MID_SEASON"),
         "late_season_climate_evidence": (
-            stage_evidence() if late_status == "ADJUSTED" else None
+            stage_evidence("LATE_SEASON") if late_status == "ADJUSTED" else None
         ),
         "adjustment": {
             "reference_edition": "FAO56_REVISED_2025",
+            "equation_kc_mid": "FAO56_REV1_2025_EQ_6_16",
+            "equation_kc_end": "FAO56_REV1_2025_EQ_6_19",
+            "wind_conversion": "FAO56_REV1_2025_EQ_3_50_LOG_PROFILE_10M_TO_2M",
             "operational_use_allowed": False,
             "kc_mid_adjusted_range": {
                 "min": 1.2, "max": 1.25, "units": "dimensionless"
