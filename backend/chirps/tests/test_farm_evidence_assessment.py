@@ -576,3 +576,30 @@ def test_farm_assessment_builds_provisional_stage_climate_context_from_era5_reco
     assert adjusted["operational_use_allowed"] is False
     assert result["cross_source_policy"]["provisional_stage_climate_used_for_kc_adjustment"] is False
     assert result["cross_source_policy"]["climate_adjusted_kc_used_as_operational_value"] is False
+
+
+def test_sentinel_scene_acquired_after_assessment_date_is_rejected_in_farm_timezone():
+    payload = valid_bundle()
+    payload["sentinel2"]["acquired_at"] = "2026-12-18T00:30:00Z"
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="Sentinel-2 acquisition date"):
+        assess_farm_evidence(payload)
+
+
+def test_wapor_period_ending_after_assessment_date_is_rejected():
+    payload = valid_bundle()
+    payload["wapor"]["period_end"] = "2026-12-18"
+
+    with pytest.raises(FarmEvidenceAssessmentError, match="WaPOR period_end"):
+        assess_farm_evidence(payload)
+
+
+def test_satellite_evidence_ending_on_assessment_date_remains_eligible():
+    payload = valid_bundle()
+    payload["sentinel2"]["acquired_at"] = "2026-12-17T20:59:59Z"
+    payload["wapor"]["period_end"] = "2026-12-17"
+
+    result = assess_farm_evidence(payload)
+
+    assert result["evidence"]["sentinel2"]["available"] is True
+    assert result["evidence"]["wapor"]["available"] is True
