@@ -76,6 +76,7 @@ def test_wapor_summary_maps_missing_data_to_service_unavailable(monkeypatch):
         "/v1/earth-observation/wapor/summary",
         json={
             "mapset_code": "L1-RSM-D",
+            "raster_code": "WAPOR-3.L1-RSM-D.2026-12-D1",
             "geometry": {
                 "type": "Polygon",
                 "coordinates": [[[49, 15], [49.01, 15], [49.01, 15.01], [49, 15.01], [49, 15]]],
