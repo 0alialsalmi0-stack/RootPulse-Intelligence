@@ -767,7 +767,14 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
         reason = None
     elif usable_depth_count > 0:
         status = "PARTIAL"
-        reason = "SOILGRIDS_PROFILE_INCOMPLETE"
+        reason = (
+            "SOILGRIDS_PROFILE_CONTAINS_QUALITY_CONFLICTS"
+            if quality_conflict_depth_count
+            else (
+                "SOILGRIDS_PROFILE_CONTAINS_HYDRAULIC_CONFLICTS"
+                if conflict_count else "SOILGRIDS_PROFILE_INCOMPLETE"
+            )
+        )
     else:
         has_quality_conflict = quality_conflict_depth_count > 0
         status = (
