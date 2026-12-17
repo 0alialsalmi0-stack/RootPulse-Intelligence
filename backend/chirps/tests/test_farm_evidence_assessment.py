@@ -320,9 +320,15 @@ def test_soilgrids_raster_metadata_conflict_is_retained_and_depth_is_excluded():
     assert result["quality_conflict_depth_count"] == 1
     assert result["depth_profiles"]["30-60cm"]["available"] is False
     assert result["depth_profiles"]["30-60cm"]["wv0033_status"] == "QUALITY_CONFLICTED"
-    assert assessment["evidence"]["soil_capacity_reference"]["status"] == (
-        "PARTIAL_REFERENCE_ENVELOPE"
-    )
+    capacity = assessment["evidence"]["soil_capacity_reference"]
+    # Tomato's 0.6–1.2 m reference root interval intersects 30–60 cm.
+    # Since that required layer is conflicted, neither outer bound can be
+    # integrated completely; the capacity envelope must remain unavailable.
+    assert capacity["status"] == "REFERENCE_ENVELOPE_UNAVAILABLE"
+    assert capacity["outer_sensitivity_envelope"]["lower_taw_mm"] is None
+    assert capacity["outer_sensitivity_envelope"]["upper_taw_mm"] is None
+    assert "30-60cm" in capacity["outer_sensitivity_envelope"]["lower_bound"]["missing_layers"]
+    assert "30-60cm" in capacity["outer_sensitivity_envelope"]["upper_bound"]["missing_layers"]
 
 
 def test_soilgrids_quantile_order_and_physical_consistency_are_validated():
