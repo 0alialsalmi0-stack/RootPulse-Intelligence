@@ -91,3 +91,5 @@ A missing plot polygon does not prevent weather retrieval. It only prevents
 parcel-specific satellite summaries; the existing farm onboarding flow remains
 unchanged. The API must be deployed and securely connected before Android can
 consume this endpoint in production.
+
+The forecast response also derives an hourly-sampled daily minimum relative humidity at 2 m and arithmetic mean wind speed at 10 m. These fields are produced only for complete local days; partial current days and missing hourly samples remain unavailable. They remain weather evidence only. FAO-56 climate adjustment of Kc requires representative mean wind and minimum humidity over the relevant crop growth stage; a seven-day forecast is not substituted for those stage-period means.
