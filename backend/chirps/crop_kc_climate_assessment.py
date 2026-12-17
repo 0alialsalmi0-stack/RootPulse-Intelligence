@@ -179,6 +179,7 @@ def _complete_stage_means(
         if not math.isfinite(number) or not low <= number <= high:
             raise CropKcClimateAssessmentError(f"{label} is outside its valid range.")
     return {
+        "stage_code": expected_stage_code,
         "rhmin": float(humidity),
         "wind10": float(wind),
         "stage_period": stage_context.get("stage_period"),
