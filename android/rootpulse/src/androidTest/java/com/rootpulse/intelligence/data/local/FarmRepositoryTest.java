@@ -2,8 +2,8 @@ package com.rootpulse.intelligence.data.local;
 
 import android.content.Context;
 
-import org.robolectric.RuntimeEnvironment;
-import org.robolectric.RobolectricTestRunner;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
@@ -17,7 +17,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-@RunWith(RobolectricTestRunner.class)
+@RunWith(AndroidJUnit4.class)
 public class FarmRepositoryTest {
 
     private Context context;
@@ -25,7 +25,7 @@ public class FarmRepositoryTest {
 
     @Before
     public void setUp() {
-        context = RuntimeEnvironment.getApplication();
+        context = ApplicationProvider.getApplicationContext();
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
         repository = new FarmRepository(context);
     }

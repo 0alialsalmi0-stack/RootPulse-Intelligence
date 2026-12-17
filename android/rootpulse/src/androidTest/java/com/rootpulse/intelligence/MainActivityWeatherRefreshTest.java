@@ -1,55 +1,49 @@
 package com.rootpulse.intelligence;
 
-import org.junit.Test;
-import org.junit.Before;
-import org.junit.After;
-import org.junit.runner.RunWith;
-
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
-import androidx.work.testing.WorkManagerTestInitHelper;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
 
-import org.robolectric.Robolectric;
-import org.robolectric.RuntimeEnvironment;
-import org.robolectric.RobolectricTestRunner;
-import org.robolectric.annotation.Config;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
-@RunWith(RobolectricTestRunner.class)
-@Config(sdk = 35)
+@RunWith(AndroidJUnit4.class)
 public class MainActivityWeatherRefreshTest {
+    private Context context;
 
     @Before
     public void isolateFarmDatabase() {
-        Context context = RuntimeEnvironment.getApplication();
-        WorkManagerTestInitHelper.initializeTestWorkManager(context);
-        context.deleteDatabase(com.rootpulse.intelligence.data.local.FarmDatabaseHelper.DATABASE_NAME);
+        context = ApplicationProvider.getApplicationContext();
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
     }
 
     @After
     public void clearFarmDatabase() {
-        Context context = RuntimeEnvironment.getApplication();
-        context.deleteDatabase(com.rootpulse.intelligence.data.local.FarmDatabaseHelper.DATABASE_NAME);
+        context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
     }
 
     @Test
     public void automaticallyRefreshesEachFarmOncePerThirtyMinutes() {
         Map<String, Long> attempts = new HashMap<>();
-
-        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, "farm-1", 1_000L));
+        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(attempts, "farm-1", 1_000L));
         assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(
                 attempts, "farm-1", 1_000L + 29L * 60L * 1000L));
         assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(
@@ -59,19 +53,14 @@ public class MainActivityWeatherRefreshTest {
     @Test
     public void keepsRefreshSchedulesIndependentBetweenFarms() {
         Map<String, Long> attempts = new HashMap<>();
-
-        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, "farm-1", 10_000L));
-        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, "farm-2", 10_001L));
-        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, "farm-1", 10_002L));
+        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(attempts, "farm-1", 10_000L));
+        assertTrue(MainActivity.shouldAutomaticallyRefreshWeather(attempts, "farm-2", 10_001L));
+        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(attempts, "farm-1", 10_002L));
     }
 
     @Test
     public void weatherSummaryIncludesProviderAndCcByAttributionLinks() {
         String result = MainActivity.withOpenMeteoAttribution("ملخص الطقس");
-
         assertTrue(result.contains("Open-Meteo"));
         assertTrue(result.contains("https://open-meteo.com/"));
         assertTrue(result.contains("CC BY 4.0"));
@@ -81,8 +70,8 @@ public class MainActivityWeatherRefreshTest {
     }
 
     @Test
-    public void everyFarmCardShowsWeatherIconEvenBeforeLocationIsKnown() {
-        FarmRepository seed = new FarmRepository(RuntimeEnvironment.getApplication());
+    public void everyFarmCardShowsWeatherIconEvenBeforeLocationIsKnown() throws Exception {
+        FarmRepository seed = new FarmRepository(context);
         FarmProfile farm = FarmProfile.create(
                 "Weather icon test", null, null, 1.0, "TOMATO",
                 "", "", "", null, null, "", "", null, null,
@@ -90,21 +79,37 @@ public class MainActivityWeatherRefreshTest {
         seed.insert(farm);
         seed.close();
 
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class)
-                .setup()
-                .get();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            AtomicBoolean visible = new AtomicBoolean(false);
+            long deadline = System.currentTimeMillis() + 5000L;
+            while (!visible.get() && System.currentTimeMillis() < deadline) {
+                scenario.onActivity(activity -> visible.set(
+                        findViewWithDescription(activity.getWindow().getDecorView(),
+                                "أيقونة الطقس المحلي للمزرعة") != null));
+                if (!visible.get()) Thread.sleep(50L);
+            }
+            assertTrue("Farm card did not load from SQLite within 5 seconds", visible.get());
 
-        View icon = findViewWithDescription(
-                activity.getWindow().getDecorView(),
-                "أيقونة الطقس المحلي للمزرعة");
-        assertTrue(icon != null);
-        assertTrue(icon.getVisibility() == View.VISIBLE);
-        assertTrue(findText(activity.getWindow().getDecorView(),
-                "الطقس المحلي للمزرعة") != null);
-        Button weatherButton = findButton(activity.getWindow().getDecorView(),
-                "تحديث الطقس");
-        assertTrue(weatherButton != null);
-        assertFalse(weatherButton.isEnabled());
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                View icon = findViewWithDescription(root, "أيقونة الطقس المحلي للمزرعة");
+                assertNotNull(icon);
+                assertEquals(View.VISIBLE, icon.getVisibility());
+                assertNotNull(findText(root, "الطقس المحلي للمزرعة"));
+                Button weatherButton = findButton(root, "تحديث الطقس");
+                assertNotNull(weatherButton);
+                assertFalse(weatherButton.isEnabled());
+            });
+        }
+    }
+
+    @Test
+    public void rejectsInvalidRefreshKeysWithoutMutatingSchedule() {
+        Map<String, Long> attempts = new HashMap<>();
+        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(attempts, null, 10_000L));
+        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(attempts, "  ", 10_000L));
+        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(null, "farm-1", 10_000L));
+        assertTrue(attempts.isEmpty());
     }
 
     private static View findViewWithDescription(View root, String description) {
@@ -120,8 +125,7 @@ public class MainActivityWeatherRefreshTest {
     }
 
     private static TextView findText(View root, String value) {
-        if (root instanceof TextView
-                && value.contentEquals(((TextView) root).getText())) {
+        if (root instanceof TextView && value.contentEquals(((TextView) root).getText())) {
             return (TextView) root;
         }
         if (root instanceof ViewGroup) {
@@ -135,8 +139,7 @@ public class MainActivityWeatherRefreshTest {
     }
 
     private static Button findButton(View root, String value) {
-        if (root instanceof Button
-                && value.contentEquals(((Button) root).getText())) {
+        if (root instanceof Button && value.contentEquals(((Button) root).getText())) {
             return (Button) root;
         }
         if (root instanceof ViewGroup) {
@@ -147,18 +150,5 @@ public class MainActivityWeatherRefreshTest {
             }
         }
         return null;
-    }
-
-    @Test
-    public void rejectsInvalidRefreshKeysWithoutMutatingSchedule() {
-        Map<String, Long> attempts = new HashMap<>();
-
-        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, null, 10_000L));
-        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(
-                attempts, "  ", 10_000L));
-        assertFalse(MainActivity.shouldAutomaticallyRefreshWeather(
-                null, "farm-1", 10_000L));
-        assertTrue(attempts.isEmpty());
     }
 }

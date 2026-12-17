@@ -10,12 +10,12 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.RuntimeEnvironment;
-import org.robolectric.RobolectricTestRunner;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import static org.junit.Assert.*;
 
-@RunWith(RobolectricTestRunner.class)
+@RunWith(AndroidJUnit4.class)
 public class PlotRepositoryTest {
     private Context context;
     private FarmRepository farms;
@@ -28,7 +28,7 @@ public class PlotRepositoryTest {
 
     @Before
     public void setUp() {
-        context = RuntimeEnvironment.getApplication();
+        context = ApplicationProvider.getApplicationContext();
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
         farms = new FarmRepository(context);
         plots = new PlotRepository(context);

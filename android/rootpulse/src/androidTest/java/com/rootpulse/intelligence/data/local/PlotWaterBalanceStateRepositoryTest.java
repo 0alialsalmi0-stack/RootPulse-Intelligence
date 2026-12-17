@@ -13,14 +13,14 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.RuntimeEnvironment;
-import org.robolectric.RobolectricTestRunner;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import java.util.List;
 
 import static org.junit.Assert.*;
 
-@RunWith(RobolectricTestRunner.class)
+@RunWith(AndroidJUnit4.class)
 public class PlotWaterBalanceStateRepositoryTest {
     private static final String POLYGON =
             "{\"type\":\"Polygon\",\"coordinates\":[[[49.0,15.0],"
@@ -33,7 +33,7 @@ public class PlotWaterBalanceStateRepositoryTest {
 
     @Before
     public void setUp() {
-        context = RuntimeEnvironment.getApplication();
+        context = ApplicationProvider.getApplicationContext();
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
         farms = new FarmRepository(context);
         plots = new PlotRepository(context);
