@@ -59,7 +59,7 @@ def payload(
 def test_no_trigger_when_depletion_remains_below_raw():
     result = forecast_root_zone_balance(payload())
 
-    assert result["status"] == "NO_TRIGGER_ON_FIRST_FORECAST_DAY"
+    assert result["status"] == "NO_TRIGGER_THROUGHOUT_FORECAST"
     assert result["daily_forecast"][0]["status"] == "NO_IRRIGATION_TRIGGER_ACROSS_ENVELOPE"
     assert result["daily_forecast"][0]["root_zone_depletion_mm"] == {
         "min": 14.0, "max": 14.0
@@ -153,3 +153,16 @@ def test_invalid_farm_timezone_is_rejected():
 
     with pytest.raises(RootZoneForecastError, match="IANA timezone"):
         forecast_root_zone_balance(item)
+
+
+
+def test_summary_preserves_a_trigger_reached_later_in_the_forecast():
+    result = forecast_root_zone_balance(payload(
+        depletion=(50.0, 50.0),
+        et0=(5.0, 5.0),
+        days=3,
+    ))
+
+    assert result["daily_forecast"][0]["status"] == "NO_IRRIGATION_TRIGGER_ACROSS_ENVELOPE"
+    assert result["daily_forecast"][1]["status"] == "IRRIGATION_TRIGGERED_ACROSS_ENVELOPE"
+    assert result["status"] == "TRIGGER_REACHED_IN_PART_OF_FORECAST"
