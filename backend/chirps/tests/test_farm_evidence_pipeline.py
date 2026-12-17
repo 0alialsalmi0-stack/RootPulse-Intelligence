@@ -521,6 +521,8 @@ def test_pipeline_passes_complete_stage_adjusted_kc_into_forecast_sensitivity(mo
         },
     ]
     climate_adjusted = {
+        "farm_id": "farm-01",
+        "assessment_date": "2026-12-20",
         "crop_code": "TOMATO",
         "status": "PARTIALLY_ADJUSTED",
         "catalog_id": "ROOTPULSE_FAO56_REV1_2025_REFERENCE",
