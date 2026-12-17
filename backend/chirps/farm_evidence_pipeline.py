@@ -375,10 +375,11 @@ def _forecast_water_balance_sensitivity(
     if not isinstance(records, list):
         return {"status": "DEFERRED", "reason": "FORECAST_DAILY_RECORDS_UNAVAILABLE"}
 
-    state_date = assessment_day
+    state_date = assessment_day - timedelta(days=1)
     taw_range = None
     initial_range = None
     replay_from_previous_day = False
+    operation_bounds = {}
     target_plot_id = (
         water_balance_input.get("plot_id")
         if isinstance(water_balance_input, dict) else None
@@ -428,54 +429,33 @@ def _forecast_water_balance_sensitivity(
                     "detail": str(exc),
                 }
             if candidate_state_date == assessment_day:
-                if assessment_day.isoformat() in operation_bounds:
-                    return {
-                        "status": "DEFERRED",
-                        "reason": "SAME_DAY_OPERATION_ORDER_RELATIVE_TO_WATER_STATE_UNKNOWN",
+                if assessment_day.isoformat() not in operation_bounds:
+                    state_date = candidate_state_date
+                    taw_range = {
+                        "min": taw_value,
+                        "max": taw_value,
+                        "source_ids": source_ids,
+                    }
+                    initial_range = {
+                        "state_date": state_date.isoformat(),
+                        "min": depletion_value,
+                        "max": depletion_value,
+                        "source_ids": source_ids,
                     }
             else:
                 replay_from_previous_day = True
-
-            state_date = candidate_state_date
-            taw_range = {
-                "min": taw_value,
-                "max": taw_value,
-                "source_ids": source_ids,
-            }
-            initial_range = {
-                "state_date": state_date.isoformat(),
-                "min": depletion_value,
-                "max": depletion_value,
-                "source_ids": source_ids,
-            }
-        else:
-            operation_bounds = {}
-            if (
-                candidate_state_date is not None
-                and candidate_state_date < assessment_day - timedelta(days=1)
-                and taw_value is not None
-                and math.isfinite(taw_value)
-                and taw_value > 0
-            ):
-                try:
-                    stale_state_operations = _operation_bounds_by_local_date(
-                        operations or [], farm_id, timezone_name,
-                        target_plot_id, taw_value,
-                    )
-                except FarmEvidenceEvaluationError as exc:
-                    return {
-                        "status": "DEFERRED",
-                        "reason": "OPERATION_LOG_INVALID",
-                        "detail": str(exc),
-                    }
-                if any(
-                    candidate_state_date < date.fromisoformat(day) <= assessment_day
-                    for day in stale_state_operations
-                ):
-                    return {
-                        "status": "DEFERRED",
-                        "reason": "STALE_WATER_STATE_WITH_UNREPLAYED_OPERATIONS",
-                    }
+                state_date = candidate_state_date
+                taw_range = {
+                    "min": taw_value,
+                    "max": taw_value,
+                    "source_ids": source_ids,
+                }
+                initial_range = {
+                    "state_date": state_date.isoformat(),
+                    "min": depletion_value,
+                    "max": depletion_value,
+                    "source_ids": source_ids,
+                }
     else:
         operation_bounds = {}
 
@@ -505,8 +485,22 @@ def _forecast_water_balance_sensitivity(
             "source_ids": taw_source_ids,
         }
         initial_range = None
-        state_date = assessment_day
-        operation_bounds = {}
+
+    if not operation_bounds:
+        try:
+            operation_bounds = _operation_bounds_by_local_date(
+                operations or [],
+                farm_id,
+                timezone_name,
+                target_plot_id,
+                float(taw_range["max"]),
+            )
+        except (FarmEvidenceEvaluationError, TypeError, ValueError) as exc:
+            return {
+                "status": "DEFERRED",
+                "reason": "OPERATION_LOG_INVALID",
+                "detail": str(exc),
+            }
 
     operation_bounds = {
         day: details
