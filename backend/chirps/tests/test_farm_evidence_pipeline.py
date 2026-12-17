@@ -686,7 +686,7 @@ def test_build_assessment_payload_normalizes_dimensionless_wapor_rsm_fraction():
 
     assert payload["wapor"]["relative_moisture_percent"] == 65.0
     assert payload["wapor"]["spatial_resolution_m"] == 100.0
-    assert payload["wapor"]["normalization"] == "FRACTION_MULTIPLIED_BY_100"
+    assert payload["wapor"]["normalization"] == "WAPOR_RSM_NORMALIZED_FRACTION_MULTIPLIED_BY_100"
     assert "wapor" in mapping["mapped_sources"]
 
 
