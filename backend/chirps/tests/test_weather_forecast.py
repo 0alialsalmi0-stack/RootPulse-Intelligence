@@ -6,6 +6,7 @@ import requests
 from weather_forecast import (
     SQLiteForecastCache,
     WeatherForecastError,
+    _aggregate_hourly_climate_inputs,
     get_forecast,
 )
 
@@ -205,3 +206,34 @@ def test_hourly_climate_aggregation_rejects_duplicate_timestamps(tmp_path):
             session=FakeSession(body),
             now=NOW,
         )
+
+
+def test_hourly_local_day_aggregation_handles_dst_spring_forward():
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo("Europe/Berlin")
+    start = datetime(2026, 3, 29, 0, 0, tzinfo=zone).astimezone(timezone.utc)
+    end = datetime(2026, 3, 30, 0, 0, tzinfo=zone).astimezone(timezone.utc)
+    times = []
+    current = start
+    while current < end:
+        times.append(current.astimezone(zone).isoformat(timespec="minutes"))
+        current += timedelta(hours=1)
+
+    result = _aggregate_hourly_climate_inputs(
+        {
+            "timezone": "Europe/Berlin",
+            "hourly_units": {"relative_humidity_2m": "%", "wind_speed_10m": "m/s"},
+            "hourly": {
+                "time": times,
+                "relative_humidity_2m": [40.0] * len(times),
+                "wind_speed_10m": [3.0] * len(times),
+            },
+        },
+        ["2026-03-29"],
+    )
+
+    assert len(times) == 23
+    assert result["2026-03-29"]["climate_input_status"] == "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE"
+    assert result["2026-03-29"]["climate_hourly_expected_count"] == 23
