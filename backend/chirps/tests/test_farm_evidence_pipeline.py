@@ -631,3 +631,115 @@ def test_pipeline_rejects_climate_adjusted_kc_from_another_farm():
         "CLIMATE_ADJUSTED_KC_FARM_OR_ASSESSMENT_DATE_MISMATCH"
     )
     assert result["operational_recommendation_allowed"] is False
+
+
+def attach_wapor_rsm(collection, *, unit="%", mean=65.0, mapset="L1-RSM-D",
+                     valid_pixels=8, valid_fraction=0.8, coverage=0.95,
+                     quality="SPATIAL_SUPPORT_AVAILABLE",
+                     period_end="2026-12-10"):
+    collection["sources"]["wapor"] = {
+        "provider": "FAO",
+        "dataset": "WaPOR v3",
+        "status": "AVAILABLE",
+        "polygon_summary": {
+            "source_id": "fao_wapor_v3_l1" if mapset.startswith("L1-") else "fao_wapor_v3_l2",
+            "mapset_code": mapset,
+            "raster_code": "WAPOR-3." + mapset + ".2026-12-D1",
+            "period_code": "2026-12-D1",
+            "variable": mapset.split("-")[1],
+            "unit": unit,
+            "statistics": {"mean": mean, "median": mean},
+            "temporal_support": {
+                "start_date": "2026-12-01",
+                "end_date": period_end,
+                "period_code": "2026-12-D1",
+            },
+            "valid_pixel_count": valid_pixels,
+            "valid_pixel_fraction": valid_fraction,
+            "geometry_coverage_fraction": coverage,
+            "quality_status": quality,
+            "not_direct_root_zone_measurement": True,
+            "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        },
+    }
+
+
+def test_build_assessment_payload_maps_supported_wapor_rsm_percentage():
+    collection = sample_collection()
+    attach_wapor_rsm(collection)
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"]["relative_moisture_percent"] == 65.0
+    assert payload["wapor"]["spatial_resolution_m"] == 300.0
+    assert payload["wapor"]["period_end"] == "2026-12-10"
+    assert payload["wapor"]["not_direct_root_zone_measurement"] is True
+    assert "wapor" in mapping["mapped_sources"]
+
+
+def test_build_assessment_payload_normalizes_dimensionless_wapor_rsm_fraction():
+    collection = sample_collection()
+    attach_wapor_rsm(collection, unit="1", mean=0.65, mapset="L2-RSM-D")
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"]["relative_moisture_percent"] == 65.0
+    assert payload["wapor"]["spatial_resolution_m"] == 100.0
+    assert payload["wapor"]["normalization"] == "FRACTION_MULTIPLIED_BY_100"
+    assert "wapor" in mapping["mapped_sources"]
+
+
+def test_build_assessment_payload_does_not_promote_wapor_aeti_to_soil_moisture():
+    collection = sample_collection()
+    attach_wapor_rsm(collection, mapset="L1-AETI-D")
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor" not in mapping["mapped_sources"]
+    assert "wapor:SELECTED_PRODUCT_IS_NOT_SUPPORTED_DEKADAL_RSM" in (
+        mapping["retained_but_not_normalized"]
+    )
+
+
+def test_build_assessment_payload_rejects_wapor_without_temporal_support():
+    collection = sample_collection()
+    attach_wapor_rsm(collection)
+    collection["sources"]["wapor"]["polygon_summary"]["temporal_support"] = None
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor:TEMPORAL_SUPPORT_METADATA_MISSING" in (
+        mapping["retained_but_not_normalized"]
+    )
+
+
+def test_build_assessment_payload_rejects_wapor_with_insufficient_polygon_support():
+    collection = sample_collection()
+    attach_wapor_rsm(collection, valid_pixels=2, valid_fraction=0.4, coverage=0.5)
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor:INSUFFICIENT_VALID_PIXELS" in (
+        mapping["retained_but_not_normalized"]
+    )
+
+
+def test_build_assessment_payload_rejects_ambiguous_wapor_units_and_future_periods():
+    collection = sample_collection()
+    attach_wapor_rsm(collection, unit="unknown-unit")
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor:RSM_UNIT_NOT_RECOGNIZED" in mapping["retained_but_not_normalized"]
+
+    attach_wapor_rsm(collection, period_end="2026-12-18")
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor:PERIOD_END_AFTER_ASSESSMENT_OR_INVALID" in (
+        mapping["retained_but_not_normalized"]
+    )
