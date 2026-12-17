@@ -95,7 +95,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() {
+    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() throws Exception {
         FarmRepository seedRepository = new FarmRepository(context);
         FarmProfile original = FarmProfile.create(
                 "Original farm", null, null, 2.0, "TOMATO",
@@ -209,7 +209,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() {
+    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
@@ -252,7 +252,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void canSkipLocationAndStillCreateOfflineFarm() {
+    public void canSkipLocationAndStillCreateOfflineFarm() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
@@ -331,7 +331,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() {
+    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() throws Exception {
         FarmRepository seedRepository = new FarmRepository(context);
         FarmProfile original = FarmProfile.create(
                 "Legacy crop farm", null, null, 1.0, "LEGACY_UNLISTED_CROP",
