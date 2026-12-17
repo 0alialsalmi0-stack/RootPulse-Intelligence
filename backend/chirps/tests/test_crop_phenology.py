@@ -257,3 +257,15 @@ def test_phenology_exposes_previous_mid_and_current_late_stage_windows():
     assert result["stage_windows_by_code"]["MID_SEASON"]["end_date_range"]["maximum"] == "2026-04-20"
     assert result["stage_windows_by_code"]["LATE_SEASON"]["status"] == "RESOLVED"
     assert result["stage_windows_by_code"]["LATE_SEASON"]["start_date"] == "2026-04-21"
+
+def test_late_season_resolution_exposes_progress_fraction_for_daily_kc_interpolation():
+    result = resolve_crop_phenology(
+        "TOMATO",
+        "2026-10-01",
+        date(2027, 3, 1),
+    )
+
+    assert result["status"] == "STAGE_RESOLVED"
+    assert result["resolved_stage_code"] == "LATE_SEASON"
+    assert result["stage_progress_fraction_range"]["min"] == pytest.approx(1 / 30)
+    assert result["stage_progress_fraction_range"]["max"] == pytest.approx(1 / 30)
