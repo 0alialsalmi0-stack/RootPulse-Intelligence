@@ -321,6 +321,9 @@ def _validate_climate_adjusted_kc_context(
     if (
         not isinstance(adjustment, dict)
         or adjustment.get("reference_edition") != "FAO56_REVISED_2025"
+        or adjustment.get("equation_kc_mid") != "FAO56_REV1_2025_EQ_6_16"
+        or adjustment.get("equation_kc_end") != "FAO56_REV1_2025_EQ_6_19"
+        or adjustment.get("wind_conversion") != "FAO56_REV1_2025_EQ_3_50_LOG_PROFILE_10M_TO_2M"
         or adjustment.get("operational_use_allowed") is not False
     ):
         raise ForecastWaterBalanceError(
@@ -331,6 +334,7 @@ def _validate_climate_adjusted_kc_context(
         evidence = context.get(f"{stage_name}_climate_evidence")
         if (
             not isinstance(evidence, dict)
+            or evidence.get("stage_code") != expected_code
             or evidence.get("source_id") != "open_meteo_era5_seamless_reanalysis"
             or evidence.get("evidence_class") != "MODEL_ESTIMATE"
         ):
