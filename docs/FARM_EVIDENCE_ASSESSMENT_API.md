@@ -156,3 +156,12 @@ daily bounds:
 A missing irrigation log is not proof that irrigation did not occur. The
 simulation records zero *logged* irrigation for that day and explicitly keeps
 this limitation in its output.
+
+
+The normalized operation object uses `operation_id`, `farm_id`, optional
+`plot_id`, `type` (`IRRIGATION`, `OBSERVED_RAINFALL`, or
+`FIELD_OBSERVATION`), timezone-aware `occurred_at`, optional
+`water_depth_mm`, and `quantity_basis` (`MEASURED`, `ESTIMATED`, or
+`NOT_QUANTIFIED`). Plot-specific operations are applied only when the supplied
+water-balance state identifies that plot; otherwise only farm-level operations
+are considered.
