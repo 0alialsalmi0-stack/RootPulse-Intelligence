@@ -36,6 +36,144 @@ def _source_evidence(collection: dict, source_name: str) -> dict | None:
     return evidence if isinstance(evidence, dict) else None
 
 
+def _normalize_wapor_rsm_for_assessment(collection: dict, assessment_day: date) -> tuple[dict | None, str]:
+    """Normalize only explicit WaPOR v3 dekadal RSM polygon summaries.
+
+    The supported mapset grid sizes are pinned to the WaPOR v3 product
+    specification: L1 RSM is 300 m and L2 RSM is 100 m. Other variables,
+    periods, units, point samples, or incomplete polygon support are retained
+    as source evidence but are not promoted into the farm assessment.
+    """
+    sources = collection.get("sources")
+    source = sources.get("wapor") if isinstance(sources, dict) else None
+    if not isinstance(source, dict):
+        return None, "wapor:SOURCE_RESULT_UNAVAILABLE"
+    if source.get("status") != "AVAILABLE":
+        return None, f"wapor:{source.get('reason') or source.get('status') or 'NOT_AVAILABLE'}"
+    summary = source.get("polygon_summary")
+    if not isinstance(summary, dict):
+        return None, "wapor:POLYGON_SUMMARY_MISSING"
+
+    mapset_code = summary.get("mapset_code")
+    resolution_by_mapset = {
+        "L1-RSM-D": 300.0,
+        "L2-RSM-D": 100.0,
+    }
+    if mapset_code not in resolution_by_mapset or summary.get("variable") != "RSM":
+        return None, "wapor:SELECTED_PRODUCT_IS_NOT_SUPPORTED_DEKADAL_RSM"
+
+    temporal = summary.get("temporal_support")
+    if not isinstance(temporal, dict):
+        return None, "wapor:TEMPORAL_SUPPORT_METADATA_MISSING"
+    raw_period_end = temporal.get("end_date")
+    if not isinstance(raw_period_end, str) or len(raw_period_end) < 10:
+        return None, "wapor:PERIOD_END_MISSING"
+    try:
+        period_end = date.fromisoformat(raw_period_end[:10])
+    except ValueError:
+        return None, "wapor:PERIOD_END_INVALID"
+    if period_end.isoformat() != raw_period_end[:10] or period_end > assessment_day:
+        return None, "wapor:PERIOD_END_AFTER_ASSESSMENT_OR_INVALID"
+
+    unit = summary.get("unit")
+    if not isinstance(unit, str):
+        return None, "wapor:UNIT_METADATA_MISSING"
+    normalized_unit = unit.strip().lower()
+    statistics = summary.get("statistics")
+    if not isinstance(statistics, dict):
+        return None, "wapor:STATISTICS_MISSING"
+    raw_value = statistics.get("mean")
+    if isinstance(raw_value, bool):
+        return None, "wapor:RSM_MEAN_INVALID"
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError):
+        return None, "wapor:RSM_MEAN_INVALID"
+    if not math.isfinite(value):
+        return None, "wapor:RSM_MEAN_INVALID"
+
+    if normalized_unit not in {"%", "percent", "percentage", "1", "-", "fraction", "dimensionless"}:
+        return None, "wapor:RSM_UNIT_NOT_RECOGNIZED"
+    scale_factor = summary.get("scale_factor")
+    if isinstance(scale_factor, bool):
+        return None, "wapor:RSM_SCALE_FACTOR_INVALID"
+    try:
+        scale_factor = float(scale_factor)
+    except (TypeError, ValueError):
+        return None, "wapor:RSM_SCALE_FACTOR_MISSING"
+    if not math.isfinite(scale_factor) or scale_factor == 0.0:
+        return None, "wapor:RSM_SCALE_FACTOR_INVALID"
+
+    # WaPOR RSM is a normalized relative root-zone moisture fraction:
+    # 0 = wilting point and 1 = field capacity. The catalogue may label the
+    # layer as percent with scale 0.001, but after raster scaling its physical
+    # domain remains 0..1; convert that fraction to a display percentage.
+    if 0.0 <= value <= 1.0:
+        relative_moisture_percent = value * 100.0
+        normalization = "WAPOR_RSM_NORMALIZED_FRACTION_MULTIPLIED_BY_100"
+    elif (
+        normalized_unit in {"%", "percent", "percentage"}
+        and scale_factor == 1.0
+        and 1.0 < value <= 100.0
+    ):
+        relative_moisture_percent = value
+        normalization = "PUBLISHED_PERCENT_IDENTITY_SCALE"
+    else:
+        return None, "wapor:RSM_VALUE_OUT_OF_PRODUCT_DOMAIN"
+
+    valid_count = summary.get("valid_pixel_count")
+    valid_fraction = summary.get("valid_pixel_fraction")
+    coverage_fraction = summary.get("geometry_coverage_fraction")
+    if (
+        isinstance(valid_count, bool) or not isinstance(valid_count, int)
+        or valid_count < 3
+    ):
+        return None, "wapor:INSUFFICIENT_VALID_PIXELS"
+    try:
+        valid_fraction = float(valid_fraction)
+        coverage_fraction = float(coverage_fraction)
+    except (TypeError, ValueError):
+        return None, "wapor:SPATIAL_SUPPORT_METADATA_MISSING"
+    if (
+        not math.isfinite(valid_fraction)
+        or not 0.5 <= valid_fraction <= 1.0
+        or not math.isfinite(coverage_fraction)
+        or coverage_fraction < 0.9
+        or summary.get("quality_status") != "SPATIAL_SUPPORT_AVAILABLE"
+    ):
+        return None, "wapor:SPATIAL_SUPPORT_INSUFFICIENT"
+
+    if summary.get("not_direct_root_zone_measurement") is not True:
+        return None, "wapor:ROOT_ZONE_SEMANTICS_NOT_DECLARED"
+
+    source_id = summary.get("source_id")
+    expected_source_id = (
+        "fao_wapor_v3_l1" if mapset_code.startswith("L1-")
+        else "fao_wapor_v3_l2"
+    )
+    if source_id != expected_source_id:
+        return None, "wapor:SOURCE_ID_DOES_NOT_MATCH_MAPSET"
+
+    return {
+        "source_id": source_id,
+        "period_end": period_end.isoformat(),
+        "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        "relative_moisture_percent": relative_moisture_percent,
+        "valid_pixel_count": valid_count,
+        "valid_pixel_fraction": valid_fraction,
+        "spatial_resolution_m": resolution_by_mapset[mapset_code],
+        "not_direct_root_zone_measurement": True,
+        "mapset_code": mapset_code,
+        "raster_code": summary.get("raster_code"),
+        "period_code": summary.get("period_code"),
+        "unit_as_published": unit.strip(),
+        "normalization": normalization,
+        "scale_factor": scale_factor,
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "operational_recommendation_allowed": False,
+    }, "wapor:WAPOR_RSM_NORMALIZED"
+
+
 def build_assessment_payload(
     collection: dict,
     operations: list[dict] | None = None,
@@ -168,12 +306,13 @@ def build_assessment_payload(
     else:
         retained_but_not_normalized.append("soilgrids:EVIDENCE_UNAVAILABLE")
 
-    # WaPOR raster means are not automatically mapped to a relative-moisture
-    # percentage. The selected mapset variable, native units and period code
-    # must be explicitly normalized before this source can enter assessment.
-    retained_but_not_normalized.append(
-        "wapor:VARIABLE_UNIT_AND_PERIOD_NORMALIZATION_REQUIRED"
+    wapor, wapor_mapping_status = _normalize_wapor_rsm_for_assessment(
+        collection, assessment_day
     )
+    if wapor is not None:
+        mapped_sources.append("wapor")
+    else:
+        retained_but_not_normalized.append(wapor_mapping_status)
     retained_but_not_normalized.append(
         "calendar:NO_AUTOMATIC_YEMEN_ZONE_CALENDAR_RESOLVER_YET"
     )
@@ -195,7 +334,7 @@ def build_assessment_payload(
         "operations": operations,
         "water_balance": water_balance,
         "sentinel2": sentinel,
-        "wapor": None,
+        "wapor": wapor,
         "calendar": None,
         "soilgrids": soilgrids,
     }

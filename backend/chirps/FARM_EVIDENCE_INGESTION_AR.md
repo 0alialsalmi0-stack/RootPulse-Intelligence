@@ -69,8 +69,20 @@ never fabricates a parcel boundary around a farm coordinate.
 - **FAO WaPOR v3:** always discovers the public mapset catalogue. Polygon
   statistics are produced only when a polygon exists and both
   `ROOTPULSE_WAPOR_MAPSET_CODE` and `ROOTPULSE_WAPOR_RASTER_CODE` explicitly
-  select the mapset and dated raster. The service does not guess which WaPOR
-  variable is agronomically appropriate.
+  select the mapset and dated raster. The assessment mapper promotes only the
+  dekadal RSM products `L1-RSM-D` and `L2-RSM-D`, and only when scale factor,
+  temporal dimension metadata, valid-pixel support, geometry coverage and
+  non-direct-measurement semantics pass validation. WaPOR RSM is a normalized
+  relative root-zone moisture fraction: 0 corresponds to wilting point and 1
+  to field capacity. The catalogue may label it as percent with scale 0.001;
+  after raster scaling the normalized fraction is multiplied by 100 for the
+  assessment's display field. A percent-valued identity-scale representation
+  is accepted only when explicitly declared. Unknown units/scales, AETI/RET/
+  other layers, missing period dates, point samples and inadequate polygon
+  support remain visible in the collection but are not passed to the
+  relative-moisture assessment. The assessment continues to treat WaPOR RSM
+  as a remotely sensed/model-derived relative indicator, never as volumetric
+  root-zone moisture or a standalone irrigation instruction.
 
 Provider failures are isolated: one unavailable provider does not suppress
 results from other providers. Each provider has its own status and provenance.
