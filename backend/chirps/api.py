@@ -194,7 +194,6 @@ class FarmEvidenceAssessmentRequest(BaseModel):
     farm: dict[str, Any]
     assessment_date: date
     weather: dict[str, Any] | None = None
-    weather_forecast: dict[str, Any] | None = None
     water_balance: dict[str, Any] | None = None
     operations: list[dict[str, Any]] = Field(default_factory=list)
     sentinel2: dict[str, Any] | None = None
