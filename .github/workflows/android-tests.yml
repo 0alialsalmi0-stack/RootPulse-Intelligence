@@ -158,7 +158,29 @@ jobs:
             adb wait-for-device
             adb shell getprop sys.boot_completed | grep -q '^1'
             adb shell getprop ro.build.version.sdk
-            bash ./gradlew :android:rootpulse:connectedDebugAndroidTest --no-daemon --stacktrace
+            attempt=1
+            while [ "$attempt" -le 4 ]; do
+              set +e
+              bash ./gradlew :android:rootpulse:connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/rootpulse-instrumented-tests.log 2>&1
+              result=$?
+              set -e
+              cat /tmp/rootpulse-instrumented-tests.log
+              if [ "$result" -eq 0 ]; then
+                exit 0
+              fi
+              if ! grep -Eiq 'HTTP 429|Too Many Requests|Received status code 429|Could not GET.*maven' /tmp/rootpulse-instrumented-tests.log; then
+                echo "Instrumentation tests failed for a reason other than Maven Central throttling; not retrying."
+                exit "$result"
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "Maven Central throttling persisted after four attempts."
+                exit 1
+              fi
+              delay=$((attempt * 20))
+              echo "Maven Central returned HTTP 429; retrying in ${delay}s (attempt ${attempt}/4)."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
 
       - name: Upload Android instrumentation test results
         if: always()
