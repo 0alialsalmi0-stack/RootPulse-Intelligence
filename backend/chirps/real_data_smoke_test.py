@@ -20,6 +20,14 @@ from copernicus_stac import (
 )
 from climateserv_client import ClimateServClient, ClimateServError
 from open_meteo_rainfall import OpenMeteoError, fetch_daily_rainfall
+from soilgrids_wcs import (
+    SOILGRIDS_MAPS,
+    SoilGridsWcsError,
+    _coverage_bbox_projected,
+    _fetch_coverage_bytes,
+    _sample_coverage,
+)
+from wapor_v3_client import WaPORClientError, WaPORV3Client
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -126,6 +134,131 @@ def main():
             "error": str(exc),
         }
         print(f"Open-Meteo comparison unavailable: {exc}", flush=True)
+
+    # Probe one real SoilGrids WCS coverage without issuing 36 requests.
+    # This validates transport and raster decoding while preserving the full
+    # production adapter's quantile/depth coverage workflow separately.
+    soil_point = {
+        "type": "Point",
+        "coordinates": [LONGITUDE, LATITUDE],
+    }
+    try:
+        west, south, east, north = _coverage_bbox_projected(soil_point, "Point")
+        soil_content = _fetch_coverage_bytes(
+            SOILGRIDS_MAPS["wv0033"],
+            "wv0033_0-5cm_Q0.5",
+            west,
+            south,
+            east,
+            north,
+        )
+        soil_sample = _sample_coverage(soil_content, soil_point, "Point")
+        report["sources"]["soilgrids_wcs_probe"] = {
+            "status": "passed",
+            "coverage_id": "wv0033_0-5cm_Q0.5",
+            "sample": soil_sample,
+            "note": (
+                "Single real WCS coverage probe only; this is a static "
+                "model prediction, not field-measured soil moisture."
+            ),
+        }
+        print(
+            "SoilGrids WCS live coverage probe passed: "
+            f"{soil_sample['status']}.",
+            flush=True,
+        )
+    except (SoilGridsWcsError, ValueError) as exc:
+        report["sources"]["soilgrids_wcs_probe"] = {
+            "status": "unavailable",
+            "error": str(exc),
+            "note": "Single WCS probe; full depth/quantile ingestion was not attempted.",
+        }
+        print(f"SoilGrids WCS probe unavailable: {exc}", flush=True)
+
+    # WaPOR metadata discovery is public and requires no token. The global
+    # and national RSM catalogues are inspected separately; no raster is
+    # auto-selected and no pixel values are interpreted here.
+    try:
+        wapor_client = WaPORV3Client(timeout_seconds=8, max_pages=10)
+        wapor_mapsets = wapor_client.list_mapsets()
+        if not wapor_mapsets:
+            raise WaPORClientError("WaPOR returned no valid mapsets.")
+        report["sources"]["wapor_v3_catalogue"] = {
+            "status": "passed",
+            "mapset_count": len(wapor_mapsets),
+            "mapsets": wapor_mapsets,
+            "note": (
+                "Catalogue discovery only. No mapset/raster is auto-selected."
+            ),
+        }
+        print(
+            "WaPOR v3 mapsets: "
+            + "; ".join(
+                f"{item['code']} — {item['caption']}" for item in wapor_mapsets
+            ),
+            flush=True,
+        )
+    except (WaPORClientError, ValueError) as exc:
+        report["sources"]["wapor_v3_catalogue"] = {
+            "status": "unavailable",
+            "error": str(exc),
+        }
+        print(f"WaPOR v3 catalogue unavailable: {exc}", flush=True)
+
+    rsm_catalogues = {}
+    for mapset_code in ("L1-RSM-D", "L2-RSM-D"):
+        try:
+            rsm_rasters = WaPORV3Client(
+                timeout_seconds=5, max_pages=20
+            ).list_rasters(mapset_code)
+            if not rsm_rasters:
+                raise WaPORClientError(
+                    f"WaPOR {mapset_code} returned no raster records."
+                )
+            latest_raster = rsm_rasters[-1]
+            metadata = latest_raster.metadata
+            metadata_summary = {
+                key: metadata.get(key)
+                for key in (
+                    "measureCaption", "measureUnit", "extent", "scale",
+                    "offset", "updated", "dimensions", "srs",
+                    "noDataValue", "width", "height",
+                )
+                if metadata.get(key) is not None
+            }
+            rsm_catalogues[mapset_code] = {
+                "status": "passed",
+                "raster_count": len(rsm_rasters),
+                "first_raster_code": rsm_rasters[0].raster_code,
+                "latest_raster_code": latest_raster.raster_code,
+                "latest_raster_metadata": metadata_summary,
+            }
+            print(
+                f"WaPOR {mapset_code}: {len(rsm_rasters)} rasters; "
+                f"latest {latest_raster.raster_code}; "
+                f"metadata {json.dumps(metadata_summary, ensure_ascii=False, default=str)}.",
+                flush=True,
+            )
+        except (WaPORClientError, ValueError) as exc:
+            rsm_catalogues[mapset_code] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+            print(f"WaPOR {mapset_code} raster catalogue unavailable: {exc}", flush=True)
+
+    report["sources"]["wapor_rsm_raster_catalogues"] = {
+        "status": (
+            "passed" if any(
+                item.get("status") == "passed"
+                for item in rsm_catalogues.values()
+            ) else "unavailable"
+        ),
+        "mapsets": rsm_catalogues,
+        "note": (
+            "Raster catalogue metadata only. No raster pixels were downloaded "
+            "or interpreted as measured root-zone moisture."
+        ),
+    }
 
     # Optional live satellite catalogue checks. A catalogue outage does
     # not invalidate the independent CHIRPS v3 rainfall integration result.
