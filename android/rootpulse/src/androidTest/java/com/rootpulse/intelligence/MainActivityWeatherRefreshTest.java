@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.FarmOperation;
 
 import org.junit.After;
 import org.junit.Before;
@@ -38,6 +39,47 @@ public class MainActivityWeatherRefreshTest {
     @After
     public void clearFarmDatabase() {
         context.deleteDatabase(FarmDatabaseHelper.DATABASE_NAME);
+    }
+
+    @Test
+    public void ignoresStaleFarmDashboardResultsAndDestroyedActivities() {
+        assertTrue(MainActivity.shouldApplyFarmListResult(7L, 7L, false, false));
+        assertFalse(MainActivity.shouldApplyFarmListResult(6L, 7L, false, false));
+        assertFalse(MainActivity.shouldApplyFarmListResult(7L, 7L, true, false));
+        assertFalse(MainActivity.shouldApplyFarmListResult(7L, 7L, false, true));
+    }
+
+    @Test
+    public void dashboardLoadsFarmAndRecentOperationSummary() throws Exception {
+        FarmRepository seed = new FarmRepository(context);
+        FarmProfile farm = FarmProfile.create(
+                "Async dashboard test", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        seed.insert(farm);
+        seed.insertOperation(FarmOperation.create(
+                farm.getFarmId(),
+                FarmOperation.Type.FIELD_OBSERVATION,
+                System.currentTimeMillis(),
+                null,
+                FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "",
+                "اختبار تحميل لوحة المزرعة"
+        ));
+        seed.close();
+
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            AtomicBoolean summaryVisible = new AtomicBoolean(false);
+            long deadline = System.currentTimeMillis() + 7000L;
+            while (!summaryVisible.get() && System.currentTimeMillis() < deadline) {
+                scenario.onActivity(activity -> summaryVisible.set(
+                        findText(activity.getWindow().getDecorView(),
+                                "آخر العمليات المسجلة: 1") != null));
+                if (!summaryVisible.get()) Thread.sleep(50L);
+            }
+            assertTrue("Farm dashboard did not render its recent-operation summary",
+                    summaryVisible.get());
+        }
     }
 
     @Test

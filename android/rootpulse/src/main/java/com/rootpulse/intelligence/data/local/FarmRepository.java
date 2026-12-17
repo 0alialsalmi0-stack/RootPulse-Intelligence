@@ -9,7 +9,9 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * SQLite repository for offline-first farm profile persistence.
@@ -53,6 +55,40 @@ public final class FarmRepository implements AutoCloseable {
         )) {
             while (cursor.moveToNext()) {
                 result.add(fromCursor(cursor));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Returns the recent-operation count per farm, capped at the requested
+     * display limit. A single grouped query replaces one query per dashboard
+     * card while preserving the previous UI's capped count semantics.
+     */
+    public Map<String, Integer> getRecentOperationCounts(int displayLimit) {
+        if (displayLimit <= 0 || displayLimit > 100) {
+            throw new IllegalArgumentException("Operation display limit must be from 1 to 100.");
+        }
+        String cappedCount = "CASE WHEN COUNT(*) > " + displayLimit
+                + " THEN " + displayLimit + " ELSE COUNT(*) END AS recent_count";
+        Map<String, Integer> result = new HashMap<>();
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_OPERATIONS,
+                new String[]{
+                        FarmDatabaseHelper.COL_OPERATION_FARM_ID,
+                        cappedCount
+                },
+                null,
+                null,
+                FarmDatabaseHelper.COL_OPERATION_FARM_ID,
+                null,
+                null
+        )) {
+            int farmIdIndex = cursor.getColumnIndexOrThrow(
+                    FarmDatabaseHelper.COL_OPERATION_FARM_ID);
+            int countIndex = cursor.getColumnIndexOrThrow("recent_count");
+            while (cursor.moveToNext()) {
+                result.put(cursor.getString(farmIdIndex), cursor.getInt(countIndex));
             }
         }
         return result;
