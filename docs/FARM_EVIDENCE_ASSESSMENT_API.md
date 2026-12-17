@@ -145,9 +145,12 @@ daily bounds:
 - Unquantified irrigation expands the net-input bound from zero to the full TAW.
 - Operation timestamps are converted to the farm's IANA timezone and matched
   to farm/plot scope.
-- A same-day operation whose order relative to a same-day state is unknown is
-  deferred. A stale state with intervening operations is also deferred rather
-  than silently ignored.
+- If same-day operation order relative to a same-day state is unknown, the
+  same-day depletion point is discarded and the model starts from a full
+  unknown prior-day depletion interval while applying that day's operation.
+- A state older than the prior local day is not reused. The model starts from
+  a full unknown prior-day interval; older operations are not replayed and are
+  subsumed by that unknown interval, while current-day operations are applied.
 
 A missing irrigation log is not proof that irrigation did not occur. The
 simulation records zero *logged* irrigation for that day and explicitly keeps
