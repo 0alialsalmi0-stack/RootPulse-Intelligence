@@ -1358,6 +1358,7 @@ class RootZoneForecastRequest(BaseModel):
 
     farm_id: str = Field(min_length=1, max_length=128)
     crop_code: str = Field(min_length=1, max_length=64)
+    timezone: str = Field(min_length=1, max_length=64)
     start_date: date
     parameter_ranges: dict[str, Any]
     daily_forcing: list[dict[str, Any]] = Field(min_length=1, max_length=7)
