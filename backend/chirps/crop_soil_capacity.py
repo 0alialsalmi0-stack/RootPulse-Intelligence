@@ -158,6 +158,139 @@ def _integrate_outer_bound(
     }
 
 
+
+def build_stage_specific_soil_capacity_reference(
+    crop_code: str,
+    root_depth_range_m: dict | None,
+    assessed_soilgrids: dict | None,
+) -> dict:
+    """Build a daily TAW interval from a supplied stage-specific root-depth interval.
+
+    The lower TAW endpoint integrates the lower root-depth endpoint with the
+    conservative SoilGrids lower water-retention bound. The upper endpoint
+    integrates the upper root-depth endpoint with the conservative upper
+    water-retention bound. Missing layers and depths beyond the SoilGrids
+    profile defer the TAW result; no extrapolation is performed.
+    """
+    if not isinstance(crop_code, str) or not crop_code.strip():
+        raise CropSoilCapacityError("crop_code is required.")
+    code = crop_code.strip().upper()
+    if not isinstance(root_depth_range_m, dict):
+        return {
+            "status": "STAGE_ROOT_DEPTH_UNAVAILABLE",
+            "crop_code": code,
+            "taw_range_mm": None,
+            "reason": "STAGE_SPECIFIC_ROOT_DEPTH_RANGE_MISSING",
+            "operational_use_allowed": False,
+        }
+
+    root_min = _finite(
+        root_depth_range_m.get("min"), "root_depth_range_m.min", 0.05, 5.0
+    )
+    root_max = _finite(
+        root_depth_range_m.get("max"), "root_depth_range_m.max", 0.05, 5.0
+    )
+    if root_min > root_max:
+        raise CropSoilCapacityError("Stage-specific root-depth range is reversed.")
+    root_sources = root_depth_range_m.get("source_ids")
+    if (
+        not isinstance(root_sources, list)
+        or not root_sources
+        or any(not isinstance(item, str) or not item.strip() for item in root_sources)
+    ):
+        raise CropSoilCapacityError(
+            "root_depth_range_m.source_ids must contain provenance IDs."
+        )
+
+    if not isinstance(assessed_soilgrids, dict):
+        return {
+            "status": "STAGE_TAW_RANGE_UNAVAILABLE",
+            "crop_code": code,
+            "root_depth_range_m": {"min": root_min, "max": root_max},
+            "taw_range_mm": None,
+            "reason": "ASSESSED_SOILGRIDS_PROFILE_MISSING",
+            "operational_use_allowed": False,
+        }
+    if (
+        assessed_soilgrids.get("source_id") != SOILGRIDS_SOURCE_ID
+        or assessed_soilgrids.get("evidence_class") != "MODEL_ESTIMATE"
+    ):
+        raise CropSoilCapacityError(
+            "Only assessed SoilGrids v2 MODEL_ESTIMATE evidence is accepted."
+        )
+
+    source_ids = sorted(set([SOILGRIDS_SOURCE_ID, *root_sources]))
+    if root_max > SOIL_LAYERS_M[-1][2]:
+        return {
+            "status": "DEFERRED_SOIL_PROFILE_TOO_SHALLOW",
+            "crop_code": code,
+            "root_depth_range_m": {
+                "min": root_min,
+                "max": root_max,
+                "source_ids": root_sources,
+            },
+            "soil_profile_depth_m": SOIL_LAYERS_M[-1][2],
+            "taw_range_mm": None,
+            "reason": "STAGE_ROOT_DEPTH_EXCEEDS_SOILGRIDS_PROFILE_NO_EXTRAPOLATION",
+            "source_ids": source_ids,
+            "operational_use_allowed": False,
+        }
+
+    lower = _integrate_outer_bound(
+        assessed_soilgrids, root_min, bound="LOWER"
+    )
+    upper = _integrate_outer_bound(
+        assessed_soilgrids, root_max, bound="UPPER"
+    )
+    if lower["available"] and upper["available"] and lower["value_mm"] <= upper["value_mm"]:
+        status = "STAGE_TAW_RANGE_AVAILABLE"
+        taw_range = {
+            "min": lower["value_mm"],
+            "max": upper["value_mm"],
+            "source_ids": source_ids,
+        }
+        reason = None
+    else:
+        status = "STAGE_TAW_RANGE_UNAVAILABLE"
+        taw_range = None
+        reason = (
+            "SOIL_CAPACITY_OUTER_BOUNDS_INCONSISTENT"
+            if lower["available"] and upper["available"]
+            else "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE"
+        )
+
+    return {
+        "status": status,
+        "crop_code": code,
+        "root_depth_range_m": {
+            "min": root_min,
+            "max": root_max,
+            "source_ids": root_sources,
+            "interpretation": "STAGE_SPECIFIC_REFERENCE_INTERVAL_NOT_FIELD_MEASURED_ROOT_DEPTH",
+        },
+        "soilgrids_source_id": SOILGRIDS_SOURCE_ID,
+        "soil_profile_depth_m": SOIL_LAYERS_M[-1][2],
+        "lower_taw_bound": lower,
+        "upper_taw_bound": upper,
+        "taw_range_mm": taw_range,
+        "range_semantics": (
+            "DETERMINISTIC_OUTER_SENSITIVITY_ENVELOPE_FROM_SOILGRIDS_MARGINAL_Q05_Q95 "
+            "AND_STAGE_ROOT_DEPTH_INTERVAL_NOT_STATISTICAL_CONFIDENCE_INTERVAL"
+        ),
+        "source_ids": source_ids,
+        "growth_stage_applied": True,
+        "current_root_zone_depletion_calculated": False,
+        "operational_use_allowed": False,
+        "reason": reason,
+        "limitations": [
+            "SoilGrids water-retention values are model estimates, not local field measurements.",
+            "The lower and upper endpoints combine marginal SoilGrids quantiles conservatively; they are not statistical confidence bounds.",
+            "No water content, current depletion, effective rainfall, or irrigation state is inferred by this function.",
+            "The result is a stage-specific TAW capacity interval only and must be combined with continuous daily water-balance replay before interpretation.",
+            "No extrapolation is performed below the available 2 m SoilGrids profile.",
+        ],
+    }
+
 def build_crop_soil_capacity_reference(
     crop_code: str,
     assessed_soilgrids: dict | None,
