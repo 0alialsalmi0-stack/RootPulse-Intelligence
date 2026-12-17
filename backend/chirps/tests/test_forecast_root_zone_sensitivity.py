@@ -368,9 +368,12 @@ def test_forecast_uses_adjusted_kcend_only_during_resolved_late_season():
 
     day = result["daily"][0]
     assert day["phenology_status"] == "STAGE_RESOLVED"
-    assert day["kc_adjustment_status"] == "LATE_SEASON_KCEND_CLIMATE_ADJUSTED"
-    assert day["kc_reference_range"] == {"min": 0.85, "max": 1.0}
-    assert day["kc_applied_range"] == {"min": 0.9, "max": 0.95}
+    assert day["kc_adjustment_status"] == "LATE_SEASON_KC_TRAJECTORY_CLIMATE_ADJUSTED"
+    assert day["kc_reference_range"]["min"] == pytest.approx(1.091667, abs=1e-5)
+    assert day["kc_reference_range"]["max"] == pytest.approx(1.141667, abs=1e-5)
+    assert day["kc_applied_range"]["min"] == pytest.approx(1.19, abs=1e-6)
+    assert day["kc_applied_range"]["max"] == pytest.approx(1.24, abs=1e-6)
+    assert day["stage_progress_fraction_range"]["min"] == pytest.approx(1 / 30)
     assert result["climate_adjusted_kc_context_applied"] is True
 
 
