@@ -522,14 +522,14 @@ def _forecast_water_balance_sensitivity(
                 "min": 0.0,
                 "max": operation["observed_rainfall_mm"],
                 "source_ids": operation["rainfall_source_ids"],
-                "quantity_bases": operation["quantity_bases"],
+                "quantity_bases": operation["rainfall_quantity_bases"],
             }
         if operation["irrigation_source_ids"]:
             record["net_irrigation_bound_mm"] = {
                 "min": 0.0,
                 "max": operation["net_irrigation_upper_mm"],
                 "source_ids": operation["irrigation_source_ids"],
-                "quantity_bases": operation["quantity_bases"],
+                "quantity_bases": operation["irrigation_quantity_bases"],
             }
 
     try:
