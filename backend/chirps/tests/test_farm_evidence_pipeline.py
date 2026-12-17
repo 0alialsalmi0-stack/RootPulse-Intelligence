@@ -434,3 +434,60 @@ def test_current_day_continuous_water_state_is_used_when_no_same_day_operation_e
         "min": 20.0,
         "max": 20.0,
     }
+
+
+def test_estimated_rainfall_is_not_promoted_and_estimated_irrigation_widens_to_full_taw():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 30.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [
+        {
+            "operation_id": "estimated-rainfall-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "OBSERVED_RAINFALL",
+            "occurred_at": "2026-12-17T07:00:00+03:00",
+            "water_depth_mm": 5.0,
+            "quantity_basis": "ESTIMATED",
+        },
+        {
+            "operation_id": "estimated-irrigation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "IRRIGATION",
+            "occurred_at": "2026-12-17T08:00:00+03:00",
+            "water_depth_mm": 10.0,
+            "quantity_basis": "ESTIMATED",
+        },
+    ]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    first_day = result["daily"][0]
+    assert first_day["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 0.0,
+    }
+    assert first_day["effective_rainfall_source_ids"] == [
+        "OPEN_METEO_RAW_PRECIPITATION_ZERO_TO_RAW_BOUND"
+    ]
+    assert first_day["estimated_rainfall_operation_source_ids_not_used"] == [
+        "estimated-rainfall-001"
+    ]
+    assert first_day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 100.0,
+    }
+    assert first_day["net_irrigation_quantity_bases"] == ["ESTIMATED"]
+    assert result["estimated_rainfall_operations_not_used_count"] == 1
