@@ -20,6 +20,11 @@ from crop_phenology import (
     resolve_crop_phenology,
 )
 
+from crop_climate_kc_forecast import (
+    CropClimateKcForecastError,
+    build_crop_climate_kc_forecast,
+)
+
 
 EVIDENCE_CLASSES = {
     "MEASURED",
@@ -787,6 +792,20 @@ def assess_farm_evidence(payload: dict) -> dict:
             farm.get("planting_date_iso"),
             assessment_date,
         )
+        climate_adjusted_kc_forecast = build_crop_climate_kc_forecast(
+            crop_code,
+            payload.get("weather_forecast"),
+            farm_latitude=farm_latitude,
+            farm_longitude=farm_longitude,
+            farm_timezone=timezone_name,
+            assessment_date=assessment_date,
+        ) if payload.get("weather_forecast") is not None else {
+            "status": "UNAVAILABLE",
+            "crop_code": crop_code,
+            "daily": [],
+            "reason": "FORECAST_NOT_SUPPLIED",
+            "operational_use_allowed": False,
+        }
         soil_capacity = build_crop_soil_capacity_reference(
             crop_code, soil if soil.get("available") else None
         )
@@ -798,6 +817,11 @@ def assess_farm_evidence(payload: dict) -> dict:
     except CropPhenologyError as exc:
         raise FarmEvidenceAssessmentError(
             f"Unable to resolve crop phenology reference: {exc}"
+        ) from exc
+
+    except CropClimateKcForecastError as exc:
+        raise FarmEvidenceAssessmentError(
+            f"Unable to assess crop climate-adjusted Kc forecast: {exc}"
         ) from exc
 
     available = [
@@ -830,6 +854,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "soilgrids": soil,
             "soil_capacity_reference": soil_capacity,
             "crop_phenology": crop_phenology,
+            "climate_adjusted_kc_forecast": climate_adjusted_kc_forecast,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
@@ -844,6 +869,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "historical_et0_recalculation_used_as_independent_validation": False,
             "crop_phenology_reference_used_as_observed_stage": False,
             "kc_reference_range_used_as_operational_value": False,
+            "climate_adjusted_kc_forecast_used_as_operational_value": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
