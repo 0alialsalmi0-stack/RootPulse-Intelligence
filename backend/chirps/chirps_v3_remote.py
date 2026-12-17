@@ -16,8 +16,8 @@ from processor import ChirpsProcessingError, extract_raster
 
 CHIRPS_V3_BASE = (
     "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/"
-    "daily/final/{product}/cogs/{year}/"
-    "chirps-v3.0.{product}.{date}.cog"
+    "daily/final/{product}/{year}/"
+    "chirps-v3.0.{product}.{date}.tif"
 )
 MAX_DAYS_PER_REQUEST = 31
 
