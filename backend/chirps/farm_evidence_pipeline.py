@@ -204,11 +204,140 @@ def build_assessment_payload(
     }
 
 
+def _operation_bounds_by_local_date(
+    operations: list[dict],
+    farm_id: str,
+    timezone_name: str,
+    target_plot_id: str | None,
+    taw_max_mm: float,
+) -> dict[str, dict]:
+    try:
+        farm_timezone = ZoneInfo(timezone_name)
+    except Exception as exc:
+        raise FarmEvidenceEvaluationError("Farm timezone is invalid for operation replay.") from exc
+
+    grouped: dict[str, dict] = {}
+    for index, operation in enumerate(operations):
+        if not isinstance(operation, dict):
+            raise FarmEvidenceEvaluationError(f"operations[{index}] must be an object.")
+        if operation.get("farm_id") != farm_id:
+            continue
+        operation_plot_id = operation.get("plot_id")
+        if target_plot_id is None:
+            if operation_plot_id is not None:
+                continue
+        elif operation_plot_id not in (None, target_plot_id):
+            continue
+
+        raw_occurred_at = operation.get("occurred_at")
+        try:
+            occurred_at = datetime.fromisoformat(
+                raw_occurred_at.replace("Z", "+00:00")
+            )
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise FarmEvidenceEvaluationError(
+                f"operations[{index}].occurred_at must be an ISO timestamp."
+            ) from exc
+        if occurred_at.tzinfo is None:
+            raise FarmEvidenceEvaluationError(
+                f"operations[{index}].occurred_at must include a timezone."
+            )
+        local_date = occurred_at.astimezone(farm_timezone).date().isoformat()
+        operation_type = operation.get("type")
+        if operation_type not in {"IRRIGATION", "OBSERVED_RAINFALL", "FIELD_OBSERVATION"}:
+            raise FarmEvidenceEvaluationError(
+                f"operations[{index}].type is unsupported."
+            )
+        if operation_type == "FIELD_OBSERVATION":
+            continue
+
+        quantity_basis = operation.get("quantity_basis")
+        operation_id = operation.get("operation_id")
+        if not isinstance(operation_id, str) or not operation_id.strip():
+            raise FarmEvidenceEvaluationError(
+                f"operations[{index}].operation_id is required for provenance."
+            )
+        water_depth = operation.get("water_depth_mm")
+        if operation_type == "OBSERVED_RAINFALL":
+            if quantity_basis not in {"MEASURED", "ESTIMATED"} or water_depth is None:
+                raise FarmEvidenceEvaluationError(
+                    "Observed rainfall operations require a measured or estimated depth."
+                )
+            if isinstance(water_depth, bool):
+                raise FarmEvidenceEvaluationError("Observed rainfall depth must be numeric.")
+            try:
+                depth = float(water_depth)
+            except (TypeError, ValueError) as exc:
+                raise FarmEvidenceEvaluationError(
+                    "Observed rainfall depth must be numeric."
+                ) from exc
+            if not math.isfinite(depth) or not 0 < depth <= 1000:
+                raise FarmEvidenceEvaluationError(
+                    "Observed rainfall depth must be finite and within (0, 1000] mm."
+                )
+        elif water_depth is None:
+            if quantity_basis != "NOT_QUANTIFIED":
+                raise FarmEvidenceEvaluationError(
+                    "Unquantified irrigation must use NOT_QUANTIFIED quantity basis."
+                )
+            depth = None
+        else:
+            if quantity_basis not in {"MEASURED", "ESTIMATED"}:
+                raise FarmEvidenceEvaluationError(
+                    "Quantified irrigation must use MEASURED or ESTIMATED quantity basis."
+                )
+            if isinstance(water_depth, bool):
+                raise FarmEvidenceEvaluationError("Irrigation depth must be numeric.")
+            try:
+                depth = float(water_depth)
+            except (TypeError, ValueError) as exc:
+                raise FarmEvidenceEvaluationError(
+                    "Irrigation depth must be numeric."
+                ) from exc
+            if not math.isfinite(depth) or not 0 < depth <= 10000:
+                raise FarmEvidenceEvaluationError(
+                    "Irrigation depth must be finite and within (0, 10000] mm."
+                )
+
+        entry = grouped.setdefault(local_date, {
+            "observed_rainfall_mm": 0.0,
+            "has_observed_rainfall": False,
+            "irrigation_gross_upper_mm": 0.0,
+            "has_unquantified_irrigation": False,
+            "rainfall_source_ids": [],
+            "irrigation_source_ids": [],
+            "quantity_bases": [],
+        })
+        if operation_type == "OBSERVED_RAINFALL":
+            entry["observed_rainfall_mm"] += depth
+            entry["has_observed_rainfall"] = True
+            entry["rainfall_source_ids"].append(operation_id.strip())
+        else:
+            if depth is None:
+                entry["has_unquantified_irrigation"] = True
+            else:
+                entry["irrigation_gross_upper_mm"] += depth
+            entry["irrigation_source_ids"].append(operation_id.strip())
+        entry["quantity_bases"].append(quantity_basis)
+
+    for entry in grouped.values():
+        if entry["observed_rainfall_mm"] > 1000:
+            raise FarmEvidenceEvaluationError(
+                "Combined observed rainfall for one day exceeds 1000 mm."
+            )
+        entry["net_irrigation_upper_mm"] = (
+            taw_max_mm if entry["has_unquantified_irrigation"]
+            else min(taw_max_mm, entry["irrigation_gross_upper_mm"])
+        )
+    return grouped
+
+
 def _forecast_water_balance_sensitivity(
     collection: dict,
     assessment: dict,
     farm: dict,
     water_balance_input: dict | None,
+    operations: list[dict] | None = None,
 ) -> dict:
     evidence = assessment.get("evidence")
     if not isinstance(evidence, dict):
@@ -233,53 +362,96 @@ def _forecast_water_balance_sensitivity(
     except (TypeError, ValueError):
         return {"status": "DEFERRED", "reason": "ASSESSMENT_DATE_INVALID"}
 
+    farm_context = collection.get("farm_context") or {}
+    timezone_name = farm_context.get("timezone")
+    farm_id = collection.get("farm_id")
+    crop_code = collection.get("crop_code")
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        return {"status": "DEFERRED", "reason": "FARM_TIMEZONE_UNRESOLVED"}
+
     records = weather_evidence.get("records")
     if not isinstance(records, list):
         return {"status": "DEFERRED", "reason": "FORECAST_DAILY_RECORDS_UNAVAILABLE"}
-    future_records = []
-    for record in records:
-        if not isinstance(record, dict) or not isinstance(record.get("date"), str):
-            continue
-        try:
-            record_day = date.fromisoformat(record["date"])
-        except ValueError:
-            continue
-        if record_day > assessment_day:
-            future_records.append(record)
-    if not future_records:
-        return {"status": "DEFERRED", "reason": "FUTURE_FORECAST_DAYS_UNAVAILABLE"}
 
-    soil_capacity = evidence.get("soil_capacity_reference")
-    envelope = (
-        soil_capacity.get("outer_sensitivity_envelope")
-        if isinstance(soil_capacity, dict) else None
+    state_date = assessment_day
+    taw_range = None
+    initial_range = None
+    replay_from_previous_day = False
+    target_plot_id = (
+        water_balance_input.get("plot_id")
+        if isinstance(water_balance_input, dict) else None
     )
-    water_balance_evidence = evidence.get("root_zone_water_balance")
     source_ids = (
         water_balance_input.get("source_ids")
         if isinstance(water_balance_input, dict) else None
     )
+
     if (
-        isinstance(water_balance_evidence, dict)
-        and water_balance_evidence.get("available") is True
+        isinstance(water_balance_input, dict)
+        and water_balance_input.get("continuity_status") == "CONTINUOUS"
         and isinstance(source_ids, list)
         and source_ids
     ):
-        taw_value = water_balance_evidence.get("total_available_water_mm")
-        depletion_value = water_balance_evidence.get("depletion_mm")
-        state_date = water_balance_evidence.get("state_date")
-        taw_range = {
-            "min": taw_value,
-            "max": taw_value,
-            "source_ids": source_ids,
-        }
-        initial_range = {
-            "state_date": state_date,
-            "min": depletion_value,
-            "max": depletion_value,
-            "source_ids": source_ids,
-        }
-    elif isinstance(envelope, dict):
+        try:
+            candidate_state_date = date.fromisoformat(
+                water_balance_input.get("state_date")
+            )
+            depletion_value = float(water_balance_input.get("depletion_mm"))
+            taw_value = float(water_balance_input.get("total_available_water_mm"))
+        except (TypeError, ValueError):
+            candidate_state_date = None
+            depletion_value = taw_value = None
+
+        if (
+            candidate_state_date is not None
+            and candidate_state_date.isoformat() == water_balance_input.get("state_date")
+            and candidate_state_date in {
+                assessment_day,
+                assessment_day - timedelta(days=1),
+            }
+            and math.isfinite(depletion_value)
+            and math.isfinite(taw_value)
+            and 0 <= depletion_value <= taw_value
+            and taw_value > 0
+        ):
+            operation_bounds = _operation_bounds_by_local_date(
+                operations or [], farm_id, timezone_name,
+                target_plot_id, taw_value,
+            )
+            if candidate_state_date == assessment_day:
+                if assessment_day.isoformat() in operation_bounds:
+                    return {
+                        "status": "DEFERRED",
+                        "reason": "SAME_DAY_OPERATION_ORDER_RELATIVE_TO_WATER_STATE_UNKNOWN",
+                    }
+            else:
+                replay_from_previous_day = True
+
+            state_date = candidate_state_date
+            taw_range = {
+                "min": taw_value,
+                "max": taw_value,
+                "source_ids": source_ids,
+            }
+            initial_range = {
+                "state_date": state_date.isoformat(),
+                "min": depletion_value,
+                "max": depletion_value,
+                "source_ids": source_ids,
+            }
+        else:
+            operation_bounds = {}
+    else:
+        operation_bounds = {}
+
+    if taw_range is None:
+        soil_capacity = evidence.get("soil_capacity_reference")
+        envelope = (
+            soil_capacity.get("outer_sensitivity_envelope")
+            if isinstance(soil_capacity, dict) else None
+        )
+        if not isinstance(envelope, dict):
+            return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_REFERENCE_UNAVAILABLE"}
         lower_taw = envelope.get("lower_taw_mm")
         upper_taw = envelope.get("upper_taw_mm")
         if lower_taw is None or upper_taw is None:
@@ -298,21 +470,68 @@ def _forecast_water_balance_sensitivity(
             "source_ids": taw_source_ids,
         }
         initial_range = None
-    else:
-        return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_REFERENCE_UNAVAILABLE"}
+        state_date = assessment_day
+        operation_bounds = {}
 
-    farm_context = collection.get("farm_context") or {}
-    crop_code = collection.get("crop_code")
+    future_records = []
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("date"), str):
+            continue
+        try:
+            record_day = date.fromisoformat(record["date"])
+        except ValueError:
+            continue
+        if record_day > state_date:
+            future_records.append(dict(record))
+    if not future_records:
+        return {"status": "DEFERRED", "reason": "FUTURE_FORECAST_DAYS_UNAVAILABLE"}
+
+    future_dates = {record["date"] for record in future_records}
+    required_operation_dates = {
+        day for day in operation_bounds
+        if state_date < date.fromisoformat(day) <= assessment_day
+    }
+    if not required_operation_dates.issubset(future_dates):
+        return {
+            "status": "DEFERRED",
+            "reason": "OPERATION_DATE_OUTSIDE_AVAILABLE_FORECAST_WINDOW",
+        }
+
+    for record in future_records:
+        operation = operation_bounds.get(record["date"])
+        if not operation:
+            continue
+        if operation["has_observed_rainfall"]:
+            record["precipitation_sum"] = None
+            record["effective_rainfall_bound_mm"] = {
+                "min": 0.0,
+                "max": operation["observed_rainfall_mm"],
+                "source_ids": operation["rainfall_source_ids"],
+            }
+        if operation["irrigation_source_ids"]:
+            record["net_irrigation_bound_mm"] = {
+                "min": 0.0,
+                "max": operation["net_irrigation_upper_mm"],
+                "source_ids": operation["irrigation_source_ids"],
+            }
+
     try:
-        return simulate_forecast_root_zone_sensitivity(
+        result = simulate_forecast_root_zone_sensitivity(
             crop_code=crop_code,
             planting_date_iso=farm_context.get("planting_date_iso"),
-            assessment_date=assessment_day,
+            assessment_date=state_date,
             forecast_records=future_records,
             taw_range_mm=taw_range,
             initial_depletion_range_mm=initial_range,
             forecast_source_id="open_meteo_forecast",
         )
+        result["replayed_from_previous_day_state"] = replay_from_previous_day
+        result["operation_log_used_count"] = sum(
+            len(item["rainfall_source_ids"]) + len(item["irrigation_source_ids"])
+            for item in operation_bounds.values()
+        )
+        result["unlogged_irrigation_cannot_be_inferred"] = True
+        return result
     except ForecastWaterBalanceError as exc:
         return {
             "status": "DEFERRED",
@@ -362,6 +581,7 @@ def evaluate_farm_evidence(
         assessment,
         farm,
         water_balance,
+        operations,
     )
     return {
         "collection": collection,
