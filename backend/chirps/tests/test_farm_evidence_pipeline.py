@@ -199,3 +199,130 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
     assert result["forecast_water_balance"]["operational_recommendation_allowed"] is False
     assert result["operational_recommendation_allowed"] is False
     assert captured["payload"]["farm"]["planting_date_iso"] == "2026-10-01"
+
+
+def test_previous_day_state_replays_logged_irrigation_and_observed_rainfall():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [
+        {
+            "operation_id": "irrigation-operation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "IRRIGATION",
+            "occurred_at": "2026-12-17T08:00:00+03:00",
+            "water_depth_mm": 20.0,
+            "quantity_basis": "MEASURED",
+        },
+        {
+            "operation_id": "rainfall-observation-001",
+            "farm_id": "farm-01",
+            "plot_id": None,
+            "type": "OBSERVED_RAINFALL",
+            "occurred_at": "2026-12-17T10:00:00+03:00",
+            "water_depth_mm": 5.0,
+            "quantity_basis": "MEASURED",
+        },
+    ]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY"
+    assert result["replayed_from_previous_day_state"] is True
+    assert result["operation_log_used_count"] == 2
+    first_day = result["daily"][0]
+    assert first_day["date"] == "2026-12-17"
+    assert first_day["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 5.0,
+    }
+    assert first_day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
+    assert first_day["effective_rainfall_source_ids"] == [
+        "rainfall-observation-001"
+    ]
+    assert first_day["net_irrigation_source_ids"] == [
+        "irrigation-operation-001"
+    ]
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_unquantified_irrigation_creates_wide_net_input_bound():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-16",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-16"],
+    }
+    operations = [{
+        "operation_id": "irrigation-operation-unquantified",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": None,
+        "quantity_basis": "NOT_QUANTIFIED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 100.0,
+    }
+    assert result["daily"][0]["status"] == "UNCERTAIN_OR_INCOMPLETE_RANGE"
+
+
+def test_same_day_operation_after_same_day_state_is_not_silently_replayed():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-17",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 48.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-17"],
+    }
+    operations = [{
+        "operation_id": "irrigation-operation-same-day",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": 20.0,
+        "quantity_basis": "MEASURED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "DEFERRED"
+    assert result["reason"] == (
+        "SAME_DAY_OPERATION_ORDER_RELATIVE_TO_WATER_STATE_UNKNOWN"
+    )
