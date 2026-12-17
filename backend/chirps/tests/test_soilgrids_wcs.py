@@ -370,6 +370,36 @@ def test_raster_metadata_quality_conflict_is_preserved_at_depth_level(monkeypatc
     assert result["expected_coverage_count"] == 36
 
 
+def test_all_soilgrids_metadata_conflicts_are_returned_as_quality_conflicted(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *bounds: coverage_id.encode("ascii"),
+    )
+    monkeypatch.setattr(
+        soil,
+        "_sample_coverage",
+        lambda content, geometry, geometry_type: {
+            "status": "QUALITY_CONFLICTED",
+            "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+            "value_m3_m3": None,
+        },
+    )
+
+    result = soil.fetch_soilgrids_water_retention(POINT)
+
+    assert result["successful_coverage_count"] == 0
+    assert result["quality_conflict_coverage_count"] == 36
+    assert result["expected_coverage_count"] == 36
+    assert all(
+        result["properties"][property_code]["depth_intervals"][depth]["status"]
+        == "QUALITY_CONFLICTED"
+        for property_code in ("wv0033", "wv1500")
+        for depth in soil.DEPTH_INTERVALS
+    )
+
+
 def test_wcs_collection_stops_after_three_consecutive_provider_failures(monkeypatch):
     monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
     calls = []
