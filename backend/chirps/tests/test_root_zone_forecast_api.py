@@ -20,6 +20,7 @@ def request_payload():
     return {
         "farm_id": "farm-forecast-01",
         "crop_code": "TOMATO",
+        "timezone": "Asia/Aden",
         "start_date": "2026-12-17",
         "parameter_ranges": {
             "field_capacity": range_item(0.30, source="soilgrids_fc"),
