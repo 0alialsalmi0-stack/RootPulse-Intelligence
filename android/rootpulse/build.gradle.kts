@@ -1,3 +1,7 @@
+plugins {
+    id("com.android.application")
+}
+
 val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
 val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("NON_COMMERCIAL").get().trim().uppercase()
