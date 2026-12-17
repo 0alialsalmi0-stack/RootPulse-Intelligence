@@ -144,6 +144,28 @@ def _sample_coverage(
                 if dataset.count != 1 or dataset.crs is None:
                     raise SoilGridsWcsError("SoilGrids coverage has invalid raster metadata.")
                 resolution_units = "degrees" if dataset.crs.is_geographic else "map_units"
+                band_scale = float(dataset.scales[0]) if dataset.scales else 1.0
+                band_offset = float(dataset.offsets[0]) if dataset.offsets else 0.0
+                if not math.isfinite(band_scale) or band_scale <= 0:
+                    raise SoilGridsWcsError("SoilGrids raster band scale must be finite and positive.")
+                if not math.isfinite(band_offset):
+                    raise SoilGridsWcsError("SoilGrids raster band offset must be finite.")
+                band_units = dataset.units[0] if dataset.units else None
+                raster_diagnostics = {
+                    "raster_dtype": dataset.dtypes[0],
+                    "raster_band_scale": band_scale,
+                    "raster_band_offset": band_offset,
+                    "raster_band_unit": band_units,
+                    "raster_band_description": dataset.descriptions[0] if dataset.descriptions else None,
+                    "raster_band_tags": dataset.tags(1),
+                    "raster_dataset_tags": dataset.tags(),
+                    "raw_value_min": None,
+                    "raw_value_max": None,
+                    "raw_value_mean": None,
+                    "mapped_value_min": None,
+                    "mapped_value_max": None,
+                    "mapped_value_mean": None,
+                }
                 projected = transform_geom(
                     "EPSG:4326",
                     dataset.crs,
@@ -196,8 +218,42 @@ def _sample_coverage(
                                 values = [raw]
                                 method = "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS"
 
+                if values:
+                    raster_diagnostics.update({
+                        "raw_value_min": min(values),
+                        "raw_value_max": max(values),
+                        "raw_value_mean": sum(values) / len(values),
+                    })
+                if band_scale != 1.0 or band_offset != 0.0:
+                    return {
+                        **raster_diagnostics,
+                        "status": "QUALITY_CONFLICTED",
+                        "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+                        "pixel_count": pixel_count,
+                        "valid_pixel_count": len(values),
+                        "value_m3_m3": None,
+                        "spatial_min_m3_m3": None,
+                        "spatial_max_m3_m3": None,
+                        "sampling_method": method,
+                        "raster_crs": dataset.crs.to_string(),
+                        "raster_resolution": [
+                            abs(float(dataset.transform.a)),
+                            abs(float(dataset.transform.e)),
+                        ],
+                        "raster_resolution_units": resolution_units,
+                        "raster_nodata": dataset.nodata,
+                    }
+                mapped_values = values
+                if values:
+                    raster_diagnostics.update({
+                        "mapped_value_min": min(mapped_values),
+                        "mapped_value_max": max(mapped_values),
+                        "mapped_value_mean": sum(mapped_values) / len(mapped_values),
+                    })
+
                 if not values:
                     return {
+                        **raster_diagnostics,
                         "status": "NO_VALID_PIXELS",
                         "pixel_count": pixel_count,
                         "valid_pixel_count": 0,
@@ -214,11 +270,14 @@ def _sample_coverage(
                         "raster_nodata": dataset.nodata,
                     }
 
-                converted = [value / RAW_TO_VOLUMETRIC_FRACTION for value in values]
+                converted = [
+                    value / RAW_TO_VOLUMETRIC_FRACTION for value in mapped_values
+                ]
                 if any(not math.isfinite(value) or not 0 <= value <= 1 for value in converted):
                     raise SoilGridsWcsError("SoilGrids water content is outside 0..1 m3/m3.")
 
                 return {
+                    **raster_diagnostics,
                     "status": "AVAILABLE",
                     "pixel_count": pixel_count,
                     "valid_pixel_count": len(converted),
@@ -312,7 +371,15 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
                 quantile_results[key].get("value_m3_m3")
                 for key in PREDICTION_QUANTILES
             ]
-            if all(value is not None for value in available):
+            has_quality_conflict = any(
+                quantile_results[key].get("status") == "QUALITY_CONFLICTED"
+                for key in PREDICTION_QUANTILES
+            )
+            if has_quality_conflict:
+                # Preserve metadata conflicts explicitly and prevent this
+                # depth from entering the soil-capacity calculation.
+                depth_status = "QUALITY_CONFLICTED"
+            elif all(value is not None for value in available):
                 ordered = available[0] <= available[1] <= available[2]
                 depth_status = "AVAILABLE" if ordered else "INVALID_QUANTILE_ORDER"
             elif any(value is not None for value in available):
@@ -361,7 +428,14 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         for quantile_result in depth_result["quantiles"].values()
         if quantile_result.get("status") == "AVAILABLE"
     )
-    if successful_layers == 0:
+    quality_conflict_coverages = sum(
+        1
+        for property_result in result.values()
+        for depth_result in property_result["depth_intervals"].values()
+        for quantile_result in depth_result["quantiles"].values()
+        if quantile_result.get("status") == "QUALITY_CONFLICTED"
+    )
+    if successful_layers == 0 and quality_conflict_coverages == 0:
         raise SoilGridsWcsError("No SoilGrids water-retention coverages were available.")
 
     return {
@@ -379,6 +453,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         "properties": result,
         "hydraulic_consistency_by_depth": hydraulic_consistency,
         "successful_coverage_count": successful_layers,
+        "quality_conflict_coverage_count": quality_conflict_coverages,
         "expected_coverage_count": (
             len(properties) * len(DEPTH_INTERVALS) * len(PREDICTION_QUANTILES)
         ),

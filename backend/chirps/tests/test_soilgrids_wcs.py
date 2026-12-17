@@ -31,7 +31,7 @@ class FakeResponse:
         return None
 
 
-def geotiff_bytes(array, transform=None, nodata=-32768):
+def geotiff_bytes(array, transform=None, nodata=-32768, scale=1.0, offset=0.0):
     values = np.asarray(array, dtype=np.int16)
     with MemoryFile() as memory:
         with memory.open(
@@ -45,6 +45,8 @@ def geotiff_bytes(array, transform=None, nodata=-32768):
             nodata=nodata,
         ) as dataset:
             dataset.write(values, 1)
+            dataset.scales = (scale,)
+            dataset.offsets = (offset,)
         return memory.read()
 
 
@@ -79,6 +81,51 @@ def test_point_sample_converts_soilgrids_mapped_units_to_m3_m3(monkeypatch):
     assert result["valid_pixel_count"] == 1
     assert result["sampling_method"] == "CONTAINING_PIXEL"
     assert result["raster_resolution"] == [250.0, 250.0]
+
+
+def test_point_sample_applies_geotiff_band_scale_and_offset(monkeypatch):
+    monkeypatch.setattr(
+        soil,
+        "transform_geom",
+        lambda src, dst, geometry, precision=3: {
+            "type": "Point",
+            "coordinates": [125.0, 375.0],
+        },
+    )
+    result = soil._sample_coverage(
+        geotiff_bytes([[150]], scale=2.0, offset=10.0),
+        POINT,
+        "Point",
+    )
+
+    assert result["status"] == "QUALITY_CONFLICTED"
+    assert result["reason"] == "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED"
+    assert result["raw_value_mean"] == pytest.approx(150.0)
+    assert result["raster_band_scale"] == pytest.approx(2.0)
+    assert result["raster_band_offset"] == pytest.approx(10.0)
+    assert result["value_m3_m3"] is None
+
+
+def test_zero_soilgrids_value_is_preserved_and_exposed_as_raw_diagnostic(monkeypatch):
+    monkeypatch.setattr(
+        soil,
+        "transform_geom",
+        lambda src, dst, geometry, precision=3: {
+            "type": "Point",
+            "coordinates": [125.0, 375.0],
+        },
+    )
+    result = soil._sample_coverage(
+        geotiff_bytes([[0]]),
+        POINT,
+        "Point",
+    )
+
+    assert result["status"] == "AVAILABLE"
+    assert result["raw_value_min"] == 0.0
+    assert result["raw_value_max"] == 0.0
+    assert result["mapped_value_mean"] == 0.0
+    assert result["value_m3_m3"] == 0.0
 
 
 def test_polygon_summary_uses_pixel_centers_and_preserves_spatial_range(monkeypatch):
@@ -291,6 +338,67 @@ def test_soilgrids_reports_hydraulic_consistency_without_calculating_taw(monkeyp
     )
     assert "total_available_water_mm" not in result
     assert result["operational_recommendation_allowed"] is False
+
+def test_raster_metadata_quality_conflict_is_preserved_at_depth_level(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *bounds: coverage_id.encode("ascii"),
+    )
+
+    def fake_sample(content, geometry, geometry_type):
+        coverage_id = content.decode("ascii")
+        if coverage_id == "wv0033_0-5cm_Q0.05":
+            return {
+                "status": "QUALITY_CONFLICTED",
+                "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+                "value_m3_m3": None,
+            }
+        value = 0.30 if "wv0033" in coverage_id else 0.15
+        return {"status": "AVAILABLE", "value_m3_m3": value}
+
+    monkeypatch.setattr(soil, "_sample_coverage", fake_sample)
+    result = soil.fetch_soilgrids_water_retention(POINT)
+
+    depth = result["properties"]["wv0033"]["depth_intervals"]["0-5cm"]
+    assert depth["status"] == "QUALITY_CONFLICTED"
+    assert depth["quantiles"]["Q0.05"]["status"] == "QUALITY_CONFLICTED"
+    assert depth["quantiles"]["Q0.05"]["value_m3_m3"] is None
+    assert result["quality_conflict_coverage_count"] == 1
+    assert result["successful_coverage_count"] == 35
+    assert result["expected_coverage_count"] == 36
+
+
+def test_all_soilgrids_metadata_conflicts_are_returned_as_quality_conflicted(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *bounds: coverage_id.encode("ascii"),
+    )
+    monkeypatch.setattr(
+        soil,
+        "_sample_coverage",
+        lambda content, geometry, geometry_type: {
+            "status": "QUALITY_CONFLICTED",
+            "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+            "value_m3_m3": None,
+        },
+    )
+
+    result = soil.fetch_soilgrids_water_retention(POINT)
+
+    assert result["successful_coverage_count"] == 0
+    assert result["quality_conflict_coverage_count"] == 36
+    assert result["expected_coverage_count"] == 36
+    assert all(
+        result["properties"][property_code]["depth_intervals"][depth]["status"]
+        == "QUALITY_CONFLICTED"
+        for property_code in ("wv0033", "wv1500")
+        for depth in soil.DEPTH_INTERVALS
+    )
+
 
 def test_wcs_collection_stops_after_three_consecutive_provider_failures(monkeypatch):
     monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))

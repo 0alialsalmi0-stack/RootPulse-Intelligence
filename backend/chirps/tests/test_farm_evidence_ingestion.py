@@ -297,18 +297,27 @@ def test_historical_forecast_is_kept_separate_and_crosschecks_recent_era5_gap():
             "timezone": "Asia/Aden",
             "records": [],
         },
-        historical_weather_fetcher=lambda lat, lon, start, end, now=None: (
-            make_historical_payload(lat, lon, start, end)
-        ),
-        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: (
-            make_historical_forecast_payload(lat, lon, start, end)
-        ),
+        historical_weather_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_payload(lat, lon, start, end),
+            "cache_status": "FRESH_CACHE",
+            "retrieved_at_utc": "2026-12-17T11:55:00+00:00",
+        },
+        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_forecast_payload(lat, lon, start, end),
+            "cache_status": "NETWORK",
+            "retrieved_at_utc": "2026-12-17T11:56:00+00:00",
+        },
         wapor_client_factory=FakeWaPOR,
     )
 
     source = result["sources"]["historical_forecast"]
     assert source["status"] == "AVAILABLE"
     assert source["evidence"]["source_id"] == "open_meteo_ecmwf_ifs_historical_forecast"
+    assert source["evidence"]["cache_status"] == "NETWORK"
+    assert source["evidence"]["retrieved_at_utc"] == "2026-12-17T11:56:00+00:00"
+    era5_evidence = result["sources"]["historical_weather"]["evidence"]
+    assert era5_evidence["cache_status"] == "FRESH_CACHE"
+    assert era5_evidence["retrieved_at_utc"] == "2026-12-17T11:55:00+00:00"
     assert source["model_comparison_to_era5"]["comparison_type"] == (
         "MODEL_TO_MODEL_DISAGREEMENT_NOT_VALIDATION"
     )
@@ -664,6 +673,30 @@ def test_soilgrids_physical_conflict_downgrades_source_status():
     )
 
     assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
+
+def test_soilgrids_raster_metadata_conflict_downgrades_source_status():
+    def conflicted_soilgrids(geometry):
+        evidence = fake_soilgrids_evidence(geometry, successful=35, expected=36)
+        evidence["quality_conflict_coverage_count"] = 1
+        return evidence
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+        },
+        chirps_fetcher=lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        soilgrids_fetcher=conflicted_soilgrids,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["soilgrids"]["status"] == "QUALITY_CONFLICTED"
+    assert result["sources"]["soilgrids"]["evidence"]["quality_conflict_coverage_count"] == 1
+
 
 def test_historical_weather_uses_90_day_window_and_five_day_publication_lag():
     from datetime import datetime, timezone

@@ -619,7 +619,8 @@ def _soilgrids_property_quantiles(
         raise FarmEvidenceAssessmentError(f"{label}.{depth} must be an object.")
     depth_status = _text(depth_data.get("status"), f"{label}.{depth}.status")
     if depth_status not in {
-        "AVAILABLE", "PARTIAL", "UNAVAILABLE", "INVALID_QUANTILE_ORDER"
+        "AVAILABLE", "PARTIAL", "UNAVAILABLE", "INVALID_QUANTILE_ORDER",
+        "QUALITY_CONFLICTED",
     }:
         raise FarmEvidenceAssessmentError(f"{label}.{depth}.status is unsupported.")
     quantiles = depth_data.get("quantiles", {})
@@ -704,6 +705,7 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
     depth_profiles = {}
     usable_depth_count = 0
     conflict_count = 0
+    quality_conflict_depth_count = 0
     for depth in SOILGRIDS_DEPTH_INTERVALS:
         fc_values, fc_status = _soilgrids_property_quantiles(
             wv0033, depth, "soilgrids.wv0033"
@@ -738,6 +740,8 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
             )
         if consistency_status == "PHYSICALLY_INCONSISTENT":
             conflict_count += 1
+        if "QUALITY_CONFLICTED" in {fc_status, wp_status}:
+            quality_conflict_depth_count += 1
 
         usable = (
             fc_status == "AVAILABLE"
@@ -763,12 +767,28 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
         reason = None
     elif usable_depth_count > 0:
         status = "PARTIAL"
-        reason = "SOILGRIDS_PROFILE_INCOMPLETE"
-    else:
-        status = "QUALITY_CONFLICTED" if conflict_count else "UNAVAILABLE"
         reason = (
-            "SOIL_HYDRAULIC_ORDERING_CONFLICT"
-            if conflict_count else "NO_COMPLETE_SOILGRIDS_DEPTH_INTERVALS"
+            "SOILGRIDS_PROFILE_CONTAINS_QUALITY_CONFLICTS"
+            if quality_conflict_depth_count
+            else (
+                "SOILGRIDS_PROFILE_CONTAINS_HYDRAULIC_CONFLICTS"
+                if conflict_count else "SOILGRIDS_PROFILE_INCOMPLETE"
+            )
+        )
+    else:
+        has_quality_conflict = quality_conflict_depth_count > 0
+        status = (
+            "QUALITY_CONFLICTED"
+            if conflict_count or has_quality_conflict
+            else "UNAVAILABLE"
+        )
+        reason = (
+            "SOILGRIDS_RASTER_METADATA_CONFLICT"
+            if has_quality_conflict
+            else (
+                "SOIL_HYDRAULIC_ORDERING_CONFLICT"
+                if conflict_count else "NO_COMPLETE_SOILGRIDS_DEPTH_INTERVALS"
+            )
         )
 
     return {
@@ -784,6 +804,7 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
         "usable_depth_count": usable_depth_count,
         "expected_depth_count": len(SOILGRIDS_DEPTH_INTERVALS),
         "hydraulic_conflict_depth_count": conflict_count,
+        "quality_conflict_depth_count": quality_conflict_depth_count,
         "depth_profiles": depth_profiles,
         "root_zone_taw_calculated": False,
         "root_zone_hydraulic_reference_ready": False,
