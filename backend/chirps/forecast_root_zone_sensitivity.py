@@ -224,6 +224,17 @@ def _forecast_inputs(
                     f"forecast_records[{index}] rainfall quantity bases are invalid."
                 )
 
+        estimated_rainfall_ids = record.get(
+            "estimated_rainfall_operation_source_ids_not_used", []
+        )
+        if not isinstance(estimated_rainfall_ids, list) or any(
+            not isinstance(item, str) or not item.strip()
+            for item in estimated_rainfall_ids
+        ):
+            raise ForecastWaterBalanceError(
+                f"forecast_records[{index}] estimated rainfall operation IDs are invalid."
+            )
+
         irrigation_bound = record.get("net_irrigation_bound_mm")
         if irrigation_bound is None:
             net_irrigation_min = 0.0
@@ -274,6 +285,7 @@ def _forecast_inputs(
             "effective_rainfall_max_mm": effective_rain_max,
             "effective_rainfall_source_ids": effective_rain_sources,
             "effective_rainfall_quantity_bases": effective_rain_quantity_bases,
+            "estimated_rainfall_operation_source_ids_not_used": estimated_rainfall_ids,
             "net_irrigation_min_mm": net_irrigation_min,
             "net_irrigation_max_mm": net_irrigation_max,
             "net_irrigation_source_ids": net_irrigation_sources,
@@ -514,6 +526,9 @@ def simulate_forecast_root_zone_sensitivity(
             "net_irrigation_quantity_bases": records[daily_index][
                 "net_irrigation_quantity_bases"
             ],
+            "estimated_rainfall_operation_source_ids_not_used": records[daily_index][
+                "estimated_rainfall_operation_source_ids_not_used"
+            ],
             "triggered_scenario_count": triggered_count,
             "not_triggered_scenario_count": valid_scenario_count - triggered_count,
             "scenario_count": valid_scenario_count,
@@ -556,7 +571,8 @@ def simulate_forecast_root_zone_sensitivity(
             "Reference Kc is not locally calibrated or adjusted for daily minimum humidity, mean 2 m wind and crop height.",
             "Effective rainfall is bounded from zero to raw forecast precipitation or supplied as a separately sourced bound; raw rainfall is never treated as effective rainfall.",
             "Unlogged irrigation cannot be inferred. A missing operation log is represented as zero recorded irrigation, not proof that no irrigation occurred.",
-            "Logged gross irrigation depth is bounded from zero to the reported amount because field application efficiency and net root-zone retention are not independently measured.",
+            "Logged gross irrigation depth is bounded from zero to the reported amount only for measured quantities; estimated or unquantified irrigation uses the full 0..TAW bound because its amount is not independently measured.",
+            "Estimated rainfall observations are retained but not promoted to measured rainfall bounds; the model forecast rainfall interval remains in use.",
             "The model omits runoff, deep percolation, capillary rise, salinity, layered hydraulic flow and partial wetting.",
             "Agreement across endpoint scenarios is not field validation and never releases an irrigation instruction.",
         ],
