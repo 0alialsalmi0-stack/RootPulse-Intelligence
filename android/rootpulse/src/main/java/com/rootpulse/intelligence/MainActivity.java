@@ -65,7 +65,11 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService networkExecutor =
             Executors.newSingleThreadExecutor();
+    private final ExecutorService databaseExecutor =
+            Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int farmRefreshGeneration = 0;
+    private volatile boolean activityDestroyed = false;
 
     private FarmRepository farmRepository;
     private PlotRepository plotRepository;
@@ -98,15 +102,21 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        activityDestroyed = true;
         networkExecutor.shutdownNow();
-        if (farmRepository != null) {
-            farmRepository.close();
-            farmRepository = null;
-        }
-        if (plotRepository != null) {
-            plotRepository.close();
-            plotRepository = null;
-        }
+        // Queue repository closure behind any in-flight database work. Closing
+        // SQLiteOpenHelper on the UI thread can race a pending background read.
+        databaseExecutor.execute(() -> {
+            if (farmRepository != null) {
+                farmRepository.close();
+                farmRepository = null;
+            }
+            if (plotRepository != null) {
+                plotRepository.close();
+                plotRepository = null;
+            }
+        });
+        databaseExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -223,22 +233,113 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshFarmList() {
-        if (farmRepository == null || farmListContainer == null) {
+        if (farmRepository == null || farmListContainer == null || activityDestroyed) {
             return;
         }
+        final int requestGeneration = ++farmRefreshGeneration;
         farmListContainer.removeAllViews();
-        List<FarmProfile> farms = farmRepository.getAll();
-        emptyState.setVisibility(farms.isEmpty() ? View.VISIBLE : View.GONE);
-        for (FarmProfile farm : farms) {
-            farmListContainer.addView(createFarmCard(farm));
+        emptyState.setVisibility(View.VISIBLE);
+        emptyState.setText("جارٍ تحميل بيانات المزارع...");
+        databaseExecutor.execute(() -> {
+            try {
+                Context appContext = getApplicationContext();
+                List<FarmProfile> farms = farmRepository.getAll();
+                List<FarmCardData> cards = new java.util.ArrayList<>();
+                long nowMillis = System.currentTimeMillis();
+                for (FarmProfile farm : farms) {
+                    List<FarmOperation> recentOperations =
+                            farmRepository.getRecentOperationsForFarm(farm.getFarmId(), 3);
+                    FarmWeatherSnapshotStore.Snapshot cachedWeather =
+                            FarmWeatherSnapshotStore.get(appContext, farm.getFarmId());
+                    if (cachedWeather != null
+                            && !cachedWeather.matchesCoordinates(
+                            farm.getLatitude(), farm.getLongitude())) {
+                        FarmWeatherSnapshotStore.remove(appContext, farm.getFarmId());
+                        cachedWeather = null;
+                    }
+                    CropPhenologyReferenceResolver.Result phenology =
+                            CropPhenologyReferenceResolver.resolveForFarm(
+                                    appContext, farm, cachedWeather, nowMillis);
+                    cards.add(new FarmCardData(
+                            farm,
+                            recentOperations.size(),
+                            cachedWeather,
+                            buildCropPhenologyNarrative(phenology),
+                            cachedWeather == null ? null
+                                    : buildFarmWeatherNarrative(farm, cachedWeather),
+                            resolveCropNameArabic(farm.getCropCode()),
+                            nowMillis
+                    ));
+                }
+                mainHandler.post(() -> {
+                    if (!isFarmRefreshCurrent(
+                            activityDestroyed, requestGeneration, farmRefreshGeneration)
+                            || isFinishing() || isDestroyed()
+                            || farmListContainer == null || emptyState == null) {
+                        return;
+                    }
+                    farmListContainer.removeAllViews();
+                    emptyState.setVisibility(cards.isEmpty() ? View.VISIBLE : View.GONE);
+                    emptyState.setText("لا توجد مزارع مسجلة بعد.");
+                    for (FarmCardData card : cards) {
+                        farmListContainer.addView(createFarmCard(card));
+                    }
+                });
+            } catch (Exception exception) {
+                final String message = "تعذر تحميل المزارع: " + safeMessage(exception);
+                mainHandler.post(() -> {
+                    if (!isFarmRefreshCurrent(
+                            activityDestroyed, requestGeneration, farmRefreshGeneration)
+                            || isFinishing() || isDestroyed() || emptyState == null) {
+                        return;
+                    }
+                    emptyState.setVisibility(View.VISIBLE);
+                    emptyState.setText(message);
+                });
+            }
+        });
+    }
+
+    static boolean isFarmRefreshCurrent(
+            boolean destroyed, int requestGeneration, int currentGeneration
+    ) {
+        return !destroyed && requestGeneration == currentGeneration;
+    }
+
+    private static final class FarmCardData {
+        final FarmProfile farm;
+        final int recentOperationCount;
+        final FarmWeatherSnapshotStore.Snapshot cachedWeather;
+        final String phenologyNarrative;
+        final String weatherNarrative;
+        final String cropName;
+        final long loadedAtMillis;
+
+        FarmCardData(
+                FarmProfile farm,
+                int recentOperationCount,
+                FarmWeatherSnapshotStore.Snapshot cachedWeather,
+                String phenologyNarrative,
+                String weatherNarrative,
+                String cropName,
+                long loadedAtMillis
+        ) {
+            this.farm = farm;
+            this.recentOperationCount = recentOperationCount;
+            this.cachedWeather = cachedWeather;
+            this.phenologyNarrative = phenologyNarrative;
+            this.weatherNarrative = weatherNarrative;
+            this.cropName = cropName;
+            this.loadedAtMillis = loadedAtMillis;
         }
     }
 
-    private View createFarmCard(FarmProfile farm) {
+    private View createFarmCard(FarmCardData data) {
+        FarmProfile farm = data.farm;
         LinearLayout layout = card();
         layout.addView(text(farm.getName(), 20, COLOR_PRIMARY, true));
 
-        String cropName = resolveCropNameArabic(farm.getCropCode());
+        String cropName = data.cropName;
         layout.addView(text(
                 "🌱 " + cropName + (farm.getAreaHectares() > 0
                         ? "  •  " + format(farm.getAreaHectares()) + " هكتار" : ""),
@@ -261,12 +362,10 @@ public final class MainActivity extends Activity {
                 "لا توجد قراءة مباشرة"));
         layout.addView(statusTiles);
 
-        List<FarmOperation> recentOperations =
-                farmRepository.getRecentOperationsForFarm(farm.getFarmId(), 3);
         layout.addView(text(
-                recentOperations.isEmpty()
+                data.recentOperationCount == 0
                         ? "لا توجد عمليات مسجلة بعد."
-                        : "آخر العمليات المسجلة: " + recentOperations.size(),
+                        : "آخر العمليات المسجلة: " + data.recentOperationCount,
                 13, COLOR_MUTED, false));
 
         LinearLayout weatherHeading = new LinearLayout(this);
@@ -281,20 +380,10 @@ public final class MainActivity extends Activity {
         weatherHeading.addView(text("الطقس المحلي للمزرعة", 16, COLOR_PRIMARY, true));
         layout.addView(weatherHeading);
 
-        FarmWeatherSnapshotStore.Snapshot cachedWeather =
-                FarmWeatherSnapshotStore.get(this, farm.getFarmId());
-        if (cachedWeather != null
-                && !cachedWeather.matchesCoordinates(
-                farm.getLatitude(), farm.getLongitude())) {
-            FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
-            cachedWeather = null;
-        }
-        long nowMillis = System.currentTimeMillis();
-        CropPhenologyReferenceResolver.Result phenology =
-                CropPhenologyReferenceResolver.resolveForFarm(
-                        this, farm, cachedWeather, nowMillis);
+        FarmWeatherSnapshotStore.Snapshot cachedWeather = data.cachedWeather;
+        long nowMillis = data.loadedAtMillis;
         TextView phenologyResult = text(
-                buildCropPhenologyNarrative(phenology),
+                data.phenologyNarrative,
                 14, COLOR_TEXT, true);
         layout.addView(phenologyResult);
 
@@ -303,7 +392,7 @@ public final class MainActivity extends Activity {
                         ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
                         : cachedWeather == null
                         ? "لا توجد توقعات محفوظة بعد؛ جارٍ طلب أحدث بيانات الطقس..."
-                        : buildFarmWeatherNarrative(farm, cachedWeather),
+                        : data.weatherNarrative,
                 14, COLOR_TEXT, false);
         weatherResult.setPadding(0, dp(10), 0, dp(4));
         layout.addView(weatherResult);
