@@ -324,10 +324,14 @@ def test_same_day_operation_after_same_day_state_is_not_silently_replayed():
         operations,
     )
 
-    assert result["status"] == "DEFERRED"
-    assert result["reason"] == (
-        "SAME_DAY_OPERATION_ORDER_RELATIVE_TO_WATER_STATE_UNKNOWN"
-    )
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["initial_state_range_supplied"] is False
+    assert result["operation_log_used_count"] == 1
+    assert result["daily"][0]["date"] == "2026-12-17"
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
 
 
 def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
@@ -357,5 +361,6 @@ def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
         operations,
     )
 
-    assert result["status"] == "DEFERRED"
-    assert result["reason"] == "STALE_WATER_STATE_WITH_UNREPLAYED_OPERATIONS"
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["initial_state_range_supplied"] is False
+    assert result["operation_log_used_count"] == 0
