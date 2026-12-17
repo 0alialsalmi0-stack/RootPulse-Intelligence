@@ -259,7 +259,7 @@ def assess_climate_adjusted_crop_coefficients(
             "catalog_version": catalog.get("schema_version"),
             "crop_reference_sources": crop.get("sources", []),
             "reference_parameters": parameters,
-            "mid_season_status": "HEIGHT_REFERENCE_NOT_WITHIN_FAO56_EQ62_DOMAIN",
+            "mid_season_status": "HEIGHT_REFERENCE_NOT_WITHIN_FAO56_REV1_2025_EQ_6_16_DOMAIN",
             "late_season_status": (
                 "WAITING_FOR_COMPLETE_STAGE_CLIMATE"
                 if late is None else "NOT_EVALUATED"
