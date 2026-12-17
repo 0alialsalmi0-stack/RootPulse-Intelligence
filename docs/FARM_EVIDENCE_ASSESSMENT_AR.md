@@ -131,3 +131,5 @@ irrigation instruction can be released.
 و`type` ووقتاً يتضمن المنطقة الزمنية `occurred_at` و`water_depth_mm`
 الاختياري و`quantity_basis`. لا تمرر العمليات الخاصة بحقل معين إلى ميزان
 المزرعة العام؛ تطبق فقط عند تحديد الحقل المطابق في حالة ميزان الماء.
+
+- A separate climate-adjusted Kc forecast applies FAO-56 Eq. 62 to mid/end-season Kc only when complete hourly-derived daily RHmin and mean wind are available and the forecast matches the farm. The result remains non-operational.
