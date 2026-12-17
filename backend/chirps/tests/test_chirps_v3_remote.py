@@ -115,3 +115,26 @@ def test_rnl_metadata_identifies_era5(monkeypatch):
         "rnl",
     )
     assert result["daily_disaggregation_source"] == "ECMWF ERA5 reanalysis"
+
+
+def test_remote_cog_error_preserves_deepest_gdal_cause(monkeypatch):
+    def fail_extract(path, geometry):
+        try:
+            raise OSError("HTTP response did not support byte-range reads")
+        except OSError as root:
+            raise chirps_v3_remote.ChirpsProcessingError(
+                "Raster processing failed: chirps-v3.0.rnl.2025.11.01.cog"
+            ) from root
+
+    monkeypatch.setattr(chirps_v3_remote, "extract_raster", fail_extract)
+
+    with pytest.raises(
+        chirps_v3_remote.ChirpsV3RemoteError,
+        match="OSError: HTTP response did not support byte-range reads",
+    ):
+        chirps_v3_remote.fetch_daily_geometry(
+            {"type": "Point", "coordinates": [49.124, 14.543]},
+            date(2025, 11, 1),
+            date(2025, 11, 1),
+            "rnl",
+        )
