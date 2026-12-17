@@ -414,10 +414,17 @@ def _forecast_water_balance_sensitivity(
             and 0 <= depletion_value <= taw_value
             and taw_value > 0
         ):
-            operation_bounds = _operation_bounds_by_local_date(
-                operations or [], farm_id, timezone_name,
-                target_plot_id, taw_value,
-            )
+            try:
+                operation_bounds = _operation_bounds_by_local_date(
+                    operations or [], farm_id, timezone_name,
+                    target_plot_id, taw_value,
+                )
+            except FarmEvidenceEvaluationError as exc:
+                return {
+                    "status": "DEFERRED",
+                    "reason": "OPERATION_LOG_INVALID",
+                    "detail": str(exc),
+                }
             if candidate_state_date == assessment_day:
                 if assessment_day.isoformat() in operation_bounds:
                     return {
@@ -472,6 +479,12 @@ def _forecast_water_balance_sensitivity(
         initial_range = None
         state_date = assessment_day
         operation_bounds = {}
+
+    operation_bounds = {
+        day: details
+        for day, details in operation_bounds.items()
+        if state_date < date.fromisoformat(day) <= assessment_day
+    }
 
     future_records = []
     for record in records:
