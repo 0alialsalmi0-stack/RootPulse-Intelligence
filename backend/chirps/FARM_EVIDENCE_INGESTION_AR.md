@@ -92,4 +92,4 @@ parcel-specific satellite summaries; the existing farm onboarding flow remains
 unchanged. The API must be deployed and securely connected before Android can
 consume this endpoint in production.
 
-The forecast response also derives daily minimum relative humidity at 2 m and arithmetic mean wind speed at 10 m from hourly values. These fields are produced only for complete local days; partial current days and missing hourly samples remain unavailable. They are inputs for the non-operational FAO-56 Kc climate-adjustment assessment, not direct crop or soil measurements.
+The forecast response also derives an hourly-sampled daily minimum relative humidity at 2 m and arithmetic mean wind speed at 10 m. These fields are produced only for complete local days; partial current days and missing hourly samples remain unavailable. They remain weather evidence only. FAO-56 climate adjustment of Kc requires representative mean wind and minimum humidity over the relevant crop growth stage; a seven-day forecast is not substituted for those stage-period means.
