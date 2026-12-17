@@ -144,6 +144,28 @@ def _sample_coverage(
                 if dataset.count != 1 or dataset.crs is None:
                     raise SoilGridsWcsError("SoilGrids coverage has invalid raster metadata.")
                 resolution_units = "degrees" if dataset.crs.is_geographic else "map_units"
+                band_scale = float(dataset.scales[0]) if dataset.scales else 1.0
+                band_offset = float(dataset.offsets[0]) if dataset.offsets else 0.0
+                if not math.isfinite(band_scale) or band_scale <= 0:
+                    raise SoilGridsWcsError("SoilGrids raster band scale must be finite and positive.")
+                if not math.isfinite(band_offset):
+                    raise SoilGridsWcsError("SoilGrids raster band offset must be finite.")
+                band_units = dataset.units[0] if dataset.units else None
+                raster_diagnostics = {
+                    "raster_dtype": dataset.dtypes[0],
+                    "raster_band_scale": band_scale,
+                    "raster_band_offset": band_offset,
+                    "raster_band_unit": band_units,
+                    "raster_band_description": dataset.descriptions[0] if dataset.descriptions else None,
+                    "raster_band_tags": dataset.tags(1),
+                    "raster_dataset_tags": dataset.tags(),
+                    "raw_value_min": None,
+                    "raw_value_max": None,
+                    "raw_value_mean": None,
+                    "mapped_value_min": None,
+                    "mapped_value_max": None,
+                    "mapped_value_mean": None,
+                }
                 projected = transform_geom(
                     "EPSG:4326",
                     dataset.crs,
@@ -196,8 +218,26 @@ def _sample_coverage(
                                 values = [raw]
                                 method = "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS"
 
+                if values:
+                    mapped_values = [
+                        value * band_scale + band_offset for value in values
+                    ]
+                    if any(not math.isfinite(value) or value < 0 for value in mapped_values):
+                        raise SoilGridsWcsError("SoilGrids scaled water content is invalid.")
+                    raster_diagnostics.update({
+                        "raw_value_min": min(values),
+                        "raw_value_max": max(values),
+                        "raw_value_mean": sum(values) / len(values),
+                        "mapped_value_min": min(mapped_values),
+                        "mapped_value_max": max(mapped_values),
+                        "mapped_value_mean": sum(mapped_values) / len(mapped_values),
+                    })
+                else:
+                    mapped_values = []
+
                 if not values:
                     return {
+                        **raster_diagnostics,
                         "status": "NO_VALID_PIXELS",
                         "pixel_count": pixel_count,
                         "valid_pixel_count": 0,
@@ -214,11 +254,14 @@ def _sample_coverage(
                         "raster_nodata": dataset.nodata,
                     }
 
-                converted = [value / RAW_TO_VOLUMETRIC_FRACTION for value in values]
+                converted = [
+                    value / RAW_TO_VOLUMETRIC_FRACTION for value in mapped_values
+                ]
                 if any(not math.isfinite(value) or not 0 <= value <= 1 for value in converted):
                     raise SoilGridsWcsError("SoilGrids water content is outside 0..1 m3/m3.")
 
                 return {
+                    **raster_diagnostics,
                     "status": "AVAILABLE",
                     "pixel_count": pixel_count,
                     "valid_pixel_count": len(converted),
