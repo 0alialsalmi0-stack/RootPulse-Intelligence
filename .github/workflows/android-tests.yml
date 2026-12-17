@@ -156,7 +156,7 @@ jobs:
           script: |
             adb devices -l
             adb wait-for-device
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
+            adb shell getprop sys.boot_completed | grep -q '^1'
             adb shell getprop ro.build.version.sdk
             bash ./gradlew :android:rootpulse:connectedDebugAndroidTest --no-daemon --stacktrace
 
