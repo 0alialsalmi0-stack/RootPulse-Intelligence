@@ -716,7 +716,11 @@ def collect_farm_evidence(
                     historical_source.get("evidence")
                     if isinstance(historical_source, dict) else None
                 )
-                if isinstance(historical_evidence, dict):
+                if (
+                    isinstance(historical_evidence, dict)
+                    and forecast_timezone == resolved_timezone
+                    and historical_source.get("status") != "QUALITY_CONFLICTED"
+                ):
                     try:
                         forecast_source["model_comparison_to_era5"] = (
                             compare_weather_products(
@@ -729,7 +733,7 @@ def collect_farm_evidence(
                         forecast_source["model_comparison_reason"] = str(exc)
                 else:
                     forecast_source["model_comparison_status"] = (
-                        "ERA5_OVERLAP_UNAVAILABLE"
+                        "ERA5_OVERLAP_UNAVAILABLE_OR_TIMEZONE_CONFLICTED"
                     )
 
                 # Expose which recent dates have independent model estimates,
@@ -742,7 +746,7 @@ def collect_farm_evidence(
                     historical_end = date.fromisoformat(historical_end_text)
                 except (TypeError, ValueError):
                     historical_end = None
-                if historical_end is not None:
+                if historical_end is not None and forecast_timezone == resolved_timezone:
                     recent_gap_dates = [
                         (historical_end + timedelta(days=offset)).isoformat()
                         for offset in range(1, (assessment_date - historical_end).days + 1)
