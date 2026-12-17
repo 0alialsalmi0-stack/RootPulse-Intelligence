@@ -21,12 +21,16 @@ def assessed_soilgrids(
     wp_q50=0.15,
     wp_q95=0.20,
     missing_depths=(),
+    quality_conflict_depths=(),
 ):
     profiles = {}
     for depth in DEPTHS:
-        available = depth not in missing_depths
+        conflicted = depth in quality_conflict_depths
+        available = depth not in missing_depths and not conflicted
         profiles[depth] = {
             "available": available,
+            "wv0033_status": "QUALITY_CONFLICTED" if conflicted else ("AVAILABLE" if available else "UNAVAILABLE"),
+            "wv1500_status": "AVAILABLE" if available else ("QUALITY_CONFLICTED" if conflicted else "UNAVAILABLE"),
             "field_capacity_reference_33kPa_m3_m3": {
                 "Q0.05": fc_q05,
                 "Q0.5": fc_q50,
@@ -181,3 +185,21 @@ def test_lower_bound_also_refuses_root_depth_beyond_available_soil_profile(monke
     assert result["outer_sensitivity_envelope"]["lower_bound"]["reason"] == (
         "ROOT_DEPTH_EXCEEDS_SOILGRIDS_PROFILE"
     )
+
+
+
+def test_quality_conflicted_required_layer_is_identified_not_collapsed_to_missing():
+    result = build_crop_soil_capacity_reference(
+        "MAIZE_GRAIN",
+        assessed_soilgrids(quality_conflict_depths={"30-60cm"}),
+    )
+
+    envelope = result["outer_sensitivity_envelope"]
+    assert result["quality_conflict_layers"] == ["30-60cm"]
+    assert envelope["lower_taw_mm"] is None
+    assert envelope["lower_bound"]["reason"] == (
+        "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_DEPTH_LAYER"
+    )
+    assert envelope["lower_bound"]["quality_conflict_layers"] == ["30-60cm"]
+    assert envelope["upper_bound"]["quality_conflict_layers"] == ["30-60cm"]
+    assert result["operational_use_allowed"] is False
