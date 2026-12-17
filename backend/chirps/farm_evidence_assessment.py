@@ -893,6 +893,9 @@ def assess_farm_evidence(payload: dict) -> dict:
             f"Unable to assess climate-adjusted crop coefficients: {exc}"
         ) from exc
 
+    climate_adjusted_crop_coefficients["farm_id"] = farm_id
+    climate_adjusted_crop_coefficients["assessment_date"] = assessment_date.isoformat()
+
     available = [
         item for item in (weather, historical_weather, balance, sentinel, wapor, calendar, soil)
         if item.get("available")
