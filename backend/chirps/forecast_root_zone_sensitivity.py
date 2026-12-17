@@ -390,7 +390,7 @@ def simulate_forecast_root_zone_sensitivity(
     return {
         "model_version": MODEL_VERSION,
         "status": (
-            "SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN"
+            "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
             if not initial_known
             else "SENSITIVITY_ONLY"
         ),
@@ -402,7 +402,7 @@ def simulate_forecast_root_zone_sensitivity(
         "crop_p_at_etc_5": crop["p_at_etc_5"],
         "soil_water_capacity_source_ids": taw_sources,
         "initial_depletion_source_ids": initial_sources,
-        "initial_state_known": initial_known,
+        "initial_state_range_supplied": initial_known,
         "initial_depletion_range_mm": {
             "min": round(initial_min, 4),
             "max": round(initial_max, 4),
