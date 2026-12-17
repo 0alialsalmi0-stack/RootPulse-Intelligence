@@ -329,3 +329,46 @@ def test_sample_point_rejects_non_point_geometry():
             "L1-RSM-D",
             {"type": "Polygon", "coordinates": []},
         )
+
+
+def test_summarize_preserves_temporal_dimension_metadata(tmp_path, monkeypatch):
+    path = tmp_path / "wapor-temporal.tif"
+    make_geotiff(path, [[10, 20], [30, 40]])
+    client = WaPORV3Client()
+    raster = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.2026-12-D1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {
+            "unit": "%",
+            "dimensions": [{
+                "type": "TIME",
+                "member": {
+                    "startDate": "2026-12-01",
+                    "endDate": "2026-12-10",
+                    "code": "2026-12-D1",
+                    "caption": "1st dekad of December 2026",
+                },
+            }],
+        },
+    )
+    monkeypatch.setattr(client, "select_raster", lambda *_: raster)
+    real_open = rasterio.open
+
+    def local_open(uri, *args, **kwargs):
+        if str(uri).startswith("/vsicurl/"):
+            return real_open(path, *args, **kwargs)
+        return real_open(uri, *args, **kwargs)
+
+    monkeypatch.setattr("wapor_v3_client.rasterio.open", local_open)
+    result = client.summarize_polygon(
+        "L1-RSM-D",
+        mapping(box(49.0, 14.98, 49.02, 15.0)),
+    )
+
+    assert result["temporal_support"] == {
+        "start_date": "2026-12-01",
+        "end_date": "2026-12-10",
+        "period_code": "2026-12-D1",
+        "period_caption": "1st dekad of December 2026",
+    }
