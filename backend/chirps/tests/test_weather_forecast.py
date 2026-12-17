@@ -30,6 +30,10 @@ def payload():
         "wind_speed_10m_max": ("m/s", [4.0, 3.0]),
         "shortwave_radiation_sum": ("MJ/m²", [21.0, 19.0]),
     }
+    hourly_times = (
+        [f"2026-12-10T{hour:02d}:00" for hour in range(15, 24)]
+        + [f"2026-12-11T{hour:02d}:00" for hour in range(24)]
+    )
     return {
         "latitude": 15.3,
         "longitude": 49.1,
@@ -38,6 +42,15 @@ def payload():
         "daily": {
             "time": ["2026-12-10", "2026-12-11"],
             **{key: value[1] for key, value in variables.items()},
+        },
+        "hourly_units": {
+            "relative_humidity_2m": "%",
+            "wind_speed_10m": "m/s",
+        },
+        "hourly": {
+            "time": hourly_times,
+            "relative_humidity_2m": [60.0] * 9 + [45.0 + (hour % 5) for hour in range(24)],
+            "wind_speed_10m": [3.0] * 9 + [2.0 + (hour % 4) * 0.2 for hour in range(24)],
         },
     }
 
@@ -82,6 +95,13 @@ def test_forecast_network_result_preserves_estimated_provenance_and_nulls(tmp_pa
     assert result["records"][1]["precipitation_sum"] is None
     assert "precipitation_sum" in result["missing_variables"]
     assert result["raw_precipitation_is_effective_rainfall"] is False
+    assert result["records"][0]["climate_input_status"] == "INCOMPLETE_HOURLY_COVERAGE"
+    assert result["records"][0]["relative_humidity_2m_min_from_hourly"] is None
+    assert result["records"][1]["climate_input_status"] == "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE"
+    assert result["records"][1]["relative_humidity_2m_min_from_hourly"] == 45.0
+    assert result["records"][1]["wind_speed_10m_mean_from_hourly"] == pytest.approx(
+        sum(2.0 + (hour % 4) * 0.2 for hour in range(24)) / 24
+    )
 
 
 def test_fresh_cache_is_used_without_network(tmp_path):
@@ -145,5 +165,43 @@ def test_rejects_invalid_forecast_request(latitude, longitude, days, tmp_path):
             latitude, longitude, days,
             cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
             session=FakeSession(payload()),
+            now=NOW,
+        )
+
+
+def test_hourly_climate_aggregation_rejects_invalid_units(tmp_path):
+    body = payload()
+    body["hourly_units"]["relative_humidity_2m"] = "fraction"
+    with pytest.raises(WeatherForecastError, match="hourly unit"):
+        get_forecast(
+            15.3, 49.1, 2,
+            cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
+            session=FakeSession(body),
+            now=NOW,
+        )
+
+
+def test_hourly_climate_aggregation_does_not_fill_missing_hourly_values(tmp_path):
+    body = payload()
+    body["hourly"]["relative_humidity_2m"][-1] = None
+    result = get_forecast(
+        15.3, 49.1, 2,
+        cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
+        session=FakeSession(body),
+        now=NOW,
+    )
+    assert result["records"][1]["climate_input_status"] == "INCOMPLETE_HOURLY_COVERAGE"
+    assert result["records"][1]["relative_humidity_2m_min_from_hourly"] is None
+    assert result["records"][1]["wind_speed_10m_mean_from_hourly"] is None
+
+
+def test_hourly_climate_aggregation_rejects_duplicate_timestamps(tmp_path):
+    body = payload()
+    body["hourly"]["time"][1] = body["hourly"]["time"][0]
+    with pytest.raises(WeatherForecastError, match="ordered|duplicate"):
+        get_forecast(
+            15.3, 49.1, 2,
+            cache=SQLiteForecastCache(str(tmp_path / "weather.sqlite")),
+            session=FakeSession(body),
             now=NOW,
         )
