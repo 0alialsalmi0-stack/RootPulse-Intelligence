@@ -74,3 +74,36 @@ be outside the provider's five-day publication delay. The response retains
 daily raw precipitation and reference ET0 separately. Raw precipitation is
 not effective rainfall; reanalysis is not a station observation; no current
 root-zone depletion or irrigation instruction is derived.
+
+
+## Combined collection and assessment endpoint
+
+`POST /v1/agronomy/farm-evidence/evaluate` performs the supported provider
+collection and then assesses only evidence whose semantics match the
+assessment contract. It accepts the existing saved farm context, an
+assessment date, a forecast horizon, and optional already-recorded farm
+operations / normalized water-balance state.
+
+The response contains:
+- `collection`: the unmodified provider-specific payloads and their statuses.
+- `assessment`: the farm-scoped evidence assessment, when crop and timezone
+  context are available.
+- `assessment_mapping`: an explicit list of sources mapped to the assessment
+  and sources retained but not normalized.
+
+Current mapping rules:
+- Open-Meteo forecast ET0 is mapped only when the provider identity, source
+  status, assessment-date record and ET0 value are valid.
+- ERA5-Seamless historical weather retains its original daily payload and
+  provenance.
+- Sentinel-2 maps only its processed parcel scene indicators.
+- SoilGrids maps as a static model estimate.
+- WaPOR is retained in the collection but not yet mapped: mapset variable,
+  native unit and period metadata need an explicit safe conversion.
+- No Yemen crop-calendar zone is inferred by this endpoint yet.
+
+This endpoint does not create a root-zone water balance when no valid state
+and operation history is supplied. It always returns
+`operational_recommendation_allowed=false`; it is not an irrigation-order
+endpoint. The route uses the same protected API authentication as other
+agronomy endpoints.
