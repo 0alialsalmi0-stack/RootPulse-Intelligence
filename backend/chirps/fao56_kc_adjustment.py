@@ -167,7 +167,10 @@ def adjust_fao56_stage_kc_for_climate(
             end_deltas = _correction_envelope(end_height, end_wind2, end_rhmin)
             # Kc_end values at or below 0.45 are not adjusted. If a supplied
             # range straddles the threshold, preserve both branches.
-            end_values = [end[0]] if end[0] <= 0.45 else []
+            end_values = (
+                [end[0], min(end[1], 0.45)]
+                if end[0] <= 0.45 else []
+            )
             adjusted_start = max(end[0], 0.4500000001)
             if end[1] >= adjusted_start:
                 end_values.extend(
@@ -185,9 +188,10 @@ def adjust_fao56_stage_kc_for_climate(
 
     return {
         "status": "ADJUSTED",
-        "equation_kc_mid": "FAO56_EQ_62",
-        "equation_kc_end": "FAO56_EQ_65",
-        "wind_conversion": "FAO56_EQ_47_LOG_PROFILE_10M_TO_2M",
+        "reference_edition": "FAO56_REVISED_2025",
+        "equation_kc_mid": "FAO56_REV1_2025_EQ_6_16",
+        "equation_kc_end": "FAO56_REV1_2025_EQ_6_19",
+        "wind_conversion": "FAO56_REV1_2025_EQ_3_50_LOG_PROFILE_10M_TO_2M",
         "kc_mid_tabulated_range": {
             "min": mid[0], "max": mid[1], "units": "dimensionless"
         },

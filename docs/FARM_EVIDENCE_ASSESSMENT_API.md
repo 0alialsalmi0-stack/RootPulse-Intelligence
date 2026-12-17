@@ -170,3 +170,18 @@ are considered.
 ## Stage climate context
 
 The assessment response includes `evidence.stage_climate_context`. It uses the resolved FAO-56 stage window and validated ERA5-Seamless daily RHmin and mean 10 m wind records. Complete stage means are emitted only when the entire stage window is covered; otherwise the response reports a provisional stage-to-date mean or an explicit coverage gap. This context is not an irrigation instruction.
+
+
+## Climate-adjusted crop coefficient reference
+
+The assessment response includes `evidence.climate_adjusted_crop_coefficients`.
+It uses only complete, provenance-checked ERA5-Seamless mid-season and
+late-season stage means, together with the versioned FAO-56 Revised Edition
+(2025) crop reference catalogue. Kc_mid and Kc_end use separate stage means
+and separate FAO equations. Provisional or incomplete stage climate is never
+used for adjustment. The response retains reference ranges and management
+scenarios; crop height is not represented as a measured field value.
+
+This result remains reference-only and sets
+`operational_use_allowed=false`. It does not authorize ETc, irrigation depth,
+timing or runtime. See `docs/CROP_KC_CLIMATE_ADJUSTMENT_AR.md`.
