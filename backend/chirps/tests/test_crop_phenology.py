@@ -209,7 +209,9 @@ def test_ambiguous_stage_durations_do_not_produce_a_single_stage_window():
     assert result["status"] == "STAGE_AMBIGUOUS"
     assert result["stage_window"]["status"] == "UNRESOLVED"
     assert result["stage_window"]["start_date"] is None
-    assert result["stage_window"]["candidate_windows"] == []
+    assert {item["stage_code"] for item in result["stage_window"]["candidate_windows"]} == {
+        "MID_SEASON", "LATE_SEASON"
+    }
 
 
 def test_crop_without_planting_date_does_not_invent_stage_window():
