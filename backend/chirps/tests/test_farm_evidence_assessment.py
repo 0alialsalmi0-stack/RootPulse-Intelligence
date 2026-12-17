@@ -534,3 +534,10 @@ def test_farm_assessment_builds_provisional_stage_climate_context_from_era5_reco
     assert stage["late_season"]["provisional_stage_to_date_means"]["valid_day_count"] == 5
     assert stage["late_season"]["stage_mean_inputs"] is None
     assert stage["operational_use_allowed"] is False
+    coefficients = result["evidence"]["climate_adjusted_crop_coefficients"]
+    assert coefficients["status"] == "PARTIAL_OR_PROVISIONAL_REFERENCE_ADJUSTMENT"
+    assert coefficients["kc_mid"]["status"] == "COMPLETE_STAGE_MEAN_ADJUSTMENT"
+    assert coefficients["kc_mid"]["adjusted_range"] is not None
+    assert coefficients["kc_end"]["status"] == "PROVISIONAL_STAGE_TO_DATE_ADJUSTMENT"
+    assert coefficients["kc_end"]["adjusted_range"] is not None
+    assert coefficients["operational_use_allowed"] is False
