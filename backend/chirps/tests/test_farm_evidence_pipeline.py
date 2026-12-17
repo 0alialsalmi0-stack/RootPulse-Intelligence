@@ -633,9 +633,9 @@ def test_pipeline_rejects_climate_adjusted_kc_from_another_farm():
     assert result["operational_recommendation_allowed"] is False
 
 
-def attach_wapor_rsm(collection, *, unit="%", mean=65.0, mapset="L1-RSM-D",
-                     valid_pixels=8, valid_fraction=0.8, coverage=0.95,
-                     quality="SPATIAL_SUPPORT_AVAILABLE",
+def attach_wapor_rsm(collection, *, unit="%", mean=0.65, mapset="L1-RSM-D",
+                     scale_factor=0.001, valid_pixels=8, valid_fraction=0.8,
+                     coverage=0.95, quality="SPATIAL_SUPPORT_AVAILABLE",
                      period_end="2026-12-10"):
     collection["sources"]["wapor"] = {
         "provider": "FAO",
@@ -648,6 +648,7 @@ def attach_wapor_rsm(collection, *, unit="%", mean=65.0, mapset="L1-RSM-D",
             "period_code": "2026-12-D1",
             "variable": mapset.split("-")[1],
             "unit": unit,
+            "scale_factor": scale_factor,
             "statistics": {"mean": mean, "median": mean},
             "temporal_support": {
                 "start_date": "2026-12-01",
@@ -741,5 +742,29 @@ def test_build_assessment_payload_rejects_ambiguous_wapor_units_and_future_perio
 
     assert payload["wapor"] is None
     assert "wapor:PERIOD_END_AFTER_ASSESSMENT_OR_INVALID" in (
+        mapping["retained_but_not_normalized"]
+    )
+
+
+def test_build_assessment_payload_accepts_explicit_percent_with_identity_scale():
+    collection = sample_collection()
+    attach_wapor_rsm(collection, unit="%", mean=65.0, scale_factor=1.0)
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"]["relative_moisture_percent"] == 65.0
+    assert payload["wapor"]["normalization"] == "PUBLISHED_PERCENT_IDENTITY_SCALE"
+    assert "wapor" in mapping["mapped_sources"]
+
+
+def test_build_assessment_payload_rejects_wapor_source_id_mismatched_to_mapset():
+    collection = sample_collection()
+    attach_wapor_rsm(collection)
+    collection["sources"]["wapor"]["polygon_summary"]["source_id"] = "fao_wapor_v3_l2"
+
+    payload, mapping = pipeline.build_assessment_payload(collection)
+
+    assert payload["wapor"] is None
+    assert "wapor:SOURCE_ID_DOES_NOT_MATCH_MAPSET" in (
         mapping["retained_but_not_normalized"]
     )
