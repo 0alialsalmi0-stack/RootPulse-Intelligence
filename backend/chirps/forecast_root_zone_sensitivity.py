@@ -466,13 +466,48 @@ def _daily_kc_ranges(
             and resolved_stage == "LATE_SEASON"
             and adjusted_context["late_season"] is not None
         ):
-            applied_minimum = adjusted_context["late_season"]["min"]
-            applied_maximum = adjusted_context["late_season"]["max"]
+            progress_range = phenology.get("stage_progress_fraction_range")
+            if not isinstance(progress_range, dict):
+                raise ForecastWaterBalanceError(
+                    "Resolved late-season crop stage is missing its progress fraction."
+                )
+            progress_min = _finite(
+                progress_range.get("min"),
+                f"late_season_progress[{record['date']}].min",
+                0.0,
+                1.0,
+            )
+            progress_max = _finite(
+                progress_range.get("max"),
+                f"late_season_progress[{record['date']}].max",
+                0.0,
+                1.0,
+            )
+            if progress_min > progress_max:
+                raise ForecastWaterBalanceError(
+                    "Late-season progress fraction range is reversed."
+                )
+            trajectory_values = [
+                mid_kc + fraction * (end_kc - mid_kc)
+                for mid_kc, end_kc, fraction in itertools.product(
+                    (
+                        adjusted_context["mid_season"]["min"],
+                        adjusted_context["mid_season"]["max"],
+                    ),
+                    (
+                        adjusted_context["late_season"]["min"],
+                        adjusted_context["late_season"]["max"],
+                    ),
+                    (progress_min, progress_max),
+                )
+            ]
+            applied_minimum = min(trajectory_values)
+            applied_maximum = max(trajectory_values)
             kc_source_id = "FAO56_REV1_2025_STAGE_CLIMATE_ADJUSTED_REFERENCE"
             kc_adjustment_status = (
-                "LATE_SEASON_KCEND_CLIMATE_ADJUSTED"
+                "LATE_SEASON_KC_TRAJECTORY_CLIMATE_ADJUSTED"
                 if adjusted_context["late_season_status"] == "ADJUSTED"
-                else "LATE_SEASON_KCEND_REFERENCE_UNCHANGED_NO_ADJUSTMENT_REQUIRED"
+                else "LATE_SEASON_KCMID_ADJUSTED_KCEND_UNCHANGED_NO_ADJUSTMENT_REQUIRED"
             )
         resolved.append({
             "date": record["date"],
@@ -481,6 +516,9 @@ def _daily_kc_ranges(
             "kc_reference_min": minimum,
             "kc_reference_max": maximum,
             "resolved_stage_code": resolved_stage,
+            "stage_progress_fraction_range": phenology.get(
+                "stage_progress_fraction_range"
+            ),
             "phenology_status": phenology.get("status"),
             "possible_stages": phenology.get("possible_stages", []),
             "management_scenarios_aggregated": phenology.get(
@@ -648,6 +686,10 @@ def simulate_forecast_root_zone_sensitivity(
             "status": status,
             "phenology_status": kc_ranges[daily_index]["phenology_status"],
             "possible_stages": kc_ranges[daily_index]["possible_stages"],
+            "resolved_stage_code": kc_ranges[daily_index]["resolved_stage_code"],
+            "stage_progress_fraction_range": kc_ranges[daily_index][
+                "stage_progress_fraction_range"
+            ],
             "management_scenarios_aggregated": kc_ranges[daily_index][
                 "management_scenarios_aggregated"
             ],
@@ -721,7 +763,8 @@ def simulate_forecast_root_zone_sensitivity(
         "climate_adjusted_kc_context_applied": any(
             item["kc_adjustment_status"] in {
                 "MID_SEASON_KCMID_CLIMATE_ADJUSTED",
-                "LATE_SEASON_KCEND_CLIMATE_ADJUSTED",
+                "LATE_SEASON_KC_TRAJECTORY_CLIMATE_ADJUSTED",
+                "LATE_SEASON_KCMID_ADJUSTED_KCEND_UNCHANGED_NO_ADJUSTMENT_REQUIRED",
             }
             for item in kc_ranges
         ),
