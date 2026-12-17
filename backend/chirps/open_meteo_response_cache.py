@@ -31,7 +31,10 @@ def get_fresh_response(cache, key: str, now: datetime, ttl_seconds: int):
     """Return (payload, original retrieval timestamp) for a fresh cache entry."""
     if cache is None:
         return None
-    entry = cache.get(key)
+    try:
+        entry = cache.get(key)
+    except Exception:
+        return None
     if not isinstance(entry, dict):
         return None
     payload = entry.get("payload")
