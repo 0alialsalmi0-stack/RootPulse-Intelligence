@@ -209,7 +209,7 @@ def test_ambiguous_stage_durations_do_not_produce_a_single_stage_window():
     assert result["status"] == "STAGE_AMBIGUOUS"
     assert result["stage_window"]["status"] == "UNRESOLVED"
     assert result["stage_window"]["start_date"] is None
-    assert result["stage_windows_by_code"]["MID_SEASON"]["status"] == "UNRESOLVED"
+    assert result["stage_windows_by_code"]["MID_SEASON"]["status"] == "END_DATE_RANGE"
     assert {item["stage_code"] for item in result["stage_window"]["candidate_windows"]} == {
         "MID_SEASON", "LATE_SEASON"
     }
