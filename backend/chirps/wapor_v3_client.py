@@ -98,6 +98,25 @@ def _raster_period_end(raster: WaPORRaster) -> date | None:
     return None
 
 
+def _temporal_support(metadata: dict[str, Any]) -> dict[str, Any] | None:
+    dimensions = metadata.get("dimensions")
+    if not isinstance(dimensions, list):
+        return None
+    for dimension in dimensions:
+        if not isinstance(dimension, dict) or dimension.get("type") != "TIME":
+            continue
+        member = dimension.get("member")
+        if not isinstance(member, dict):
+            continue
+        return {
+            "start_date": member.get("startDate"),
+            "end_date": member.get("endDate"),
+            "period_code": member.get("code"),
+            "period_caption": member.get("caption"),
+        }
+    return None
+
+
 def _approximate_pixel_size_m(dataset, latitude: float) -> float:
     pixel_width = abs(float(dataset.res[0]))
     pixel_height = abs(float(dataset.res[1]))
@@ -391,30 +410,7 @@ class WaPORV3Client:
                             "Scaled WaPOR point value is not finite."
                         )
 
-                    dimensions = metadata.get("dimensions")
-                    time_dimension = None
-                    if isinstance(dimensions, list):
-                        time_dimension = next(
-                            (
-                                item for item in dimensions
-                                if isinstance(item, dict)
-                                and item.get("type") == "TIME"
-                            ),
-                            None,
-                        )
-                    time_member = (
-                        time_dimension.get("member")
-                        if isinstance(time_dimension, dict) else None
-                    )
-                    temporal_support = (
-                        {
-                            "start_date": time_member.get("startDate"),
-                            "end_date": time_member.get("endDate"),
-                            "period_code": time_member.get("code"),
-                            "period_caption": time_member.get("caption"),
-                        }
-                        if isinstance(time_member, dict) else None
-                    )
+                    temporal_support = _temporal_support(metadata)
 
                     return {
                         "provider": "FAO",
@@ -434,6 +430,10 @@ class WaPORV3Client:
                         "scale_offset": offset,
                         "scale_provenance": scale_provenance,
                         "temporal_support": temporal_support,
+                        "period_end": (
+                            temporal_support.get("end_date")
+                            if temporal_support else None
+                        ),
                         "sampled_coordinate_wgs84": {
                             "longitude": longitude,
                             "latitude": latitude,
@@ -619,6 +619,18 @@ class WaPORV3Client:
                             else "fao_wapor_v3_l2"
                         ),
                         "period_code": raster.raster_code.rsplit(".", 1)[-1],
+                        "temporal_support": _temporal_support(metadata),
+                        "period_end": (
+                            _temporal_support(metadata).get("end_date")
+                            if _temporal_support(metadata) else None
+                        ),
+                        "measure_caption": metadata.get("measureCaption"),
+                        "spatial_resolution_m": _approximate_pixel_size_m(
+                            dataset, polygon.centroid.y
+                        ),
+                        "spatial_resolution_method": (
+                            "APPROXIMATE_GEODESIC_PIXEL_SIZE_AT_POLYGON_CENTROID"
+                        ),
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": unit_value.strip(),
                         "measure_caption": metadata.get("measureCaption"),
