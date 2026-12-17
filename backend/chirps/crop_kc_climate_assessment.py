@@ -125,6 +125,10 @@ def _aggregate_crop_parameters(crop: dict) -> dict:
         },
         "management_scenario_ids": scenario_ids,
         "management_scenarios_aggregated": bool(scenarios),
+        "range_semantics": (
+            "INDEPENDENT_CROSS_PRODUCT_ENVELOPE_ACROSS_REFERENCE_SCENARIOS"
+            if scenarios else "SINGLE_CROP_REFERENCE_RANGE"
+        ),
     }
 
 
