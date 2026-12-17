@@ -418,3 +418,40 @@ def test_climate_adjusted_kc_context_must_match_the_forecast_crop():
                 crop_code="MAIZE_GRAIN"
             ),
         )
+
+def test_forecast_rejects_climate_adjusted_kc_with_incomplete_stage_coverage():
+    context = climate_adjusted_kc_context()
+    context["mid_season_climate_evidence"]["stage_period"]["valid_day_count"] = 39
+
+    with pytest.raises(ForecastWaterBalanceError, match="coverage is incomplete"):
+        simulate_forecast_root_zone_sensitivity(
+            crop_code="TOMATO",
+            planting_date_iso="2026-10-01",
+            assessment_date=date(2026, 12, 20),
+            forecast_records=[{
+                "date": "2026-12-21",
+                "et0_fao_evapotranspiration": 5.0,
+                "precipitation_sum": 0.0,
+            }],
+            taw_range_mm=taw_range(),
+            climate_adjusted_crop_coefficients=context,
+        )
+
+
+def test_forecast_rejects_climate_adjustment_with_unrecognized_fao_equation_version():
+    context = climate_adjusted_kc_context()
+    context["adjustment"]["equation_kc_mid"] = "FAO56_EQ_62"
+
+    with pytest.raises(ForecastWaterBalanceError, match="FAO-56 Revised 2025"):
+        simulate_forecast_root_zone_sensitivity(
+            crop_code="TOMATO",
+            planting_date_iso="2026-10-01",
+            assessment_date=date(2026, 12, 20),
+            forecast_records=[{
+                "date": "2026-12-21",
+                "et0_fao_evapotranspiration": 5.0,
+                "precipitation_sum": 0.0,
+            }],
+            taw_range_mm=taw_range(),
+            climate_adjusted_crop_coefficients=context,
+        )
