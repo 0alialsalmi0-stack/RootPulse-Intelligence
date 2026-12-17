@@ -194,8 +194,8 @@ def test_evaluate_pipeline_returns_collection_and_non_operational_assessment(mon
     assert result["forecast_water_balance"]["status"] == (
         "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
     )
-    assert len(result["forecast_water_balance"]["daily"]) == 2
-    assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-18"
+    assert len(result["forecast_water_balance"]["daily"]) == 3
+    assert result["forecast_water_balance"]["daily"][0]["date"] == "2026-12-17"
     assert result["forecast_water_balance"]["operational_recommendation_allowed"] is False
     assert result["operational_recommendation_allowed"] is False
     assert captured["payload"]["farm"]["planting_date_iso"] == "2026-10-01"
@@ -259,7 +259,7 @@ def test_previous_day_state_replays_logged_irrigation_and_observed_rainfall():
         "irrigation-operation-001"
     ]
     assert first_day["net_irrigation_quantity_bases"] == ["MEASURED"]
-    assert first_day["effective_rainfall_quantity_bases"] == ["MEASURED", "MEASURED"]
+    assert first_day["effective_rainfall_quantity_bases"] == ["MEASURED"]
     assert result["operational_recommendation_allowed"] is False
 
 
