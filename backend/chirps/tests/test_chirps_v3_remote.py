@@ -5,17 +5,17 @@ import pytest
 import chirps_v3_remote
 
 
-def test_builds_official_chirps_v3_cog_urls():
+def test_builds_official_chirps_v3_daily_geotiff_urls():
     assert chirps_v3_remote.build_daily_cog_url(
         date(2025, 11, 2), "rnl"
     ) == (
         "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/"
-        "daily/final/rnl/cogs/2025/"
-        "chirps-v3.0.rnl.2025.11.02.cog"
+        "daily/final/rnl/2025/"
+        "chirps-v3.0.rnl.2025.11.02.tif"
     )
-    assert "/sat/cogs/1998/" in chirps_v3_remote.build_daily_cog_url(
+    assert chirps_v3_remote.build_daily_cog_url(
         date(1998, 1, 1), "sat"
-    )
+    ).endswith("/daily/final/sat/1998/chirps-v3.0.sat.1998.01.01.tif")
 
 
 @pytest.mark.parametrize("product", ["bad", "", None])
@@ -123,7 +123,7 @@ def test_remote_cog_error_preserves_deepest_gdal_cause(monkeypatch):
             raise OSError("HTTP response did not support byte-range reads")
         except OSError as root:
             raise chirps_v3_remote.ChirpsProcessingError(
-                "Raster processing failed: chirps-v3.0.rnl.2025.11.01.cog"
+                "Raster processing failed: chirps-v3.0.rnl.2025.11.01.tif"
             ) from root
 
     monkeypatch.setattr(chirps_v3_remote, "extract_raster", fail_extract)
