@@ -87,6 +87,22 @@ def test_missing_irrigation_log_is_unknown_not_assumed_zero():
     assert result["operation_history_incomplete_days"] == 1
 
 
+def test_estimated_or_partial_irrigation_log_does_not_cap_total_daily_irrigation():
+    record = day_record("2026-01-01")
+    record["net_irrigation_bound_mm"] = {
+        "min": 0.0, "max": 8.0,
+        "source_ids": ["partial-irrigation-log"],
+        "quantity_bases": ["ESTIMATED"],
+    }
+
+    result = replay([record])
+
+    irrigation = result["daily"][0]["net_irrigation_bound_mm"]
+    assert irrigation["minimum"] == 0.0
+    assert irrigation["maximum"] == 100.0
+    assert result["operation_history_incomplete_days"] == 1
+
+
 def test_raw_rainfall_is_bounded_zero_to_raw_not_used_as_fully_effective():
     records = [day_record("2026-01-01", rain=12.0)]
 
