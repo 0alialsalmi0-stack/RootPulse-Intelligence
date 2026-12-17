@@ -477,15 +477,31 @@ def _assess_wapor(wapor: dict | None) -> dict:
                        "wapor.relative_moisture_percent", 0, 100)
     spatial_resolution = _number(wapor.get("spatial_resolution_m"),
                                   "wapor.spatial_resolution_m", 0.001)
-    usable = (
+    polygon_usable = (
         quality == "SPATIAL_SUPPORT_AVAILABLE"
         and pixel_count >= 3
         and valid_fraction > 0
+    )
+    point_context_usable = (
+        quality == "POINT_PIXEL_CONTEXT_ONLY"
+        and pixel_count == 1
+        and valid_fraction == 1
+        and wapor.get("spatial_support")
+        == "ONE_PIXEL_AT_FARM_COORDINATE_NOT_PARCEL_MEAN"
+    )
+    usable = (
+        (polygon_usable or point_context_usable)
         and wapor.get("not_direct_root_zone_measurement") is True
+    )
+    role = (
+        "REMOTE_SENSING_POINT_CONTEXT"
+        if point_context_usable else "REMOTE_SENSING_RELATIVE_MOISTURE"
     )
     return {
         "available": usable,
-        "role": "REMOTE_SENSING_RELATIVE_MOISTURE",
+        "role": role,
+        "spatial_support": wapor.get("spatial_support"),
+        "recommendation_influence_allowed": False,
         "source_id": source_id,
         "period_end": period_end.isoformat(),
         "quality_status": quality,
@@ -496,6 +512,7 @@ def _assess_wapor(wapor: dict | None) -> dict:
         "reason": None if usable else "WAPOR_SPATIAL_SUPPORT_OR_METADATA_INSUFFICIENT",
         "limitations": [
             "WaPOR relative soil-moisture products are remote-sensing/model estimates, not direct root-zone volumetric water content.",
+            "A point sample is one containing pixel at the farm coordinate, not a parcel mean; it is location context only.",
             "A coarse pixel may mix the farm with surrounding land; inadequate support must not drive a farm-level instruction.",
             "Relative moisture must not be converted to field capacity, wilting point, or root-zone depletion without a validated model.",
         ],
