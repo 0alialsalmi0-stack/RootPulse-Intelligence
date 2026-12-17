@@ -139,9 +139,8 @@ def test_complete_climate_evidence_must_have_valid_source_and_stage_semantics():
     context = stage_context()
     context["mid_season"]["source_id"] = "unknown_provider"
 
-    # The aggregator owns source validation; this assessment layer only accepts
-    # its complete-stage contract and retains provenance for the result.
     result = assess_climate_adjusted_crop_coefficients("TOMATO", context)
 
-    assert result["status"] == "FULLY_ADJUSTED"
-    assert result["mid_season_climate_evidence"]["source_id"] == "unknown_provider"
+    assert result["status"] == "MID_SEASON_CLIMATE_NOT_COMPLETE"
+    assert result["mid_season_status"] == "PROVENANCE_NOT_USABLE"
+    assert result["adjustment"] is None
