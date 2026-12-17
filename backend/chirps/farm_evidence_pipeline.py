@@ -306,19 +306,21 @@ def _operation_bounds_by_local_date(
             "has_unquantified_irrigation": False,
             "rainfall_source_ids": [],
             "irrigation_source_ids": [],
-            "quantity_bases": [],
+            "rainfall_quantity_bases": [],
+            "irrigation_quantity_bases": [],
         })
         if operation_type == "OBSERVED_RAINFALL":
             entry["observed_rainfall_mm"] += depth
             entry["has_observed_rainfall"] = True
             entry["rainfall_source_ids"].append(operation_id.strip())
+            entry["rainfall_quantity_bases"].append(quantity_basis)
         else:
             if depth is None:
                 entry["has_unquantified_irrigation"] = True
             else:
                 entry["irrigation_gross_upper_mm"] += depth
             entry["irrigation_source_ids"].append(operation_id.strip())
-        entry["quantity_bases"].append(quantity_basis)
+            entry["irrigation_quantity_bases"].append(quantity_basis)
 
     for entry in grouped.values():
         if entry["observed_rainfall_mm"] > 1000:
