@@ -145,3 +145,11 @@ def test_every_parameter_range_requires_source_ids():
 
     with pytest.raises(RootZoneForecastError, match="provenance"):
         forecast_root_zone_balance(item)
+
+
+def test_invalid_farm_timezone_is_rejected():
+    item = payload()
+    item["timezone"] = "Not/A_Real_Zone"
+
+    with pytest.raises(RootZoneForecastError, match="IANA timezone"):
+        forecast_root_zone_balance(item)
