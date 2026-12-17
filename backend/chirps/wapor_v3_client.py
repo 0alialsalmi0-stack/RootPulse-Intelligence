@@ -542,6 +542,30 @@ class WaPORV3Client:
                         else "SPATIAL_SUPPORT_AVAILABLE"
                     )
 
+                    dimensions = metadata.get("dimensions")
+                    time_dimension = None
+                    if isinstance(dimensions, list):
+                        time_dimension = next(
+                            (
+                                item for item in dimensions
+                                if isinstance(item, dict) and item.get("type") == "TIME"
+                            ),
+                            None,
+                        )
+                    time_member = (
+                        time_dimension.get("member")
+                        if isinstance(time_dimension, dict) else None
+                    )
+                    temporal_support = (
+                        {
+                            "start_date": time_member.get("startDate"),
+                            "end_date": time_member.get("endDate"),
+                            "period_code": time_member.get("code"),
+                            "period_caption": time_member.get("caption"),
+                        }
+                        if isinstance(time_member, dict) else None
+                    )
+
                     return {
                         "provider": "FAO",
                         "dataset": "WaPOR v3",
@@ -553,6 +577,7 @@ class WaPORV3Client:
                             else "fao_wapor_v3_l2"
                         ),
                         "period_code": raster.raster_code.rsplit(".", 1)[-1],
+                        "temporal_support": temporal_support,
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": unit_value.strip(),
                         "measure_caption": metadata.get("measureCaption"),
