@@ -39,6 +39,39 @@ public class FarmRepositoryTest {
     }
 
     @Test
+    public void groupsRecentOperationCountsAndCapsThemAtDisplayLimit() {
+        FarmProfile farm = FarmProfile.create(
+                "Counted farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        FarmProfile emptyFarm = FarmProfile.create(
+                "Empty farm", null, null, 1.0, "MAIZE",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+        repository.insert(emptyFarm);
+        for (int i = 0; i < 5; i++) {
+            repository.insertOperation(FarmOperation.create(
+                    farm.getFarmId(),
+                    FarmOperation.Type.FIELD_OBSERVATION,
+                    1765000000000L + i,
+                    null,
+                    FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                    "",
+                    "Observation " + i
+            ));
+        }
+
+        java.util.Map<String, Integer> counts =
+                repository.getRecentOperationCounts(3);
+
+        assertEquals(Integer.valueOf(3), counts.get(farm.getFarmId()));
+        assertFalse(counts.containsKey(emptyFarm.getFarmId()));
+    }
+
+    @Test
     public void savesAndReadsFarmProfileWithoutNetwork() {
         FarmProfile farm = FarmProfile.create(
                 "Offline farm",
