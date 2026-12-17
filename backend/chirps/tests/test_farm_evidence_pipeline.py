@@ -328,3 +328,34 @@ def test_same_day_operation_after_same_day_state_is_not_silently_replayed():
     assert result["reason"] == (
         "SAME_DAY_OPERATION_ORDER_RELATIVE_TO_WATER_STATE_UNKNOWN"
     )
+
+
+def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-14",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 30.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["stale-plot-water-state"],
+    }
+    operations = [{
+        "operation_id": "irrigation-after-stale-state",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-16T08:00:00+03:00",
+        "water_depth_mm": 15.0,
+        "quantity_basis": "MEASURED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        operations,
+    )
+
+    assert result["status"] == "DEFERRED"
+    assert result["reason"] == "STALE_WATER_STATE_WITH_UNREPLAYED_OPERATIONS"
