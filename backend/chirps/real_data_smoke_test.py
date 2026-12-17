@@ -182,51 +182,20 @@ def main():
         wapor_mapsets = wapor_client.list_mapsets()
         if not wapor_mapsets:
             raise WaPORClientError("WaPOR returned no valid mapsets.")
-        global_mapsets = [
-            item for item in wapor_mapsets
-            if "global" in item.get("caption", "").lower()
-        ]
-        global_rasters = {}
-        for mapset in global_mapsets:
-            rasters = wapor_client.list_rasters(mapset["code"])
-            global_rasters[mapset["code"]] = [
-                {
-                    "raster_code": raster.raster_code,
-                    "metadata": {
-                        key: raster.metadata.get(key)
-                        for key in (
-                            "caption", "description", "unit", "units",
-                            "spatialResolution", "spatial_resolution",
-                            "timeRange", "time_range", "period",
-                        )
-                        if raster.metadata.get(key) is not None
-                    },
-                }
-                for raster in rasters
-            ]
         report["sources"]["wapor_v3_catalogue"] = {
             "status": "passed",
             "mapset_count": len(wapor_mapsets),
             "mapsets": wapor_mapsets,
-            "global_mapset_rasters": global_rasters,
             "note": (
-                "Catalogue discovery only. Global raster metadata is listed "
-                "for review; no mapset/raster is auto-selected and no farm "
-                "raster statistics are claimed."
+                "Catalogue discovery only. Raster catalogues are not fully "
+                "enumerated here because some mapsets expose large paginated "
+                "raster lists; no mapset/raster is auto-selected."
             ),
         }
         print(
             "WaPOR v3 mapsets: "
             + "; ".join(
                 f"{item['code']} — {item['caption']}" for item in wapor_mapsets
-            ),
-            flush=True,
-        )
-        print(
-            "WaPOR v3 global raster codes: "
-            + "; ".join(
-                f"{code}: {', '.join(item['raster_code'] for item in rasters)}"
-                for code, rasters in global_rasters.items()
             ),
             flush=True,
         )
