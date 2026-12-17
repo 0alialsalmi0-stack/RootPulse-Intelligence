@@ -406,3 +406,31 @@ def test_current_day_irrigation_is_used_even_when_initial_depletion_state_is_una
         "maximum": 10.0,
     }
     assert result["daily"][0]["net_irrigation_quantity_bases"] == ["ESTIMATED"]
+
+
+def test_current_day_continuous_water_state_is_used_when_no_same_day_operation_exists():
+    collection = sample_collection()
+    water_balance = {
+        "state_date": "2026-12-17",
+        "continuity_status": "CONTINUOUS",
+        "depletion_mm": 20.0,
+        "total_available_water_mm": 100.0,
+        "source_ids": ["plot-water-state-2026-12-17"],
+    }
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        {"evidence": {}},
+        {"farm_id": "farm-01"},
+        water_balance,
+        [],
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY"
+    assert result["initial_state_range_supplied"] is True
+    assert result["replayed_from_previous_day_state"] is False
+    assert result["daily"][0]["date"] == "2026-12-18"
+    assert result["initial_depletion_range_mm"] == {
+        "min": 20.0,
+        "max": 20.0,
+    }
