@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
@@ -97,6 +98,7 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean plotGeometryLoading;
     private String pendingEditingPlotId;
     private Button saveButton;
+    private LinearLayout boundaryControls;
 
     private FarmRepository farms;
     private PlotRepository plots;
@@ -233,7 +235,7 @@ public final class PlotBoundaryActivity extends Activity {
             map.getUiSettings().setRotateGesturesEnabled(false);
             map.getUiSettings().setTiltGesturesEnabled(false);
             map.addOnMapClickListener(point -> {
-                if (walking || fillManager == null) return false;
+                if (saveInProgress || walking || fillManager == null) return false;
                 if (suggestedBoundary) {
                     vertices.clear();
                     suggestedBoundary = false;
@@ -360,6 +362,7 @@ public final class PlotBoundaryActivity extends Activity {
         controlsScroll.setFillViewport(false);
         controlsScroll.setVerticalScrollBarEnabled(false);
         LinearLayout controls = new LinearLayout(this);
+        boundaryControls = controls;
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(0, dp(5), 0, dp(2));
         controlsScroll.addView(controls);
@@ -485,10 +488,12 @@ public final class PlotBoundaryActivity extends Activity {
         vertexSymbolManager.addClickListener(symbol -> true);
         vertexSymbolManager.addDragListener(new OnSymbolDragListener() {
             @Override public void onAnnotationDragStarted(Symbol symbol) {
+                if (saveInProgress) return;
                 statusText.setText("تحريك زاوية الحدود...");
             }
             @Override public void onAnnotationDrag(Symbol symbol) { }
             @Override public void onAnnotationDragFinished(Symbol symbol) {
+                if (saveInProgress) return;
                 try {
                     int index = symbol.getData().getAsInt();
                     if (index >= 0 && index < vertices.size()) {
@@ -1020,7 +1025,25 @@ public final class PlotBoundaryActivity extends Activity {
         }
     }
 
+    private void setBoundaryInputsEnabled(boolean enabled) {
+        setBoundaryInputsEnabled(boundaryControls, enabled);
+    }
+
+    private void setBoundaryInputsEnabled(View view, boolean enabled) {
+        if (view == null) return;
+        if (view instanceof Button || view instanceof EditText) {
+            view.setEnabled(enabled);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setBoundaryInputsEnabled(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
     private void scaleBoundary(double factor) {
+        if (saveInProgress || plotGeometryLoading) return;
         try {
             List<GeoPoint> scaled = PlotGeometry.scale(vertices, factor);
             vertices.clear();
@@ -1077,6 +1100,7 @@ public final class PlotBoundaryActivity extends Activity {
     private void loadPlot(PlotProfile plot) {
         if (plotGeometryLoading || saveInProgress || editingLoadPending) return;
         plotGeometryLoading = true;
+        setBoundaryInputsEnabled(false);
         saveButton.setEnabled(false);
         statusText.setText("جارٍ تحميل هندسة القطعة المحفوظة...");
         databaseExecutor.execute(() -> {
@@ -1117,6 +1141,7 @@ public final class PlotBoundaryActivity extends Activity {
                 if (activityDestroyed || isFinishing() || isDestroyed()) return;
                 plotGeometryLoading = false;
                 if (error != null) {
+                    setBoundaryInputsEnabled(true);
                     saveButton.setEnabled(true);
                     statusText.setText("تعذر تحميل حدود القطعة المحفوظة. لم نغيّر الرسم الحالي.");
                     Toast.makeText(this, "تعذر تحميل حدود القطعة المحفوظة.",
@@ -1130,6 +1155,7 @@ public final class PlotBoundaryActivity extends Activity {
                 vertices.addAll(result);
                 suggestedBoundary = false;
                 userEditedBoundary = true;
+                setBoundaryInputsEnabled(true);
                 saveButton.setEnabled(true);
                 zoomToBoundary();
                 refreshBoundary();
@@ -1145,6 +1171,7 @@ public final class PlotBoundaryActivity extends Activity {
         final PlotProfile editingSnapshot = editing;
         final List<GeoPoint> boundarySnapshot = new ArrayList<>(vertices);
         saveInProgress = true;
+        setBoundaryInputsEnabled(false);
         saveButton.setEnabled(false);
         saveButton.setText("جارٍ التحقق والحفظ...");
         statusText.setText("جارٍ التحقق من صحة المضلع وحفظ الحدود محلياً...");
@@ -1209,6 +1236,7 @@ public final class PlotBoundaryActivity extends Activity {
                 if (activityDestroyed || isFinishing() || isDestroyed()) return;
                 saveInProgress = false;
                 if (error != null) {
+                    setBoundaryInputsEnabled(true);
                     saveButton.setEnabled(true);
                     saveButton.setText("حفظ حدود القطعة");
                     String message = error.getMessage() == null
