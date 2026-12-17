@@ -76,6 +76,7 @@ def test_kc_end_range_crossing_045_preserves_adjusted_and_unadjusted_branches():
         "PARTIALLY_ADJUSTED_KC_END_RANGE_CROSSES_0_45"
     )
     assert result["kc_end_adjusted_range"]["min"] <= 0.4
+    assert result["kc_end_adjusted_range"]["max"] >= 0.45
     assert result["kc_end_adjusted_range"]["max"] != pytest.approx(0.5)
 
 
