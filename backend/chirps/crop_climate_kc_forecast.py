@@ -35,6 +35,8 @@ def _parameter_values(parameter, name):
         raw = parameter["values"]
     elif isinstance(parameter.get("range"), dict):
         raw = [parameter["range"].get("min"), parameter["range"].get("max")]
+    elif isinstance(parameter.get("range"), (list, tuple)):
+        raw = list(parameter["range"])
     else:
         return []
     values = []
@@ -164,7 +166,8 @@ def build_crop_climate_kc_forecast(
         catalog = load_crop_catalog()
     except CropReferenceError as exc:
         raise CropClimateKcForecastError("Crop reference catalogue is unavailable.") from exc
-    crop = next((item for item in catalog.get("crops", []) if item.get("code") == crop_code), None)
+    normalized_crop_code = crop_code.strip().upper() if isinstance(crop_code, str) else ""
+    crop = next((item for item in catalog.get("crops", []) if item.get("code") == normalized_crop_code), None)
     if crop is None:
         return {**unavailable, "reason": "CROP_NOT_IN_REFERENCE_CATALOGUE"}
 
