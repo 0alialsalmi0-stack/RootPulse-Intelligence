@@ -193,12 +193,21 @@ def forecast_root_zone_balance(payload: dict) -> dict:
             local_raw = []
             local_etc = []
             local_excess = []
-            for depletion in (scenario["depletion_min"], scenario["depletion_max"]):
-                for et0, rain, irrigation in itertools.product(
-                    forcing_values["et0_mm_day"],
-                    forcing_values["effective_rainfall_mm"],
-                    forcing_values["net_irrigation_applied_mm"],
-                ):
+            for et0, rain, irrigation in itertools.product(
+                forcing_values["et0_mm_day"],
+                forcing_values["effective_rainfall_mm"],
+                forcing_values["net_irrigation_applied_mm"],
+            ):
+                _, raw_at_forcing, _, _ = _step(
+                    scenario["depletion_min"], scenario["taw"], scenario["p"],
+                    scenario["kc"], et0, rain, irrigation,
+                )
+                candidate_depletions = {
+                    scenario["depletion_min"],
+                    scenario["depletion_max"],
+                    _clamp(raw_at_forcing, scenario["depletion_min"], scenario["depletion_max"]),
+                }
+                for depletion in candidate_depletions:
                     new_d, raw, etc, excess = _step(
                         depletion, scenario["taw"], scenario["p"], scenario["kc"],
                         et0, rain, irrigation,
@@ -273,8 +282,10 @@ def forecast_root_zone_balance(payload: dict) -> dict:
             "daily_forcing": [
                 {
                     "date": expected_dates[index],
-                    name: list(item[name]["source_ids"])
-                    for name in FORCING_BOUNDS
+                    **{
+                        name: list(item[name]["source_ids"])
+                        for name in FORCING_BOUNDS
+                    },
                 }
                 for index, item in enumerate(forcing)
             ],
