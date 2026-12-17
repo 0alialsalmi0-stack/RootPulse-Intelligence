@@ -339,6 +339,37 @@ def test_soilgrids_reports_hydraulic_consistency_without_calculating_taw(monkeyp
     assert "total_available_water_mm" not in result
     assert result["operational_recommendation_allowed"] is False
 
+def test_raster_metadata_quality_conflict_is_preserved_at_depth_level(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *bounds: coverage_id.encode("ascii"),
+    )
+
+    def fake_sample(content, geometry, geometry_type):
+        coverage_id = content.decode("ascii")
+        if coverage_id == "wv0033_0-5cm_Q0.05":
+            return {
+                "status": "QUALITY_CONFLICTED",
+                "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+                "value_m3_m3": None,
+            }
+        value = 0.30 if "wv0033" in coverage_id else 0.15
+        return {"status": "AVAILABLE", "value_m3_m3": value}
+
+    monkeypatch.setattr(soil, "_sample_coverage", fake_sample)
+    result = soil.fetch_soilgrids_water_retention(POINT)
+
+    depth = result["properties"]["wv0033"]["depth_intervals"]["0-5cm"]
+    assert depth["status"] == "QUALITY_CONFLICTED"
+    assert depth["quantiles"]["Q0.05"]["status"] == "QUALITY_CONFLICTED"
+    assert depth["quantiles"]["Q0.05"]["value_m3_m3"] is None
+    assert result["quality_conflict_coverage_count"] == 1
+    assert result["successful_coverage_count"] == 35
+    assert result["expected_coverage_count"] == 36
+
+
 def test_wcs_collection_stops_after_three_consecutive_provider_failures(monkeypatch):
     monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
     calls = []
