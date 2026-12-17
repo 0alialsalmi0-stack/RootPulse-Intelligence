@@ -16,8 +16,8 @@ from processor import ChirpsProcessingError, extract_raster
 
 CHIRPS_V3_BASE = (
     "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/"
-    "daily/final/{product}/{year}/"
-    "chirps-v3.0.{product}.{date}.tif"
+    "daily/final/{product}/cogs/{year}/"
+    "chirps-v3.0.{product}.{date}.cog"
 )
 MAX_DAYS_PER_REQUEST = 31
 
@@ -89,6 +89,10 @@ def fetch_daily_geometry(
         with rasterio.Env(
             GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
             CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".cog,.tif",
+            GDAL_HTTP_USERAGENT=(
+                "RootPulse-Intelligence/0.3 "
+                "(+https://github.com/0alialsalmi0-stack/RootPulse-Intelligence)"
+            ),
             GDAL_HTTP_MULTIRANGE="YES",
             GDAL_HTTP_MAX_RETRY="2",
             GDAL_HTTP_RETRY_DELAY="1",
