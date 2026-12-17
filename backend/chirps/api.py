@@ -70,6 +70,10 @@ from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
 )
+from root_zone_forecast import (
+    RootZoneForecastError,
+    forecast_root_zone_balance,
+)
 from data_source_catalog import (
     DataSourceCatalogError,
     list_data_sources,
@@ -1342,6 +1346,56 @@ async def daily_irrigation_advisory(
             detail={
                 "request_id": request_id,
                 "error": "invalid_daily_irrigation_advisory",
+                "detail": str(exc),
+            },
+        ) from exc
+
+
+class RootZoneForecastRequest(BaseModel):
+    """Bounded multi-day root-zone forecast using source-traceable ranges."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    farm_id: str = Field(min_length=1, max_length=128)
+    crop_code: str = Field(min_length=1, max_length=64)
+    start_date: date
+    parameter_ranges: dict[str, Any]
+    daily_forcing: list[dict[str, Any]] = Field(min_length=1, max_length=7)
+
+
+@app.post(
+    "/v1/agronomy/root-zone/forecast",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def root_zone_forecast_endpoint(
+    payload: RootZoneForecastRequest,
+    request: Request,
+):
+    """Propagate daily root-zone depletion ranges without inventing point values."""
+
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            forecast_root_zone_balance,
+            payload.model_dump(mode="json"),
+        )
+        return {
+            "request_id": request_id,
+            "data": result,
+            "scientific_note": (
+                "This is a deterministic outer sensitivity forecast, not a "
+                "probability or confidence interval. A robust modeled trigger "
+                "is a risk signal only; this endpoint never authorizes an "
+                "irrigation depth, volume, pump runtime or automatic operation."
+            ),
+        }
+    except RootZoneForecastError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_root_zone_forecast",
                 "detail": str(exc),
             },
         ) from exc
