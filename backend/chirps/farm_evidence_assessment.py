@@ -25,6 +25,11 @@ from stage_climate_aggregator import (
     aggregate_stage_climate,
 )
 
+from crop_stage_kc_adjustment import (
+    CropStageKcAdjustmentError,
+    build_crop_stage_kc_adjustment,
+)
+
 
 EVIDENCE_CLASSES = {
     "MEASURED",
@@ -861,6 +866,10 @@ def assess_farm_evidence(payload: dict) -> dict:
             "aggregation_scope": "MID_AND_LATE_SEASON_REFERENCE_WINDOWS",
             "operational_use_allowed": False,
         }
+        climate_adjusted_crop_coefficients = build_crop_stage_kc_adjustment(
+            crop_code,
+            stage_climate_context,
+        )
         soil_capacity = build_crop_soil_capacity_reference(
             crop_code, soil if soil.get("available") else None
         )
@@ -877,6 +886,11 @@ def assess_farm_evidence(payload: dict) -> dict:
     except StageClimateAggregationError as exc:
         raise FarmEvidenceAssessmentError(
             f"Unable to aggregate crop stage climate context: {exc}"
+        ) from exc
+
+    except CropStageKcAdjustmentError as exc:
+        raise FarmEvidenceAssessmentError(
+            f"Unable to calculate crop stage Kc adjustment: {exc}"
         ) from exc
 
     available = [
@@ -910,6 +924,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "soil_capacity_reference": soil_capacity,
             "crop_phenology": crop_phenology,
             "stage_climate_context": stage_climate_context,
+            "climate_adjusted_crop_coefficients": climate_adjusted_crop_coefficients,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
@@ -926,6 +941,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "kc_reference_range_used_as_operational_value": False,
             "stage_climate_means_require_complete_stage_period": True,
             "stage_climate_context_used_as_operational_value": False,
+            "climate_adjusted_crop_coefficients_used_as_operational_value": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
