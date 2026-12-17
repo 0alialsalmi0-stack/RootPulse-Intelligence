@@ -162,3 +162,62 @@ def test_sorghum_preserves_fao56_published_total_stage_sum_conflict():
         date(2026, 7, 24),
     )
     assert completed["status"] == "REFERENCE_CYCLE_COMPLETE"
+
+
+def test_resolved_crop_stage_includes_exact_calendar_window():
+    result = resolve_crop_phenology(
+        "MAIZE_GRAIN",
+        "2026-12-15",
+        date(2027, 1, 5),
+    )
+
+    window = result["stage_window"]
+    assert window["status"] == "RESOLVED"
+    assert window["resolved_stage_code"] == "INITIAL"
+    assert window["start_date"] == "2026-12-15"
+    assert window["end_date_range"] == {
+        "minimum": "2027-01-08",
+        "maximum": "2027-01-08",
+    }
+    assert window["candidate_windows"][0]["duration_days"] == 25
+
+
+def test_resolved_tomato_development_stage_has_calendar_window():
+    result = resolve_crop_phenology(
+        "TOMATO",
+        "2026-10-01",
+        date(2026, 11, 20),
+    )
+
+    window = result["stage_window"]
+    assert window["status"] == "RESOLVED"
+    assert window["resolved_stage_code"] == "DEVELOPMENT"
+    assert window["start_date"] == "2026-11-05"
+    assert window["end_date_range"] == {
+        "minimum": "2026-12-19",
+        "maximum": "2026-12-19",
+    }
+
+
+def test_ambiguous_stage_durations_do_not_produce_a_single_stage_window():
+    result = resolve_crop_phenology(
+        "POTATO",
+        "2026-11-01",
+        date(2027, 1, 30),
+    )
+
+    assert result["status"] == "STAGE_AMBIGUOUS"
+    assert result["stage_window"]["status"] == "UNRESOLVED"
+    assert result["stage_window"]["start_date"] is None
+    assert result["stage_window"]["candidate_windows"] == []
+
+
+def test_crop_without_planting_date_does_not_invent_stage_window():
+    result = resolve_crop_phenology(
+        "MAIZE_GRAIN",
+        None,
+        date(2026, 12, 17),
+    )
+
+    assert result["stage_window"]["status"] == "UNRESOLVED"
+    assert result["stage_window"]["start_date"] is None
