@@ -116,6 +116,7 @@ def make_historical_payload(
             "et0_fao_evapotranspiration": 4.0,
             "relative_humidity_2m_min": None if missing else 30.0,
             "wind_speed_10m_mean": None if missing else 2.5,
+            "temperature_2m_mean": 25.0,
             "temperature_2m_max": 31.0,
             "temperature_2m_min": 20.0,
             "relative_humidity_2m_mean": 55.0,
@@ -137,6 +138,7 @@ def make_historical_payload(
         "end_date": end_date.isoformat(),
         "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
         "units": {
+            "temperature_2m_mean": "°C",
             "precipitation_sum": "mm/day",
             "et0_fao_evapotranspiration": "mm/day",
             "temperature_2m_max": "°C",
