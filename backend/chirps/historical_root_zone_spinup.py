@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import itertools
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 MAX_REPLAY_DAYS = 366
-MAX_DAILY_SCENARIOS = 2187
 
 
 class HistoricalSpinupError(ValueError):
@@ -66,7 +65,7 @@ def _date(value: Any, label: str) -> date:
     return parsed
 
 
-def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[float, float] | None) -> dict:
+def _daily_record(record: Any, index: int, expected: date, previous_root: tuple[float, float, float, float] | None) -> dict:
     label = f"daily_records[{index}]"
     if not isinstance(record, dict):
         raise HistoricalSpinupError(f"{label} must be an object.")
@@ -172,9 +171,8 @@ def replay_historical_root_zone_balance(
     assessment_date: date,
     daily_records: list[dict],
     initial_depletion_range_mm: dict | None = None,
-    max_daily_scenarios: int = MAX_DAILY_SCENARIOS,
 ) -> dict:
-    """Replay daily depletion bounds from planting date through assessment date.
+    """Replay conservative daily depletion intervals from planting through assessment.
 
     Every day must have qualified ET0, Kc, p, root-depth and TAW ranges.
     Effective rainfall defaults to [0, raw precipitation]. Missing or
@@ -186,7 +184,7 @@ def replay_historical_root_zone_balance(
         raise HistoricalSpinupError("crop_code is required.")
     if not isinstance(assessment_date, date):
         raise HistoricalSpinupError("assessment_date must be a calendar date.")
-    if isinstance(assessment_date, __import__("datetime").datetime):
+    if isinstance(assessment_date, datetime):
         raise HistoricalSpinupError("assessment_date must not include a time.")
     planting_day = _date(planting_date_iso, "planting_date_iso")
     if planting_day > assessment_date:
@@ -196,10 +194,6 @@ def replay_historical_root_zone_balance(
         raise HistoricalSpinupError(f"Replay must contain 1 to {MAX_REPLAY_DAYS} calendar days.")
     if not isinstance(daily_records, list) or len(daily_records) != day_count:
         raise HistoricalSpinupError("daily_records must cover every day from planting_date through assessment_date.")
-    if (isinstance(max_daily_scenarios, bool) or not isinstance(max_daily_scenarios, int)
-            or not 1 <= max_daily_scenarios <= MAX_DAILY_SCENARIOS):
-        raise HistoricalSpinupError(f"max_daily_scenarios must be from 1 to {MAX_DAILY_SCENARIOS}.")
-
     records = []
     previous_root = None
     for index, item in enumerate(daily_records):
@@ -290,7 +284,6 @@ def replay_historical_root_zone_balance(
             raise HistoricalSpinupError(
                 f"No physically valid scenarios remain on {record['date']}."
             )
-        total_excluded += excluded
         depletion_min = min(end_depletions)
         depletion_max = max(end_depletions)
         previous_taw_min = record["taw_min"]
@@ -318,10 +311,11 @@ def replay_historical_root_zone_balance(
                 "minimum": round(depletion_min, 4), "maximum": round(depletion_max, 4),
             },
             "readily_available_water_sensitivity_range_mm": {
-                "minimum": round(min(raw_values), 4), "maximum": round(max(raw_values), 4),
+                "minimum": round(p_adjusted_min * taw_min, 4),
+                "maximum": round(p_adjusted_max * taw_max, 4),
             },
             "actual_crop_et_sensitivity_range_mm": {
-                "minimum": round(min(etc_values), 4), "maximum": round(max(etc_values), 4),
+                "minimum": round(etc_actual_min, 4), "maximum": round(etc_actual_max, 4),
             },
             "effective_rainfall_bound_mm": {
                 "minimum": record["effective_rain_min"], "maximum": record["effective_rain_max"],
@@ -333,8 +327,6 @@ def replay_historical_root_zone_balance(
                 "source_ids": record["irrigation_source_ids"],
                 "quantity_bases": record["irrigation_quantity_bases"],
             },
-            "valid_scenario_count": len(end_depletions),
-            "excluded_scenario_count": excluded,
             "root_zone_expansion_uncertainty_added_mm": round(added_capacity_max, 4),
         })
 
@@ -361,8 +353,7 @@ def replay_historical_root_zone_balance(
             "source_ids": records[-1]["taw_source_ids"],
         },
         "daily": daily_results,
-        "scenario_semantics": "DETERMINISTIC_OUTER_SENSITIVITY_ENVELOPE_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
-        "excluded_scenario_count": total_excluded,
+        "scenario_semantics": "CONSERVATIVE_INTERVAL_ARITHMETIC_ENVELOPE_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
         "operation_history_incomplete_days": operation_history_incomplete_days,
         "source_ids_used": sorted(source_ids_used),
         "operational_recommendation_allowed": False,
