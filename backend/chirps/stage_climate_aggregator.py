@@ -77,6 +77,9 @@ def aggregate_stage_climate(
         return {**base, "stage_code": stage_code, "reason": "HISTORICAL_WEATHER_UNAVAILABLE"}
     if (
         historical_weather.get("source_id") != "open_meteo_era5_seamless_reanalysis"
+        or historical_weather.get("evidence_class") != "MODEL_ESTIMATE"
+        or historical_weather.get("data_kind") != "REANALYSIS_NOT_FIELD_OBSERVATION"
+        or historical_weather.get("operational_use_allowed") is not False
         or historical_weather.get("timezone_match") is not True
         or historical_weather.get("coordinates_match") is not True
     ):
@@ -121,14 +124,18 @@ def aggregate_stage_climate(
     if not isinstance(records, list):
         raise StageClimateAggregationError("Historical daily_records must be a list.")
     by_date = {}
+    ordered_dates = []
     for index, record in enumerate(records):
         if not isinstance(record, dict):
             raise StageClimateAggregationError(f"daily_records[{index}] must be an object.")
         record_date = _iso_date(record.get("date"), f"daily_records[{index}].date")
         if record_date in by_date:
             raise StageClimateAggregationError("Historical daily records contain duplicate dates.")
+        ordered_dates.append(record_date)
         by_date[record_date] = record
 
+    if ordered_dates != sorted(ordered_dates):
+        raise StageClimateAggregationError("Historical daily records must be ordered.")
     expected_dates = []
     current = start
     while current <= observed_end:
