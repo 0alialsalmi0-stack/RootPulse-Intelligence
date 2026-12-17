@@ -317,6 +317,8 @@ def build_crop_stage_kc_adjustment(
             "late_season": end_height_range,
         },
         "management_scenario_count": len(variants),
+        "management_scenarios_aggregated": len(variants) > 1,
+        "management_scenario_values_are_outer_reference_envelope": True,
         "management_variants_included": len(included_variants),
         "management_variants_excluded": excluded_variants,
         "reference_height_is_not_live_canopy_measurement": True,
