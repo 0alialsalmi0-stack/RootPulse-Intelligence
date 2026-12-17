@@ -7,7 +7,6 @@ measured field properties. No irrigation instruction is released here.
 from __future__ import annotations
 
 import math
-from pathlib import Path
 from typing import Any
 
 from crop_reference_catalog import CropReferenceError, load_crop_catalog
@@ -21,31 +20,46 @@ class CropKcClimateAssessmentError(ValueError):
     """Invalid crop reference or stage climate evidence."""
 
 
+def _finite_number(value: Any, label: str) -> float:
+    if isinstance(value, bool):
+        raise CropKcClimateAssessmentError(f"{label} cannot be boolean.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise CropKcClimateAssessmentError(f"{label} must be numeric.") from exc
+    if not math.isfinite(number):
+        raise CropKcClimateAssessmentError(f"{label} must be finite.")
+    return number
+
+
 def _parameter_range(value: Any, label: str) -> tuple[float, float]:
-    if isinstance(value, bool) or value is None:
+    if value is None or isinstance(value, bool):
         raise CropKcClimateAssessmentError(f"{label} is missing or invalid.")
     if isinstance(value, (int, float)):
-        low = high = float(value)
+        low = high = _finite_number(value, label)
     elif isinstance(value, dict):
         if value.get("value") is not None:
-            low = high = value["value"]
+            low = high = _finite_number(value["value"], f"{label}.value")
         elif isinstance(value.get("range"), (list, tuple)) and len(value["range"]) == 2:
-            low, high = value["range"]
+            low = _finite_number(value["range"][0], f"{label}.range[0]")
+            high = _finite_number(value["range"][1], f"{label}.range[1]")
         elif isinstance(value.get("range"), dict):
-            low, high = value["range"].get("min"), value["range"].get("max")
+            low = _finite_number(value["range"].get("min"), f"{label}.range.min")
+            high = _finite_number(value["range"].get("max"), f"{label}.range.max")
         elif isinstance(value.get("values"), list) and value["values"]:
-            low, high = min(value["values"]), max(value["values"])
+            numbers = [
+                _finite_number(item, f"{label}.values[{index}]")
+                for index, item in enumerate(value["values"])
+            ]
+            low, high = min(numbers), max(numbers)
         else:
-            low, high = value.get("min"), value.get("max")
-        try:
-            low, high = float(low), float(high)
-        except (TypeError, ValueError) as exc:
-            raise CropKcClimateAssessmentError(f"{label} must contain numeric bounds.") from exc
+            low = _finite_number(value.get("min"), f"{label}.min")
+            high = _finite_number(value.get("max"), f"{label}.max")
     else:
         raise CropKcClimateAssessmentError(f"{label} has an unsupported reference shape.")
 
-    if not math.isfinite(low) or not math.isfinite(high) or low > high:
-        raise CropKcClimateAssessmentError(f"{label} bounds must be finite and ordered.")
+    if low > high:
+        raise CropKcClimateAssessmentError(f"{label} bounds must be ordered.")
     return low, high
 
 
@@ -56,9 +70,13 @@ def _crop_reference(crop_code: str) -> tuple[dict, dict] | None:
         raise CropKcClimateAssessmentError(
             "The versioned FAO crop reference catalogue is unavailable."
         ) from exc
-    if catalog.get("operational_use_allowed") is not False:
+    if (
+        catalog.get("catalog_id") != "ROOTPULSE_FAO56_REV1_2025_REFERENCE"
+        or catalog.get("status") != "REFERENCE_ONLY_NOT_LOCALLY_CALIBRATED"
+        or catalog.get("operational_use_allowed") is not False
+    ):
         raise CropKcClimateAssessmentError(
-            "Crop reference catalogue must remain non-operational."
+            "The FAO-56 Revised Edition 2025 crop reference identity or status is unsupported."
         )
     crop = next(
         (
