@@ -1083,6 +1083,9 @@ public final class PlotBoundaryActivity extends Activity {
             List<GeoPoint> loadedVertices = new ArrayList<>();
             Exception loadError = null;
             try {
+                if (!farm.getFarmId().equals(plot.getFarmId())) {
+                    throw new IllegalArgumentException("Selected plot belongs to another farm.");
+                }
                 JsonObject json = JsonParser.parseString(
                         plot.getGeometryGeoJson()).getAsJsonObject();
                 if (!"Polygon".equals(json.get("type").getAsString())) {
@@ -1104,7 +1107,7 @@ public final class PlotBoundaryActivity extends Activity {
                     loadedVertices.add(new GeoPoint(
                             xy.get(1).getAsDouble(), xy.get(0).getAsDouble()));
                 }
-                PlotGeometry.normalize(loadedVertices);
+                PlotGeometry.areaHectares(loadedVertices);
             } catch (Exception invalid) {
                 loadError = invalid;
             }
@@ -1252,6 +1255,9 @@ public final class PlotBoundaryActivity extends Activity {
                 Exception loadError = null;
                 try {
                     loaded = plots.getById(editingId);
+                    if (loaded != null && !farm.getFarmId().equals(loaded.getFarmId())) {
+                        throw new IllegalStateException("Restored plot belongs to another farm.");
+                    }
                 } catch (Exception exception) {
                     loadError = exception;
                 }
