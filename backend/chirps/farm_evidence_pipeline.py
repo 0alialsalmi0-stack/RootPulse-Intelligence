@@ -429,13 +429,19 @@ def _forecast_water_balance_sensitivity(
                     "detail": str(exc),
                 }
             if candidate_state_date == assessment_day:
-                if assessment_day.isoformat() not in operation_bounds:
+                taw_range = {
+                    "min": taw_value,
+                    "max": taw_value,
+                    "source_ids": source_ids,
+                }
+                if assessment_day.isoformat() in operation_bounds:
+                    # Same-day state ordering is unknown: keep static TAW,
+                    # discard the same-day depletion point and replay from a
+                    # full prior-day depletion envelope instead.
+                    state_date = assessment_day - timedelta(days=1)
+                    initial_range = None
+                else:
                     state_date = candidate_state_date
-                    taw_range = {
-                        "min": taw_value,
-                        "max": taw_value,
-                        "source_ids": source_ids,
-                    }
                     initial_range = {
                         "state_date": state_date.isoformat(),
                         "min": depletion_value,
