@@ -39,6 +39,7 @@ import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
 import com.rootpulse.intelligence.science.FarmWeatherNarrative;
 import com.rootpulse.intelligence.science.FarmDataReadiness;
+import com.rootpulse.intelligence.science.CropPhenologyReferenceResolver;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -288,6 +289,21 @@ public final class MainActivity extends Activity {
             FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
             cachedWeather = null;
         }
+        long nowMillis = System.currentTimeMillis();
+        CropPhenologyReferenceResolver.Result phenology =
+                CropPhenologyReferenceResolver.resolveForFarm(
+                        this, farm, cachedWeather, nowMillis);
+        layout.addView(text(
+                "🌿 مرحلة النمو المرجعية: " + cropPhenologyLabel(phenology),
+                14, COLOR_TEXT, true));
+        if ("STAGE_RESOLVED".equals(phenology.getStatus())
+                || "STAGE_AMBIGUOUS".equals(phenology.getStatus())
+                || "REFERENCE_DURATION_CONFLICT".equals(phenology.getStatus())) {
+            layout.addView(text(
+                    "تقدير زمني من مرجع FAO-56، وليس رصداً مباشراً لحالة النبات.",
+                    11, COLOR_MUTED, false));
+        }
+
         TextView weatherResult = text(
                 farm.getLatitude() == null || farm.getLongitude() == null
                         ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
@@ -304,7 +320,6 @@ public final class MainActivity extends Activity {
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
                 loadFarmWeather(farm, weatherResult, weatherButton));
-        long nowMillis = System.currentTimeMillis();
         boolean cachedWeatherIsRecent = cachedWeather != null
                 && nowMillis >= cachedWeather.getRetrievedAtMillis()
                 && nowMillis - cachedWeather.getRetrievedAtMillis()
@@ -331,6 +346,64 @@ public final class MainActivity extends Activity {
                 showFarmActions(farm, weatherResult, weatherButton));
         layout.addView(manageButton);
         return layout;
+    }
+
+    private String cropPhenologyLabel(
+            CropPhenologyReferenceResolver.Result result
+    ) {
+        if (result == null) {
+            return "غير متاحة";
+        }
+        String status = result.getStatus();
+        if ("STAGE_RESOLVED".equals(status) && !result.getPossibleStages().isEmpty()) {
+            return stageNameArabic(result.getPossibleStages().get(0));
+        }
+        if ("STAGE_AMBIGUOUS".equals(status)) {
+            List<String> labels = new java.util.ArrayList<>();
+            for (String stage : result.getPossibleStages()) {
+                if (!"CYCLE_COMPLETE".equals(stage)
+                        && !"REFERENCE_DURATION_CONFLICT".equals(stage)) {
+                    labels.add(stageNameArabic(stage));
+                }
+            }
+            return labels.isEmpty() ? "أكثر من احتمال مرجعي"
+                    : android.text.TextUtils.join(" أو ", labels);
+        }
+        if ("REFERENCE_DURATION_CONFLICT".equals(status)) {
+            return "غير محسومة — تعارض في مدد المرجع";
+        }
+        if ("REFERENCE_CYCLE_COMPLETE".equals(status)) {
+            return "انتهت المدة المرجعية للدورة";
+        }
+        if ("PLANTING_DATE_MISSING".equals(status)) {
+            return "غير محددة — تاريخ الزراعة غير مسجل";
+        }
+        if ("FARM_TIMEZONE_UNAVAILABLE".equals(status)) {
+            return "ستظهر بعد تحديد المنطقة الزمنية";
+        }
+        if ("NO_APPLICABLE_PLANTING_WINDOW".equals(status)) {
+            return "غير محددة — لا يوجد سيناريو مطابق";
+        }
+        if ("STAGE_DURATION_REFERENCE_UNAVAILABLE".equals(status)
+                || "UNSUPPORTED_CROP".equals(status)) {
+            return "لا يتوفر مرجع مناسب لهذا المحصول";
+        }
+        return "غير محسومة حالياً";
+    }
+
+    private String stageNameArabic(String stage) {
+        switch (stage) {
+            case "INITIAL":
+                return "المرحلة الابتدائية";
+            case "DEVELOPMENT":
+                return "مرحلة التطور";
+            case "MID_SEASON":
+                return "منتصف الموسم";
+            case "LATE_SEASON":
+                return "المرحلة المتأخرة";
+            default:
+                return "مرحلة غير محددة";
+        }
     }
 
     /**
