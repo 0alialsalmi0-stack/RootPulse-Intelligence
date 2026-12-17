@@ -27,6 +27,8 @@ import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
     private Context context;
@@ -93,7 +95,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() {
+    public void editsExistingFarmWithoutCreatingDuplicateAndPreservesIdentity() throws Exception {
         FarmRepository seedRepository = new FarmRepository(context);
         FarmProfile original = FarmProfile.create(
                 "Original farm", null, null, 2.0, "TOMATO",
@@ -107,6 +109,7 @@ public class GuidedFarmSetupActivityTest {
         intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(intent)) {
+            awaitText(scenario, "تعديل بيانات المزرعة");
             scenario.onActivity(activity -> {
                 assertNotNull(findText(activity.getWindow().getDecorView(),
                         "تعديل بيانات المزرعة"));
@@ -122,6 +125,7 @@ public class GuidedFarmSetupActivityTest {
             });
         }
 
+        awaitFarmName(original.getFarmId(), "Updated farm");
         FarmRepository verifyRepository = new FarmRepository(context);
         try {
             assertEquals(1, verifyRepository.getAll().size());
@@ -205,7 +209,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() {
+    public void savesSimpleFarmChoicesWithoutScientificInputsOrManualCoordinates() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
@@ -230,6 +234,7 @@ public class GuidedFarmSetupActivityTest {
             });
         }
 
+        awaitFarmCount(1);
         FarmRepository verifyRepository = new FarmRepository(context);
         try {
             assertEquals(1, verifyRepository.getAll().size());
@@ -247,7 +252,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void canSkipLocationAndStillCreateOfflineFarm() {
+    public void canSkipLocationAndStillCreateOfflineFarm() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
@@ -262,6 +267,7 @@ public class GuidedFarmSetupActivityTest {
             });
         }
 
+        awaitFarmCount(1);
         FarmRepository verifyRepository = new FarmRepository(context);
         try {
             assertEquals(1, verifyRepository.getAll().size());
@@ -325,7 +331,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() {
+    public void preservesLegacyCropCodeWhenItIsMissingFromCurrentCatalog() throws Exception {
         FarmRepository seedRepository = new FarmRepository(context);
         FarmProfile original = FarmProfile.create(
                 "Legacy crop farm", null, null, 1.0, "LEGACY_UNLISTED_CROP",
@@ -339,24 +345,75 @@ public class GuidedFarmSetupActivityTest {
         intent.putExtra(GuidedFarmSetupActivity.EXTRA_FARM_ID, original.getFarmId());
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(intent)) {
+            awaitText(scenario, "تعديل بيانات المزرعة");
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 assertTrue(findSpinner(root).getSelectedItem().toString()
                         .contains("LEGACY_UNLISTED_CROP"));
+                findEditTextByHint(root, "مثال: مزرعة الوادي")
+                        .setText("Legacy crop farm updated");
                 findButton(root, "التالي").performClick();
                 findButton(root, "التالي").performClick();
                 findButton(root, "احفظ التعديلات").performClick();
             });
         }
 
+        awaitFarmName(original.getFarmId(), "Legacy crop farm updated");
         FarmRepository verifyRepository = new FarmRepository(context);
         try {
             FarmProfile saved = verifyRepository.getById(original.getFarmId());
             assertNotNull(saved);
             assertEquals("LEGACY_UNLISTED_CROP", saved.getCropCode());
+            assertEquals("Legacy crop farm updated", saved.getName());
         } finally {
             verifyRepository.close();
         }
+    }
+
+    private void awaitText(
+            ActivityScenario<GuidedFarmSetupActivity> scenario,
+            String expected
+    ) throws Exception {
+        AtomicBoolean visible = new AtomicBoolean(false);
+        long deadline = System.currentTimeMillis() + 7000L;
+        while (!visible.get() && System.currentTimeMillis() < deadline) {
+            scenario.onActivity(activity -> visible.set(
+                    findText(activity.getWindow().getDecorView(), expected) != null));
+            if (!visible.get()) Thread.sleep(40L);
+        }
+        assertTrue("Timed out waiting for screen text: " + expected, visible.get());
+    }
+
+    private void awaitFarmCount(int expected) throws Exception {
+        long deadline = System.currentTimeMillis() + 7000L;
+        while (System.currentTimeMillis() < deadline) {
+            FarmRepository repository = new FarmRepository(context);
+            int actual;
+            try {
+                actual = repository.getAll().size();
+            } finally {
+                repository.close();
+            }
+            if (actual == expected) return;
+            Thread.sleep(40L);
+        }
+        fail("Timed out waiting for farm count " + expected);
+    }
+
+    private void awaitFarmName(String farmId, String expectedName) throws Exception {
+        long deadline = System.currentTimeMillis() + 7000L;
+        while (System.currentTimeMillis() < deadline) {
+            FarmRepository repository = new FarmRepository(context);
+            FarmProfile actual;
+            try {
+                actual = repository.getById(farmId);
+            } finally {
+                repository.close();
+            }
+            if (actual != null && expectedName.equals(actual.getName())) return;
+            Thread.sleep(40L);
+        }
+        fail("Timed out waiting for farm name: " + expectedName);
     }
 
     private static Button findButton(View root, String label) {

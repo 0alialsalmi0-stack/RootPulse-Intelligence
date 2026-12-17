@@ -41,6 +41,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Accessible, Arabic-first, three-step farm onboarding.
@@ -61,6 +63,9 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private final List<String> cropCodes = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean activityDestroyed;
+    private boolean editingRequested;
     private FarmRepository repository;
     private FarmProfile editingFarm;
     private TextToSpeech textToSpeech;
@@ -110,17 +115,52 @@ public final class GuidedFarmSetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         repository = new FarmRepository(this);
         String requestedFarmId = getIntent().getStringExtra(EXTRA_FARM_ID);
-        if (requestedFarmId != null && !requestedFarmId.trim().isEmpty()) {
-            editingFarm = repository.getById(requestedFarmId.trim());
-            if (editingFarm == null) {
-                Toast.makeText(this, "المزرعة المطلوبة غير موجودة.", Toast.LENGTH_LONG).show();
-                setResult(RESULT_CANCELED);
-                finish();
-                return;
-            }
+        editingRequested = requestedFarmId != null && !requestedFarmId.trim().isEmpty();
+        if (!editingRequested) {
+            initializeScreen(savedInstanceState);
+            return;
         }
+        setContentView(createLoadingScreen());
+        final String farmId = requestedFarmId.trim();
+        databaseExecutor.execute(() -> {
+            FarmProfile loadedFarm = null;
+            Exception loadError = null;
+            try {
+                loadedFarm = repository.getById(farmId);
+            } catch (Exception exception) {
+                loadError = exception;
+            }
+            final FarmProfile result = loadedFarm;
+            final Exception error = loadError;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                if (error != null || result == null) {
+                    Toast.makeText(this, error == null
+                            ? "المزرعة المطلوبة غير موجودة."
+                            : "تعذر تحميل بيانات المزرعة.", Toast.LENGTH_LONG).show();
+                    setResult(RESULT_CANCELED);
+                    finish();
+                    return;
+                }
+                editingFarm = result;
+                initializeScreen(savedInstanceState);
+            });
+        });
+    }
+
+    private View createLoadingScreen() {
+        TextView loading = text("جارٍ تحميل بيانات المزرعة...", 18, COLOR_TEXT, true);
+        loading.setGravity(Gravity.CENTER);
+        loading.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        loading.setBackgroundColor(COLOR_BACKGROUND);
+        return loading;
+    }
+
+    private void initializeScreen(Bundle savedInstanceState) {
+        if (activityDestroyed || isFinishing() || isDestroyed()) return;
         setContentView(createScreen());
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null
+                && savedInstanceState.getBoolean("guided_screen_initialized", false)) {
             restoreScreenState(savedInstanceState);
         } else if (editingFarm != null) {
             populateExistingFarm();
@@ -128,20 +168,14 @@ public final class GuidedFarmSetupActivity extends Activity {
         int initialStep = savedInstanceState == null ? 0
                 : savedInstanceState.getInt("guided_step", 0);
         showStep(Math.max(0, Math.min(2, initialStep)));
-
-        // Initialize speech only after restoring the visible step. TTS may
-        // invoke its callback immediately; it must never announce step one
-        // while the user is resuming a later step.
         textToSpeech = new TextToSpeech(this, status -> {
             TextToSpeech engine = textToSpeech;
             if (status == TextToSpeech.SUCCESS && engine != null
-                    && !isFinishing() && !isDestroyed()) {
+                    && !activityDestroyed && !isFinishing() && !isDestroyed()) {
                 int languageStatus = engine.setLanguage(new Locale("ar"));
                 speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA
                         && languageStatus != TextToSpeech.LANG_NOT_SUPPORTED;
-                if (speechReady) {
-                    speakCurrentStepIfNeeded();
-                }
+                if (speechReady) speakCurrentStepIfNeeded();
             }
         });
     }
@@ -149,6 +183,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        outState.putBoolean("guided_screen_initialized", nameField != null);
         saveField(outState, "farm_name", nameField);
         saveField(outState, "farm_area", areaField);
         saveField(outState, "latitude", latitudeField);
@@ -278,10 +313,18 @@ public final class GuidedFarmSetupActivity extends Activity {
             textToSpeech.shutdown();
             textToSpeech = null;
         }
+        activityDestroyed = true;
         if (repository != null) {
-            repository.close();
-            repository = null;
+            try {
+                databaseExecutor.execute(() -> {
+                    repository.close();
+                    repository = null;
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                // Repository work is no longer accepted after destruction.
+            }
         }
+        databaseExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -297,7 +340,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         scroll.addView(page);
 
         page.addView(text("نبض الجذور", 15, COLOR_PRIMARY, true));
-        page.addView(text(editingFarm == null
+        page.addView(text(!editingRequested
                 ? "أضف مزرعتك خطوة بخطوة" : "تعديل بيانات المزرعة",
                 27, COLOR_TEXT, true));
         TextView intro = text(
@@ -582,8 +625,9 @@ public final class GuidedFarmSetupActivity extends Activity {
             Double flowRate = editingFarm == null ? null : editingFarm.getFlowRateM3PerHour();
             Double efficiency = editingFarm == null ? null : editingFarm.getApplicationEfficiency();
 
-            FarmProfile farm;
-            if (editingFarm == null) {
+            final boolean updating = editingFarm != null;
+            final FarmProfile farm;
+            if (!updating) {
                 farm = FarmProfile.create(
                         name, savedLatitude, savedLongitude, area, cropCode,
                         cultivar, plantingDate, soilType,
@@ -591,7 +635,6 @@ public final class GuidedFarmSetupActivity extends Activity {
                         irrigationMethod, waterSource, flowRate, efficiency,
                         savedLocationSource
                 );
-                repository.insert(farm);
             } else {
                 farm = new FarmProfile(
                         editingFarm.getFarmId(), name, savedLatitude, savedLongitude,
@@ -601,27 +644,49 @@ public final class GuidedFarmSetupActivity extends Activity {
                         irrigationMethod, waterSource, flowRate, efficiency,
                         savedLocationSource, editingFarm.getCreatedAtEpochMillis()
                 );
-                if (repository.update(farm) != 1) {
-                    throw new IllegalStateException("لم يتم تحديث سجل المزرعة.");
-                }
             }
-            Toast.makeText(this, editingFarm == null
-                    ? "تم حفظ المزرعة على الهاتف" : "تم تحديث بيانات المزرعة",
-                    Toast.LENGTH_LONG).show();
-            setResult(RESULT_OK);
             final String savedFarmId = farm.getFarmId();
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("تحديد حدود القطعة الزراعية")
-                    .setMessage("تم حفظ المزرعة. هل تريد الآن تحديد حدود القطعة على الخريطة أو تسجيلها أثناء المشي حولها؟")
-                    .setPositiveButton("تحديد الحدود الآن", (dialog, which) -> {
-                        Intent boundaryIntent = new Intent(this, PlotBoundaryActivity.class);
-                        boundaryIntent.putExtra(PlotBoundaryActivity.EXTRA_FARM_ID, savedFarmId);
-                        startActivity(boundaryIntent);
-                        finish();
-                    })
-                    .setNegativeButton("لاحقاً", (dialog, which) -> finish())
-                    .setOnCancelListener(dialog -> finish())
-                    .show();
+            nextButton.setText("جارٍ الحفظ...");
+            databaseExecutor.execute(() -> {
+                try {
+                    if (updating) {
+                        if (repository.update(farm) != 1) {
+                            throw new IllegalStateException("لم يتم تحديث سجل المزرعة.");
+                        }
+                    } else {
+                        repository.insert(farm);
+                    }
+                    mainHandler.post(() -> {
+                        if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                        Toast.makeText(this, updating
+                                ? "تم تحديث بيانات المزرعة" : "تم حفظ المزرعة على الهاتف",
+                                Toast.LENGTH_LONG).show();
+                        setResult(RESULT_OK);
+                        new android.app.AlertDialog.Builder(this)
+                                .setTitle("تحديد حدود القطعة الزراعية")
+                                .setMessage("تم حفظ المزرعة. هل تريد الآن تحديد حدود القطعة على الخريطة أو تسجيلها أثناء المشي حولها؟")
+                                .setPositiveButton("تحديد الحدود الآن", (dialog, which) -> {
+                                    Intent boundaryIntent = new Intent(
+                                            this, PlotBoundaryActivity.class);
+                                    boundaryIntent.putExtra(
+                                            PlotBoundaryActivity.EXTRA_FARM_ID, savedFarmId);
+                                    startActivity(boundaryIntent);
+                                    finish();
+                                })
+                                .setNegativeButton("لاحقاً", (dialog, which) -> finish())
+                                .setOnCancelListener(dialog -> finish())
+                                .show();
+                    });
+                } catch (Exception exception) {
+                    mainHandler.post(() -> {
+                        if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                        saving = false;
+                        nextButton.setEnabled(true);
+                        nextButton.setText(updating ? "احفظ التعديلات" : "احفظ المزرعة");
+                        errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مرة أخرى.");
+                    });
+                }
+            });
         } catch (IllegalArgumentException exception) {
             saving = false;
             nextButton.setEnabled(true);
@@ -629,6 +694,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         } catch (Exception exception) {
             saving = false;
             nextButton.setEnabled(true);
+            nextButton.setText(editingFarm == null ? "احفظ المزرعة" : "احفظ التعديلات");
             errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مرة أخرى.");
         }
     }
