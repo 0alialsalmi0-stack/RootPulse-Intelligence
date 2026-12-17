@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import date
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -76,6 +77,54 @@ def _first_metadata_value(metadata: dict[str, Any], keys: tuple[str, ...]):
         if value is not None and value != "":
             return value
     return None
+
+
+def _raster_period_end(raster: WaPORRaster) -> date | None:
+    dimensions = raster.metadata.get("dimensions")
+    if isinstance(dimensions, list):
+        for dimension in dimensions:
+            if not isinstance(dimension, dict) or dimension.get("type") != "TIME":
+                continue
+            member = dimension.get("member")
+            if not isinstance(member, dict):
+                continue
+            for key in ("endDate", "startDate"):
+                value = member.get(key)
+                if isinstance(value, str):
+                    try:
+                        return date.fromisoformat(value)
+                    except ValueError:
+                        continue
+    return None
+
+
+def _approximate_pixel_size_m(dataset, latitude: float) -> float:
+    pixel_width = abs(float(dataset.res[0]))
+    pixel_height = abs(float(dataset.res[1]))
+    if dataset.crs is None:
+        raise WaPORMetadataError("WaPOR raster CRS is missing.")
+    if dataset.crs.is_geographic:
+        metres_per_degree_lon = 111319.49079327358 * math.cos(
+            math.radians(latitude)
+        )
+        metres_per_degree_lat = 110574.0
+        width_m = pixel_width * metres_per_degree_lon
+        height_m = pixel_height * metres_per_degree_lat
+    else:
+        try:
+            unit_factor = float(dataset.crs.linear_units_factor[1])
+        except (AttributeError, IndexError, TypeError, ValueError) as exc:
+            raise WaPORMetadataError(
+                "WaPOR projected CRS has no supported linear-unit conversion."
+            ) from exc
+        width_m = pixel_width * unit_factor
+        height_m = pixel_height * unit_factor
+    if (
+        not math.isfinite(width_m) or not math.isfinite(height_m)
+        or width_m <= 0 or height_m <= 0
+    ):
+        raise WaPORMetadataError("WaPOR pixel size cannot be converted to metres.")
+    return math.sqrt(width_m * height_m)
 
 
 class WaPORV3Client:
@@ -190,7 +239,17 @@ class WaPORV3Client:
                 f"No public rasters are currently listed for {mapset_code}."
             )
         if raster_code is None:
-            return rasters[-1]
+            dated = [
+                (period_end, raster)
+                for raster in rasters
+                if (period_end := _raster_period_end(raster)) is not None
+            ]
+            if dated:
+                return max(
+                    dated,
+                    key=lambda item: (item[0], item[1].raster_code),
+                )[1]
+            return max(rasters, key=lambda item: item.raster_code)
         for raster in rasters:
             if raster.raster_code == raster_code:
                 return raster
@@ -390,6 +449,13 @@ class WaPORV3Client:
                             abs(float(dataset.res[0])),
                             abs(float(dataset.res[1])),
                         ],
+                        "spatial_resolution_m": _approximate_pixel_size_m(
+                            dataset, latitude
+                        ),
+                        "spatial_resolution_method": (
+                            "APPROXIMATE_GEODESIC_PIXEL_SIZE_AT_SAMPLE_LATITUDE"
+                        ),
+                        "valid_pixel_fraction": 1.0,
                         "evidence_class": "REMOTE_SENSING_ESTIMATE",
                         "not_field_measurement": True,
                         "not_direct_root_zone_measurement": True,
