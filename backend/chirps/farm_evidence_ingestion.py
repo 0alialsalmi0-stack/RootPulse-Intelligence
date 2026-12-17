@@ -425,7 +425,7 @@ def collect_farm_evidence(
             days=HISTORICAL_WEATHER_WINDOW_DAYS - 1
         )
         historical_window_reason = "DEFAULT_RECENT_90_DAYS"
-        selected_stage_window = None
+        selected_stage_windows = {}
         crop_code = farm.get("crop_code")
         if planting_date_iso and isinstance(crop_code, str) and crop_code.strip():
             try:
@@ -434,28 +434,37 @@ def collect_farm_evidence(
                     planting_date_iso,
                     assessment_date,
                 )
-                candidate_window = phenology.get("stage_window") or {}
-                if (
-                    candidate_window.get("status") in {"RESOLVED", "END_DATE_RANGE"}
-                    and candidate_window.get("resolved_stage_code") in {"MID_SEASON", "LATE_SEASON"}
-                    and candidate_window.get("start_date")
-                ):
-                    candidate_start = date.fromisoformat(candidate_window["start_date"])
-                    if candidate_start <= historical_end_date:
+                if phenology.get("resolved_stage_code") in {"MID_SEASON", "LATE_SEASON"}:
+                    windows_by_stage = phenology.get("stage_windows_by_code") or {}
+                    for stage_code in ("MID_SEASON", "LATE_SEASON"):
+                        candidate_window = windows_by_stage.get(stage_code) or {}
+                        if (
+                            candidate_window.get("status") in {"RESOLVED", "END_DATE_RANGE"}
+                            and candidate_window.get("start_date")
+                        ):
+                            candidate_start = date.fromisoformat(candidate_window["start_date"])
+                            if candidate_start <= historical_end_date:
+                                selected_stage_windows[stage_code] = candidate_window
+                    if selected_stage_windows:
+                        earliest_stage_start = min(
+                            date.fromisoformat(item["start_date"])
+                            for item in selected_stage_windows.values()
+                        )
                         requested_start = max(
-                            candidate_start,
+                            earliest_stage_start,
                             historical_end_date - timedelta(days=365),
                         )
                         historical_start_date = requested_start
                         historical_window_reason = (
-                            "CURRENT_MID_OR_LATE_STAGE_TO_DATE"
-                            if requested_start == candidate_start
-                            else "CURRENT_STAGE_WINDOW_CLAMPED_TO_366_DAYS"
+                            "MID_AND_LATE_STAGE_TO_DATE"
+                            if len(selected_stage_windows) == 2 and requested_start == earliest_stage_start
+                            else "CURRENT_STAGE_TO_DATE"
+                            if requested_start == earliest_stage_start
+                            else "CURRENT_STAGE_WINDOWS_CLAMPED_TO_366_DAYS"
                         )
-                        selected_stage_window = candidate_window
             except (CropPhenologyError, ValueError):
                 # Reference phenology must never block independent weather/satellite collection.
-                selected_stage_window = None
+                selected_stage_windows = {}
         historical_requested_days = (historical_end_date - historical_start_date).days + 1
         try:
             historical = historical_weather_fetcher(
@@ -493,7 +502,7 @@ def collect_farm_evidence(
                 "evidence_class": "MODEL_ESTIMATE",
                 "requested_window_days": historical_requested_days,
                 "window_selection_reason": historical_window_reason,
-                "stage_window_context": selected_stage_window,
+                "stage_windows_context": selected_stage_windows,
                 "daily_water_balance_usable_record_count": usable_days,
                 "daily_complete_record_count": complete_days,
                 "daily_record_count": len(records),
