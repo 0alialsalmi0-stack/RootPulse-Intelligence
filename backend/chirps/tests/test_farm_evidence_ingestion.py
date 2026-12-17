@@ -172,6 +172,7 @@ def make_historical_forecast_payload(
             "record_status": "COMPLETE",
             "precipitation_sum": 1.5,
             "et0_fao_evapotranspiration": 4.5,
+            "temperature_2m_mean": 26.0,
             "temperature_2m_max": 32.0,
             "temperature_2m_min": 21.0,
             "relative_humidity_2m_mean": 54.0,
@@ -198,6 +199,7 @@ def make_historical_forecast_payload(
         "units": {
             "precipitation_sum": "mm/day",
             "et0_fao_evapotranspiration": "mm/day",
+            "temperature_2m_mean": "°C",
             "temperature_2m_max": "°C",
             "temperature_2m_min": "°C",
             "relative_humidity_2m_mean": "%",
