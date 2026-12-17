@@ -47,6 +47,10 @@ jobs:
 
       - name: Run live data integration test
         working-directory: backend/chirps
+        env:
+          # RootPulse has confirmed non-commercial use. Keep the public,
+          # unauthenticated Open-Meteo endpoint explicit in CI as in Render.
+          ROOTPULSE_OPEN_METEO_ACCESS_MODE: NON_COMMERCIAL
         run: |
           python -u real_data_smoke_test.py
 

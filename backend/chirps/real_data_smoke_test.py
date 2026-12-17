@@ -123,9 +123,16 @@ def main():
             START_DATE,
             END_DATE,
         )
+        if comparison.get("api_usage_mode") != "NON_COMMERCIAL_FREE_API":
+            raise AssertionError(
+                "Open-Meteo live check must use the explicitly approved non-commercial free endpoint."
+            )
+        if comparison.get("data_license") != "CC BY 4.0":
+            raise AssertionError("Open-Meteo live check must preserve CC BY 4.0 data licensing.")
         report["sources"]["open_meteo_independent_comparison"] = {
             "status": "passed",
             "result": comparison,
+            "licence_check": "NON_COMMERCIAL_FREE_API_CONFIRMED",
         }
         print("Open-Meteo independent comparison passed.", flush=True)
     except (OpenMeteoError, ValueError) as exc:
