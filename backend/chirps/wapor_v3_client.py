@@ -198,6 +198,207 @@ class WaPORV3Client:
             "The requested WaPOR raster code is not available in this mapset."
         )
 
+    def sample_point(
+        self,
+        mapset_code: str,
+        point_wgs84: dict[str, Any],
+        raster_code: str | None = None,
+    ) -> dict[str, Any]:
+        """Sample one WaPOR pixel at a saved farm coordinate.
+
+        This is location-context evidence only. A single pixel is never
+        described as a parcel average or direct root-zone measurement.
+        """
+        if not isinstance(point_wgs84, dict) or point_wgs84.get("type") != "Point":
+            raise ValueError("point_wgs84 must be a GeoJSON Point.")
+        try:
+            point = shape(point_wgs84)
+        except Exception as exc:
+            raise ValueError("Farm point is not valid GeoJSON.") from exc
+        if point.is_empty or point.geom_type != "Point":
+            raise ValueError("Farm point must be a non-empty GeoJSON Point.")
+        longitude, latitude = point.x, point.y
+        if (
+            not math.isfinite(longitude) or not -180 <= longitude <= 180
+            or not math.isfinite(latitude) or not -90 <= latitude <= 90
+        ):
+            raise ValueError("Farm point must use finite WGS84 longitude/latitude.")
+
+        raster = self.select_raster(mapset_code, raster_code)
+        raster_path = f"/vsicurl/{raster.download_url}"
+
+        try:
+            with rasterio.Env(
+                GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+                GDAL_HTTP_MULTIRANGE="YES",
+            ):
+                with rasterio.open(raster_path) as dataset:
+                    if dataset.crs is None:
+                        raise WaPORMetadataError("WaPOR raster CRS is missing.")
+                    transformed = transform_geom(
+                        "EPSG:4326",
+                        dataset.crs,
+                        point_wgs84,
+                        precision=9,
+                    )
+                    x, y = transformed["coordinates"]
+                    row, column = dataset.index(x, y)
+                    if (
+                        row < 0 or row >= dataset.height
+                        or column < 0 or column >= dataset.width
+                    ):
+                        raise WaPORUnavailableError(
+                            "The farm coordinate is outside the selected WaPOR raster footprint."
+                        )
+                    sample = next(
+                        dataset.sample([(x, y)], indexes=1, masked=True),
+                        None,
+                    )
+                    if sample is None or np.ma.is_masked(sample[0]):
+                        raise WaPORUnavailableError(
+                            "The selected WaPOR raster has no valid pixel at the farm coordinate."
+                        )
+                    raw_value = float(sample[0])
+                    if not math.isfinite(raw_value):
+                        raise WaPORUnavailableError(
+                            "The selected WaPOR pixel is not a finite value."
+                        )
+
+                    band_tags = dataset.tags(1)
+                    metadata = dict(raster.metadata)
+                    scale_value = _first_metadata_value(
+                        metadata, ("scale", "scaleFactor", "scale_factor")
+                    )
+                    offset_value = _first_metadata_value(
+                        metadata, ("offset", "addOffset", "add_offset")
+                    )
+                    unit_value = _first_metadata_value(
+                        metadata, ("unit", "units", "unitOfMeasure", "unit_of_measure")
+                    )
+                    if scale_value is None:
+                        scale_value = _first_metadata_value(
+                            band_tags, ("scale", "scale_factor", "SCALE")
+                        )
+                    if scale_value is None and dataset.scales:
+                        band_scale = float(dataset.scales[0])
+                        if band_scale != 1.0:
+                            scale_value = band_scale
+                    if offset_value is None:
+                        offset_value = _first_metadata_value(
+                            band_tags, ("offset", "add_offset", "OFFSET")
+                        )
+                    if offset_value is None and dataset.offsets:
+                        band_offset = float(dataset.offsets[0])
+                        if band_offset != 0.0:
+                            offset_value = band_offset
+                    if unit_value is None:
+                        unit_value = _first_metadata_value(
+                            band_tags, ("unit", "units", "UNIT")
+                        )
+                    if unit_value is None and dataset.units:
+                        unit_value = dataset.units[0]
+
+                    dtype = np.dtype(dataset.dtypes[0])
+                    if scale_value is None:
+                        if np.issubdtype(dtype, np.integer):
+                            raise WaPORMetadataError(
+                                "Integer WaPOR raster has no explicit scale factor."
+                            )
+                        scale = 1.0
+                        scale_provenance = "floating raster; identity scale"
+                    else:
+                        try:
+                            scale = float(scale_value)
+                        except (TypeError, ValueError) as exc:
+                            raise WaPORMetadataError("WaPOR scale factor is invalid.") from exc
+                        scale_provenance = "WaPOR raster/mapset metadata"
+                    try:
+                        offset = float(offset_value) if offset_value is not None else 0.0
+                    except (TypeError, ValueError) as exc:
+                        raise WaPORMetadataError("WaPOR offset is invalid.") from exc
+                    if (
+                        not math.isfinite(scale) or scale == 0.0
+                        or not math.isfinite(offset)
+                    ):
+                        raise WaPORMetadataError(
+                            "WaPOR scale/offset must be finite and non-zero."
+                        )
+                    if not isinstance(unit_value, str) or not unit_value.strip():
+                        raise WaPORMetadataError("WaPOR physical unit is missing.")
+
+                    value = raw_value * scale + offset
+                    if not math.isfinite(value):
+                        raise WaPORMetadataError(
+                            "Scaled WaPOR point value is not finite."
+                        )
+
+                    dimensions = metadata.get("dimensions")
+                    time_dimension = None
+                    if isinstance(dimensions, list):
+                        time_dimension = next(
+                            (
+                                item for item in dimensions
+                                if isinstance(item, dict)
+                                and item.get("type") == "TIME"
+                            ),
+                            None,
+                        )
+                    time_member = (
+                        time_dimension.get("member")
+                        if isinstance(time_dimension, dict) else None
+                    )
+                    temporal_support = (
+                        {
+                            "start_date": time_member.get("startDate"),
+                            "end_date": time_member.get("endDate"),
+                            "period_code": time_member.get("code"),
+                            "period_caption": time_member.get("caption"),
+                        }
+                        if isinstance(time_member, dict) else None
+                    )
+
+                    return {
+                        "provider": "FAO",
+                        "dataset": "WaPOR v3",
+                        "mapset_code": raster.mapset_code,
+                        "raster_code": raster.raster_code,
+                        "source_id": (
+                            "fao_wapor_v3_l1"
+                            if raster.mapset_code.startswith("L1-")
+                            else "fao_wapor_v3_l2"
+                        ),
+                        "variable": raster.mapset_code.split("-")[1],
+                        "unit": unit_value.strip(),
+                        "value": value,
+                        "scale_factor": scale,
+                        "scale_offset": offset,
+                        "scale_provenance": scale_provenance,
+                        "temporal_support": temporal_support,
+                        "sampled_coordinate_wgs84": {
+                            "longitude": longitude,
+                            "latitude": latitude,
+                        },
+                        "sampling_method": "CONTAINING_PIXEL",
+                        "spatial_support": (
+                            "ONE_PIXEL_AT_FARM_COORDINATE_NOT_PARCEL_MEAN"
+                        ),
+                        "quality_status": "POINT_PIXEL_CONTEXT_ONLY",
+                        "valid_pixel_count": 1,
+                        "crs": dataset.crs.to_string(),
+                        "pixel_size_in_crs_units": [
+                            abs(float(dataset.res[0])),
+                            abs(float(dataset.res[1])),
+                        ],
+                        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+                        "not_field_measurement": True,
+                        "not_direct_root_zone_measurement": True,
+                        "operational_recommendation_allowed": False,
+                    }
+        except (rasterio.errors.RasterioError, OSError) as exc:
+            raise WaPORUnavailableError(
+                "Unable to read the selected WaPOR cloud-optimized GeoTIFF."
+            ) from exc
+
     def summarize_polygon(
         self,
         mapset_code: str,
