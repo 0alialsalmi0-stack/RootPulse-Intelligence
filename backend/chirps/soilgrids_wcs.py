@@ -219,21 +219,37 @@ def _sample_coverage(
                                 method = "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS"
 
                 if values:
-                    mapped_values = [
-                        value * band_scale + band_offset for value in values
-                    ]
-                    if any(not math.isfinite(value) or value < 0 for value in mapped_values):
-                        raise SoilGridsWcsError("SoilGrids scaled water content is invalid.")
                     raster_diagnostics.update({
                         "raw_value_min": min(values),
                         "raw_value_max": max(values),
                         "raw_value_mean": sum(values) / len(values),
+                    })
+                if band_scale != 1.0 or band_offset != 0.0:
+                    return {
+                        **raster_diagnostics,
+                        "status": "QUALITY_CONFLICTED",
+                        "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+                        "pixel_count": pixel_count,
+                        "valid_pixel_count": len(values),
+                        "value_m3_m3": None,
+                        "spatial_min_m3_m3": None,
+                        "spatial_max_m3_m3": None,
+                        "sampling_method": method,
+                        "raster_crs": dataset.crs.to_string(),
+                        "raster_resolution": [
+                            abs(float(dataset.transform.a)),
+                            abs(float(dataset.transform.e)),
+                        ],
+                        "raster_resolution_units": resolution_units,
+                        "raster_nodata": dataset.nodata,
+                    }
+                mapped_values = values
+                if values:
+                    raster_diagnostics.update({
                         "mapped_value_min": min(mapped_values),
                         "mapped_value_max": max(mapped_values),
                         "mapped_value_mean": sum(mapped_values) / len(mapped_values),
                     })
-                else:
-                    mapped_values = []
 
                 if not values:
                     return {
