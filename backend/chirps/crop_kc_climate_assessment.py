@@ -99,7 +99,7 @@ def _aggregate_crop_parameters(crop: dict) -> dict:
     for index, variant in enumerate(variants):
         scenario_id = variant.get("id") if scenarios else "crop_reference"
         scenario_ids.append(scenario_id)
-        height = variant.get("height", crop.get("height"))
+        height = variant.get("crop_height_m", crop.get("crop_height_m"))
         kc_mid = variant.get("kc_mid", crop.get("kc_mid"))
         kc_end = variant.get("kc_end", crop.get("kc_end"))
         if height is None or kc_mid is None or kc_end is None:
