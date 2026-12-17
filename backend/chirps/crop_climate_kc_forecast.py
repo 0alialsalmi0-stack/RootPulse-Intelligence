@@ -131,6 +131,10 @@ def build_crop_climate_kc_forecast(
     if forecast.get("operational_recommendation_allowed") is not False:
         raise CropClimateKcForecastError("Forecast cannot authorize operational recommendations.")
 
+    if farm_latitude is None or farm_longitude is None:
+        raise CropClimateKcForecastError(
+            "Farm coordinates are required to bind climate-adjustment forecast evidence."
+        )
     requested_latitude = _finite_coordinate(
         forecast.get("requested_latitude"), "weather_forecast.requested_latitude", -90, 90
     )
