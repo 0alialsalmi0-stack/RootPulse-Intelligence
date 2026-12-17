@@ -178,7 +178,7 @@ def main():
     # WaPOR metadata discovery is public and requires no token. We only
     # enumerate mapsets here; no raster is selected or treated as farm evidence.
     try:
-        wapor_mapsets = WaPORV3Client().list_mapsets()
+        wapor_mapsets = WaPORV3Client(timeout_seconds=8, max_pages=3).list_mapsets()
         if not wapor_mapsets:
             raise WaPORClientError("WaPOR returned no valid mapsets.")
         report["sources"]["wapor_v3_catalogue"] = {
