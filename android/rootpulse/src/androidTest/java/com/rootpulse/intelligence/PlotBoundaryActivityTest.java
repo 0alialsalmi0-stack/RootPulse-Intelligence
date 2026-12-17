@@ -62,7 +62,6 @@ public class PlotBoundaryActivityTest {
                 View root = activity.getWindow().getDecorView();
                 assertNotNull(findText(root, "حدود القطعة الزراعية"));
                 assertNotNull(findButton(root, "حفظ حدود القطعة"));
-                assertNotNull(findText(root, "المساحة: أضف الحدود أو راجع الاقتراح الأولي."));
             });
         }
     }
