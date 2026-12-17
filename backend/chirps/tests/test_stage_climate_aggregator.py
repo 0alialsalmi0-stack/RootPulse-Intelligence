@@ -150,3 +150,17 @@ def test_duplicate_historical_daily_records_are_rejected():
             weather,
             date(2026, 3, 20),
         )
+
+
+def test_stage_climate_coverage_is_independent_of_precipitation_or_et0_completeness():
+    weather = historical(days=3)
+    weather["daily_records"][1]["record_status"] = "PARTIAL"
+
+    result = aggregate_stage_climate(
+        stage_window(end="2026-03-14"),
+        weather,
+        date(2026, 3, 20),
+    )
+
+    assert result["status"] == "COMPLETE_STAGE_PERIOD"
+    assert result["stage_mean_inputs"]["valid_day_count"] == 3
