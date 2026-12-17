@@ -98,12 +98,12 @@ def test_point_sample_applies_geotiff_band_scale_and_offset(monkeypatch):
         "Point",
     )
 
-    assert result["status"] == "AVAILABLE"
+    assert result["status"] == "QUALITY_CONFLICTED"
+    assert result["reason"] == "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED"
     assert result["raw_value_mean"] == pytest.approx(150.0)
     assert result["raster_band_scale"] == pytest.approx(2.0)
     assert result["raster_band_offset"] == pytest.approx(10.0)
-    assert result["mapped_value_mean"] == pytest.approx(310.0)
-    assert result["value_m3_m3"] == pytest.approx(0.31)
+    assert result["value_m3_m3"] is None
 
 
 def test_zero_soilgrids_value_is_preserved_and_exposed_as_raw_diagnostic(monkeypatch):
