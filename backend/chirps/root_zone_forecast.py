@@ -260,7 +260,6 @@ def forecast_root_zone_balance(payload: dict) -> dict:
             "operational_irrigation_instruction_allowed": False,
         })
 
-    first = daily_results[0]
     if all(day["status"] == "IRRIGATION_TRIGGERED_ACROSS_ENVELOPE" for day in daily_results):
         overall = "TRIGGER_REACHED_THROUGHOUT_FORECAST"
     elif any(day["status"] == "IRRIGATION_TRIGGERED_ACROSS_ENVELOPE" for day in daily_results):
