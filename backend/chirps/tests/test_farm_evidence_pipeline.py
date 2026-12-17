@@ -596,3 +596,38 @@ def test_pipeline_passes_complete_stage_adjusted_kc_into_forecast_sensitivity(mo
         "min": 1.2, "max": 1.25
     }
     assert forecast["operational_recommendation_allowed"] is False
+
+def test_pipeline_rejects_climate_adjusted_kc_from_another_farm():
+    collection = sample_collection()
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            },
+            "climate_adjusted_crop_coefficients": {
+                "farm_id": "different-farm",
+                "assessment_date": "2026-12-17",
+                "status": "FULLY_ADJUSTED",
+            },
+        }
+    }
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        None,
+        [],
+    )
+
+    assert result["climate_adjusted_kc_context_supplied"] is False
+    assert result["climate_adjusted_kc_context_applied"] is False
+    assert result["climate_adjusted_kc_context_rejected_reason"] == (
+        "CLIMATE_ADJUSTED_KC_FARM_OR_ASSESSMENT_DATE_MISMATCH"
+    )
+    assert result["operational_recommendation_allowed"] is False
