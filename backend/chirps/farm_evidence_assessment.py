@@ -841,11 +841,26 @@ def assess_farm_evidence(payload: dict) -> dict:
             farm.get("planting_date_iso"),
             assessment_date,
         )
-        stage_climate_context = aggregate_stage_climate(
-            crop_phenology.get("stage_window"),
-            historical_weather,
-            assessment_date,
-        )
+        stage_windows_by_code = crop_phenology.get("stage_windows_by_code") or {}
+        stage_climate_context = {
+            "current_stage": aggregate_stage_climate(
+                crop_phenology.get("stage_window"),
+                historical_weather,
+                assessment_date,
+            ),
+            "mid_season": aggregate_stage_climate(
+                stage_windows_by_code.get("MID_SEASON"),
+                historical_weather,
+                assessment_date,
+            ),
+            "late_season": aggregate_stage_climate(
+                stage_windows_by_code.get("LATE_SEASON"),
+                historical_weather,
+                assessment_date,
+            ),
+            "aggregation_scope": "MID_AND_LATE_SEASON_REFERENCE_WINDOWS",
+            "operational_use_allowed": False,
+        }
         soil_capacity = build_crop_soil_capacity_reference(
             crop_code, soil if soil.get("available") else None
         )
