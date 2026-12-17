@@ -168,12 +168,85 @@ def build_assessment_payload(
     else:
         retained_but_not_normalized.append("soilgrids:EVIDENCE_UNAVAILABLE")
 
-    # WaPOR raster means are not automatically mapped to a relative-moisture
-    # percentage. The selected mapset variable, native units and period code
-    # must be explicitly normalized before this source can enter assessment.
-    retained_but_not_normalized.append(
-        "wapor:VARIABLE_UNIT_AND_PERIOD_NORMALIZATION_REQUIRED"
+    wapor = None
+    wapor_source = (
+        collection.get("sources", {}).get("wapor")
+        if isinstance(collection.get("sources"), dict) else None
     )
+    wapor_raw = (
+        wapor_source.get("evidence")
+        if isinstance(wapor_source, dict) else None
+    )
+    if (
+        isinstance(wapor_source, dict)
+        and wapor_source.get("status") in {
+            "AVAILABLE", "POINT_CONTEXT_AVAILABLE"
+        }
+        and isinstance(wapor_raw, dict)
+        and wapor_raw.get("variable") == "RSM"
+        and wapor_raw.get("unit") == "%"
+        and wapor_raw.get("measure_caption") == "Relative Soil Moisture"
+        and wapor_raw.get("not_direct_root_zone_measurement") is True
+    ):
+        temporal_support = wapor_raw.get("temporal_support")
+        period_end = wapor_raw.get("period_end")
+        if (
+            period_end is None
+            and isinstance(temporal_support, dict)
+        ):
+            period_end = temporal_support.get("end_date")
+        if wapor_raw.get("quality_status") == "SPATIAL_SUPPORT_AVAILABLE":
+            statistics = wapor_raw.get("statistics")
+            relative_value = (
+                statistics.get("median")
+                if isinstance(statistics, dict) else None
+            )
+            spatial_support = "PARCEL_POLYGON"
+        elif wapor_raw.get("quality_status") == "POINT_PIXEL_CONTEXT_ONLY":
+            relative_value = wapor_raw.get("value")
+            spatial_support = wapor_raw.get("spatial_support")
+        else:
+            relative_value = None
+            spatial_support = None
+        try:
+            normalized_period_end = date.fromisoformat(period_end)
+            relative_number = float(relative_value)
+            spatial_resolution = float(wapor_raw.get("spatial_resolution_m"))
+            pixel_count = int(wapor_raw.get("valid_pixel_count"))
+            valid_fraction = float(wapor_raw.get("valid_pixel_fraction"))
+        except (TypeError, ValueError):
+            normalized_period_end = None
+        if (
+            normalized_period_end is not None
+            and math.isfinite(relative_number)
+            and 0 <= relative_number <= 100
+            and math.isfinite(spatial_resolution)
+            and spatial_resolution > 0
+            and pixel_count >= 1
+            and 0 < valid_fraction <= 1
+            and spatial_support
+        ):
+            wapor = {
+                "source_id": wapor_raw.get("source_id"),
+                "period_end": normalized_period_end.isoformat(),
+                "quality_status": wapor_raw.get("quality_status"),
+                "relative_moisture_percent": relative_number,
+                "valid_pixel_count": pixel_count,
+                "valid_pixel_fraction": valid_fraction,
+                "spatial_resolution_m": spatial_resolution,
+                "not_direct_root_zone_measurement": True,
+                "spatial_support": spatial_support,
+                "measure_caption": wapor_raw.get("measure_caption"),
+            }
+            mapped_sources.append("wapor")
+        else:
+            retained_but_not_normalized.append(
+                "wapor:RELATIVE_MOISTURE_METADATA_OR_PERIOD_INVALID"
+            )
+    else:
+        retained_but_not_normalized.append(
+            "wapor:RELATIVE_SOIL_MOISTURE_EVIDENCE_UNAVAILABLE_OR_UNSUPPORTED"
+        )
     retained_but_not_normalized.append(
         "calendar:NO_AUTOMATIC_YEMEN_ZONE_CALENDAR_RESOLVER_YET"
     )
@@ -195,7 +268,7 @@ def build_assessment_payload(
         "operations": operations,
         "water_balance": water_balance,
         "sentinel2": sentinel,
-        "wapor": None,
+        "wapor": wapor,
         "calendar": None,
         "soilgrids": soilgrids,
     }
