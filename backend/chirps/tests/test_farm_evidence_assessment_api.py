@@ -314,3 +314,44 @@ def test_combined_farm_evidence_evaluate_endpoint_rejects_unknown_fields(monkeyp
     )
 
     assert response.status_code == 422
+
+
+def test_assessment_api_accepts_farm_bound_climate_forecast():
+    enable_dev_auth()
+    payload = assessment_payload()
+    payload["weather_forecast"] = {
+        "source_id": "open_meteo_forecast",
+        "freshness": "FRESH",
+        "cache_status": "NETWORK",
+        "operational_recommendation_allowed": False,
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.2,
+        "timezone": "Asia/Aden",
+        "attribution": "Open-Meteo",
+        "data_license": "CC BY 4.0",
+        "units": {
+            "relative_humidity_2m_min_from_hourly": "%",
+            "wind_speed_10m_mean_from_hourly": "m/s",
+        },
+        "hourly_climate_aggregation": {
+            "source_id": "open_meteo_forecast_hourly",
+            "method": "LOCAL_DAY_MIN_RH_AND_ARITHMETIC_MEAN_10M_WIND",
+            "timezone": "Asia/Aden",
+        },
+        "records": [{
+            "date": "2026-12-17",
+            "climate_input_status": "COMPLETE_LOCAL_DAY_HOURLY_AGGREGATE",
+            "relative_humidity_2m_min_from_hourly": 30.0,
+            "wind_speed_10m_mean_from_hourly": 4.0,
+        }],
+    }
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    climate = response.json()["data"]["evidence"]["climate_adjusted_kc_forecast"]
+    assert climate["status"] == "AVAILABLE"
+    assert climate["daily"][0]["status"] == "ADJUSTED"
