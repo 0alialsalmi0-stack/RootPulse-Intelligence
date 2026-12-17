@@ -299,6 +299,32 @@ def test_soilgrids_physical_conflicts_are_retained_but_not_used():
     )
 
 
+def test_soilgrids_raster_metadata_conflict_is_retained_and_depth_is_excluded():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    depth = soil["properties"]["wv0033"]["depth_intervals"]["30-60cm"]
+    depth["status"] = "QUALITY_CONFLICTED"
+    depth["quantiles"]["Q0.05"] = {
+        "status": "QUALITY_CONFLICTED",
+        "value_m3_m3": None,
+        "reason": "GEOTIFF_SCALE_OFFSET_SEMANTICS_UNVERIFIED",
+    }
+    payload["soilgrids"] = soil
+
+    assessment = assess_farm_evidence(payload)
+    result = assessment["evidence"]["soilgrids"]
+
+    assert result["status"] == "PARTIAL"
+    assert result["available"] is True
+    assert result["usable_depth_count"] == 5
+    assert result["quality_conflict_depth_count"] == 1
+    assert result["depth_profiles"]["30-60cm"]["available"] is False
+    assert result["depth_profiles"]["30-60cm"]["wv0033_status"] == "QUALITY_CONFLICTED"
+    assert assessment["evidence"]["soil_capacity_reference"]["status"] == (
+        "PARTIAL_REFERENCE_ENVELOPE"
+    )
+
+
 def test_soilgrids_quantile_order_and_physical_consistency_are_validated():
     payload = valid_bundle()
     soil = valid_soilgrids()
