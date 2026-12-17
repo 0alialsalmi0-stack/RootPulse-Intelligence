@@ -692,6 +692,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         } catch (Exception exception) {
             saving = false;
             nextButton.setEnabled(true);
+            nextButton.setText(editingFarm == null ? "احفظ المزرعة" : "احفظ التعديلات");
             errorText.setText("تعذر حفظ المزرعة. تحقق من البيانات وحاول مرة أخرى.");
         }
     }
