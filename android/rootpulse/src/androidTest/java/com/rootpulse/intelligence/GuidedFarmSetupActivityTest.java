@@ -350,18 +350,21 @@ public class GuidedFarmSetupActivityTest {
                 View root = activity.getWindow().getDecorView();
                 assertTrue(findSpinner(root).getSelectedItem().toString()
                         .contains("LEGACY_UNLISTED_CROP"));
+                findEditTextByHint(root, "مثال: مزرعة الوادي")
+                        .setText("Legacy crop farm updated");
                 findButton(root, "التالي").performClick();
                 findButton(root, "التالي").performClick();
                 findButton(root, "احفظ التعديلات").performClick();
             });
         }
 
-        awaitFarmName(original.getFarmId(), "Legacy crop farm");
+        awaitFarmName(original.getFarmId(), "Legacy crop farm updated");
         FarmRepository verifyRepository = new FarmRepository(context);
         try {
             FarmProfile saved = verifyRepository.getById(original.getFarmId());
             assertNotNull(saved);
             assertEquals("LEGACY_UNLISTED_CROP", saved.getCropCode());
+            assertEquals("Legacy crop farm updated", saved.getName());
         } finally {
             verifyRepository.close();
         }
