@@ -20,6 +20,11 @@ from crop_phenology import (
     resolve_crop_phenology,
 )
 
+from stage_climate_aggregator import (
+    StageClimateAggregationError,
+    aggregate_stage_climate,
+)
+
 
 EVIDENCE_CLASSES = {
     "MEASURED",
@@ -210,6 +215,21 @@ def _assess_historical_weather(
             "Historical precipitation and ET0 must both use mm/day."
         )
 
+    climate_units_available = (
+        units.get("relative_humidity_2m_min") == "%"
+        and units.get("wind_speed_10m_mean") == "m/s"
+    )
+    if (
+        "relative_humidity_2m_min" in units
+        and units.get("relative_humidity_2m_min") != "%"
+    ) or (
+        "wind_speed_10m_mean" in units
+        and units.get("wind_speed_10m_mean") != "m/s"
+    ):
+        raise FarmEvidenceAssessmentError(
+            "Historical RHmin must use percent and mean 10 m wind must use m/s."
+        )
+
     records = historical_weather.get("records")
     if not isinstance(records, list) or len(records) != interval_days:
         raise FarmEvidenceAssessmentError(
@@ -242,6 +262,8 @@ def _assess_historical_weather(
             )
         precipitation = record.get("precipitation_sum")
         et0 = record.get("et0_fao_evapotranspiration")
+        relative_humidity_min = record.get("relative_humidity_2m_min")
+        wind_speed_10m_mean = record.get("wind_speed_10m_mean")
         precipitation_value = (
             None if precipitation is None else _number(
                 precipitation,
@@ -264,6 +286,31 @@ def _assess_historical_weather(
             raise FarmEvidenceAssessmentError(
                 "MISSING_DATE records cannot carry precipitation or ET0 values."
             )
+        relative_humidity_min_value = (
+            None if relative_humidity_min is None or not climate_units_available
+            else _number(
+                relative_humidity_min,
+                f"historical_weather.records[{index}].relative_humidity_2m_min",
+                0,
+                100,
+            )
+        )
+        wind_speed_10m_mean_value = (
+            None if wind_speed_10m_mean is None or not climate_units_available
+            else _number(
+                wind_speed_10m_mean,
+                f"historical_weather.records[{index}].wind_speed_10m_mean",
+                0,
+                100,
+            )
+        )
+        if record_status == "MISSING_DATE" and (
+            relative_humidity_min_value is not None
+            or wind_speed_10m_mean_value is not None
+        ):
+            raise FarmEvidenceAssessmentError(
+                "MISSING_DATE records cannot carry climate adjustment inputs."
+            )
         if record_status == "COMPLETE":
             complete_count += 1
             if precipitation_value is None or et0_value is None:
@@ -279,6 +326,13 @@ def _assess_historical_weather(
             "raw_precipitation_mm_day": precipitation_value,
             "et0_reference_mm_day": et0_value,
             "usable_for_daily_water_balance": bool(day_usable and timezone_match),
+            "relative_humidity_2m_min_percent": relative_humidity_min_value,
+            "wind_speed_10m_mean_m_s": wind_speed_10m_mean_value,
+            "climate_adjustment_inputs_available": (
+                relative_humidity_min_value is not None
+                and wind_speed_10m_mean_value is not None
+                and timezone_match
+            ),
             "raw_precipitation_is_effective_rainfall": False,
         })
 
@@ -787,6 +841,26 @@ def assess_farm_evidence(payload: dict) -> dict:
             farm.get("planting_date_iso"),
             assessment_date,
         )
+        stage_windows_by_code = crop_phenology.get("stage_windows_by_code") or {}
+        stage_climate_context = {
+            "current_stage": aggregate_stage_climate(
+                crop_phenology.get("stage_window"),
+                historical_weather,
+                assessment_date,
+            ),
+            "mid_season": aggregate_stage_climate(
+                stage_windows_by_code.get("MID_SEASON"),
+                historical_weather,
+                assessment_date,
+            ),
+            "late_season": aggregate_stage_climate(
+                stage_windows_by_code.get("LATE_SEASON"),
+                historical_weather,
+                assessment_date,
+            ),
+            "aggregation_scope": "MID_AND_LATE_SEASON_REFERENCE_WINDOWS",
+            "operational_use_allowed": False,
+        }
         soil_capacity = build_crop_soil_capacity_reference(
             crop_code, soil if soil.get("available") else None
         )
@@ -798,6 +872,11 @@ def assess_farm_evidence(payload: dict) -> dict:
     except CropPhenologyError as exc:
         raise FarmEvidenceAssessmentError(
             f"Unable to resolve crop phenology reference: {exc}"
+        ) from exc
+
+    except StageClimateAggregationError as exc:
+        raise FarmEvidenceAssessmentError(
+            f"Unable to aggregate crop stage climate context: {exc}"
         ) from exc
 
     available = [
@@ -830,6 +909,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "soilgrids": soil,
             "soil_capacity_reference": soil_capacity,
             "crop_phenology": crop_phenology,
+            "stage_climate_context": stage_climate_context,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
@@ -844,6 +924,8 @@ def assess_farm_evidence(payload: dict) -> dict:
             "historical_et0_recalculation_used_as_independent_validation": False,
             "crop_phenology_reference_used_as_observed_stage": False,
             "kc_reference_range_used_as_operational_value": False,
+            "stage_climate_means_require_complete_stage_period": True,
+            "stage_climate_context_used_as_operational_value": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",

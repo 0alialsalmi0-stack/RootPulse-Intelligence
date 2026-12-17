@@ -107,6 +107,8 @@ def make_historical_payload(
             "record_status": "PARTIAL" if missing else "COMPLETE",
             "precipitation_sum": None if missing else 2.5,
             "et0_fao_evapotranspiration": 4.0,
+            "relative_humidity_2m_min": None if missing else 30.0,
+            "wind_speed_10m_mean": None if missing else 2.5,
         })
         day += timedelta(days=1)
     return {
@@ -124,6 +126,8 @@ def make_historical_payload(
         "units": {
             "precipitation_sum": "mm/day",
             "et0_fao_evapotranspiration": "mm/day",
+            "relative_humidity_2m_min": "%",
+            "wind_speed_10m_mean": "m/s",
         },
         "records": records,
         "raw_precipitation_is_effective_rainfall": False,
@@ -701,3 +705,93 @@ def test_collector_rejects_invalid_existing_planting_date_before_provider_calls(
             date(2026, 12, 17),
             forecast_fetcher=lambda *args, **kwargs: pytest.fail("provider must not be called"),
         )
+
+
+def test_mid_season_collection_expands_era5_window_to_existing_crop_stage_start():
+    captured = {}
+
+    def historical_fetcher(latitude, longitude, start_date, end_date, now=None):
+        captured["start"] = start_date
+        captured["end"] = end_date
+        return make_historical_payload(latitude, longitude, start_date, end_date)
+
+    result = ingestion.collect_farm_evidence(
+        {**farm(), "planting_date_iso": "2026-01-01"},
+        date(2026, 4, 15),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert captured["start"] == date(2026, 3, 12)
+    assert captured["end"] == date(2026, 4, 10)
+    assert result["sources"]["historical_weather"]["requested_window_days"] == 30
+    assert result["sources"]["historical_weather"]["window_selection_reason"] == (
+        "CURRENT_STAGE_TO_DATE"
+    )
+    assert result["sources"]["historical_weather"]["stage_windows_context"]["MID_SEASON"]["resolved_stage_code"] == (
+        "MID_SEASON"
+    )
+
+
+def test_farm_without_supported_stage_context_keeps_default_historical_window():
+    captured = {}
+
+    def historical_fetcher(latitude, longitude, start_date, end_date, now=None):
+        captured["start"] = start_date
+        captured["end"] = end_date
+        return make_historical_payload(latitude, longitude, start_date, end_date)
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["historical_weather"]["requested_window_days"] == (
+        ingestion.HISTORICAL_WEATHER_WINDOW_DAYS
+    )
+    assert result["sources"]["historical_weather"]["window_selection_reason"] == (
+        "DEFAULT_RECENT_90_DAYS"
+    )
+
+
+def test_late_season_collection_includes_previous_mid_season_climate_window():
+    captured = {}
+
+    def historical_fetcher(latitude, longitude, start_date, end_date, now=None):
+        captured["start"] = start_date
+        captured["end"] = end_date
+        return make_historical_payload(latitude, longitude, start_date, end_date)
+
+    result = ingestion.collect_farm_evidence(
+        {**farm(), "planting_date_iso": "2026-01-01"},
+        date(2026, 4, 30),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert captured["start"] == date(2026, 3, 12)
+    assert captured["end"] == date(2026, 4, 25)
+    assert result["sources"]["historical_weather"]["requested_window_days"] == 45
+    assert result["sources"]["historical_weather"]["window_selection_reason"] == (
+        "MID_AND_LATE_STAGE_TO_DATE"
+    )
+    assert set(result["sources"]["historical_weather"]["stage_windows_context"]) == {
+        "MID_SEASON", "LATE_SEASON"
+    }

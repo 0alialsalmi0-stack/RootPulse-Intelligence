@@ -26,6 +26,8 @@ from sentinel2_pipeline import (
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 
+from crop_phenology import CropPhenologyError, resolve_crop_phenology
+
 
 CHIRPS_FINAL_PUBLICATION_LAG_DAYS = 60
 CHIRPS_MAX_DAYS_PER_REQUEST = 31
@@ -192,6 +194,15 @@ def _validate_historical_weather_payload(
         or units.get("et0_fao_evapotranspiration") != "mm/day"
     ):
         raise HistoricalWeatherError("Historical precipitation or ET0 units are unsupported.")
+    climate_units_present = (
+        "relative_humidity_2m_min" in units
+        or "wind_speed_10m_mean" in units
+    )
+    if climate_units_present and (
+        units.get("relative_humidity_2m_min") != "%"
+        or units.get("wind_speed_10m_mean") != "m/s"
+    ):
+        raise HistoricalWeatherError("Historical RHmin or mean wind units are unsupported.")
     if payload.get("recency_status") != "PAST_EXPECTED_PUBLICATION_DELAY":
         raise HistoricalWeatherError("Historical weather window is inside the provider publication delay.")
     timezone_name = payload.get("timezone")
@@ -244,6 +255,23 @@ def _validate_historical_weather_payload(
             values[key] = number
         if status == "MISSING_DATE" and any(value is not None for value in values.values()):
             raise HistoricalWeatherError("Missing historical dates cannot carry weather values.")
+        if climate_units_present:
+            for key, minimum, maximum in (
+                ("relative_humidity_2m_min", 0.0, 100.0),
+                ("wind_speed_10m_mean", 0.0, 100.0),
+            ):
+                climate_value = record.get(key)
+                if climate_value is not None:
+                    if isinstance(climate_value, bool):
+                        raise HistoricalWeatherError(f"Historical {key} must be numeric.")
+                    try:
+                        climate_number = float(climate_value)
+                    except (TypeError, ValueError) as exc:
+                        raise HistoricalWeatherError(f"Historical {key} is invalid.") from exc
+                    if not math.isfinite(climate_number) or not minimum <= climate_number <= maximum:
+                        raise HistoricalWeatherError(f"Historical {key} is outside its valid range.")
+                if status == "MISSING_DATE" and climate_value is not None:
+                    raise HistoricalWeatherError("Missing historical dates cannot carry climate values.")
         if status == "COMPLETE":
             complete_days += 1
             if any(value is None for value in values.values()):
@@ -396,6 +424,48 @@ def collect_farm_evidence(
         historical_start_date = historical_end_date - timedelta(
             days=HISTORICAL_WEATHER_WINDOW_DAYS - 1
         )
+        historical_window_reason = "DEFAULT_RECENT_90_DAYS"
+        selected_stage_windows = {}
+        crop_code = farm.get("crop_code")
+        if planting_date_iso and isinstance(crop_code, str) and crop_code.strip():
+            try:
+                phenology = resolve_crop_phenology(
+                    crop_code,
+                    planting_date_iso,
+                    assessment_date,
+                )
+                if phenology.get("resolved_stage_code") in {"MID_SEASON", "LATE_SEASON"}:
+                    windows_by_stage = phenology.get("stage_windows_by_code") or {}
+                    for stage_code in ("MID_SEASON", "LATE_SEASON"):
+                        candidate_window = windows_by_stage.get(stage_code) or {}
+                        if (
+                            candidate_window.get("status") in {"RESOLVED", "END_DATE_RANGE"}
+                            and candidate_window.get("start_date")
+                        ):
+                            candidate_start = date.fromisoformat(candidate_window["start_date"])
+                            if candidate_start <= historical_end_date:
+                                selected_stage_windows[stage_code] = candidate_window
+                    if selected_stage_windows:
+                        earliest_stage_start = min(
+                            date.fromisoformat(item["start_date"])
+                            for item in selected_stage_windows.values()
+                        )
+                        requested_start = max(
+                            earliest_stage_start,
+                            historical_end_date - timedelta(days=365),
+                        )
+                        historical_start_date = requested_start
+                        historical_window_reason = (
+                            "MID_AND_LATE_STAGE_TO_DATE"
+                            if len(selected_stage_windows) == 2 and requested_start == earliest_stage_start
+                            else "CURRENT_STAGE_TO_DATE"
+                            if requested_start == earliest_stage_start
+                            else "CURRENT_STAGE_WINDOWS_CLAMPED_TO_366_DAYS"
+                        )
+            except (CropPhenologyError, ValueError):
+                # Reference phenology must never block independent weather/satellite collection.
+                selected_stage_windows = {}
+        historical_requested_days = (historical_end_date - historical_start_date).days + 1
         try:
             historical = historical_weather_fetcher(
                 latitude,
@@ -430,7 +500,9 @@ def collect_farm_evidence(
                 "status": historical_status,
                 "reason": historical_reason,
                 "evidence_class": "MODEL_ESTIMATE",
-                "requested_window_days": HISTORICAL_WEATHER_WINDOW_DAYS,
+                "requested_window_days": historical_requested_days,
+                "window_selection_reason": historical_window_reason,
+                "stage_windows_context": selected_stage_windows,
                 "daily_water_balance_usable_record_count": usable_days,
                 "daily_complete_record_count": complete_days,
                 "daily_record_count": len(records),

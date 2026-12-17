@@ -473,3 +473,64 @@ def test_farm_assessment_keeps_stage_unknown_when_planting_date_is_absent():
     assert phenology["resolved_stage_code"] is None
     assert phenology["kc_reference_range"] is not None
     assert phenology["operational_use_allowed"] is False
+
+
+def test_farm_assessment_builds_provisional_stage_climate_context_from_era5_records():
+    from datetime import date, timedelta
+
+    payload = valid_bundle()
+    payload["assessment_date"] = "2026-04-30"
+    payload["farm"].update({
+        "latitude": 15.5,
+        "longitude": 48.2,
+        "planting_date_iso": "2026-01-01",
+    })
+    payload["weather"]["valid_date"] = "2026-04-30"
+    payload["water_balance"]["state_date"] = "2026-04-30"
+
+    start = date(2026, 3, 12)
+    records = []
+    for offset in range(45):
+        day = start + timedelta(days=offset)
+        records.append({
+            "date": day.isoformat(),
+            "record_status": "COMPLETE",
+            "precipitation_sum": 2.0,
+            "et0_fao_evapotranspiration": 4.0,
+            "relative_humidity_2m_min": 30.0,
+            "wind_speed_10m_mean": 2.0,
+        })
+    payload["historical_weather"] = {
+        "source_id": "open_meteo_era5_seamless_reanalysis",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "requested_latitude": 15.5,
+        "requested_longitude": 48.2,
+        "timezone": "Asia/Aden",
+        "start_date": "2026-03-12",
+        "end_date": "2026-04-25",
+        "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
+        "units": {
+            "precipitation_sum": "mm/day",
+            "et0_fao_evapotranspiration": "mm/day",
+            "relative_humidity_2m_min": "%",
+            "wind_speed_10m_mean": "m/s",
+        },
+        "records": records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+    }
+
+    result = assess_farm_evidence(payload)
+    stage = result["evidence"]["stage_climate_context"]
+
+    assert result["evidence"]["crop_phenology"]["resolved_stage_code"] == "LATE_SEASON"
+    assert stage["current_stage"]["status"] == "PROVISIONAL_STAGE_TO_DATE"
+    assert stage["mid_season"]["status"] == "COMPLETE_STAGE_PERIOD"
+    assert stage["mid_season"]["stage_code"] == "MID_SEASON"
+    assert stage["mid_season"]["stage_mean_inputs"]["valid_day_count"] == 40
+    assert stage["mid_season"]["stage_mean_inputs"]["relative_humidity_2m_min_stage_mean_percent"] == 30.0
+    assert stage["late_season"]["status"] == "PROVISIONAL_STAGE_TO_DATE"
+    assert stage["late_season"]["provisional_stage_to_date_means"]["valid_day_count"] == 5
+    assert stage["late_season"]["stage_mean_inputs"] is None
+    assert stage["operational_use_allowed"] is False
