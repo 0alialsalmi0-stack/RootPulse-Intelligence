@@ -34,6 +34,9 @@ def historical(start="2026-03-12", days=3, missing=None):
         })
     return {
         "source_id": "open_meteo_era5_seamless_reanalysis",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "REANALYSIS_NOT_FIELD_OBSERVATION",
+        "operational_use_allowed": False,
         "timezone_match": True,
         "coordinates_match": True,
         "date_window": {
