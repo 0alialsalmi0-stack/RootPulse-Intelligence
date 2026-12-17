@@ -10,12 +10,26 @@ The project follows a staged development process. A feature is not considered co
 
 Date: 2026-12-17
 
-Status: Merged to `main` as `50f6529e6b466788d1743ebabaa51cd9d699c8a2`; Backend CI passed with 523 tests and Android CI passed including APK build and Gradle verification. Actual live farm-polygon execution remains pending an explicit farm GeoJSON and dated WaPOR raster.
+Status: Merged to `main` as `50f6529e6b466788d1743ebabaa51cd9d699c8a2`; backend and Android CI passed. The live polygon execution is recorded in Step 24 below.
 
 - Added an opt-in live WaPOR v3 COG acceptance script requiring explicit GeoJSON, mapset and raster code.
 - Independently recomputes zonal statistics through a separate Rasterio path and compares statistics, pixel counts, unit, scale, offset and geometry coverage.
 - Requires temporal metadata and adequate spatial support; insufficient support fails acceptance.
 - Does not treat WaPOR RSM as direct root-zone moisture or issue irrigation instructions.
+
+### Step 24 — Public FTW Field Boundary and Live WaPOR Validation
+
+Date: 2026-12-17
+
+Status: Merged to `main` as `90016c633d54e4ace280dcfb9578a19a5f052de5`. The dedicated live workflow passed on the PR head (`5cc630513b36792f956c0c14f0e0c684e4adaf35`); the post-merge main-branch rerun is tracked separately.
+
+- Downloaded and scanned the public Fields of The World Cambodia 2021 GeoParquet dataset (318,088 records); 318,081 valid Cambodia Polygon/MultiPolygon records passed geometry and geographic checks.
+- Selected public research field `150484` (18.263 ha; boundary observation date 2021-08) for an explicit live WaPOR v3 polygon request. The dataset is CC BY 4.0 and is not a RootPulse farmer record or ownership evidence.
+- L2 RSM daily returned no valid pixels for the tested candidates. The explicitly recorded L1 fallback selected `WAPOR-3.L1-RSM-D.2026-12-D1`, with temporal support 2026-12-01 through 2026-12-10.
+- Three valid pixels intersected the selected polygon; valid-pixel fraction was 1.0 and geometry coverage was approximately 1.0. This is limited spatial support and must not be interpreted as field-calibrated accuracy.
+- Independent Rasterio recomputation matched client mean (0.3836667), median (0.39), minimum (0.359), maximum (0.402), pixel counts, unit (%), scale factor (0.001), offset (0), and geometry coverage.
+- WaPOR relative soil moisture remains a remote-sensing relative indicator, not direct volumetric root-zone moisture or field measurement. The result does not authorize irrigation recommendations.
+- Evidence artifact: [rootpulse-ftw-wapor-live-acceptance](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/49965959463/artifacts/17075944554).
 
 ### Step 22 — Monthly Sentinel-2 Farm Time Series
 
