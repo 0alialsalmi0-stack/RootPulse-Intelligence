@@ -160,16 +160,100 @@ def _forecast_inputs(
             0.0,
             25.0,
         )
-        raw_rain = _finite(
-            record.get("precipitation_sum"),
-            f"forecast_records[{index}].precipitation_sum",
-            0.0,
-            1000.0,
-        )
+        raw_rain_value = record.get("precipitation_sum")
+        rainfall_bound = record.get("effective_rainfall_bound_mm")
+        if rainfall_bound is None:
+            raw_rain = _finite(
+                raw_rain_value,
+                f"forecast_records[{index}].precipitation_sum",
+                0.0,
+                1000.0,
+            )
+            effective_rain_min = 0.0
+            effective_rain_max = raw_rain
+            effective_rain_sources = [
+                "OPEN_METEO_RAW_PRECIPITATION_ZERO_TO_RAW_BOUND"
+            ]
+        else:
+            if not isinstance(rainfall_bound, dict):
+                raise ForecastWaterBalanceError(
+                    f"forecast_records[{index}].effective_rainfall_bound_mm must be an object."
+                )
+            effective_rain_min = _finite(
+                rainfall_bound.get("min"),
+                f"forecast_records[{index}].effective_rainfall_bound_mm.min",
+                0.0,
+                1000.0,
+            )
+            effective_rain_max = _finite(
+                rainfall_bound.get("max"),
+                f"forecast_records[{index}].effective_rainfall_bound_mm.max",
+                0.0,
+                1000.0,
+            )
+            if effective_rain_min > effective_rain_max:
+                raise ForecastWaterBalanceError(
+                    f"forecast_records[{index}] effective rainfall bound is reversed."
+                )
+            raw_rain = (
+                None if raw_rain_value is None
+                else _finite(
+                    raw_rain_value,
+                    f"forecast_records[{index}].precipitation_sum",
+                    0.0,
+                    1000.0,
+                )
+            )
+            if raw_rain is not None and effective_rain_max > raw_rain + 1e-9:
+                raise ForecastWaterBalanceError(
+                    f"forecast_records[{index}] effective rainfall bound cannot exceed raw precipitation."
+                )
+            effective_rain_sources = _source_ids(
+                rainfall_bound.get("source_ids"),
+                f"forecast_records[{index}].effective_rainfall_bound_mm.source_ids",
+            )
+
+        irrigation_bound = record.get("net_irrigation_bound_mm")
+        if irrigation_bound is None:
+            net_irrigation_min = 0.0
+            net_irrigation_max = 0.0
+            net_irrigation_sources = ["NO_IRRIGATION_OPERATION_LOGGED"]
+        else:
+            if not isinstance(irrigation_bound, dict):
+                raise ForecastWaterBalanceError(
+                    f"forecast_records[{index}].net_irrigation_bound_mm must be an object."
+                )
+            net_irrigation_min = _finite(
+                irrigation_bound.get("min"),
+                f"forecast_records[{index}].net_irrigation_bound_mm.min",
+                0.0,
+                2000.0,
+            )
+            net_irrigation_max = _finite(
+                irrigation_bound.get("max"),
+                f"forecast_records[{index}].net_irrigation_bound_mm.max",
+                0.0,
+                2000.0,
+            )
+            if net_irrigation_min > net_irrigation_max:
+                raise ForecastWaterBalanceError(
+                    f"forecast_records[{index}] net irrigation bound is reversed."
+                )
+            net_irrigation_sources = _source_ids(
+                irrigation_bound.get("source_ids"),
+                f"forecast_records[{index}].net_irrigation_bound_mm.source_ids",
+            )
+
         normalized.append({
             "date": record_date.isoformat(),
             "et0_mm_day": et0,
             "raw_precipitation_mm": raw_rain,
+            "effective_rainfall_min_mm": effective_rain_min,
+            "effective_rainfall_max_mm": effective_rain_max,
+            "effective_rainfall_source_ids": effective_rain_sources,
+            "net_irrigation_min_mm": net_irrigation_min,
+            "net_irrigation_max_mm": net_irrigation_max,
+            "net_irrigation_source_ids": net_irrigation_sources,
         })
         expected_date += timedelta(days=1)
     return normalized
@@ -271,8 +355,17 @@ def simulate_forecast_root_zone_sensitivity(
     per_day_options = []
     for record, kc in zip(records, kc_ranges):
         kc_values = _endpoints(kc["kc_min"], kc["kc_max"])
-        effective_rain_values = _endpoints(0.0, record["raw_precipitation_mm"])
-        per_day_options.append(list(itertools.product(kc_values, effective_rain_values)))
+        effective_rain_values = _endpoints(
+            record["effective_rainfall_min_mm"],
+            record["effective_rainfall_max_mm"],
+        )
+        net_irrigation_values = _endpoints(
+            record["net_irrigation_min_mm"],
+            record["net_irrigation_max_mm"],
+        )
+        per_day_options.append(list(itertools.product(
+            kc_values, effective_rain_values, net_irrigation_values
+        )))
 
     scenario_count = (
         len(taw_values)
@@ -291,6 +384,7 @@ def simulate_forecast_root_zone_sensitivity(
             "raw_mm": [],
             "etc_potential_mm": [],
             "effective_rainfall_mm": [],
+            "net_irrigation_mm": [],
             "triggered": [],
         }
         for record in records
@@ -311,7 +405,7 @@ def simulate_forecast_root_zone_sensitivity(
         valid_scenario_count += 1
 
         for index, record in enumerate(records):
-            kc_value, effective_rain = combination[index + 2]
+            kc_value, effective_rain, net_irrigation = combination[index + 2]
             etc_potential = record["et0_mm_day"] * kc_value
             p_adjusted = min(
                 0.8,
@@ -326,16 +420,17 @@ def simulate_forecast_root_zone_sensitivity(
                     1.0,
                     max(0.0, (taw - depletion) / denominator),
                 )
-            available_for_et = max(0.0, taw - depletion + effective_rain)
+            available_for_et = max(0.0, taw - depletion + effective_rain + net_irrigation)
             etc_actual = min(ks * etc_potential, available_for_et)
             depletion = min(
                 taw,
-                max(0.0, depletion + etc_actual - effective_rain),
+                max(0.0, depletion + etc_actual - effective_rain - net_irrigation),
             )
             daily_rows[index]["depletion_mm"].append(depletion)
             daily_rows[index]["raw_mm"].append(raw)
             daily_rows[index]["etc_potential_mm"].append(etc_potential)
             daily_rows[index]["effective_rainfall_mm"].append(effective_rain)
+            daily_rows[index]["net_irrigation_mm"].append(net_irrigation)
             daily_rows[index]["triggered"].append(depletion >= raw)
 
     if valid_scenario_count == 0:
@@ -382,6 +477,13 @@ def simulate_forecast_root_zone_sensitivity(
             "readily_available_water_range_mm": span("raw_mm"),
             "potential_crop_et_range_mm": span("etc_potential_mm"),
             "effective_rainfall_bound_mm": span("effective_rainfall_mm"),
+            "net_irrigation_bound_mm": span("net_irrigation_mm"),
+            "effective_rainfall_source_ids": records[daily_index][
+                "effective_rainfall_source_ids"
+            ],
+            "net_irrigation_source_ids": records[daily_index][
+                "net_irrigation_source_ids"
+            ],
             "triggered_scenario_count": triggered_count,
             "not_triggered_scenario_count": valid_scenario_count - triggered_count,
             "scenario_count": valid_scenario_count,
@@ -422,7 +524,8 @@ def simulate_forecast_root_zone_sensitivity(
             "SoilGrids-derived TAW is a static potential capacity reference and does not establish the current stage-specific root-zone water store.",
             "Without a valid current depletion state, the model spans the full 0..TAW range and cannot determine whether irrigation is needed.",
             "Reference Kc is not locally calibrated or adjusted for daily minimum humidity, mean 2 m wind and crop height.",
-            "Effective rainfall is bounded from zero to raw forecast precipitation; it is not estimated or treated as equal to raw rainfall.",
+            "Effective rainfall is bounded from zero to raw forecast precipitation or supplied as a separately sourced bound; raw rainfall is never treated as effective rainfall.",
+            "Unlogged irrigation cannot be inferred. A missing operation log is represented as zero recorded irrigation, not proof that no irrigation occurred.",
             "The model omits runoff, deep percolation, capillary rise, salinity, layered hydraulic flow and partial wetting.",
             "Agreement across endpoint scenarios is not field validation and never releases an irrigation instruction.",
         ],
