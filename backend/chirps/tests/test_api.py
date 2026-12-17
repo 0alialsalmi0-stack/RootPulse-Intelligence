@@ -619,3 +619,155 @@ def test_sentinel2_processing_endpoint_returns_no_scene_without_download(monkeyp
     assert response.status_code == 200
     assert response.json()["status"] == "NO_PROCESSABLE_SCENE"
     assert response.json()["instruction"] is None
+
+
+
+def test_sentinel2_monthly_time_series_selects_one_best_scene_per_month(monkeypatch):
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.1, 14.5], [49.11, 14.5], [49.11, 14.51],
+            [49.1, 14.51], [49.1, 14.5],
+        ]],
+    }
+    scenes = [
+        {"item_id": "NOV_CLOUDY", "acquired_at": "2025-11-02T07:00:00Z", "cloud_cover_percent": 8.0},
+        {"item_id": "NOV_CLEAR_OLD", "acquired_at": "2025-11-09T07:00:00Z", "cloud_cover_percent": 2.0},
+        {"item_id": "NOV_CLEAR_NEW", "acquired_at": "2025-11-16T07:00:00Z", "cloud_cover_percent": 2.0},
+        {"item_id": "DEC_CLEAR", "acquired_at": "2025-12-03T07:00:00Z", "cloud_cover_percent": 4.0},
+    ]
+    monkeypatch.setattr(
+        api,
+        "search_copernicus_items_all_pages",
+        lambda *args: {
+            "items": scenes,
+            "returned_items": len(scenes),
+            "page_count": 1,
+            "pagination_truncated": False,
+            "has_more_results": False,
+        },
+    )
+    monkeypatch.setattr(api, "has_required_sentinel2_assets", lambda item: True)
+    processed = []
+
+    def fake_process(item, intersects, minimum_valid_pixels):
+        processed.append(item["item_id"])
+        assert intersects == geometry
+        assert minimum_valid_pixels == 40
+        return {
+            "status": "USABLE_SURFACE_INDICATORS",
+            "ndvi_median": 0.45,
+            "ndmi_median": 0.21,
+            "root_zone_soil_moisture_estimated": False,
+        }
+
+    monkeypatch.setattr(api, "process_sentinel2_item", fake_process)
+    response = client.post(
+        "/v1/earth-observation/sentinel-2/time-series",
+        json={
+            "intersects": geometry,
+            "start_datetime": "2025-11-01T00:00:00Z",
+            "end_datetime": "2025-12-31T23:59:59Z",
+            "minimum_valid_pixels": 40,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert processed == ["NOV_CLEAR_NEW", "DEC_CLEAR"]
+    assert [item["month"] for item in body["observations"]] == ["2025-11", "2025-12"]
+    assert body["status"] == "MONTHLY_TIME_SERIES_PROCESSED"
+    assert body["summary"]["usable_scene_count"] == 2
+    assert body["summary"]["cross_scene_averaging_performed"] is False
+    assert body["summary"]["missing_months_are_not_interpolated"] is True
+    assert body["operational_recommendation_allowed"] is False
+    assert body["root_zone_soil_moisture_estimated"] is False
+
+
+def test_sentinel2_monthly_time_series_marks_catalogue_truncation_as_partial(monkeypatch):
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.1, 14.5], [49.11, 14.5], [49.11, 14.51],
+            [49.1, 14.51], [49.1, 14.5],
+        ]],
+    }
+    scenes = [
+        {"item_id": "NOV_SCENE", "acquired_at": "2025-11-16T07:00:00Z", "cloud_cover_percent": 5.0},
+    ]
+    monkeypatch.setattr(
+        api,
+        "search_copernicus_items_all_pages",
+        lambda *args: {
+            "items": scenes,
+            "returned_items": 1,
+            "page_count": 10,
+            "pagination_truncated": True,
+            "has_more_results": True,
+        },
+    )
+    monkeypatch.setattr(api, "has_required_sentinel2_assets", lambda item: True)
+    monkeypatch.setattr(
+        api,
+        "process_sentinel2_item",
+        lambda *args: {"status": "USABLE_SURFACE_INDICATORS"},
+    )
+    response = client.post(
+        "/v1/earth-observation/sentinel-2/time-series",
+        json={
+            "intersects": geometry,
+            "start_datetime": "2025-11-01T00:00:00Z",
+            "end_datetime": "2025-11-30T23:59:59Z",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "PARTIAL_TIME_SERIES"
+    assert body["catalogue"]["pagination_truncated"] is True
+    assert body["catalogue"]["has_more_results"] is True
+
+
+def test_sentinel2_monthly_time_series_rejects_invalid_scene_failures_without_hiding_gaps(monkeypatch):
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [49.1, 14.5], [49.11, 14.5], [49.11, 14.51],
+            [49.1, 14.51], [49.1, 14.5],
+        ]],
+    }
+    scenes = [
+        {"item_id": "NOV_SCENE", "acquired_at": "2025-11-16T07:00:00Z", "cloud_cover_percent": 5.0},
+    ]
+    monkeypatch.setattr(
+        api,
+        "search_copernicus_items_all_pages",
+        lambda *args: {
+            "items": scenes,
+            "returned_items": 1,
+            "page_count": 1,
+            "pagination_truncated": False,
+            "has_more_results": False,
+        },
+    )
+    monkeypatch.setattr(api, "has_required_sentinel2_assets", lambda item: True)
+
+    def fail_process(*args):
+        raise api.Sentinel2ProcessingError("synthetic processing failure")
+
+    monkeypatch.setattr(api, "process_sentinel2_item", fail_process)
+    response = client.post(
+        "/v1/earth-observation/sentinel-2/time-series",
+        json={
+            "intersects": geometry,
+            "start_datetime": "2025-11-01T00:00:00Z",
+            "end_datetime": "2025-11-30T23:59:59Z",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "PARTIAL_TIME_SERIES"
+    assert body["summary"]["failed_scene_count"] == 1
+    assert body["observations"][0]["status"] == "PROCESSING_FAILED"
+    assert body["observations"][0]["data"] is None
