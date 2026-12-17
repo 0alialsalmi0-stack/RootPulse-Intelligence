@@ -2,7 +2,6 @@ package com.rootpulse.intelligence.science;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -61,10 +60,8 @@ public class CropPhenologyReferenceResolverTest {
                         catalog(), "SORGHUM_GRAIN", "2026-03-01", "2026-07-14");
 
         assertEquals("REFERENCE_DURATION_CONFLICT", conflict.getStatus());
-        assertNull(conflict.getPossibleStages().isEmpty()
-                ? null : conflict.getPossibleStages().stream()
-                .filter(stage -> !"REFERENCE_DURATION_CONFLICT".equals(stage))
-                .findFirst().orElse(null));
+        assertEquals(Arrays.asList("REFERENCE_DURATION_CONFLICT"),
+                conflict.getPossibleStages());
 
         CropPhenologyReferenceResolver.Result completed =
                 CropPhenologyReferenceResolver.resolve(
