@@ -152,15 +152,22 @@ def test_invalid_depletion_and_taw_ranges_are_rejected():
         })
 
 
-def test_perennial_crop_without_supported_kc_reference_is_not_forced_into_annual_cycle():
-    with pytest.raises(ForecastWaterBalanceError, match="No reference Kc range"):
-        simulate_forecast_root_zone_sensitivity(
-            crop_code="DATE_PALM",
-            planting_date_iso="2026-01-01",
-            assessment_date=date(2026, 11, 20),
-            forecast_records=forecast_records(),
-            taw_range_mm=taw_range(),
-        )
+def test_perennial_crop_uses_wide_management_kc_envelope_without_annual_stage_claim():
+    result = simulate_forecast_root_zone_sensitivity(
+        crop_code="DATE_PALM",
+        planting_date_iso="2026-01-01",
+        assessment_date=date(2026, 11, 20),
+        forecast_records=forecast_records(),
+        taw_range_mm=taw_range(),
+    )
+
+    assert result["daily"][0]["phenology_status"] == (
+        "STAGE_DURATION_REFERENCE_UNAVAILABLE"
+    )
+    assert result["daily"][0]["possible_stages"] == []
+    assert result["daily"][0]["kc_reference_range"]["min"] == pytest.approx(0.45)
+    assert result["daily"][0]["kc_reference_range"]["max"] == pytest.approx(0.95)
+    assert result["operational_recommendation_allowed"] is False
 
 
 def test_scenario_count_is_bounded():
