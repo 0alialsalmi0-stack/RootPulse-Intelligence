@@ -219,6 +219,38 @@ def _stage_window_for_days_after_planting(
     }
 
 
+def _all_stage_windows_for_durations(
+    planting_date: date,
+    durations: tuple[int, int, int, int],
+    scenario_id: str,
+) -> list[dict]:
+    initial, development, mid_season, late_season = durations
+    offsets = {
+        "INITIAL": (0, initial - 1),
+        "DEVELOPMENT": (initial, initial + development - 1),
+        "MID_SEASON": (
+            initial + development,
+            initial + development + mid_season - 1,
+        ),
+        "LATE_SEASON": (
+            initial + development + mid_season,
+            initial + development + mid_season + late_season - 1,
+        ),
+    }
+    windows = []
+    for stage_code, (start_offset, end_offset) in offsets.items():
+        windows.append({
+            "scenario_id": scenario_id,
+            "stage_code": stage_code,
+            "start_date": (planting_date + timedelta(days=start_offset)).isoformat(),
+            "end_date": (planting_date + timedelta(days=end_offset)).isoformat(),
+            "duration_days": end_offset - start_offset + 1,
+            "duration_scenario_days": list(durations),
+            "window_semantics": "FAO56_REFERENCE_DAYS_AFTER_PLANTING_INCLUSIVE",
+        })
+    return windows
+
+
 def _summarize_stage_windows(windows: list[dict], resolved_stage: str | None) -> dict:
     if not windows or resolved_stage is None:
         return {
@@ -438,6 +470,7 @@ def resolve_crop_phenology(
     kc_values = []
     scenario_summaries = []
     all_stage_windows = []
+    all_reference_stage_windows = []
     for scenario in scenarios:
         durations_list = _duration_options(scenario)
         scenario_stage_values = []
@@ -458,6 +491,11 @@ def resolve_crop_phenology(
             if stage_window is not None:
                 scenario_stage_windows.append(stage_window)
                 all_stage_windows.append(stage_window)
+            all_reference_stage_windows.extend(
+                _all_stage_windows_for_durations(
+                    planting_date, durations, scenario["scenario_id"]
+                )
+            )
             if stage == "DEVELOPMENT":
                 scenario_kc_values.extend(
                     _kc_values_for_stage(
@@ -515,6 +553,16 @@ def resolve_crop_phenology(
         kc_range = _range(kc_values)
 
     stage_window_summary = _summarize_stage_windows(all_stage_windows, resolved_stage)
+    stage_windows_by_code = {
+        stage_code: _summarize_stage_windows(
+            [
+                item for item in all_reference_stage_windows
+                if item["stage_code"] == stage_code
+            ],
+            stage_code,
+        )
+        for stage_code in STAGES
+    }
     return {
         **base,
         "status": status,
@@ -523,6 +571,7 @@ def resolve_crop_phenology(
         "possible_stages": possible_stages,
         "resolved_stage_code": resolved_stage,
         "stage_window": stage_window_summary,
+        "stage_windows_by_code": stage_windows_by_code,
         "kc_reference_range": kc_range,
         "management_scenarios_aggregated": bool(crop.get("management_scenarios")),
         "management_scenario_count": len(variants),
