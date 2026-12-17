@@ -15,7 +15,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from shapely.geometry import shape
 
 from weather_forecast import WeatherForecastError, get_forecast
-from historical_weather import HistoricalWeatherError, fetch_historical_weather
+from historical_weather import HistoricalWeatherError, fetch_historical_weather, NORMALIZED_UNITS
+from historical_forecast import HistoricalForecastError, fetch_historical_forecast
+from weather_comparison import WeatherComparisonError, compare_weather_products
 from chirps_v3_remote import ChirpsV3RemoteError, fetch_daily_geometry as fetch_chirps_v3_geometry
 from soilgrids_wcs import SoilGridsWcsError, fetch_soilgrids_water_retention
 from copernicus_stac import CopernicusStacError, search_items
@@ -286,6 +288,102 @@ def _validate_historical_weather_payload(
     return records, usable_days, complete_days
 
 
+def _validate_historical_forecast_payload(
+    payload: Any,
+    start_date: date,
+    end_date: date,
+    latitude: float,
+    longitude: float,
+) -> tuple[list[dict], int, int]:
+    """Validate the pinned IFS archive independently of ERA5 reanalysis."""
+    if not isinstance(payload, dict):
+        raise HistoricalForecastError("Historical forecast adapter returned a malformed result.")
+    if (
+        payload.get("source_id") != "open_meteo_ecmwf_ifs_historical_forecast"
+        or payload.get("model_id") != "ecmwf_ifs"
+        or payload.get("evidence_class") != "MODEL_ESTIMATE"
+        or payload.get("data_kind") != "ARCHIVED_OPERATIONAL_FORECAST_MODEL_OUTPUT"
+        or payload.get("raw_precipitation_is_effective_rainfall") is not False
+        or payload.get("operational_recommendation_allowed") is not False
+    ):
+        raise HistoricalForecastError("Historical forecast source identity or evidence class is not qualified.")
+    if payload.get("start_date") != start_date.isoformat() or payload.get("end_date") != end_date.isoformat():
+        raise HistoricalForecastError("Historical forecast date window does not match the request.")
+    try:
+        returned_latitude = float(payload.get("requested_latitude"))
+        returned_longitude = float(payload.get("requested_longitude"))
+    except (TypeError, ValueError) as exc:
+        raise HistoricalForecastError("Historical forecast requested coordinates are invalid.") from exc
+    if (
+        not math.isfinite(returned_latitude)
+        or not math.isfinite(returned_longitude)
+        or abs(returned_latitude - latitude) > 1e-6
+        or abs(returned_longitude - longitude) > 1e-6
+    ):
+        raise HistoricalForecastError("Historical forecast coordinates do not match the farm.")
+    timezone_name = payload.get("timezone")
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        raise HistoricalForecastError("Historical forecast timezone is missing.")
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HistoricalForecastError("Historical forecast timezone is invalid.") from exc
+    units = payload.get("units")
+    if not isinstance(units, dict):
+        raise HistoricalForecastError("Historical forecast units are missing.")
+    for variable, expected_unit in NORMALIZED_UNITS.items():
+        if units.get(variable) != expected_unit:
+            raise HistoricalForecastError(
+                f"Historical forecast {variable} must use {expected_unit!r}."
+            )
+
+    records = payload.get("records")
+    expected_dates = [
+        (start_date + timedelta(days=index)).isoformat()
+        for index in range((end_date - start_date).days + 1)
+    ]
+    if not isinstance(records, list) or len(records) != len(expected_dates):
+        raise HistoricalForecastError("Historical forecast daily record count is incomplete.")
+    actual_dates = []
+    usable_days = 0
+    complete_days = 0
+    for record in records:
+        if not isinstance(record, dict):
+            raise HistoricalForecastError("Historical forecast daily record is malformed.")
+        day_text = record.get("date")
+        actual_dates.append(day_text)
+        if record.get("record_status") not in {"COMPLETE", "PARTIAL", "MISSING_DATE"}:
+            raise HistoricalForecastError("Historical forecast record status is invalid.")
+        for variable, minimum, maximum in (
+            ("precipitation_sum", 0.0, 1000.0),
+            ("et0_fao_evapotranspiration", 0.0, 25.0),
+        ):
+            value = record.get(variable)
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                raise HistoricalForecastError(f"Historical forecast {variable} must be numeric.")
+            try:
+                number = float(value)
+            except (TypeError, ValueError) as exc:
+                raise HistoricalForecastError(f"Historical forecast {variable} is invalid.") from exc
+            if not math.isfinite(number) or not minimum <= number <= maximum:
+                raise HistoricalForecastError(f"Historical forecast {variable} is outside its valid range.")
+        if all(record.get(key) is not None for key in (
+            "precipitation_sum", "et0_fao_evapotranspiration"
+        )):
+            usable_days += 1
+        if record.get("record_status") == "COMPLETE":
+            complete_days += 1
+            if any(record.get(key) is None for key in (
+                "precipitation_sum", "et0_fao_evapotranspiration"
+            )):
+                raise HistoricalForecastError("Complete historical forecast records cannot omit water-balance variables.")
+    if actual_dates != expected_dates:
+        raise HistoricalForecastError("Historical forecast dates are missing, duplicated, unordered or out of range.")
+    return records, usable_days, complete_days
+
+
 def collect_farm_evidence(
     farm: dict,
     assessment_date: date,
@@ -298,6 +396,7 @@ def collect_farm_evidence(
     chirps_fetcher: Callable | None = None,
     soilgrids_fetcher: Callable | None = None,
     historical_weather_fetcher: Callable | None = None,
+    historical_forecast_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
@@ -354,6 +453,7 @@ def collect_farm_evidence(
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
     historical_weather_fetcher = historical_weather_fetcher or fetch_historical_weather
+    historical_forecast_fetcher = historical_forecast_fetcher or fetch_historical_forecast
 
     now = now or datetime.now(timezone.utc)
     if (
@@ -535,6 +635,147 @@ def collect_farm_evidence(
             sources["historical_weather"] = _source_failure(
                 "Open-Meteo ERA5-Seamless historical reanalysis", exc
             )
+
+    # Recent IFS archive is collected as an independent model product. It is
+    # never appended to ERA5 or used to claim a current root-zone state.
+    if resolved_timezone is None:
+        sources["historical_forecast"] = {
+            "provider": "Open-Meteo / ECMWF",
+            "dataset": "ECMWF IFS Historical Forecast archive",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "operational_recommendation_allowed": False,
+        }
+    else:
+        forecast_archive_end = min(assessment_date, now.date())
+        forecast_archive_start = max(
+            date(2022, 11, 7),
+            forecast_archive_end - timedelta(days=30),
+        )
+        if forecast_archive_end < forecast_archive_start:
+            sources["historical_forecast"] = {
+                "provider": "Open-Meteo / ECMWF",
+                "dataset": "ECMWF IFS Historical Forecast archive",
+                "status": "OUTSIDE_TEMPORAL_COVERAGE",
+                "available_from": "2022-11-07",
+                "operational_recommendation_allowed": False,
+            }
+        else:
+            try:
+                historical_forecast = historical_forecast_fetcher(
+                    latitude,
+                    longitude,
+                    forecast_archive_start,
+                    forecast_archive_end,
+                    now=now,
+                )
+                forecast_records, forecast_usable_days, forecast_complete_days = (
+                    _validate_historical_forecast_payload(
+                        historical_forecast,
+                        forecast_archive_start,
+                        forecast_archive_end,
+                        latitude,
+                        longitude,
+                    )
+                )
+                forecast_timezone = historical_forecast.get("timezone")
+                if forecast_timezone != resolved_timezone:
+                    forecast_status = "QUALITY_CONFLICTED"
+                    forecast_reason = "FARM_AND_PROVIDER_TIMEZONES_DIFFER"
+                elif forecast_usable_days == len(forecast_records):
+                    forecast_status = "AVAILABLE"
+                    forecast_reason = None
+                elif forecast_usable_days > 0:
+                    forecast_status = "PARTIAL"
+                    forecast_reason = "SOME_DAILY_PRECIPITATION_OR_ET0_VALUES_MISSING"
+                else:
+                    forecast_status = "NO_VALID_DAILY_WATER_BALANCE_RECORDS"
+                    forecast_reason = "NO_DAYS_WITH_BOTH_PRECIPITATION_AND_ET0"
+
+                forecast_source = {
+                    "provider": "Open-Meteo / ECMWF",
+                    "dataset": "Historical Forecast API",
+                    "status": forecast_status,
+                    "reason": forecast_reason,
+                    "evidence_class": "MODEL_ESTIMATE",
+                    "requested_window_days": len(forecast_records),
+                    "daily_water_balance_usable_record_count": forecast_usable_days,
+                    "daily_complete_record_count": forecast_complete_days,
+                    "daily_record_count": len(forecast_records),
+                    "evidence": historical_forecast,
+                    "raw_precipitation_is_effective_rainfall": False,
+                    "not_reanalysis": True,
+                    "not_field_observation": True,
+                    "operational_recommendation_allowed": False,
+                }
+
+                # Compare only dates available from both model products. The
+                # report describes disagreement; it never averages or corrects.
+                historical_source = sources.get("historical_weather", {})
+                historical_evidence = (
+                    historical_source.get("evidence")
+                    if isinstance(historical_source, dict) else None
+                )
+                if isinstance(historical_evidence, dict):
+                    try:
+                        forecast_source["model_comparison_to_era5"] = (
+                            compare_weather_products(
+                                historical_forecast,
+                                historical_evidence,
+                            )
+                        )
+                    except WeatherComparisonError as exc:
+                        forecast_source["model_comparison_status"] = "DEFERRED"
+                        forecast_source["model_comparison_reason"] = str(exc)
+                else:
+                    forecast_source["model_comparison_status"] = (
+                        "ERA5_OVERLAP_UNAVAILABLE"
+                    )
+
+                # Expose which recent dates have independent model estimates,
+                # without using them to extend the ERA5 soil-water replay.
+                historical_end_text = (
+                    historical_evidence.get("end_date")
+                    if isinstance(historical_evidence, dict) else None
+                )
+                try:
+                    historical_end = date.fromisoformat(historical_end_text)
+                except (TypeError, ValueError):
+                    historical_end = None
+                if historical_end is not None:
+                    recent_gap_dates = [
+                        (historical_end + timedelta(days=offset)).isoformat()
+                        for offset in range(1, (assessment_date - historical_end).days + 1)
+                    ]
+                    forecast_by_date = {
+                        item["date"]: item for item in forecast_records
+                    }
+                    covered_gap_dates = [
+                        day for day in recent_gap_dates
+                        if day in forecast_by_date
+                        and forecast_by_date[day].get("et0_fao_evapotranspiration") is not None
+                        and forecast_by_date[day].get("precipitation_sum") is not None
+                    ]
+                    forecast_source["recent_reanalysis_gap_crosscheck"] = {
+                        "gap_start_date": recent_gap_dates[0] if recent_gap_dates else None,
+                        "gap_end_date": recent_gap_dates[-1] if recent_gap_dates else None,
+                        "gap_day_count": len(recent_gap_dates),
+                        "model_estimate_available_dates": covered_gap_dates,
+                        "model_estimate_missing_dates": [
+                            day for day in recent_gap_dates if day not in covered_gap_dates
+                        ],
+                        "status": (
+                            "MODEL_ESTIMATES_AVAILABLE_NOT_ROOT_ZONE_STATE"
+                            if covered_gap_dates else "NO_RECENT_GAP_COVERAGE"
+                        ),
+                        "soil_water_state_extended": False,
+                        "operational_recommendation_allowed": False,
+                    }
+                sources["historical_forecast"] = forecast_source
+            except Exception as exc:
+                sources["historical_forecast"] = _source_failure(
+                    "Open-Meteo ECMWF IFS Historical Forecast archive", exc
+                )
 
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
@@ -788,6 +1029,9 @@ def collect_farm_evidence(
             "chirps_v3_final_is_near_real_time": False,
             "historical_raw_precipitation_is_effective_rainfall": False,
             "historical_et0_recalculation_is_independent_validation": False,
+            "historical_forecast_merged_with_era5": False,
+            "historical_forecast_used_to_extend_root_zone_state": False,
+            "weather_model_disagreement_is_validation_or_bias_correction": False,
             "soilgrids_is_field_measured": False,
             "soilgrids_water_retention_quantiles_averaged": False,
             "satellite_indices_are_root_zone_moisture": False,
