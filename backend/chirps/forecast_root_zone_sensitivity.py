@@ -17,7 +17,7 @@ from crop_phenology import CropPhenologyError, resolve_crop_phenology
 from crop_reference_catalog import CropReferenceError, load_crop_catalog
 
 
-MODEL_VERSION = "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.0"
+MODEL_VERSION = "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.1"
 MAX_FORECAST_DAYS = 7
 MAX_SCENARIOS = 262144
 
@@ -295,13 +295,127 @@ def _forecast_inputs(
     return normalized
 
 
+def _validate_climate_adjusted_kc_context(
+    crop_code: str,
+    context: dict | None,
+) -> dict | None:
+    """Validate a farm-assessment Kc result before stage-specific forecast use."""
+    if context is None:
+        return None
+    if not isinstance(context, dict):
+        raise ForecastWaterBalanceError(
+            "climate_adjusted_crop_coefficients must be an object."
+        )
+    if context.get("status") not in {"FULLY_ADJUSTED", "PARTIALLY_ADJUSTED"}:
+        return None
+    if (
+        context.get("crop_code") != crop_code.strip().upper()
+        or context.get("catalog_id") != "ROOTPULSE_FAO56_REV1_2025_REFERENCE"
+        or context.get("reference_only") is not True
+        or context.get("operational_use_allowed") is not False
+    ):
+        raise ForecastWaterBalanceError(
+            "Climate-adjusted Kc context does not match this crop or the non-operational FAO reference contract."
+        )
+    adjustment = context.get("adjustment")
+    if (
+        not isinstance(adjustment, dict)
+        or adjustment.get("reference_edition") != "FAO56_REVISED_2025"
+        or adjustment.get("operational_use_allowed") is not False
+    ):
+        raise ForecastWaterBalanceError(
+            "Climate-adjusted Kc result is missing the supported FAO-56 Revised 2025 adjustment contract."
+        )
+
+    def validate_stage_evidence(stage_name: str, expected_code: str) -> None:
+        evidence = context.get(f"{stage_name}_climate_evidence")
+        if (
+            not isinstance(evidence, dict)
+            or evidence.get("source_id") != "open_meteo_era5_seamless_reanalysis"
+            or evidence.get("evidence_class") != "MODEL_ESTIMATE"
+        ):
+            raise ForecastWaterBalanceError(
+                f"{stage_name} Kc adjustment lacks validated ERA5 stage provenance."
+            )
+        period = evidence.get("stage_period")
+        if not isinstance(period, dict):
+            raise ForecastWaterBalanceError(
+                f"{stage_name} Kc adjustment has no stage coverage metadata."
+            )
+        valid_days = period.get("valid_day_count")
+        expected_days = period.get("expected_observed_day_count")
+        coverage = period.get("coverage_fraction")
+        if (
+            isinstance(valid_days, bool) or not isinstance(valid_days, int)
+            or valid_days <= 0 or isinstance(expected_days, bool)
+            or not isinstance(expected_days, int) or expected_days != valid_days
+            or isinstance(coverage, bool) or not isinstance(coverage, (int, float))
+            or not math.isfinite(float(coverage))
+            or abs(float(coverage) - 1.0) > 1e-9
+        ):
+            raise ForecastWaterBalanceError(
+                f"{stage_name} Kc adjustment stage climate coverage is incomplete."
+            )
+
+    mid_status = context.get("mid_season_status")
+    if mid_status != "ADJUSTED":
+        raise ForecastWaterBalanceError(
+            "A climate-adjusted Kc context must include an adjusted mid-season coefficient."
+        )
+    validate_stage_evidence("mid_season", "MID_SEASON")
+    mid_range = adjustment.get("kc_mid_adjusted_range")
+    if not isinstance(mid_range, dict):
+        raise ForecastWaterBalanceError("Adjusted Kc_mid range is missing.")
+    mid_min = _finite(mid_range.get("min"), "adjusted_kc_mid.min", 0.0, 2.5)
+    mid_max = _finite(mid_range.get("max"), "adjusted_kc_mid.max", 0.0, 2.5)
+    if mid_min > mid_max:
+        raise ForecastWaterBalanceError("Adjusted Kc_mid range is reversed.")
+
+    late_status = context.get("late_season_status")
+    late_range = None
+    if late_status == "ADJUSTED":
+        validate_stage_evidence("late_season", "LATE_SEASON")
+        raw_late_range = adjustment.get("kc_end_adjusted_range")
+        if not isinstance(raw_late_range, dict):
+            raise ForecastWaterBalanceError("Adjusted Kc_end range is missing.")
+        late_min = _finite(raw_late_range.get("min"), "adjusted_kc_end.min", 0.0, 2.5)
+        late_max = _finite(raw_late_range.get("max"), "adjusted_kc_end.max", 0.0, 2.5)
+        if late_min > late_max:
+            raise ForecastWaterBalanceError("Adjusted Kc_end range is reversed.")
+        late_range = {"min": late_min, "max": late_max}
+    elif late_status == "NOT_REQUIRED_KC_END_AT_OR_BELOW_0_45":
+        raw_late_range = adjustment.get("kc_end_adjusted_range")
+        if not isinstance(raw_late_range, dict):
+            raise ForecastWaterBalanceError("Unadjusted Kc_end reference range is missing.")
+        late_min = _finite(raw_late_range.get("min"), "kc_end_reference.min", 0.0, 2.5)
+        late_max = _finite(raw_late_range.get("max"), "kc_end_reference.max", 0.0, 2.5)
+        if late_min > late_max:
+            raise ForecastWaterBalanceError("Kc_end reference range is reversed.")
+        late_range = {"min": late_min, "max": late_max}
+    elif late_status != "LATE_SEASON_CLIMATE_OR_HEIGHT_NOT_READY":
+        raise ForecastWaterBalanceError(
+            "Climate-adjusted Kc context has an unsupported late-season status."
+        )
+
+    return {
+        "mid_season": {"min": mid_min, "max": mid_max},
+        "late_season": late_range,
+        "late_season_status": late_status,
+        "reference_edition": "FAO56_REVISED_2025",
+    }
+
+
 def _daily_kc_ranges(
     crop_code: str,
     planting_date_iso: str | None,
     forecast_records: list[dict],
+    climate_adjusted_kc_context: dict | None = None,
 ) -> tuple[list[dict], list[str]]:
     resolved = []
     crop_sources = []
+    adjusted_context = _validate_climate_adjusted_kc_context(
+        crop_code, climate_adjusted_kc_context
+    )
     for record in forecast_records:
         try:
             phenology = resolve_crop_phenology(
@@ -333,17 +447,44 @@ def _daily_kc_ranges(
             item for item in sources
             if isinstance(item, str) and item.strip()
         )
+        resolved_stage = phenology.get("resolved_stage_code")
+        applied_minimum = minimum
+        applied_maximum = maximum
+        kc_source_id = "ROOTPULSE_FAO56_CROP_REFERENCE_CATALOG"
+        kc_adjustment_status = "REFERENCE_ONLY_NOT_CLIMATE_ADJUSTED"
+        if adjusted_context is not None and resolved_stage == "MID_SEASON":
+            applied_minimum = adjusted_context["mid_season"]["min"]
+            applied_maximum = adjusted_context["mid_season"]["max"]
+            kc_source_id = "FAO56_REV1_2025_STAGE_CLIMATE_ADJUSTED_REFERENCE"
+            kc_adjustment_status = "MID_SEASON_KCMID_CLIMATE_ADJUSTED"
+        elif (
+            adjusted_context is not None
+            and resolved_stage == "LATE_SEASON"
+            and adjusted_context["late_season"] is not None
+        ):
+            applied_minimum = adjusted_context["late_season"]["min"]
+            applied_maximum = adjusted_context["late_season"]["max"]
+            kc_source_id = "FAO56_REV1_2025_STAGE_CLIMATE_ADJUSTED_REFERENCE"
+            kc_adjustment_status = (
+                "LATE_SEASON_KCEND_CLIMATE_ADJUSTED"
+                if adjusted_context["late_season_status"] == "ADJUSTED"
+                else "LATE_SEASON_KCEND_REFERENCE_UNCHANGED_NO_ADJUSTMENT_REQUIRED"
+            )
         resolved.append({
             "date": record["date"],
-            "kc_min": minimum,
-            "kc_max": maximum,
+            "kc_min": applied_minimum,
+            "kc_max": applied_maximum,
+            "kc_reference_min": minimum,
+            "kc_reference_max": maximum,
+            "resolved_stage_code": resolved_stage,
             "phenology_status": phenology.get("status"),
             "possible_stages": phenology.get("possible_stages", []),
             "management_scenarios_aggregated": phenology.get(
                 "management_scenarios_aggregated", False
             ),
             "management_scenario_count": phenology.get("management_scenario_count", 0),
-            "kc_source_id": "ROOTPULSE_FAO56_CROP_REFERENCE_CATALOG",
+            "kc_source_id": kc_source_id,
+            "kc_adjustment_status": kc_adjustment_status,
             "phenology_source_id": "FAO56_TABLE11",
         })
     return resolved, sorted(set(crop_sources))
@@ -359,6 +500,7 @@ def simulate_forecast_root_zone_sensitivity(
     initial_depletion_range_mm: dict | None = None,
     forecast_source_id: str = "open_meteo_forecast",
     max_scenarios: int = MAX_SCENARIOS,
+    climate_adjusted_crop_coefficients: dict | None = None,
 ) -> dict:
     """Propagate low/high parameter endpoints through up to seven forecast days."""
     if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
@@ -383,7 +525,10 @@ def simulate_forecast_root_zone_sensitivity(
     )
     records = _forecast_inputs(forecast_records, assessment_date)
     kc_ranges, crop_sources = _daily_kc_ranges(
-        crop_code, planting_date_iso, records
+        crop_code,
+        planting_date_iso,
+        records,
+        climate_adjusted_kc_context=climate_adjusted_crop_coefficients,
     )
 
     taw_values = _endpoints(taw_min, taw_max)
@@ -506,9 +651,15 @@ def simulate_forecast_root_zone_sensitivity(
                 "management_scenario_count"
             ],
             "kc_reference_range": {
+                "min": kc_ranges[daily_index]["kc_reference_min"],
+                "max": kc_ranges[daily_index]["kc_reference_max"],
+            },
+            "kc_applied_range": {
                 "min": kc_ranges[daily_index]["kc_min"],
                 "max": kc_ranges[daily_index]["kc_max"],
             },
+            "kc_source_id": kc_ranges[daily_index]["kc_source_id"],
+            "kc_adjustment_status": kc_ranges[daily_index]["kc_adjustment_status"],
             "depletion_range_mm": span("depletion_mm"),
             "readily_available_water_range_mm": span("raw_mm"),
             "potential_crop_et_range_mm": span("etc_potential_mm"),
@@ -562,6 +713,22 @@ def simulate_forecast_root_zone_sensitivity(
         "effective_rainfall_bound_method": "BOUNDED_INTERVAL_NOT_EFFECTIVE_RAINFALL_POINT_ESTIMATE",
         "crop_code": crop_code.strip().upper(),
         "crop_reference_sources": crop_sources,
+        "climate_adjusted_kc_context_supplied": climate_adjusted_crop_coefficients is not None,
+        "climate_adjusted_kc_context_applied": any(
+            item["kc_adjustment_status"] in {
+                "MID_SEASON_KCMID_CLIMATE_ADJUSTED",
+                "LATE_SEASON_KCEND_CLIMATE_ADJUSTED",
+            }
+            for item in kc_ranges
+        ),
+        "climate_adjusted_kc_reference_edition": (
+            "FAO56_REVISED_2025"
+            if any(
+                item["kc_source_id"] == "FAO56_REV1_2025_STAGE_CLIMATE_ADJUSTED_REFERENCE"
+                for item in kc_ranges
+            )
+            else None
+        ),
         "crop_p_at_etc_5": crop["p_at_etc_5"],
         "soil_water_capacity_source_ids": taw_sources,
         "initial_depletion_source_ids": initial_sources,
@@ -585,7 +752,8 @@ def simulate_forecast_root_zone_sensitivity(
             "Reported minima and maxima cover only tested low/high corner combinations; they are not proven outer bounds over the continuous parameter space, and interior extrema may exist.",
             "SoilGrids-derived TAW is a static potential capacity reference and does not establish the current stage-specific root-zone water store.",
             "Without a valid current depletion state, the model spans the full 0..TAW range and cannot determine whether irrigation is needed.",
-            "Reference Kc is not locally calibrated or adjusted for daily minimum humidity, mean 2 m wind and crop height.",
+            "Climate-adjusted Kc_mid and Kc_end are applied only to their matching resolved growth stages and only when the corresponding complete stage climate evidence is supplied; otherwise tabulated reference Kc remains in use.",
+            "Climate-adjusted Kc remains a non-operational reference envelope based on gridded ERA5 reanalysis and FAO crop-height references, not local field calibration.",
             "Effective rainfall is bounded from zero to raw forecast precipitation or supplied as a separately sourced bound; raw rainfall is never treated as effective rainfall.",
             "Unlogged irrigation cannot be inferred. A missing operation log is represented as zero recorded irrigation, not proof that no irrigation occurred.",
             "Logged gross irrigation depth is bounded from zero to the reported amount only for measured quantities; estimated or unquantified irrigation uses the full 0..TAW bound because its amount is not independently measured.",
