@@ -14,12 +14,15 @@ DEPTHS = (
 )
 
 
-def soilgrids(*, missing_depths=()):
+def soilgrids(*, missing_depths=(), quality_conflict_depths=()):
     profiles = {}
     for depth in DEPTHS:
-        available = depth not in missing_depths
+        conflicted = depth in quality_conflict_depths
+        available = depth not in missing_depths and not conflicted
         profiles[depth] = {
             "available": available,
+            "wv0033_status": "QUALITY_CONFLICTED" if conflicted else ("AVAILABLE" if available else "UNAVAILABLE"),
+            "wv1500_status": "AVAILABLE" if available else ("QUALITY_CONFLICTED" if conflicted else "UNAVAILABLE"),
             "field_capacity_reference_33kPa_m3_m3": {
                 "Q0.05": 0.30, "Q0.5": 0.35, "Q0.95": 0.40,
             } if available else {},
@@ -214,3 +217,26 @@ def test_logged_irrigation_event_is_retained_but_not_misrepresented_as_net_or_co
     assert "irrigation-event-10" in day["net_irrigation_bound_mm"]["source_ids"]
     assert "PARTIAL_OPERATION_LOG_NOT_PROVEN_COMPLETE" in day["net_irrigation_bound_mm"]["quantity_bases"]
     assert result["irrigation_log_completeness_verified"] is False
+
+
+
+def test_quality_conflicted_soil_layer_is_preserved_in_historical_spinup_deferral():
+    collection, assessment, farm = make_inputs(
+        soil=soilgrids(quality_conflict_depths={"30-60cm"})
+    )
+
+    result = assemble_historical_root_zone_spinup(
+        collection=collection,
+        assessment=assessment,
+        farm=farm,
+    )
+
+    assert result["status"] == "DEFERRED"
+    assert result["reason"] == "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_ROOT_DEPTH"
+    assert result["details"]["dates"]
+    assert all(
+        item["quality_conflict_layers"] == ["30-60cm"]
+        for item in result["details"]["dates"]
+    )
+    assert result["operational_recommendation_allowed"] is False
+    assert result["irrigation_instruction"] is None

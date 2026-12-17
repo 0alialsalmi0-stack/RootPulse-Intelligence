@@ -634,6 +634,19 @@ def _forecast_water_balance_sensitivity(
         lower_taw = envelope.get("lower_taw_mm")
         upper_taw = envelope.get("upper_taw_mm")
         if lower_taw is None or upper_taw is None:
+            lower_bound = envelope.get("lower_bound") or {}
+            upper_bound = envelope.get("upper_bound") or {}
+            quality_conflict_layers = sorted(set(
+                (lower_bound.get("quality_conflict_layers") or [])
+                + (upper_bound.get("quality_conflict_layers") or [])
+                + (soil_capacity.get("quality_conflict_layers") or [])
+            ))
+            if quality_conflict_layers:
+                return {
+                    "status": "DEFERRED",
+                    "reason": "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_ROOT_DEPTH",
+                    "quality_conflict_layers": quality_conflict_layers,
+                }
             return {"status": "DEFERRED", "reason": "SOIL_CAPACITY_ENVELOPE_UNAVAILABLE"}
         soil_source = soil_capacity.get("soilgrids_source_id")
         crop_sources = soil_capacity.get("crop_reference_sources") or []

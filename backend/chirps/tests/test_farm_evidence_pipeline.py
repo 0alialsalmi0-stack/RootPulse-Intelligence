@@ -768,3 +768,41 @@ def test_build_assessment_payload_rejects_wapor_source_id_mismatched_to_mapset()
     assert "wapor:SOURCE_ID_DOES_NOT_MATCH_MAPSET" in (
         mapping["retained_but_not_normalized"]
     )
+
+
+
+def test_forecast_deferral_preserves_required_soilgrids_quality_conflict():
+    collection = sample_collection()
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "status": "REFERENCE_ENVELOPE_UNAVAILABLE",
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": None,
+                    "upper_taw_mm": None,
+                    "lower_bound": {
+                        "quality_conflict_layers": ["30-60cm"],
+                    },
+                    "upper_bound": {
+                        "quality_conflict_layers": ["30-60cm"],
+                    },
+                },
+                "quality_conflict_layers": ["30-60cm"],
+            },
+        },
+    }
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        None,
+        [],
+    )
+
+    assert result == {
+        "status": "DEFERRED",
+        "reason": "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_ROOT_DEPTH",
+        "quality_conflict_layers": ["30-60cm"],
+    }

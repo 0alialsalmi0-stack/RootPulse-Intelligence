@@ -362,6 +362,7 @@ def assemble_historical_root_zone_spinup(
                     "date": expected_day.isoformat(),
                     "status": capacity.get("status"),
                     "reason": capacity.get("reason"),
+                    "quality_conflict_layers": capacity.get("quality_conflict_layers", []),
                 })
                 continue
 
@@ -446,6 +447,16 @@ def assemble_historical_root_zone_spinup(
             dates=unavailable_crop_dates,
         )
     if unavailable_soil_dates:
+        quality_conflict_dates = [
+            item for item in unavailable_soil_dates
+            if item.get("reason") == "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_DEPTH_LAYER"
+            or item.get("quality_conflict_layers")
+        ]
+        if quality_conflict_dates:
+            return _deferred(
+                "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_ROOT_DEPTH",
+                dates=quality_conflict_dates,
+            )
         return _deferred(
             "STAGE_SPECIFIC_SOIL_CAPACITY_UNAVAILABLE",
             dates=unavailable_soil_dates,

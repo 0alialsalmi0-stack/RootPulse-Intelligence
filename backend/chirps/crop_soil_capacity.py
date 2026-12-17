@@ -98,11 +98,13 @@ def _integrate_outer_bound(
             "value_mm": None,
             "reason": "ROOT_DEPTH_EXCEEDS_SOILGRIDS_PROFILE",
             "missing_layers": [],
+            "quality_conflict_layers": [],
             "clipped_layers": [],
             "layer_details": [],
         }
     total_mm = 0.0
     missing_layers = []
+    quality_conflict_layers = []
     clipped_layers = []
     layer_details = []
     for layer_id, top_m, bottom_m in SOIL_LAYERS_M:
@@ -112,6 +114,12 @@ def _integrate_outer_bound(
         values = _layer_values(soilgrids, layer_id)
         if values is None:
             missing_layers.append(layer_id)
+            profile = soilgrids.get("depth_profiles", {}).get(layer_id, {})
+            if isinstance(profile, dict) and "QUALITY_CONFLICTED" in {
+                profile.get("wv0033_status"),
+                profile.get("wv1500_status"),
+            }:
+                quality_conflict_layers.append(layer_id)
             continue
         fc_q05, fc_q95, wp_q05, wp_q95 = values
         if bound == "LOWER":
@@ -127,6 +135,7 @@ def _integrate_outer_bound(
                     "value_mm": None,
                     "reason": "UPPER_WATER_CAPACITY_PHYSICALLY_INCONSISTENT",
                     "missing_layers": missing_layers,
+                    "quality_conflict_layers": quality_conflict_layers,
                     "clipped_layers": clipped_layers,
                     "layer_details": layer_details,
                 }
@@ -143,8 +152,13 @@ def _integrate_outer_bound(
         return {
             "available": False,
             "value_mm": None,
-            "reason": "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE",
+            "reason": (
+                "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_DEPTH_LAYER"
+                if quality_conflict_layers
+                else "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE"
+            ),
             "missing_layers": missing_layers,
+            "quality_conflict_layers": quality_conflict_layers,
             "clipped_layers": clipped_layers,
             "layer_details": layer_details,
         }
@@ -153,6 +167,7 @@ def _integrate_outer_bound(
         "value_mm": round(total_mm, 4),
         "reason": None,
         "missing_layers": [],
+        "quality_conflict_layers": [],
         "clipped_layers": clipped_layers,
         "layer_details": layer_details,
     }
@@ -242,6 +257,10 @@ def build_stage_specific_soil_capacity_reference(
     upper = _integrate_outer_bound(
         assessed_soilgrids, root_max, bound="UPPER"
     )
+    quality_conflict_layers = sorted(set(
+        lower.get("quality_conflict_layers", [])
+        + upper.get("quality_conflict_layers", [])
+    ))
     if lower["available"] and upper["available"] and lower["value_mm"] <= upper["value_mm"]:
         status = "STAGE_TAW_RANGE_AVAILABLE"
         taw_range = {
@@ -256,7 +275,11 @@ def build_stage_specific_soil_capacity_reference(
         reason = (
             "SOIL_CAPACITY_OUTER_BOUNDS_INCONSISTENT"
             if lower["available"] and upper["available"]
-            else "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE"
+            else (
+                "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_DEPTH_LAYER"
+                if quality_conflict_layers
+                else "REQUIRED_SOILGRIDS_DEPTH_LAYER_UNAVAILABLE"
+            )
         )
 
     return {
@@ -282,6 +305,7 @@ def build_stage_specific_soil_capacity_reference(
         "current_root_zone_depletion_calculated": False,
         "operational_use_allowed": False,
         "reason": reason,
+        "quality_conflict_layers": quality_conflict_layers,
         "limitations": [
             "SoilGrids water-retention values are model estimates, not local field measurements.",
             "The lower and upper endpoints combine marginal SoilGrids quantiles conservatively; they are not statistical confidence bounds.",
@@ -359,6 +383,10 @@ def build_crop_soil_capacity_reference(
     else:
         status = "REFERENCE_ENVELOPE_UNAVAILABLE"
 
+    quality_conflict_layers = sorted(set(
+        lower.get("quality_conflict_layers", [])
+        + upper.get("quality_conflict_layers", [])
+    ))
     return {
         "status": status,
         "crop_code": crop["code"],
@@ -384,6 +412,7 @@ def build_crop_soil_capacity_reference(
             ),
         },
         "soil_profile_depth_m": SOIL_LAYERS_M[-1][2],
+        "quality_conflict_layers": quality_conflict_layers,
         "root_depth_max_exceeds_soil_profile": root_max > SOIL_LAYERS_M[-1][2],
         "growth_stage_applied": False,
         "current_effective_root_depth_inferred": False,
