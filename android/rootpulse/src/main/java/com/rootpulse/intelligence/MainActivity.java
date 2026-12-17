@@ -39,6 +39,7 @@ import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.science.OpenMeteoEt0Adapter;
 import com.rootpulse.intelligence.science.FarmWeatherNarrative;
 import com.rootpulse.intelligence.science.FarmDataReadiness;
+import com.rootpulse.intelligence.science.CropPhenologyReferenceResolver;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -288,6 +289,15 @@ public final class MainActivity extends Activity {
             FarmWeatherSnapshotStore.remove(this, farm.getFarmId());
             cachedWeather = null;
         }
+        long nowMillis = System.currentTimeMillis();
+        CropPhenologyReferenceResolver.Result phenology =
+                CropPhenologyReferenceResolver.resolveForFarm(
+                        this, farm, cachedWeather, nowMillis);
+        TextView phenologyResult = text(
+                buildCropPhenologyNarrative(phenology),
+                14, COLOR_TEXT, true);
+        layout.addView(phenologyResult);
+
         TextView weatherResult = text(
                 farm.getLatitude() == null || farm.getLongitude() == null
                         ? "حدد موقع المزرعة أو احفظ حدود قطعة لاحتساب مركزها وعرض الطقس."
@@ -303,8 +313,7 @@ public final class MainActivity extends Activity {
         weatherButton.setEnabled(farm.getLatitude() != null
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
-                loadFarmWeather(farm, weatherResult, weatherButton));
-        long nowMillis = System.currentTimeMillis();
+                loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult));
         boolean cachedWeatherIsRecent = cachedWeather != null
                 && nowMillis >= cachedWeather.getRetrievedAtMillis()
                 && nowMillis - cachedWeather.getRetrievedAtMillis()
@@ -313,7 +322,7 @@ public final class MainActivity extends Activity {
                 && !cachedWeatherIsRecent
                 && shouldAutomaticallyRefreshWeather(automaticWeatherFetchAt,
                 farm.getFarmId(), nowMillis)) {
-            loadFarmWeather(farm, weatherResult, weatherButton);
+            loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult);
         }
         layout.addView(weatherButton);
         Button calendarButton = new Button(this);
@@ -328,9 +337,80 @@ public final class MainActivity extends Activity {
         Button manageButton = new Button(this);
         manageButton.setText("إدارة المزرعة");
         manageButton.setOnClickListener(v ->
-                showFarmActions(farm, weatherResult, weatherButton));
+                showFarmActions(farm, weatherResult, weatherButton, phenologyResult));
         layout.addView(manageButton);
         return layout;
+    }
+
+    private String buildCropPhenologyNarrative(
+            CropPhenologyReferenceResolver.Result result
+    ) {
+        String narrative = "🌿 مرحلة النمو المرجعية: " + cropPhenologyLabel(result);
+        if (result != null && (
+                "STAGE_RESOLVED".equals(result.getStatus())
+                || "STAGE_AMBIGUOUS".equals(result.getStatus())
+                || "REFERENCE_DURATION_CONFLICT".equals(result.getStatus()))) {
+            narrative += "\nتقدير زمني من مرجع FAO-56، وليس رصداً مباشراً لحالة النبات.";
+        }
+        return narrative;
+    }
+
+    private String cropPhenologyLabel(
+            CropPhenologyReferenceResolver.Result result
+    ) {
+        if (result == null) {
+            return "غير متاحة";
+        }
+        String status = result.getStatus();
+        if ("STAGE_RESOLVED".equals(status) && !result.getPossibleStages().isEmpty()) {
+            return stageNameArabic(result.getPossibleStages().get(0));
+        }
+        if ("STAGE_AMBIGUOUS".equals(status)) {
+            List<String> labels = new java.util.ArrayList<>();
+            for (String stage : result.getPossibleStages()) {
+                if (!"CYCLE_COMPLETE".equals(stage)
+                        && !"REFERENCE_DURATION_CONFLICT".equals(stage)) {
+                    labels.add(stageNameArabic(stage));
+                }
+            }
+            return labels.isEmpty() ? "أكثر من احتمال مرجعي"
+                    : android.text.TextUtils.join(" أو ", labels);
+        }
+        if ("REFERENCE_DURATION_CONFLICT".equals(status)) {
+            return "غير محسومة — تعارض في مدد المرجع";
+        }
+        if ("REFERENCE_CYCLE_COMPLETE".equals(status)) {
+            return "انتهت المدة المرجعية للدورة";
+        }
+        if ("PLANTING_DATE_MISSING".equals(status)) {
+            return "غير محددة — تاريخ الزراعة غير مسجل";
+        }
+        if ("FARM_TIMEZONE_UNAVAILABLE".equals(status)) {
+            return "ستظهر بعد تحديد المنطقة الزمنية";
+        }
+        if ("NO_APPLICABLE_PLANTING_WINDOW".equals(status)) {
+            return "غير محددة — لا يوجد سيناريو مطابق";
+        }
+        if ("STAGE_DURATION_REFERENCE_UNAVAILABLE".equals(status)
+                || "UNSUPPORTED_CROP".equals(status)) {
+            return "لا يتوفر مرجع مناسب لهذا المحصول";
+        }
+        return "غير محسومة حالياً";
+    }
+
+    private String stageNameArabic(String stage) {
+        switch (stage) {
+            case "INITIAL":
+                return "المرحلة الابتدائية";
+            case "DEVELOPMENT":
+                return "مرحلة التطور";
+            case "MID_SEASON":
+                return "منتصف الموسم";
+            case "LATE_SEASON":
+                return "المرحلة المتأخرة";
+            default:
+                return "مرحلة غير محددة";
+        }
     }
 
     /**
@@ -410,7 +490,8 @@ public final class MainActivity extends Activity {
     private void showFarmActions(
             FarmProfile farm,
             TextView weatherResult,
-            Button weatherButton
+            Button weatherButton,
+            TextView phenologyResult
     ) {
         String[] actions = {
                 "تعديل بيانات المزرعة",
@@ -439,7 +520,7 @@ public final class MainActivity extends Activity {
                                     .setPositiveButton("حسناً", null)
                                     .show();
                         } else {
-                            loadFarmWeather(farm, weatherResult, weatherButton);
+                            loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult);
                         }
                     } else if (index == 4) {
                         confirmDeleteFarm(farm);
@@ -754,7 +835,8 @@ public final class MainActivity extends Activity {
     private void loadFarmWeather(
             FarmProfile farm,
             TextView resultView,
-            Button button
+            Button button,
+            TextView phenologyView
     ) {
         if (farm.getLatitude() == null || farm.getLongitude() == null) {
             resultView.setText("أضف موقع المزرعة لعرض الطقس.");
@@ -782,7 +864,14 @@ public final class MainActivity extends Activity {
                 }
             }
 
+            FarmWeatherSnapshotStore.Snapshot latestSnapshot =
+                    FarmWeatherSnapshotStore.get(getApplicationContext(), farm.getFarmId());
+            CropPhenologyReferenceResolver.Result phenology =
+                    CropPhenologyReferenceResolver.resolveForFarm(
+                            getApplicationContext(), farm, latestSnapshot,
+                            System.currentTimeMillis());
             final String finalResult = result;
+            final String finalPhenology = buildCropPhenologyNarrative(phenology);
             mainHandler.post(() -> {
                 if (isFinishing() || isDestroyed()) {
                     return;
@@ -790,6 +879,7 @@ public final class MainActivity extends Activity {
                 resultView.setText(finalResult);
                 Linkify.addLinks(resultView, Linkify.WEB_URLS);
                 resultView.setMovementMethod(LinkMovementMethod.getInstance());
+                phenologyView.setText(finalPhenology);
                 button.setEnabled(true);
             });
         });
