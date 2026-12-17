@@ -185,6 +185,7 @@ def adjust_fao56_stage_kc_for_climate(
 
     return {
         "status": "ADJUSTED",
+        "reference_edition": "FAO56_REVISED_2025",
         "equation_kc_mid": "FAO56_REV1_2025_EQ_6_16",
         "equation_kc_end": "FAO56_REV1_2025_EQ_6_19",
         "wind_conversion": "FAO56_REV1_2025_EQ_3_50_LOG_PROFILE_10M_TO_2M",
