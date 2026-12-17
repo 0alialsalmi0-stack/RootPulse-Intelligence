@@ -208,6 +208,11 @@ def build_assessment_payload(
         else:
             relative_value = None
             spatial_support = None
+        normalized_period_end = None
+        relative_number = None
+        spatial_resolution = None
+        pixel_count = 0
+        valid_fraction = 0.0
         try:
             normalized_period_end = date.fromisoformat(period_end)
             relative_number = float(relative_value)
@@ -215,7 +220,7 @@ def build_assessment_payload(
             pixel_count = int(wapor_raw.get("valid_pixel_count"))
             valid_fraction = float(wapor_raw.get("valid_pixel_fraction"))
         except (TypeError, ValueError):
-            normalized_period_end = None
+            pass
         if (
             normalized_period_end is not None
             and math.isfinite(relative_number)
