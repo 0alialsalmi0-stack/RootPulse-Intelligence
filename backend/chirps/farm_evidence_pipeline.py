@@ -312,17 +312,24 @@ def _operation_bounds_by_local_date(
             "irrigation_gross_upper_mm": 0.0,
             "has_unquantified_irrigation": False,
             "rainfall_source_ids": [],
+            "estimated_rainfall_source_ids": [],
             "irrigation_source_ids": [],
             "rainfall_quantity_bases": [],
             "irrigation_quantity_bases": [],
         })
         if operation_type == "OBSERVED_RAINFALL":
-            entry["observed_rainfall_mm"] += depth
-            entry["has_observed_rainfall"] = True
-            entry["rainfall_source_ids"].append(operation_id.strip())
-            entry["rainfall_quantity_bases"].append(quantity_basis)
+            if quantity_basis == "MEASURED":
+                entry["observed_rainfall_mm"] += depth
+                entry["has_observed_rainfall"] = True
+                entry["rainfall_source_ids"].append(operation_id.strip())
+                entry["rainfall_quantity_bases"].append(quantity_basis)
+            else:
+                # An estimated rainfall depth is not promoted to an observed
+                # raw-rainfall bound; keep the record visible but use the
+                # forecast precipitation interval instead.
+                entry["estimated_rainfall_source_ids"].append(operation_id.strip())
         else:
-            if depth is None:
+            if depth is None or quantity_basis == "ESTIMATED":
                 entry["has_unquantified_irrigation"] = True
             else:
                 entry["irrigation_gross_upper_mm"] += depth
@@ -556,6 +563,10 @@ def _forecast_water_balance_sensitivity(
                 "source_ids": operation["rainfall_source_ids"],
                 "quantity_bases": operation["rainfall_quantity_bases"],
             }
+        if operation["estimated_rainfall_source_ids"]:
+            record["estimated_rainfall_operation_source_ids_not_used"] = (
+                operation["estimated_rainfall_source_ids"]
+            )
         if operation["irrigation_source_ids"]:
             record["net_irrigation_bound_mm"] = {
                 "min": 0.0,
@@ -577,6 +588,10 @@ def _forecast_water_balance_sensitivity(
         result["replayed_from_previous_day_state"] = replay_from_previous_day
         result["operation_log_used_count"] = sum(
             len(item["rainfall_source_ids"]) + len(item["irrigation_source_ids"])
+            for item in operation_bounds.values()
+        )
+        result["estimated_rainfall_operations_not_used_count"] = sum(
+            len(item["estimated_rainfall_source_ids"])
             for item in operation_bounds.values()
         )
         result["unlogged_irrigation_cannot_be_inferred"] = True
