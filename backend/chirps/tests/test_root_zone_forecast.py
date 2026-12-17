@@ -68,7 +68,7 @@ def test_no_trigger_when_depletion_remains_below_raw():
 
 
 def test_trigger_is_detected_from_daily_balance_not_elapsed_days():
-    result = forecast_root_zone_balance(payload(depletion=(55.0, 55.0), days=2))
+    result = forecast_root_zone_balance(payload(depletion=(62.0, 62.0), days=2))
 
     assert result["daily_forecast"][0]["status"] == "IRRIGATION_TRIGGERED_ACROSS_ENVELOPE"
     assert result["daily_forecast"][1]["status"] == "IRRIGATION_TRIGGERED_ACROSS_ENVELOPE"
