@@ -61,3 +61,24 @@ and operation log, then feed the normalized evidence into the assessment and
 daily balance pipeline. Stage-specific root depth, crop-stage timing and
 effective rainfall still need validated models before any operational
 irrigation instruction can be released.
+
+
+## نقطة تجميع وتقييم الأدلة في طلب واحد
+
+يوفر المسار `POST /v1/agronomy/farm-evidence/evaluate` جمع المصادر المتاحة
+ثم تمرير الأدلة المتوافقة فقط إلى التقييم. يعيد الاستجابة نتائج الجمع الأصلية
+مع حالة التقييم وقائمة واضحة بالمصادر التي أمكن تطبيعها والمصادر التي بقيت
+محفوظة دون تحويل.
+
+- يمرر ET₀ من توقعات Open-Meteo فقط عند تطابق هوية المصدر والحالة وتاريخ
+  التقييم ووجود القيمة.
+- يحتفظ بسجل ERA5-Seamless اليومي وبيانات مصدره.
+- يمرر مؤشرات مشهد Sentinel-2 المعالج وبيانات SoilGrids المرجعية.
+- يحتفظ ببيانات WaPOR دون تحويلها حالياً إلى رطوبة نسبية؛ يلزم أولاً التحقق
+  الصريح من المتغير والوحدة والفترة الزمنية.
+- لا يستنتج منطقة التقويم الزراعي اليمني تلقائياً في هذه المرحلة.
+- لا ينشئ ميزان ماء للجذور عند غياب حالة مائية موثوقة وسجل العمليات.
+- لا يصدر تعليمات ري، وتبقى قيمة
+  `operational_recommendation_allowed=false`.
+
+المسار محمي بآلية المصادقة نفسها المستخدمة لبقية نقاط API الزراعية.
