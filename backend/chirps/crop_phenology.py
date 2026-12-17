@@ -478,6 +478,7 @@ def resolve_crop_phenology(
 
     stage_options = []
     kc_values = []
+    stage_progress_values: dict[str, list[float]] = {}
     scenario_summaries = []
     all_stage_windows = []
     all_reference_stage_windows = []
@@ -491,6 +492,8 @@ def resolve_crop_phenology(
                 days_after_planting, durations, scenario["total_days"]
             )
             scenario_stage_values.append(stage)
+            if progress is not None:
+                stage_progress_values.setdefault(stage, []).append(progress)
             stage_window = _stage_window_for_days_after_planting(
                 planting_date,
                 days_after_planting,
@@ -563,6 +566,10 @@ def resolve_crop_phenology(
         kc_range = _range(kc_values)
 
     stage_window_summary = _summarize_stage_windows(all_stage_windows, resolved_stage)
+    stage_progress_fraction_range = _range(
+        stage_progress_values.get(resolved_stage, [])
+        if resolved_stage is not None else []
+    )
     stage_windows_by_code = {
         stage_code: _summarize_stage_windows(
             [
@@ -580,6 +587,7 @@ def resolve_crop_phenology(
         "days_after_planting": days_after_planting,
         "possible_stages": possible_stages,
         "resolved_stage_code": resolved_stage,
+        "stage_progress_fraction_range": stage_progress_fraction_range,
         "stage_window": stage_window_summary,
         "stage_windows_by_code": stage_windows_by_code,
         "kc_reference_range": kc_range,

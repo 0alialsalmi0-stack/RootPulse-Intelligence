@@ -330,6 +330,8 @@ def test_assessment_api_returns_non_operational_climate_adjusted_kc_status(monke
     result = response.json()["data"]
     adjustment = result["evidence"]["climate_adjusted_crop_coefficients"]
     assert adjustment["status"] == "MID_SEASON_CLIMATE_NOT_COMPLETE"
+    assert adjustment["farm_id"] == payload["farm"]["farm_id"]
+    assert adjustment["assessment_date"] == payload["assessment_date"]
     assert adjustment["adjustment"] is None
     assert adjustment["operational_use_allowed"] is False
     assert result["cross_source_policy"]["climate_adjusted_kc_used_as_operational_value"] is False

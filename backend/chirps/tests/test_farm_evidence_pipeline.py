@@ -503,3 +503,131 @@ def test_estimated_rainfall_is_not_promoted_and_estimated_irrigation_widens_to_f
     }
     assert first_day["net_irrigation_quantity_bases"] == ["ESTIMATED"]
     assert result["estimated_rainfall_operations_not_used_count"] == 1
+
+
+def test_pipeline_passes_complete_stage_adjusted_kc_into_forecast_sensitivity(monkeypatch):
+    collection = sample_collection()
+    collection["assessment_date"] = "2026-12-20"
+    collection["sources"]["weather"]["evidence"]["records"] = [
+        {
+            "date": "2026-12-20",
+            "et0_fao_evapotranspiration": 4.8,
+            "precipitation_sum": 0.0,
+        },
+        {
+            "date": "2026-12-21",
+            "et0_fao_evapotranspiration": 4.7,
+            "precipitation_sum": 1.0,
+        },
+    ]
+    climate_adjusted = {
+        "farm_id": "farm-01",
+        "assessment_date": "2026-12-20",
+        "crop_code": "TOMATO",
+        "status": "PARTIALLY_ADJUSTED",
+        "catalog_id": "ROOTPULSE_FAO56_REV1_2025_REFERENCE",
+        "reference_only": True,
+        "operational_use_allowed": False,
+        "mid_season_status": "ADJUSTED",
+        "late_season_status": "LATE_SEASON_CLIMATE_OR_HEIGHT_NOT_READY",
+        "mid_season_climate_evidence": {
+            "stage_code": "MID_SEASON",
+            "source_id": "open_meteo_era5_seamless_reanalysis",
+            "evidence_class": "MODEL_ESTIMATE",
+            "stage_period": {
+                "valid_day_count": 40,
+                "expected_observed_day_count": 40,
+                "coverage_fraction": 1.0,
+            },
+        },
+        "late_season_climate_evidence": None,
+        "adjustment": {
+            "reference_edition": "FAO56_REVISED_2025",
+            "equation_kc_mid": "FAO56_REV1_2025_EQ_6_16",
+            "equation_kc_end": "FAO56_REV1_2025_EQ_6_19",
+            "wind_conversion": "FAO56_REV1_2025_EQ_3_50_LOG_PROFILE_10M_TO_2M",
+            "operational_use_allowed": False,
+            "kc_mid_adjusted_range": {
+                "min": 1.2, "max": 1.25, "units": "dimensionless"
+            },
+            "kc_end_adjusted_range": None,
+        },
+    }
+
+    def fake_assess(payload):
+        return {
+            "overall_status": "INSUFFICIENT_ROOT_ZONE_STATE",
+            "evidence": {
+                "soil_capacity_reference": {
+                    "status": "REFERENCE_ENVELOPE_AVAILABLE",
+                    "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                    "crop_reference_sources": ["FAO56_REV1_2025"],
+                    "outer_sensitivity_envelope": {
+                        "lower_taw_mm": 90.0,
+                        "upper_taw_mm": 120.0,
+                    },
+                },
+                "climate_adjusted_crop_coefficients": climate_adjusted,
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(pipeline, "assess_farm_evidence", fake_assess)
+    result = pipeline.evaluate_farm_evidence(
+        {
+            "farm_id": "farm-01",
+            "latitude": 15.5,
+            "longitude": 48.2,
+            "crop_code": "TOMATO",
+            "timezone": "Asia/Aden",
+        },
+        date.fromisoformat("2026-12-20"),
+        collector=lambda *args, **kwargs: collection,
+    )
+
+    forecast = result["forecast_water_balance"]
+    assert forecast["climate_adjusted_kc_context_supplied"] is True
+    assert forecast["climate_adjusted_kc_context_applied"] is True
+    assert forecast["daily"][0]["date"] == "2026-12-20"
+    assert forecast["daily"][0]["kc_adjustment_status"] == (
+        "MID_SEASON_KCMID_CLIMATE_ADJUSTED"
+    )
+    assert forecast["daily"][0]["kc_applied_range"] == {
+        "min": 1.2, "max": 1.25
+    }
+    assert forecast["operational_recommendation_allowed"] is False
+
+def test_pipeline_rejects_climate_adjusted_kc_from_another_farm():
+    collection = sample_collection()
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            },
+            "climate_adjusted_crop_coefficients": {
+                "farm_id": "different-farm",
+                "assessment_date": "2026-12-17",
+                "status": "FULLY_ADJUSTED",
+            },
+        }
+    }
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        None,
+        [],
+    )
+
+    assert result["climate_adjusted_kc_context_supplied"] is False
+    assert result["climate_adjusted_kc_context_applied"] is False
+    assert result["climate_adjusted_kc_context_rejected_reason"] == (
+        "CLIMATE_ADJUSTED_KC_FARM_OR_ASSESSMENT_DATE_MISMATCH"
+    )
+    assert result["operational_recommendation_allowed"] is False

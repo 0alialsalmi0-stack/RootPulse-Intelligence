@@ -575,6 +575,19 @@ def _forecast_water_balance_sensitivity(
                 "quantity_bases": operation["irrigation_quantity_bases"],
             }
 
+    climate_adjusted_kc_context = evidence.get(
+        "climate_adjusted_crop_coefficients"
+    )
+    climate_adjusted_kc_rejection_reason = None
+    if isinstance(climate_adjusted_kc_context, dict) and (
+        climate_adjusted_kc_context.get("farm_id") != farm_id
+        or climate_adjusted_kc_context.get("assessment_date") != assessment_date_text
+    ):
+        climate_adjusted_kc_context = None
+        climate_adjusted_kc_rejection_reason = (
+            "CLIMATE_ADJUSTED_KC_FARM_OR_ASSESSMENT_DATE_MISMATCH"
+        )
+
     try:
         result = simulate_forecast_root_zone_sensitivity(
             crop_code=crop_code,
@@ -584,7 +597,12 @@ def _forecast_water_balance_sensitivity(
             taw_range_mm=taw_range,
             initial_depletion_range_mm=initial_range,
             forecast_source_id="open_meteo_forecast",
+            climate_adjusted_crop_coefficients=climate_adjusted_kc_context,
         )
+        if climate_adjusted_kc_rejection_reason:
+            result["climate_adjusted_kc_context_rejected_reason"] = (
+                climate_adjusted_kc_rejection_reason
+            )
         result["replayed_from_previous_day_state"] = replay_from_previous_day
         result["operation_log_used_count"] = sum(
             len(item["rainfall_source_ids"]) + len(item["irrigation_source_ids"])
