@@ -293,16 +293,10 @@ public final class MainActivity extends Activity {
         CropPhenologyReferenceResolver.Result phenology =
                 CropPhenologyReferenceResolver.resolveForFarm(
                         this, farm, cachedWeather, nowMillis);
-        layout.addView(text(
-                "🌿 مرحلة النمو المرجعية: " + cropPhenologyLabel(phenology),
-                14, COLOR_TEXT, true));
-        if ("STAGE_RESOLVED".equals(phenology.getStatus())
-                || "STAGE_AMBIGUOUS".equals(phenology.getStatus())
-                || "REFERENCE_DURATION_CONFLICT".equals(phenology.getStatus())) {
-            layout.addView(text(
-                    "تقدير زمني من مرجع FAO-56، وليس رصداً مباشراً لحالة النبات.",
-                    11, COLOR_MUTED, false));
-        }
+        TextView phenologyResult = text(
+                buildCropPhenologyNarrative(phenology),
+                14, COLOR_TEXT, true);
+        layout.addView(phenologyResult);
 
         TextView weatherResult = text(
                 farm.getLatitude() == null || farm.getLongitude() == null
@@ -319,7 +313,7 @@ public final class MainActivity extends Activity {
         weatherButton.setEnabled(farm.getLatitude() != null
                 && farm.getLongitude() != null);
         weatherButton.setOnClickListener(v ->
-                loadFarmWeather(farm, weatherResult, weatherButton));
+                loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult));
         boolean cachedWeatherIsRecent = cachedWeather != null
                 && nowMillis >= cachedWeather.getRetrievedAtMillis()
                 && nowMillis - cachedWeather.getRetrievedAtMillis()
@@ -343,9 +337,22 @@ public final class MainActivity extends Activity {
         Button manageButton = new Button(this);
         manageButton.setText("إدارة المزرعة");
         manageButton.setOnClickListener(v ->
-                showFarmActions(farm, weatherResult, weatherButton));
+                showFarmActions(farm, weatherResult, weatherButton, phenologyResult));
         layout.addView(manageButton);
         return layout;
+    }
+
+    private String buildCropPhenologyNarrative(
+            CropPhenologyReferenceResolver.Result result
+    ) {
+        String narrative = "🌿 مرحلة النمو المرجعية: " + cropPhenologyLabel(result);
+        if (result != null && (
+                "STAGE_RESOLVED".equals(result.getStatus())
+                || "STAGE_AMBIGUOUS".equals(result.getStatus())
+                || "REFERENCE_DURATION_CONFLICT".equals(result.getStatus()))) {
+            narrative += "\nتقدير زمني من مرجع FAO-56، وليس رصداً مباشراً لحالة النبات.";
+        }
+        return narrative;
     }
 
     private String cropPhenologyLabel(
@@ -483,7 +490,8 @@ public final class MainActivity extends Activity {
     private void showFarmActions(
             FarmProfile farm,
             TextView weatherResult,
-            Button weatherButton
+            Button weatherButton,
+            TextView phenologyResult
     ) {
         String[] actions = {
                 "تعديل بيانات المزرعة",
@@ -512,7 +520,7 @@ public final class MainActivity extends Activity {
                                     .setPositiveButton("حسناً", null)
                                     .show();
                         } else {
-                            loadFarmWeather(farm, weatherResult, weatherButton);
+                            loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult);
                         }
                     } else if (index == 4) {
                         confirmDeleteFarm(farm);
@@ -827,7 +835,8 @@ public final class MainActivity extends Activity {
     private void loadFarmWeather(
             FarmProfile farm,
             TextView resultView,
-            Button button
+            Button button,
+            TextView phenologyView
     ) {
         if (farm.getLatitude() == null || farm.getLongitude() == null) {
             resultView.setText("أضف موقع المزرعة لعرض الطقس.");
@@ -855,7 +864,14 @@ public final class MainActivity extends Activity {
                 }
             }
 
+            FarmWeatherSnapshotStore.Snapshot latestSnapshot =
+                    FarmWeatherSnapshotStore.get(getApplicationContext(), farm.getFarmId());
+            CropPhenologyReferenceResolver.Result phenology =
+                    CropPhenologyReferenceResolver.resolveForFarm(
+                            getApplicationContext(), farm, latestSnapshot,
+                            System.currentTimeMillis());
             final String finalResult = result;
+            final String finalPhenology = buildCropPhenologyNarrative(phenology);
             mainHandler.post(() -> {
                 if (isFinishing() || isDestroyed()) {
                     return;
@@ -863,6 +879,7 @@ public final class MainActivity extends Activity {
                 resultView.setText(finalResult);
                 Linkify.addLinks(resultView, Linkify.WEB_URLS);
                 resultView.setMovementMethod(LinkMovementMethod.getInstance());
+                phenologyView.setText(finalPhenology);
                 button.setEnabled(true);
             });
         });
