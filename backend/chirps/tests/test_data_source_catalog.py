@@ -53,6 +53,21 @@ def test_soilgrids_registry_exposes_wcs_integration_and_paused_rest_api():
     assert any("REST API v2 is paused" in limitation for limitation in source["limitations"])
 
 
+def test_ifs_historical_forecast_is_registered_as_separate_non_operational_model_evidence():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "open_meteo_ecmwf_ifs_historical_forecast"
+    )
+
+    assert source["status"] == "implemented_backend"
+    assert source["domain"] == "weather"
+    assert "2022-11-07" in source["coverage"]
+    assert "44 km" in source["spatial_resolution"]
+    assert "not reanalysis" in " ".join(source["limitations"]).lower()
+    assert any("never averaged with ERA5" in limitation for limitation in source["limitations"])
+    assert "not used to extend root-zone state" in source["role"]
+
+
 def test_domain_and_status_filters_are_exact():
     soil_sources = list_data_sources(domain="soil_moisture")
     assert soil_sources
