@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -59,6 +59,13 @@ def fake_default_chirps_fetcher(monkeypatch):
             lat, lon, start, end
         ),
     )
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_historical_forecast",
+        lambda lat, lon, start, end, now=None: make_historical_forecast_payload(
+            lat, lon, start, end
+        ),
+    )
 
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
@@ -109,6 +116,13 @@ def make_historical_payload(
             "et0_fao_evapotranspiration": 4.0,
             "relative_humidity_2m_min": None if missing else 30.0,
             "wind_speed_10m_mean": None if missing else 2.5,
+            "temperature_2m_mean": 25.0,
+            "temperature_2m_max": 31.0,
+            "temperature_2m_min": 20.0,
+            "relative_humidity_2m_mean": 55.0,
+            "relative_humidity_2m_max": 80.0,
+            "wind_speed_10m_max": 4.0,
+            "shortwave_radiation_sum": 22.0,
         })
         day += timedelta(days=1)
     return {
@@ -124,16 +138,81 @@ def make_historical_payload(
         "end_date": end_date.isoformat(),
         "recency_status": "PAST_EXPECTED_PUBLICATION_DELAY",
         "units": {
+            "temperature_2m_mean": "°C",
             "precipitation_sum": "mm/day",
             "et0_fao_evapotranspiration": "mm/day",
+            "temperature_2m_max": "°C",
+            "temperature_2m_min": "°C",
+            "relative_humidity_2m_mean": "%",
+            "relative_humidity_2m_max": "%",
             "relative_humidity_2m_min": "%",
             "wind_speed_10m_mean": "m/s",
+            "wind_speed_10m_max": "m/s",
+            "shortwave_radiation_sum": "MJ/m²/day",
         },
         "records": records,
         "raw_precipitation_is_effective_rainfall": False,
         "operational_recommendation_allowed": False,
     }
 
+
+
+def make_historical_forecast_payload(
+    latitude,
+    longitude,
+    start_date,
+    end_date,
+    timezone_name="Asia/Aden",
+):
+    records = []
+    day = start_date
+    while day <= end_date:
+        records.append({
+            "date": day.isoformat(),
+            "record_status": "COMPLETE",
+            "precipitation_sum": 1.5,
+            "et0_fao_evapotranspiration": 4.5,
+            "temperature_2m_mean": 26.0,
+            "temperature_2m_max": 32.0,
+            "temperature_2m_min": 21.0,
+            "relative_humidity_2m_mean": 54.0,
+            "relative_humidity_2m_max": 81.0,
+            "relative_humidity_2m_min": 31.0,
+            "wind_speed_10m_mean": 2.7,
+            "wind_speed_10m_max": 4.5,
+            "shortwave_radiation_sum": 23.0,
+        })
+        day += timedelta(days=1)
+    return {
+        "source_id": "open_meteo_ecmwf_ifs_historical_forecast",
+        "provider": "Open-Meteo / ECMWF",
+        "dataset": "Historical Forecast API",
+        "model_id": "ecmwf_ifs",
+        "model_name": "ECMWF IFS 0.4 degree",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "ARCHIVED_OPERATIONAL_FORECAST_MODEL_OUTPUT",
+        "requested_latitude": latitude,
+        "requested_longitude": longitude,
+        "timezone": timezone_name,
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "units": {
+            "precipitation_sum": "mm/day",
+            "et0_fao_evapotranspiration": "mm/day",
+            "temperature_2m_mean": "°C",
+            "temperature_2m_max": "°C",
+            "temperature_2m_min": "°C",
+            "relative_humidity_2m_mean": "%",
+            "relative_humidity_2m_max": "%",
+            "relative_humidity_2m_min": "%",
+            "wind_speed_10m_mean": "m/s",
+            "wind_speed_10m_max": "m/s",
+            "shortwave_radiation_sum": "MJ/m²/day",
+        },
+        "records": records,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+    }
 
 def fake_soilgrids_evidence(geometry, successful=36, expected=36, inconsistent_depths=()):
     depth_status = {
@@ -205,6 +284,61 @@ def test_collection_fetches_weather_and_keeps_satellite_deferred_without_plot(mo
     assert result["operational_recommendation_allowed"] is False
     assert result["cross_source_policy"]["provider_values_averaged"] is False
 
+
+
+def test_historical_forecast_is_kept_separate_and_crosschecks_recent_era5_gap():
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        now=now,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=lambda lat, lon, start, end, now=None: (
+            make_historical_payload(lat, lon, start, end)
+        ),
+        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: (
+            make_historical_forecast_payload(lat, lon, start, end)
+        ),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["historical_forecast"]
+    assert source["status"] == "AVAILABLE"
+    assert source["evidence"]["source_id"] == "open_meteo_ecmwf_ifs_historical_forecast"
+    assert source["model_comparison_to_era5"]["comparison_type"] == (
+        "MODEL_TO_MODEL_DISAGREEMENT_NOT_VALIDATION"
+    )
+    gap = source["recent_reanalysis_gap_crosscheck"]
+    assert gap["gap_day_count"] == 5
+    assert len(gap["model_estimate_available_dates"]) == 5
+    assert gap["soil_water_state_extended"] is False
+    assert source["operational_recommendation_allowed"] is False
+    assert result["cross_source_policy"]["historical_forecast_merged_with_era5"] is False
+    assert result["cross_source_policy"]["historical_forecast_used_to_extend_root_zone_state"] is False
+
+
+def test_historical_forecast_provider_failure_does_not_block_era5_or_other_sources():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_forecast_fetcher=lambda *args, **kwargs: (
+            (_ for _ in ()).throw(RuntimeError("historical forecast offline"))
+        ),
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["historical_forecast"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
 
 def test_collection_processes_latest_suitable_sentinel_scene_and_wapor_polygon(monkeypatch):
     geometry = polygon()
