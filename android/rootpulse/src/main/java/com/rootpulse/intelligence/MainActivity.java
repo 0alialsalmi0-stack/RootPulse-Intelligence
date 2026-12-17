@@ -269,8 +269,8 @@ public final class MainActivity extends Activity {
                 }
                 final List<FarmCardData> result = cards;
                 mainHandler.post(() -> {
-                    if (activityDestroyed || isFinishing() || isDestroyed()
-                            || generation != farmListGeneration.get()
+                    if (!shouldApplyFarmListResult(generation, farmListGeneration.get(),
+                            activityDestroyed, isFinishing()) || isDestroyed()
                             || farmListContainer == null || emptyState == null) {
                         return;
                     }
@@ -283,8 +283,8 @@ public final class MainActivity extends Activity {
             } catch (Exception exception) {
                 final String message = safeMessage(exception);
                 mainHandler.post(() -> {
-                    if (activityDestroyed || isFinishing() || isDestroyed()
-                            || generation != farmListGeneration.get()
+                    if (!shouldApplyFarmListResult(generation, farmListGeneration.get(),
+                            activityDestroyed, isFinishing()) || isDestroyed()
                             || farmListContainer == null) return;
                     farmListContainer.removeAllViews();
                     if (emptyState != null) {
@@ -916,6 +916,15 @@ public final class MainActivity extends Activity {
             label.append("\n").append(operation.getNotes());
         }
         return label.toString();
+    }
+
+    static boolean shouldApplyFarmListResult(
+            long requestedGeneration,
+            long currentGeneration,
+            boolean destroyed,
+            boolean finishing
+    ) {
+        return !destroyed && !finishing && requestedGeneration == currentGeneration;
     }
 
     static boolean shouldAutomaticallyRefreshWeather(
