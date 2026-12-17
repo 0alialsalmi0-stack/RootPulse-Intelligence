@@ -118,7 +118,12 @@ public class ReferenceDrivenCropWaterEngineTest {
                 ReferenceDrivenCropWaterEngine.assess(input);
 
         assertTrue(result.waterBalance.irrigationRequired);
-        assertEquals(76.0, result.waterBalance.netIrrigationToRefillMm, 0.000001);
+        assertEquals(80.0 / 81.0,
+                result.waterBalance.waterStressCoefficient, 0.000001);
+        assertEquals(6.0 * (80.0 / 81.0),
+                result.waterBalance.actualCropEvapotranspirationMm, 0.000001);
+        assertEquals(70.0 + (6.0 * (80.0 / 81.0)),
+                result.waterBalance.netIrrigationToRefillMm, 0.000001);
     }
 
     @Test

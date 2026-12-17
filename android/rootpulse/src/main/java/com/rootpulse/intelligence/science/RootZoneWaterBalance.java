@@ -56,6 +56,9 @@ public final class RootZoneWaterBalance {
         public final double totalAvailableWaterMm;
         public final double readilyAvailableWaterMm;
         public final double previousDepletionMm;
+        public final double waterStressCoefficient;
+        public final double actualCropEvapotranspirationMm;
+        public final double cropWaterStressDeficitMm;
         /**
          * End-of-day depletion after effective rainfall and the actual net
          * irrigation supplied in Input.netIrrigationMm, but before any
@@ -74,6 +77,9 @@ public final class RootZoneWaterBalance {
                 double totalAvailableWaterMm,
                 double readilyAvailableWaterMm,
                 double previousDepletionMm,
+                double waterStressCoefficient,
+                double actualCropEvapotranspirationMm,
+                double cropWaterStressDeficitMm,
                 double newDepletionMm,
                 double remainingAvailableWaterMm,
                 double irrigationTriggerDeficitMm,
@@ -85,6 +91,10 @@ public final class RootZoneWaterBalance {
             this.readilyAvailableWaterMm =
                     readilyAvailableWaterMm;
             this.previousDepletionMm = previousDepletionMm;
+            this.waterStressCoefficient = waterStressCoefficient;
+            this.actualCropEvapotranspirationMm =
+                    actualCropEvapotranspirationMm;
+            this.cropWaterStressDeficitMm = cropWaterStressDeficitMm;
             this.newDepletionMm = newDepletionMm;
             this.remainingAvailableWaterMm =
                     remainingAvailableWaterMm;
@@ -109,9 +119,43 @@ public final class RootZoneWaterBalance {
 
         double raw = input.depletionFraction * taw;
 
+        /*
+         * FAO-56 single-Kc soil-water stress coefficient. The supplied
+         * depletion fraction is already the selected/adjusted p value.
+         * Do not apply the ET0 climate adjustment a second time here.
+         */
+        double ks;
+        if (input.previousDepletionMm <= raw) {
+            ks = 1.0;
+        } else {
+            double denominator = taw - raw;
+            ks = denominator <= 0.0
+                    ? 0.0
+                    : clamp(
+                            (taw - input.previousDepletionMm) / denominator,
+                            0.0,
+                            1.0
+                    );
+        }
+
+        double availableForEt = Math.max(
+                0.0,
+                taw - input.previousDepletionMm
+                        + input.effectiveRainfallMm
+                        + input.netIrrigationMm
+        );
+        double actualEt = Math.min(
+                ks * input.cropEvapotranspirationMm,
+                availableForEt
+        );
+        double stressDeficit = Math.max(
+                0.0,
+                input.cropEvapotranspirationMm - actualEt
+        );
+
         double unboundedDepletion =
                 input.previousDepletionMm
-                + input.cropEvapotranspirationMm
+                + actualEt
                 - input.effectiveRainfallMm
                 - input.netIrrigationMm;
 
@@ -145,6 +189,9 @@ public final class RootZoneWaterBalance {
                 taw,
                 raw,
                 input.previousDepletionMm,
+                ks,
+                actualEt,
+                stressDeficit,
                 newDepletion,
                 remainingWater,
                 raw,

@@ -82,6 +82,55 @@ public class IrrigationCoreTest {
     }
 
     @Test
+    public void rootZoneReducesActualEtWhenDepletionExceedsReadilyAvailableWater() {
+        RootZoneWaterBalance.Result result =
+                RootZoneWaterBalance.calculate(
+                        new RootZoneWaterBalance.Input(
+                                0.30,
+                                0.15,
+                                0.60,
+                                0.50,
+                                70.0,
+                                10.0,
+                                0.0,
+                                0.0
+                        )
+                );
+
+        // TAW=90 mm, RAW=45 mm, Ks=(90-70)/(90-45)=0.4444...
+        assertEquals(20.0 / 45.0, result.waterStressCoefficient, DELTA);
+        assertEquals(10.0 * (20.0 / 45.0),
+                result.actualCropEvapotranspirationMm, DELTA);
+        assertEquals(10.0 - (10.0 * (20.0 / 45.0)),
+                result.cropWaterStressDeficitMm, DELTA);
+        assertEquals(70.0 + (10.0 * (20.0 / 45.0)),
+                result.newDepletionMm, DELTA);
+        assertTrue(result.irrigationRequired);
+    }
+
+    @Test
+    public void rootZoneLimitsActualEtToWaterAvailableInRootZone() {
+        RootZoneWaterBalance.Result result =
+                RootZoneWaterBalance.calculate(
+                        new RootZoneWaterBalance.Input(
+                                0.11,
+                                0.10,
+                                0.05,
+                                0.50,
+                                0.49,
+                                20.0,
+                                0.0,
+                                0.0
+                        )
+                );
+
+        assertEquals(0.5, result.totalAvailableWaterMm, DELTA);
+        assertEquals(0.01, result.actualCropEvapotranspirationMm, DELTA);
+        assertEquals(19.99, result.cropWaterStressDeficitMm, DELTA);
+        assertEquals(0.5, result.newDepletionMm, DELTA);
+    }
+
+    @Test
     public void irrigationCalculatorConvertsDepthToVolume() {
 
         IrrigationCalculator.Input input =
