@@ -636,41 +636,135 @@ def collect_farm_evidence(
             "ISRIC SoilGrids WCS", exc
         )
 
-    # WaPOR catalogue discovery is safe without a plot. Polygon raster
-    # statistics require both a confirmed polygon and an explicit mapset
-    # selection so the service cannot choose an agronomically unrelated layer.
+    # WaPOR RSM is acquired automatically from the saved farm location.
+    # Prefer the national 100 m product when a valid pixel exists; otherwise
+    # fall back to the global 300 m product. A point sample remains location
+    # context, never a parcel mean or direct root-zone measurement.
     try:
         wapor = wapor_client_factory()
         mapsets = wapor.list_mapsets()
+        available_mapsets = {
+            item.get("code")
+            for item in mapsets
+            if isinstance(item, dict) and isinstance(item.get("code"), str)
+        }
         configured_mapset = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
         configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
-        if not configured_mapset or not configured_raster:
+
+        if configured_mapset:
+            candidates = [configured_mapset]
+        else:
+            candidates = ["L2-RSM-D", "L1-RSM-D"]
+
+        if configured_mapset and configured_mapset not in available_mapsets:
+            raise WaPORClientError(
+                "Configured WaPOR mapset is not present in the live catalogue."
+            )
+
+        wapor_evidence = None
+        wapor_status = None
+        wapor_selection_reason = None
+        candidate_failures = []
+
+        for mapset_code in candidates:
+            if mapset_code not in available_mapsets:
+                candidate_failures.append({
+                    "mapset_code": mapset_code,
+                    "reason": "MAPSET_NOT_LISTED_BY_PROVIDER",
+                })
+                continue
+
+            # Use an existing confirmed plot polygon for spatial statistics
+            # when it is available; otherwise sample the saved farm point.
+            if geometry is not None:
+                try:
+                    polygon_summary = wapor.summarize_polygon(
+                        mapset_code,
+                        geometry,
+                        raster_code=configured_raster or None,
+                    )
+                    if polygon_summary.get("quality_status") == "SPATIAL_SUPPORT_AVAILABLE":
+                        wapor_evidence = polygon_summary
+                        wapor_status = "AVAILABLE"
+                        break
+                    candidate_failures.append({
+                        "mapset_code": mapset_code,
+                        "reason": "POLYGON_SPATIAL_SUPPORT_INSUFFICIENT",
+                        "quality_status": polygon_summary.get("quality_status"),
+                    })
+                except WaPORUnavailableError as exc:
+                    candidate_failures.append({
+                        "mapset_code": mapset_code,
+                        "reason": str(exc)[:200],
+                    })
+
+            try:
+                point_evidence = wapor.sample_point(
+                    mapset_code,
+                    {
+                        "type": "Point",
+                        "coordinates": [longitude, latitude],
+                    },
+                    raster_code=configured_raster or None,
+                )
+                if (
+                    point_evidence.get("variable") != "RSM"
+                    or point_evidence.get("unit") != "%"
+                    or point_evidence.get("measure_caption") != "Relative Soil Moisture"
+                    or point_evidence.get("not_direct_root_zone_measurement") is not True
+                    or point_evidence.get("operational_recommendation_allowed") is not False
+                ):
+                    raise WaPORClientError(
+                        "WaPOR point evidence does not match the relative-soil-moisture contract."
+                    )
+                relative_value = point_evidence.get("value")
+                if (
+                    isinstance(relative_value, bool)
+                    or not isinstance(relative_value, (int, float))
+                    or not math.isfinite(float(relative_value))
+                    or not 0 <= float(relative_value) <= 100
+                ):
+                    raise WaPORClientError(
+                        "WaPOR relative soil-moisture value is outside 0..100 percent."
+                    )
+                wapor_evidence = point_evidence
+                wapor_status = "POINT_CONTEXT_AVAILABLE"
+                wapor_selection_reason = (
+                    "NATIONAL_100M_PREFERRED_GLOBAL_300M_FALLBACK"
+                    if not configured_mapset else "EXPLICIT_MAPSET_CONFIGURATION"
+                )
+                break
+            except WaPORUnavailableError as exc:
+                candidate_failures.append({
+                    "mapset_code": mapset_code,
+                    "reason": str(exc)[:200],
+                })
+
+        if wapor_evidence is not None:
             sources["wapor"] = {
                 "provider": "FAO",
                 "dataset": "WaPOR v3",
-                "status": "CATALOGUE_AVAILABLE_SELECTION_REQUIRED",
+                "status": wapor_status,
+                "selected_mapset_code": wapor_evidence.get("mapset_code"),
+                "selection_policy": wapor_selection_reason,
                 "mapsets": mapsets,
-                "polygon_summary": None,
-                "reason": "EXPLICIT_MAPSET_AND_RASTER_SELECTION_REQUIRED",
-            }
-        elif geometry is None:
-            sources["wapor"] = {
-                "provider": "FAO",
-                "dataset": "WaPOR v3",
-                "status": "DEFERRED",
-                "mapsets": mapsets,
-                "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
+                "evidence": wapor_evidence,
+                "polygon_summary": (
+                    wapor_evidence if wapor_status == "AVAILABLE" else None
+                ),
+                "point_context_only": wapor_status == "POINT_CONTEXT_AVAILABLE",
+                "candidate_failures": candidate_failures,
+                "operational_recommendation_allowed": False,
             }
         else:
-            summary = wapor.summarize_polygon(
-                configured_mapset, geometry, raster_code=configured_raster
-            )
             sources["wapor"] = {
                 "provider": "FAO",
                 "dataset": "WaPOR v3",
-                "status": "AVAILABLE",
+                "status": "NO_VALID_RSM_COVERAGE",
                 "mapsets": mapsets,
-                "polygon_summary": summary,
+                "candidate_failures": candidate_failures,
+                "reason": "NO_USABLE_NATIONAL_OR_GLOBAL_RSM_PIXEL_FOR_FARM",
+                "operational_recommendation_allowed": False,
             }
     except Exception as exc:
         sources["wapor"] = _source_failure("FAO WaPOR v3", exc)
