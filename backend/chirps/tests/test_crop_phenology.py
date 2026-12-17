@@ -223,3 +223,21 @@ def test_crop_without_planting_date_does_not_invent_stage_window():
 
     assert result["stage_window"]["status"] == "UNRESOLVED"
     assert result["stage_window"]["start_date"] is None
+
+
+def test_stage_window_preserves_end_date_range_when_duration_varies_but_stage_is_resolved():
+    result = resolve_crop_phenology(
+        "POTATO",
+        "2026-11-01",
+        date(2027, 1, 15),
+    )
+
+    window = result["stage_window"]
+    assert result["status"] == "STAGE_RESOLVED"
+    assert result["resolved_stage_code"] == "MID_SEASON"
+    assert window["status"] == "END_DATE_RANGE"
+    assert window["start_date"] == "2026-12-26"
+    assert window["end_date_range"] == {
+        "minimum": "2027-01-24",
+        "maximum": "2027-02-08",
+    }
