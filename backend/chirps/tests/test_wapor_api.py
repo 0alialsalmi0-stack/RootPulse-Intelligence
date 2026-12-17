@@ -51,6 +51,7 @@ def test_wapor_summary_endpoint_preserves_remote_sensing_evidence(monkeypatch):
         "/v1/earth-observation/wapor/summary",
         json={
             "mapset_code": "L1-RSM-D",
+            "raster_code": "WAPOR-3.L1-RSM-D.2026-12-D1",
             "geometry": {
                 "type": "Polygon",
                 "coordinates": [[[49, 15], [49.01, 15], [49.01, 15.01], [49, 15.01], [49, 15]]],
@@ -90,6 +91,23 @@ def test_wapor_summary_rejects_unrecognized_mapset_code():
         "/v1/earth-observation/wapor/summary",
         json={
             "mapset_code": "L9-SECRET-D",
+            "raster_code": "WAPOR-3.L9-SECRET-D.2026-12-D1",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[49, 15], [49.01, 15], [49.01, 15.01], [49, 15.01], [49, 15]]],
+            },
+        },
+    )
+
+    assert response.status_code == 422
+
+
+
+def test_wapor_summary_requires_explicit_dated_raster_code():
+    response = client.post(
+        "/v1/earth-observation/wapor/summary",
+        json={
+            "mapset_code": "L1-RSM-D",
             "geometry": {
                 "type": "Polygon",
                 "coordinates": [[[49, 15], [49.01, 15], [49.01, 15.01], [49, 15.01], [49, 15]]],
