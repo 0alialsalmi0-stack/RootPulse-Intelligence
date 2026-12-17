@@ -171,23 +171,33 @@ def _aggregate_hourly_climate_inputs(
     grouped = {day: [] for day in daily_dates}
     seen = set()
     previous = None
+    timestamp_mode = None
     for index, raw_time in enumerate(times):
         if not isinstance(raw_time, str):
             raise WeatherForecastError("Hourly forecast timestamps must be strings.")
         try:
-            stamp = datetime.fromisoformat(raw_time)
+            raw_stamp = datetime.fromisoformat(raw_time)
         except ValueError as exc:
             raise WeatherForecastError(f"Invalid hourly forecast timestamp: {raw_time!r}") from exc
-        if stamp.tzinfo is not None:
-            stamp = stamp.astimezone(zone).replace(tzinfo=None)
-        if previous is not None and stamp <= previous:
+        current_mode = "OFFSET_AWARE" if raw_stamp.tzinfo is not None else "LOCAL_NAIVE"
+        if timestamp_mode is not None and current_mode != timestamp_mode:
+            raise WeatherForecastError("Hourly timestamps mix offset-aware and local-naive formats.")
+        timestamp_mode = current_mode
+        if raw_stamp.tzinfo is not None:
+            order_key = raw_stamp.astimezone(timezone.utc)
+            local_stamp = raw_stamp.astimezone(zone).replace(tzinfo=None)
+            unique_key = order_key.isoformat(timespec="minutes")
+        else:
+            order_key = raw_stamp
+            local_stamp = raw_stamp
+            unique_key = local_stamp.isoformat(timespec="minutes")
+        if previous is not None and order_key <= previous:
             raise WeatherForecastError("Hourly forecast timestamps must be unique and ordered.")
-        previous = stamp
-        key = stamp.isoformat(timespec="minutes")
-        if key in seen:
-            raise WeatherForecastError("Hourly forecast contains duplicate local timestamps.")
-        seen.add(key)
-        day = stamp.date().isoformat()
+        previous = order_key
+        if unique_key in seen:
+            raise WeatherForecastError("Hourly forecast contains duplicate timestamps.")
+        seen.add(unique_key)
+        day = local_stamp.date().isoformat()
         if day not in grouped:
             continue
         humidity = _finite_number(
@@ -202,7 +212,7 @@ def _aggregate_hourly_climate_inputs(
             0,
             100,
         )
-        grouped[day].append((stamp, humidity, wind))
+        grouped[day].append((local_stamp, humidity, wind))
 
     result = {}
     for day in daily_dates:
@@ -275,6 +285,8 @@ def _normalize_payload(payload: dict, latitude: float, longitude: float, now: da
 
     if len(set(dates)) != len(dates):
         raise WeatherForecastError("Forecast daily dates must be unique.")
+    if dates != sorted(dates):
+        raise WeatherForecastError("Forecast daily dates must be ordered.")
     for day in dates:
         if not isinstance(day, str):
             raise WeatherForecastError("Forecast date must be a string.")
