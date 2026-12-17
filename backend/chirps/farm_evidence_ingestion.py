@@ -194,6 +194,15 @@ def _validate_historical_weather_payload(
         or units.get("et0_fao_evapotranspiration") != "mm/day"
     ):
         raise HistoricalWeatherError("Historical precipitation or ET0 units are unsupported.")
+    climate_units_present = (
+        "relative_humidity_2m_min" in units
+        or "wind_speed_10m_mean" in units
+    )
+    if climate_units_present and (
+        units.get("relative_humidity_2m_min") != "%"
+        or units.get("wind_speed_10m_mean") != "m/s"
+    ):
+        raise HistoricalWeatherError("Historical RHmin or mean wind units are unsupported.")
     if payload.get("recency_status") != "PAST_EXPECTED_PUBLICATION_DELAY":
         raise HistoricalWeatherError("Historical weather window is inside the provider publication delay.")
     timezone_name = payload.get("timezone")
@@ -246,6 +255,23 @@ def _validate_historical_weather_payload(
             values[key] = number
         if status == "MISSING_DATE" and any(value is not None for value in values.values()):
             raise HistoricalWeatherError("Missing historical dates cannot carry weather values.")
+        if climate_units_present:
+            for key, minimum, maximum in (
+                ("relative_humidity_2m_min", 0.0, 100.0),
+                ("wind_speed_10m_mean", 0.0, 100.0),
+            ):
+                climate_value = record.get(key)
+                if climate_value is not None:
+                    if isinstance(climate_value, bool):
+                        raise HistoricalWeatherError(f"Historical {key} must be numeric.")
+                    try:
+                        climate_number = float(climate_value)
+                    except (TypeError, ValueError) as exc:
+                        raise HistoricalWeatherError(f"Historical {key} is invalid.") from exc
+                    if not math.isfinite(climate_number) or not minimum <= climate_number <= maximum:
+                        raise HistoricalWeatherError(f"Historical {key} is outside its valid range.")
+                if status == "MISSING_DATE" and climate_value is not None:
+                    raise HistoricalWeatherError("Missing historical dates cannot carry climate values.")
         if status == "COMPLETE":
             complete_days += 1
             if any(value is None for value in values.values()):
