@@ -134,21 +134,41 @@ def _duration_options(scenario: dict) -> list[tuple[int, int, int, int]]:
     total = scenario.get("total_days")
     if not isinstance(total, dict):
         raise CropPhenologyError("Phenology scenario total_days is missing.")
-    expected_min = sum(item[0] for item in choices)
-    expected_max = sum(item[-1] for item in choices)
-    if total.get("min") != expected_min or total.get("max") != expected_max:
-        raise CropPhenologyError("Phenology scenario total does not equal its stage durations.")
+    total_min = total.get("min")
+    total_max = total.get("max")
+    if (
+        isinstance(total_min, bool) or isinstance(total_max, bool)
+        or not isinstance(total_min, int) or not isinstance(total_max, int)
+        or total_min <= 0 or total_max < total_min or total_max > 365
+    ):
+        raise CropPhenologyError("Phenology scenario published total duration is invalid.")
     return combinations
 
 
 def _stage_for_days_after_planting(
     days_after_planting: int,
     durations: tuple[int, int, int, int],
+    published_total: dict,
 ) -> tuple[str, float | None]:
     initial, development, mid_season, late_season = durations
-    total = sum(durations)
-    if days_after_planting >= total:
+    stage_duration_total = sum(durations)
+    total_min = published_total["min"]
+    total_max = published_total["max"]
+    # If the publication's total and its individual stage lengths disagree,
+    # preserve the discrepancy. Never guess which source value is correct.
+    if total_min <= stage_duration_total <= total_max:
+        completion_boundary = stage_duration_total
+        conflict_boundary = None
+    elif total_min == total_max:
+        completion_boundary = max(stage_duration_total, total_min)
+        conflict_boundary = min(stage_duration_total, total_min)
+    else:
+        completion_boundary = max(stage_duration_total, total_max)
+        conflict_boundary = min(stage_duration_total, total_min)
+    if days_after_planting >= completion_boundary:
         return "CYCLE_COMPLETE", None
+    if conflict_boundary is not None and days_after_planting >= conflict_boundary:
+        return "REFERENCE_DURATION_CONFLICT", None
     if days_after_planting < initial:
         return "INITIAL", None
     if days_after_planting < initial + development:
@@ -336,7 +356,7 @@ def resolve_crop_phenology(
         scenario_kc_values = []
         for durations in durations_list:
             stage, progress = _stage_for_days_after_planting(
-                days_after_planting, durations
+                days_after_planting, durations, scenario["total_days"]
             )
             scenario_stage_values.append(stage)
             if stage == "DEVELOPMENT":
@@ -369,11 +389,15 @@ def resolve_crop_phenology(
         })
 
     possible_stages = [
-        stage for stage in (*STAGES, "CYCLE_COMPLETE")
+        stage for stage in (*STAGES, "REFERENCE_DURATION_CONFLICT", "CYCLE_COMPLETE")
         if stage in set(stage_options)
     ]
     if possible_stages == ["CYCLE_COMPLETE"]:
         status = "REFERENCE_CYCLE_COMPLETE"
+        resolved_stage = None
+        kc_range = None
+    elif possible_stages == ["REFERENCE_DURATION_CONFLICT"]:
+        status = "REFERENCE_DURATION_CONFLICT"
         resolved_stage = None
         kc_range = None
     elif len(possible_stages) == 1:
