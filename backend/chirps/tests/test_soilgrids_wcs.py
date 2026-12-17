@@ -83,7 +83,15 @@ def test_point_sample_converts_soilgrids_mapped_units_to_m3_m3(monkeypatch):
     assert result["raster_resolution"] == [250.0, 250.0]
 
 
-def test_point_sample_applies_geotiff_band_scale_and_offset():
+def test_point_sample_applies_geotiff_band_scale_and_offset(monkeypatch):
+    monkeypatch.setattr(
+        soil,
+        "transform_geom",
+        lambda src, dst, geometry, precision=3: {
+            "type": "Point",
+            "coordinates": [125.0, 375.0],
+        },
+    )
     result = soil._sample_coverage(
         geotiff_bytes([[150]], scale=2.0, offset=10.0),
         POINT,
@@ -98,7 +106,15 @@ def test_point_sample_applies_geotiff_band_scale_and_offset():
     assert result["value_m3_m3"] == pytest.approx(0.31)
 
 
-def test_zero_soilgrids_value_is_preserved_and_exposed_as_raw_diagnostic():
+def test_zero_soilgrids_value_is_preserved_and_exposed_as_raw_diagnostic(monkeypatch):
+    monkeypatch.setattr(
+        soil,
+        "transform_geom",
+        lambda src, dst, geometry, precision=3: {
+            "type": "Point",
+            "coordinates": [125.0, 375.0],
+        },
+    )
     result = soil._sample_coverage(
         geotiff_bytes([[0]]),
         POINT,
