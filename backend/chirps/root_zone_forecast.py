@@ -10,6 +10,7 @@ import itertools
 import math
 from datetime import date, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 STATIC_BOUNDS = {
@@ -111,10 +112,17 @@ def forecast_root_zone_balance(payload: dict) -> dict:
         raise RootZoneForecastError("Payload must be an object.")
     farm_id = payload.get("farm_id")
     crop_code = payload.get("crop_code")
+    timezone_name = payload.get("timezone")
     if not isinstance(farm_id, str) or not farm_id.strip():
         raise RootZoneForecastError("farm_id is required.")
     if not isinstance(crop_code, str) or not crop_code.strip():
         raise RootZoneForecastError("crop_code is required.")
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        raise RootZoneForecastError("timezone must be a valid IANA timezone.")
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise RootZoneForecastError("timezone must be a valid IANA timezone.") from exc
     try:
         start_date = date.fromisoformat(payload.get("start_date", ""))
     except (TypeError, ValueError) as exc:
@@ -266,6 +274,8 @@ def forecast_root_zone_balance(payload: dict) -> dict:
         "model": "ROOTPULSE_FAO56_BOUNDED_DAILY_ROOT_ZONE_FORECAST_V1",
         "farm_id": farm_id.strip(),
         "crop_code": crop_code.strip().upper(),
+        "timezone": timezone_name,
+        "date_semantics": "FARM_LOCAL_CALENDAR_DATE",
         "start_date": start_date.isoformat(),
         "forecast_day_count": len(daily_results),
         "status": overall,
