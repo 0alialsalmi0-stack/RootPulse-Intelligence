@@ -297,18 +297,27 @@ def test_historical_forecast_is_kept_separate_and_crosschecks_recent_era5_gap():
             "timezone": "Asia/Aden",
             "records": [],
         },
-        historical_weather_fetcher=lambda lat, lon, start, end, now=None: (
-            make_historical_payload(lat, lon, start, end)
-        ),
-        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: (
-            make_historical_forecast_payload(lat, lon, start, end)
-        ),
+        historical_weather_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_payload(lat, lon, start, end),
+            "cache_status": "FRESH_CACHE",
+            "retrieved_at_utc": "2026-12-17T11:55:00+00:00",
+        },
+        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_forecast_payload(lat, lon, start, end),
+            "cache_status": "NETWORK",
+            "retrieved_at_utc": "2026-12-17T11:56:00+00:00",
+        },
         wapor_client_factory=FakeWaPOR,
     )
 
     source = result["sources"]["historical_forecast"]
     assert source["status"] == "AVAILABLE"
     assert source["evidence"]["source_id"] == "open_meteo_ecmwf_ifs_historical_forecast"
+    assert source["evidence"]["cache_status"] == "NETWORK"
+    assert source["evidence"]["retrieved_at_utc"] == "2026-12-17T11:56:00+00:00"
+    era5_evidence = result["sources"]["historical_weather"]["evidence"]
+    assert era5_evidence["cache_status"] == "FRESH_CACHE"
+    assert era5_evidence["retrieved_at_utc"] == "2026-12-17T11:55:00+00:00"
     assert source["model_comparison_to_era5"]["comparison_type"] == (
         "MODEL_TO_MODEL_DISAGREEMENT_NOT_VALIDATION"
     )
