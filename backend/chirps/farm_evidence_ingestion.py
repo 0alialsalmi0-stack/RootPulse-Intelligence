@@ -943,12 +943,19 @@ def collect_farm_evidence(
             or expected <= 0 or not 0 <= successful <= expected
         ):
             raise SoilGridsWcsError("SoilGrids coverage counts are invalid.")
+        quality_conflicts = soil_evidence.get("quality_conflict_coverage_count", 0)
+        if (
+            isinstance(quality_conflicts, bool)
+            or not isinstance(quality_conflicts, int)
+            or quality_conflicts < 0
+        ):
+            raise SoilGridsWcsError("SoilGrids quality-conflict count is invalid.")
         consistency = soil_evidence.get("hydraulic_consistency_by_depth", {})
         consistency_statuses = [
             item.get("status") for item in consistency.values()
             if isinstance(item, dict)
         ] if isinstance(consistency, dict) else []
-        if "PHYSICALLY_INCONSISTENT" in consistency_statuses:
+        if quality_conflicts > 0 or "PHYSICALLY_INCONSISTENT" in consistency_statuses:
             soil_status = "QUALITY_CONFLICTED"
         elif (
             successful == expected
