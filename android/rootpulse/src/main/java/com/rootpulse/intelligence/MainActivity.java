@@ -322,7 +322,7 @@ public final class MainActivity extends Activity {
                 && !cachedWeatherIsRecent
                 && shouldAutomaticallyRefreshWeather(automaticWeatherFetchAt,
                 farm.getFarmId(), nowMillis)) {
-            loadFarmWeather(farm, weatherResult, weatherButton);
+            loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult);
         }
         layout.addView(weatherButton);
         Button calendarButton = new Button(this);
