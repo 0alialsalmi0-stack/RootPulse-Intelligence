@@ -182,3 +182,78 @@ def test_scenario_count_is_bounded():
             records=forecast_records(days=7, rain=10.0),
             max_scenarios=10,
         )
+
+def test_operation_aware_daily_bounds_are_propagated_without_assuming_gross_equals_net():
+    records = forecast_records()
+    records[0]["net_irrigation_bound_mm"] = {
+        "min": 0.0,
+        "max": 20.0,
+        "source_ids": ["irrigation-operation-logged-depth"],
+    }
+    result = run(
+        {
+            "state_date": "2026-11-20",
+            "min": 20.0,
+            "max": 20.0,
+            "source_ids": ["plot_water_balance_state_2026_11_20"],
+        },
+        records=records,
+    )
+
+    day = result["daily"][0]
+    assert day["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 20.0,
+    }
+    assert day["net_irrigation_source_ids"] == [
+        "irrigation-operation-logged-depth"
+    ]
+    assert day["depletion_range_mm"]["minimum"] < day["depletion_range_mm"]["maximum"]
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_separately_sourced_observed_rainfall_bound_can_replace_missing_raw_forecast_rain():
+    records = forecast_records()
+    records[0]["precipitation_sum"] = None
+    records[0]["effective_rainfall_bound_mm"] = {
+        "min": 0.0,
+        "max": 6.0,
+        "source_ids": ["farm-observed-rainfall-log-001"],
+    }
+    result = run(
+        {
+            "state_date": "2026-11-20",
+            "min": 20.0,
+            "max": 20.0,
+            "source_ids": ["plot_water_balance_state_2026_11_20"],
+        },
+        records=records,
+    )
+
+    assert result["daily"][0]["effective_rainfall_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 6.0,
+    }
+    assert result["daily"][0]["effective_rainfall_source_ids"] == [
+        "farm-observed-rainfall-log-001"
+    ]
+
+
+def test_daily_irrigation_and_rainfall_bounds_require_provenance_and_physical_order():
+    records = forecast_records()
+    records[0]["net_irrigation_bound_mm"] = {
+        "min": 0.0,
+        "max": 10.0,
+        "source_ids": [],
+    }
+    with pytest.raises(ForecastWaterBalanceError, match="source_ids"):
+        run(records=records)
+
+    records = forecast_records(rain=4.0)
+    records[0]["effective_rainfall_bound_mm"] = {
+        "min": 0.0,
+        "max": 5.0,
+        "source_ids": ["rain-source"],
+    }
+    with pytest.raises(ForecastWaterBalanceError, match="cannot exceed raw"):
+        run(records=records)
