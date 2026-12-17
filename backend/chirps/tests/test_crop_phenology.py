@@ -209,6 +209,7 @@ def test_ambiguous_stage_durations_do_not_produce_a_single_stage_window():
     assert result["status"] == "STAGE_AMBIGUOUS"
     assert result["stage_window"]["status"] == "UNRESOLVED"
     assert result["stage_window"]["start_date"] is None
+    assert result["stage_windows_by_code"]["MID_SEASON"]["status"] == "UNRESOLVED"
     assert {item["stage_code"] for item in result["stage_window"]["candidate_windows"]} == {
         "MID_SEASON", "LATE_SEASON"
     }
@@ -241,3 +242,18 @@ def test_stage_window_preserves_end_date_range_when_duration_varies_but_stage_is
         "minimum": "2027-01-24",
         "maximum": "2027-02-08",
     }
+
+
+def test_phenology_exposes_previous_mid_and_current_late_stage_windows():
+    result = resolve_crop_phenology(
+        "TOMATO",
+        "2026-01-01",
+        date(2026, 4, 30),
+    )
+
+    assert result["resolved_stage_code"] == "LATE_SEASON"
+    assert result["stage_windows_by_code"]["MID_SEASON"]["status"] == "RESOLVED"
+    assert result["stage_windows_by_code"]["MID_SEASON"]["start_date"] == "2026-03-12"
+    assert result["stage_windows_by_code"]["MID_SEASON"]["end_date_range"]["maximum"] == "2026-04-20"
+    assert result["stage_windows_by_code"]["LATE_SEASON"]["status"] == "RESOLVED"
+    assert result["stage_windows_by_code"]["LATE_SEASON"]["start_date"] == "2026-04-21"
