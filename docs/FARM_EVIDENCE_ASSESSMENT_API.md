@@ -119,7 +119,7 @@ consecutive future days.
   reference Kc, and effective-rainfall bounds.
 - If no current depletion state is supplied and validated for the assessment
   date, the initial depletion interval spans `0..TAW_max`; the response is
-  marked `SENSITIVITY_ONLY_INITIAL_STATE_UNKNOWN`.
+  marked `SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED`.
 - Raw forecast precipitation is used only to bound effective rainfall between
   zero and raw precipitation. It is not converted into an effective-rainfall
   point estimate.
