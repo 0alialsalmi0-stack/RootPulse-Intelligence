@@ -364,3 +364,45 @@ def test_stale_water_state_with_unreplayed_intervening_irrigation_is_deferred():
     assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
     assert result["initial_state_range_supplied"] is False
     assert result["operation_log_used_count"] == 0
+
+
+def test_current_day_irrigation_is_used_even_when_initial_depletion_state_is_unavailable():
+    collection = sample_collection()
+    assessment = {
+        "evidence": {
+            "soil_capacity_reference": {
+                "status": "REFERENCE_ENVELOPE_AVAILABLE",
+                "soilgrids_source_id": "isric_soilgrids_v2_wcs_water_retention",
+                "crop_reference_sources": ["FAO56_REV1_2025"],
+                "outer_sensitivity_envelope": {
+                    "lower_taw_mm": 90.0,
+                    "upper_taw_mm": 120.0,
+                },
+            }
+        }
+    }
+    operations = [{
+        "operation_id": "irrigation-current-day-no-state",
+        "farm_id": "farm-01",
+        "plot_id": None,
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-17T08:00:00+03:00",
+        "water_depth_mm": 10.0,
+        "quantity_basis": "ESTIMATED",
+    }]
+
+    result = pipeline._forecast_water_balance_sensitivity(
+        collection,
+        assessment,
+        {"farm_id": "farm-01"},
+        None,
+        operations,
+    )
+
+    assert result["status"] == "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    assert result["daily"][0]["date"] == "2026-12-17"
+    assert result["daily"][0]["net_irrigation_bound_mm"] == {
+        "minimum": 0.0,
+        "maximum": 10.0,
+    }
+    assert result["daily"][0]["net_irrigation_quantity_bases"] == ["ESTIMATED"]
