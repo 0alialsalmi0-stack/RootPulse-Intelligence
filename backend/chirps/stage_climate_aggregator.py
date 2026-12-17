@@ -7,7 +7,7 @@ never passed off as complete stage climatology.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 import math
 
 
@@ -51,8 +51,8 @@ def aggregate_stage_climate(
     stage-to-date mean may be reported as provisional, never as a completed
     stage mean.
     """
-    if not isinstance(assessment_date, date):
-        raise StageClimateAggregationError("assessment_date must be a date.")
+    if not isinstance(assessment_date, date) or isinstance(assessment_date, datetime):
+        raise StageClimateAggregationError("assessment_date must be a calendar date.")
     base = {
         "status": "UNAVAILABLE",
         "stage_code": None,
@@ -205,6 +205,9 @@ def aggregate_stage_climate(
         },
         "source_id": historical_weather.get("source_id"),
         "evidence_class": "MODEL_ESTIMATE",
+        "attribution": historical_weather.get("attribution"),
+        "data_license": historical_weather.get("data_license"),
+        "grid_cell": historical_weather.get("grid_cell"),
         "daily_climate_variables": [
             "relative_humidity_2m_min_percent",
             "wind_speed_10m_mean_m_s",
