@@ -208,3 +208,122 @@ def test_missing_raster_selection_is_not_silently_replaced():
     client = WaPORV3Client(session=FakeSession([{"response": {"items": [], "links": []}}]))
     with pytest.raises(WaPORUnavailableError):
         client.select_raster("L1-RSM-D", "WAPOR-3.L1-RSM-D.2026-12-D1")
+
+
+def test_sample_point_applies_scale_and_marks_result_as_context_only(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "wapor-point.tif"
+    make_geotiff(path, [[10, 20], [30, 40]], dtype="int16", unit="%")
+    client = WaPORV3Client()
+    raster = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.2026-12-D1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {
+            "scaleFactor": 0.1,
+            "unit": "%",
+            "dimensions": [{
+                "type": "TIME",
+                "member": {
+                    "startDate": "2026-12-01",
+                    "endDate": "2026-12-10",
+                    "code": "2026-12-D1",
+                    "caption": "1st dekad of December 2026",
+                },
+            }],
+        },
+    )
+    monkeypatch.setattr(client, "select_raster", lambda *_: raster)
+    real_open = rasterio.open
+
+    def local_open(uri, *args, **kwargs):
+        if str(uri).startswith("/vsicurl/"):
+            return real_open(path, *args, **kwargs)
+        return real_open(uri, *args, **kwargs)
+
+    monkeypatch.setattr("wapor_v3_client.rasterio.open", local_open)
+
+    result = client.sample_point(
+        "L1-RSM-D",
+        {"type": "Point", "coordinates": [49.005, 14.995]},
+    )
+
+    assert result["value"] == pytest.approx(1.0)
+    assert result["unit"] == "%"
+    assert result["temporal_support"]["start_date"] == "2026-12-01"
+    assert result["temporal_support"]["end_date"] == "2026-12-10"
+    assert result["sampling_method"] == "CONTAINING_PIXEL"
+    assert result["spatial_support"] == "ONE_PIXEL_AT_FARM_COORDINATE_NOT_PARCEL_MEAN"
+    assert result["quality_status"] == "POINT_PIXEL_CONTEXT_ONLY"
+    assert result["not_direct_root_zone_measurement"] is True
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_sample_point_rejects_nodata_and_outside_raster_pixels(tmp_path, monkeypatch):
+    path = tmp_path / "wapor-point-nodata.tif"
+    make_geotiff(path, [[10, -9999], [30, 40]], dtype="int16", unit="%")
+    client = WaPORV3Client()
+    raster = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.2026-12-D1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {"scaleFactor": 0.1, "unit": "%"},
+    )
+    monkeypatch.setattr(client, "select_raster", lambda *_: raster)
+    real_open = rasterio.open
+
+    def local_open(uri, *args, **kwargs):
+        if str(uri).startswith("/vsicurl/"):
+            return real_open(path, *args, **kwargs)
+        return real_open(uri, *args, **kwargs)
+
+    monkeypatch.setattr("wapor_v3_client.rasterio.open", local_open)
+
+    with pytest.raises(WaPORUnavailableError, match="no valid pixel"):
+        client.sample_point(
+            "L1-RSM-D",
+            {"type": "Point", "coordinates": [49.015, 14.995]},
+        )
+
+    with pytest.raises(WaPORUnavailableError, match="outside"):
+        client.sample_point(
+            "L1-RSM-D",
+            {"type": "Point", "coordinates": [50.0, 15.0]},
+        )
+
+
+def test_sample_point_requires_explicit_scale_for_integer_raster(tmp_path, monkeypatch):
+    path = tmp_path / "wapor-point-no-scale.tif"
+    make_geotiff(path, [[10, 20], [30, 40]], dtype="int16", unit="%")
+    client = WaPORV3Client()
+    raster = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.2026-12-D1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {"unit": "%"},
+    )
+    monkeypatch.setattr(client, "select_raster", lambda *_: raster)
+    real_open = rasterio.open
+
+    def local_open(uri, *args, **kwargs):
+        if str(uri).startswith("/vsicurl/"):
+            return real_open(path, *args, **kwargs)
+        return real_open(uri, *args, **kwargs)
+
+    monkeypatch.setattr("wapor_v3_client.rasterio.open", local_open)
+
+    with pytest.raises(WaPORMetadataError, match="no explicit scale factor"):
+        client.sample_point(
+            "L1-RSM-D",
+            {"type": "Point", "coordinates": [49.005, 14.995]},
+        )
+
+
+def test_sample_point_rejects_non_point_geometry():
+    client = WaPORV3Client()
+    with pytest.raises(ValueError, match="GeoJSON Point"):
+        client.sample_point(
+            "L1-RSM-D",
+            {"type": "Polygon", "coordinates": []},
+        )
