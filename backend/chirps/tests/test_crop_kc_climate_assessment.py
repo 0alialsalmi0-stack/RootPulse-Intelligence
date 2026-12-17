@@ -19,7 +19,13 @@ def stage_context(
             "stage_code": code,
             "source_id": "open_meteo_era5_seamless_reanalysis",
             "evidence_class": "MODEL_ESTIMATE",
-            "stage_period": {"start_date": "2026-01-01", "observed_through_date": "2026-02-01"},
+            "stage_period": {
+                "start_date": "2026-01-01",
+                "observed_through_date": "2026-02-01",
+                "expected_observed_day_count": 40 if complete else 10,
+                "valid_day_count": 40 if complete else 10,
+                "coverage_fraction": 1.0,
+            },
             "stage_mean_inputs": (
                 {
                     "relative_humidity_2m_min_stage_mean_percent": rh,
