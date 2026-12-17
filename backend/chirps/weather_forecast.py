@@ -209,7 +209,10 @@ def _aggregate_hourly_climate_inputs(
         local_day = date.fromisoformat(day)
         start = datetime.combine(local_day, time.min, tzinfo=zone)
         end = datetime.combine(local_day + timedelta(days=1), time.min, tzinfo=zone)
-        expected = int((end - start).total_seconds() / 3600)
+        expected = int(
+            (end.astimezone(timezone.utc) - start.astimezone(timezone.utc)).total_seconds()
+            / 3600
+        )
         samples = grouped[day]
         complete = (
             len(samples) == expected
