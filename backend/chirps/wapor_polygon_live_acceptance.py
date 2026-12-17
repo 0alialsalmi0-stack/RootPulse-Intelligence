@@ -208,7 +208,28 @@ def main() -> int:
             and result["pixels_inside_polygon"] == independent["pixels_inside_polygon"]
         )
         unit_matches = result["unit"] == independent["unit"]
-        if not all(item["matches"] for item in compared.values()) or not count_matches or not unit_matches:
+        scale_matches = math.isclose(
+            result["scale_factor"], independent["scale_factor"],
+            rel_tol=0.0, abs_tol=1e-12,
+        )
+        offset_matches = math.isclose(
+            result["scale_offset"], independent["scale_offset"],
+            rel_tol=0.0, abs_tol=1e-12,
+        )
+        coverage_matches = math.isclose(
+            result["geometry_coverage_fraction"],
+            independent["geometry_coverage_fraction"],
+            rel_tol=1e-7,
+            abs_tol=1e-9,
+        )
+        if (
+            not all(item["matches"] for item in compared.values())
+            or not count_matches
+            or not unit_matches
+            or not scale_matches
+            or not offset_matches
+            or not coverage_matches
+        ):
             raise AssertionError(
                 "WaPOR client and independent Rasterio zonal statistics do not agree."
             )
@@ -244,14 +265,9 @@ def main() -> int:
                 "statistics": compared,
                 "pixel_counts_match": count_matches,
                 "unit_matches": unit_matches,
-                "scale_factor_matches": math.isclose(
-                    result["scale_factor"], independent["scale_factor"],
-                    rel_tol=0.0, abs_tol=1e-12,
-                ),
-                "scale_offset_matches": math.isclose(
-                    result["scale_offset"], independent["scale_offset"],
-                    rel_tol=0.0, abs_tol=1e-12,
-                ),
+                "scale_factor_matches": scale_matches,
+                "scale_offset_matches": offset_matches,
+                "geometry_coverage_fraction_matches": coverage_matches,
             },
             "operational_recommendation_allowed": False,
             "scientific_note": (
@@ -266,6 +282,7 @@ def main() -> int:
         WaPORUnavailableError,
         ValueError,
         AssertionError,
+        TypeError,
         json.JSONDecodeError,
     ) as exc:
         report["error_type"] = type(exc).__name__
