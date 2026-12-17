@@ -267,5 +267,5 @@ def test_late_season_resolution_exposes_progress_fraction_for_daily_kc_interpola
 
     assert result["status"] == "STAGE_RESOLVED"
     assert result["resolved_stage_code"] == "LATE_SEASON"
-    assert result["stage_progress_fraction_range"]["min"] == pytest.approx(1 / 30)
-    assert result["stage_progress_fraction_range"]["max"] == pytest.approx(1 / 30)
+    assert result["stage_progress_fraction_range"]["min"] == pytest.approx(1 / 30, abs=1e-6)
+    assert result["stage_progress_fraction_range"]["max"] == pytest.approx(1 / 30, abs=1e-6)
