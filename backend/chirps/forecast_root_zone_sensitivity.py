@@ -528,7 +528,7 @@ def simulate_forecast_root_zone_sensitivity(
         ),
         "scenario_semantics": "LOW_HIGH_ENDPOINT_GRID_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
         "forecast_source_id": forecast_source_id,
-        "effective_rainfall_bound_method": "ZERO_TO_RAW_FORECAST_PRECIPITATION_NOT_EFFECTIVE_RAINFALL_ESTIMATE",
+        "effective_rainfall_bound_method": "BOUNDED_INTERVAL_NOT_EFFECTIVE_RAINFALL_POINT_ESTIMATE",
         "crop_code": crop_code.strip().upper(),
         "crop_reference_sources": crop_sources,
         "crop_p_at_etc_5": crop["p_at_etc_5"],
