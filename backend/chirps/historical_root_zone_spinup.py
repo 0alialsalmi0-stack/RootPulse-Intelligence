@@ -223,6 +223,8 @@ def replay_historical_root_zone_balance(
                 "Initial depletion maximum cannot exceed the minimum planting-day TAW."
             )
         initial_state_known = True
+    initial_depletion_min = depletion_min
+    initial_depletion_max = depletion_max
 
     previous_taw_min = first["taw_min"]
     previous_taw_max = first["taw_max"]
@@ -235,7 +237,7 @@ def replay_historical_root_zone_balance(
         # Newly explored soil has an unknown water state. Preserve the old
         # depletion lower bound and expand only the upper bound by the largest
         # possible additional root-zone capacity.
-        added_capacity_max = max(0.0, record["taw_max"] - previous_taw_min)
+        added_capacity_max = max(0.0, record["taw_max"] - previous_taw_max)
         day_depletion_min = min(depletion_min, record["taw_max"])
         day_depletion_max = min(record["taw_max"], depletion_max + added_capacity_max)
         if day_depletion_min > day_depletion_max:
@@ -345,8 +347,8 @@ def replay_historical_root_zone_balance(
         "day_count": day_count,
         "initial_state_known": initial_state_known,
         "initial_depletion_range_mm": {
-            "minimum": initial_depletion_range_mm["min"] if initial_state_known else 0.0,
-            "maximum": initial_depletion_range_mm["max"] if initial_state_known else first["taw_max"],
+            "minimum": initial_depletion_min,
+            "maximum": initial_depletion_max,
             "source_ids": initial_sources,
         },
         "current_depletion_range_mm": {
