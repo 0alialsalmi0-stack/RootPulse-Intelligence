@@ -731,9 +731,9 @@ def test_mid_season_collection_expands_era5_window_to_existing_crop_stage_start(
     assert captured["end"] == date(2026, 4, 10)
     assert result["sources"]["historical_weather"]["requested_window_days"] == 30
     assert result["sources"]["historical_weather"]["window_selection_reason"] == (
-        "CURRENT_MID_OR_LATE_STAGE_TO_DATE"
+        "CURRENT_STAGE_TO_DATE"
     )
-    assert result["sources"]["historical_weather"]["stage_window_context"]["resolved_stage_code"] == (
+    assert result["sources"]["historical_weather"]["stage_windows_context"]["MID_SEASON"]["resolved_stage_code"] == (
         "MID_SEASON"
     )
 
@@ -764,3 +764,34 @@ def test_farm_without_supported_stage_context_keeps_default_historical_window():
     assert result["sources"]["historical_weather"]["window_selection_reason"] == (
         "DEFAULT_RECENT_90_DAYS"
     )
+
+
+def test_late_season_collection_includes_previous_mid_season_climate_window():
+    captured = {}
+
+    def historical_fetcher(latitude, longitude, start_date, end_date, now=None):
+        captured["start"] = start_date
+        captured["end"] = end_date
+        return make_historical_payload(latitude, longitude, start_date, end_date)
+
+    result = ingestion.collect_farm_evidence(
+        {**farm(), "planting_date_iso": "2026-01-01"},
+        date(2026, 4, 30),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=historical_fetcher,
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert captured["start"] == date(2026, 3, 12)
+    assert captured["end"] == date(2026, 4, 25)
+    assert result["sources"]["historical_weather"]["requested_window_days"] == 45
+    assert result["sources"]["historical_weather"]["window_selection_reason"] == (
+        "MID_AND_LATE_STAGE_TO_DATE"
+    )
+    assert set(result["sources"]["historical_weather"]["stage_windows_context"]) == {
+        "MID_SEASON", "LATE_SEASON"
+    }
