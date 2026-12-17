@@ -54,3 +54,13 @@
 - FAO, *Crop Evapotranspiration – Guidelines for Computing Crop Water Requirements*, Irrigation and Drainage Paper 56 (1998), equations 47, 62 and 65.
 - FAO-56 chapter 6 يوضح أن قيم الرياح وRHmin المستخدمة في التعديل تمثل متوسطات مرحلة منتصف الموسم أو نهاية الموسم بحسب المعامل المعدل.
 - Open-Meteo Forecast API يوفر متغيرات RH عند 2 م وسرعة الرياح عند 10 م على أساس ساعي؛ يجري الاحتفاظ بها كبيانات توقع لا كمشاهدات أرضية.
+
+
+## ربط التعديل بتقييم المزرعة
+
+يحسب RootPulse الآن Kc_mid وKc_end بصورة مستقلة من سياق المناخ الخاص بكل مرحلة:
+- `COMPLETE_STAGE_MEAN_ADJUSTMENT`: متوسط المرحلة مكتمل.
+- `PROVISIONAL_STAGE_TO_DATE_ADJUSTMENT`: متوسط حتى تاريخ التقييم فقط، وليس متوسطاً نهائياً للمرحلة.
+- `STAGE_CLIMATE_MEAN_UNAVAILABLE` أو `OUTSIDE_FAO56_DOMAIN_OR_INVALID_INPUT`: لا ينتج النظام معاملاً معدلاً.
+
+لا تُستخدم المتوسطات المؤقتة كأنها مكتملة، ولا يسمح هذا المكون وحده بإصدار توصية ري.
