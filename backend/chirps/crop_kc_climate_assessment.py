@@ -110,10 +110,20 @@ def _aggregate_crop_parameters(crop: dict) -> dict:
     }
 
 
-def _complete_stage_means(stage_context: dict | None) -> dict | None:
+def _complete_stage_means(
+    stage_context: dict | None,
+    expected_stage_code: str,
+) -> dict | None:
     if not isinstance(stage_context, dict):
         return None
     if stage_context.get("status") != "COMPLETE_STAGE_PERIOD":
+        return None
+    if (
+        stage_context.get("stage_code") != expected_stage_code
+        or stage_context.get("source_id") != "open_meteo_era5_seamless_reanalysis"
+        or stage_context.get("evidence_class") != "MODEL_ESTIMATE"
+        or stage_context.get("operational_use_allowed") is not False
+    ):
         return None
     means = stage_context.get("stage_mean_inputs")
     if not isinstance(means, dict):
@@ -188,12 +198,10 @@ def assess_climate_adjusted_crop_coefficients(
             "reason": str(exc),
         }
 
-    mid = _complete_stage_means(
-        (stage_climate_context or {}).get("mid_season")
-    )
-    late = _complete_stage_means(
-        (stage_climate_context or {}).get("late_season")
-    )
+    mid_stage_context = (stage_climate_context or {}).get("mid_season")
+    late_stage_context = (stage_climate_context or {}).get("late_season")
+    mid = _complete_stage_means(mid_stage_context, "MID_SEASON")
+    late = _complete_stage_means(late_stage_context, "LATE_SEASON")
     if mid is None:
         return {
             **base,
@@ -203,16 +211,20 @@ def assess_climate_adjusted_crop_coefficients(
             "crop_reference_sources": crop.get("sources", []),
             "reference_parameters": parameters,
             "mid_season_status": (
-                (stage_climate_context or {}).get("mid_season", {}).get("status")
-                if isinstance((stage_climate_context or {}).get("mid_season"), dict)
+                "PROVENANCE_NOT_USABLE"
+                if isinstance(mid_stage_context, dict)
+                and mid_stage_context.get("status") == "COMPLETE_STAGE_PERIOD"
+                and _complete_stage_means(mid_stage_context, "MID_SEASON") is None
+                else mid_stage_context.get("status")
+                if isinstance(mid_stage_context, dict)
                 else "UNAVAILABLE"
             ),
             "late_season_status": (
-                (stage_climate_context or {}).get("late_season", {}).get("status")
-                if isinstance((stage_climate_context or {}).get("late_season"), dict)
+                late_stage_context.get("status")
+                if isinstance(late_stage_context, dict)
                 else "UNAVAILABLE"
             ),
-            "reason": "KCMID_REQUIRES_COMPLETE_MID_SEASON_CLIMATE_MEAN",
+            "reason": "KCMID_REQUIRES_COMPLETE_MID_SEASON_CLIMATE_MEAN_FROM_VALIDATED_ERA5_EVIDENCE",
         }
 
     height = parameters["height_m"]
