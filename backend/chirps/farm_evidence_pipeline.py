@@ -492,21 +492,20 @@ def _forecast_water_balance_sensitivity(
         }
         initial_range = None
 
-    if not operation_bounds:
-        try:
-            operation_bounds = _operation_bounds_by_local_date(
-                operations or [],
-                farm_id,
-                timezone_name,
-                target_plot_id,
-                float(taw_range["max"]),
-            )
-        except (FarmEvidenceEvaluationError, TypeError, ValueError) as exc:
-            return {
-                "status": "DEFERRED",
-                "reason": "OPERATION_LOG_INVALID",
-                "detail": str(exc),
-            }
+    try:
+        operation_bounds = _operation_bounds_by_local_date(
+            operations or [],
+            farm_id,
+            timezone_name,
+            target_plot_id,
+            float(taw_range["max"]),
+        )
+    except (FarmEvidenceEvaluationError, TypeError, ValueError) as exc:
+        return {
+            "status": "DEFERRED",
+            "reason": "OPERATION_LOG_INVALID",
+            "detail": str(exc),
+        }
 
     operation_bounds = {
         day: details
