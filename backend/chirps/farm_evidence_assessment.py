@@ -15,6 +15,11 @@ from crop_soil_capacity import (
     build_crop_soil_capacity_reference,
 )
 
+from crop_phenology import (
+    CropPhenologyError,
+    resolve_crop_phenology,
+)
+
 
 EVIDENCE_CLASSES = {
     "MEASURED",
@@ -777,12 +782,22 @@ def assess_farm_evidence(payload: dict) -> dict:
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
     soil = _assess_soilgrids(payload.get("soilgrids"))
     try:
+        crop_phenology = resolve_crop_phenology(
+            crop_code,
+            farm.get("planting_date_iso"),
+            assessment_date,
+        )
         soil_capacity = build_crop_soil_capacity_reference(
             crop_code, soil if soil.get("available") else None
         )
     except CropSoilCapacityError as exc:
         raise FarmEvidenceAssessmentError(
             f"Unable to build crop-soil capacity reference: {exc}"
+        ) from exc
+
+    except CropPhenologyError as exc:
+        raise FarmEvidenceAssessmentError(
+            f"Unable to resolve crop phenology reference: {exc}"
         ) from exc
 
     available = [
@@ -814,6 +829,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "crop_calendar": calendar,
             "soilgrids": soil,
             "soil_capacity_reference": soil_capacity,
+            "crop_phenology": crop_phenology,
         },
         "cross_source_policy": {
             "provider_values_averaged": False,
@@ -826,6 +842,8 @@ def assess_farm_evidence(payload: dict) -> dict:
             "historical_reanalysis_used_as_weather_station": False,
             "historical_raw_precipitation_used_as_effective_rainfall": False,
             "historical_et0_recalculation_used_as_independent_validation": False,
+            "crop_phenology_reference_used_as_observed_stage": False,
+            "kc_reference_range_used_as_operational_value": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",

@@ -446,3 +446,30 @@ def test_historical_weather_cannot_extend_beyond_assessment_date_or_without_farm
     payload["historical_weather"] = valid_historical_weather()
     with pytest.raises(FarmEvidenceAssessmentError, match="Farm coordinates are required"):
         assess_farm_evidence(payload)
+
+def test_farm_assessment_resolves_crop_stage_from_existing_planting_date():
+    payload = valid_bundle()
+    payload["assessment_date"] = "2026-11-20"
+    payload["farm"]["planting_date_iso"] = "2026-10-01"
+
+    result = assess_farm_evidence(payload)
+    phenology = result["evidence"]["crop_phenology"]
+
+    assert phenology["status"] == "STAGE_RESOLVED"
+    assert phenology["resolved_stage_code"] == "DEVELOPMENT"
+    assert phenology["days_after_planting"] == 50
+    assert phenology["management_scenarios_aggregated"] is True
+    assert phenology["kc_reference_range"]["min"] == pytest.approx(0.766667, abs=1e-5)
+    assert result["cross_source_policy"]["crop_phenology_reference_used_as_observed_stage"] is False
+    assert result["cross_source_policy"]["kc_reference_range_used_as_operational_value"] is False
+
+
+def test_farm_assessment_keeps_stage_unknown_when_planting_date_is_absent():
+    payload = valid_bundle()
+    result = assess_farm_evidence(payload)
+    phenology = result["evidence"]["crop_phenology"]
+
+    assert phenology["status"] == "PLANTING_DATE_MISSING"
+    assert phenology["resolved_stage_code"] is None
+    assert phenology["kc_reference_range"] is not None
+    assert phenology["operational_use_allowed"] is False

@@ -1,0 +1,263 @@
+{
+  "catalog_id": "ROOTPULSE_FAO56_TABLE11_PHENOLOGY",
+  "schema_version": "1.0",
+  "title": "FAO-56 indicative annual crop growth-stage durations",
+  "source": {
+    "source_id": "FAO56_TABLE11",
+    "publication": "FAO Irrigation and Drainage Paper 56",
+    "table": "Table 11",
+    "pages": "104-107",
+    "source_revision": "1998",
+    "url": "https://www.fao.org/4/x0490e/x0490e00.htm"
+  },
+  "operational_use_allowed": false,
+  "interpretation": "Indicative reference durations for selected crop/climate/planting-window combinations. They are not locally calibrated and must not be treated as observed phenology.",
+  "table_limitation": "FAO-56 states that stage lengths are indicative and may vary substantially with region, climate, cropping conditions and crop variety; appropriate local information is recommended.",
+  "scenarios": [
+    {
+      "crop_code": "MAIZE_GRAIN",
+      "scenario_id": "maize_grain_arid_dec_jan",
+      "planting_months": [
+        12,
+        1
+      ],
+      "planting_window_label": "December/January",
+      "climate_region": "Arid Climate",
+      "stage_days": {
+        "initial": {
+          "min": 25,
+          "max": 25
+        },
+        "development": {
+          "min": 40,
+          "max": 40
+        },
+        "mid_season": {
+          "min": 45,
+          "max": 45
+        },
+        "late_season": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      "total_days": {
+        "min": 140,
+        "max": 140
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 104,
+      "notes": "FAO-56 Table 11 lists a December/January arid-climate grain-maize scenario."
+    },
+    {
+      "crop_code": "SORGHUM_GRAIN",
+      "scenario_id": "sorghum_grain_arid_mar_apr",
+      "planting_months": [
+        3,
+        4
+      ],
+      "planting_window_label": "March/April",
+      "climate_region": "Arid Region",
+      "stage_days": {
+        "initial": {
+          "min": 20,
+          "max": 20
+        },
+        "development": {
+          "min": 35,
+          "max": 35
+        },
+        "mid_season": {
+          "min": 45,
+          "max": 45
+        },
+        "late_season": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      "total_days": {
+        "min": 140,
+        "max": 140
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 107,
+      "notes": "FAO-56 Table 11 prints 20/35/45/30 stage days and a total of 140 days. The listed stage durations sum to 130; this source inconsistency is preserved and the resolver will not assign a stage or completion status inside the 10-day discrepancy interval."
+    },
+    {
+      "crop_code": "POTATO",
+      "scenario_id": "potato_semi_arid_jan_nov",
+      "planting_months": [
+        1,
+        11
+      ],
+      "planting_window_label": "January/November",
+      "climate_region": "Semi-arid Climate",
+      "stage_days": {
+        "initial": {
+          "min": 25,
+          "max": 25
+        },
+        "development": {
+          "min": 30,
+          "max": 30
+        },
+        "mid_season": {
+          "min": 30,
+          "max": 45
+        },
+        "late_season": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      "total_days": {
+        "min": 115,
+        "max": 130
+      },
+      "regional_applicability": "GENERAL_SEMI_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 106,
+      "notes": "FAO-56 Table 11 presents 30/45 days for the mid-season stage and 115/130 days total; the alternative durations are preserved as a range."
+    },
+    {
+      "crop_code": "TOMATO",
+      "scenario_id": "tomato_arid_january",
+      "planting_months": [
+        1
+      ],
+      "planting_window_label": "January",
+      "climate_region": "Arid Region",
+      "stage_days": {
+        "initial": {
+          "min": 30,
+          "max": 30
+        },
+        "development": {
+          "min": 40,
+          "max": 40
+        },
+        "mid_season": {
+          "min": 40,
+          "max": 40
+        },
+        "late_season": {
+          "min": 25,
+          "max": 25
+        }
+      },
+      "total_days": {
+        "min": 135,
+        "max": 135
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 105,
+      "notes": "FAO-56 Table 11 lists a January arid-region tomato scenario."
+    },
+    {
+      "crop_code": "TOMATO",
+      "scenario_id": "tomato_arid_oct_nov",
+      "planting_months": [
+        10,
+        11
+      ],
+      "planting_window_label": "October/November",
+      "climate_region": "Arid Region",
+      "stage_days": {
+        "initial": {
+          "min": 35,
+          "max": 35
+        },
+        "development": {
+          "min": 45,
+          "max": 45
+        },
+        "mid_season": {
+          "min": 70,
+          "max": 70
+        },
+        "late_season": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      "total_days": {
+        "min": 180,
+        "max": 180
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 105,
+      "notes": "FAO-56 Table 11 lists an October/November arid-region tomato scenario."
+    },
+    {
+      "crop_code": "ONION_DRY",
+      "scenario_id": "onion_dry_arid_october",
+      "planting_months": [
+        10
+      ],
+      "planting_window_label": "October",
+      "climate_region": "Arid Region",
+      "stage_days": {
+        "initial": {
+          "min": 20,
+          "max": 20
+        },
+        "development": {
+          "min": 35,
+          "max": 35
+        },
+        "mid_season": {
+          "min": 110,
+          "max": 110
+        },
+        "late_season": {
+          "min": 45,
+          "max": 45
+        }
+      },
+      "total_days": {
+        "min": 210,
+        "max": 210
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 105,
+      "notes": "FAO-56 Table 11 lists an October arid-region dry-onion scenario."
+    },
+    {
+      "crop_code": "RADISH",
+      "scenario_id": "radish_arid_winter",
+      "planting_months": [
+        11,
+        12,
+        1,
+        2
+      ],
+      "planting_window_label": "Winter",
+      "climate_region": "Arid Region",
+      "stage_days": {
+        "initial": {
+          "min": 10,
+          "max": 10
+        },
+        "development": {
+          "min": 10,
+          "max": 10
+        },
+        "mid_season": {
+          "min": 15,
+          "max": 15
+        },
+        "late_season": {
+          "min": 5,
+          "max": 5
+        }
+      },
+      "total_days": {
+        "min": 40,
+        "max": 40
+      },
+      "regional_applicability": "GENERAL_ARID_REFERENCE_NOT_YEMEN_LOCAL_VALIDATION",
+      "source_page": 105,
+      "notes": "FAO-56 Table 11 lists a winter arid-region radish scenario."
+    }
+  ]
+}

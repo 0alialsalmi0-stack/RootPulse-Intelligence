@@ -18,6 +18,7 @@ moisture, satellite indices, or other provider observations.
     "longitude": 48.2,
     "timezone": "Asia/Aden",
     "crop_code": "TOMATO",
+    "planting_date_iso": "2026-10-01",
     "geometry": null
   },
   "assessment_date": "2026-12-17",
@@ -26,9 +27,10 @@ moisture, satellite indices, or other provider observations.
 ```
 
 The Android client should populate these values from the saved farm record.
-`geometry` is optional and must be an existing farmer-confirmed WGS84
-Polygon/MultiPolygon. The service never fabricates a parcel boundary around a
-farm coordinate.
+`planting_date_iso` is optional and is passed through from the existing farm
+record; it does not add a new onboarding question. `geometry` is optional and
+must be an existing farmer-confirmed WGS84 Polygon/MultiPolygon. The service
+never fabricates a parcel boundary around a farm coordinate.
 
 ## Provider behavior
 

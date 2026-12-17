@@ -16,6 +16,7 @@ and provenance envelope.
   direct measurements of soil water content.
 - WaPOR relative soil moisture is a remote-sensing/model estimate and is not
   direct volumetric root-zone water content.
+- The crop phenology reference uses the farm's already stored planting date, when present, with FAO-56 Table 11 stage-duration scenarios. It reports a reference stage/Kc range only; it does not claim observed phenology or local calibration.
 - SoilGrids wv0033 (33 kPa) and wv1500 (1500 kPa) remain static model predictions
   with separate depth/quantile layers; they are not field or laboratory
   measurements.

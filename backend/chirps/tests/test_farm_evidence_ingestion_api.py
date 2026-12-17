@@ -77,3 +77,30 @@ def test_collect_endpoint_rejects_unknown_request_fields(monkeypatch):
     )
 
     assert response.status_code == 422
+
+def test_collect_endpoint_accepts_existing_planting_date_field(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    calls = []
+
+    def fake_collect(farm, assessment_date, forecast_days):
+        calls.append(farm)
+        return {
+            "farm_id": farm["farm_id"],
+            "farm_context": {
+                "planting_date_iso": farm.get("planting_date_iso"),
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(api, "collect_farm_evidence", fake_collect)
+    body = payload()
+    body["farm"]["planting_date_iso"] = "2026-12-01"
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/collect",
+        json=body,
+    )
+
+    assert response.status_code == 200
+    assert calls[0]["planting_date_iso"] == "2026-12-01"
+    assert response.json()["data"]["farm_context"]["planting_date_iso"] == "2026-12-01"

@@ -229,3 +229,19 @@ def test_farm_evidence_assessment_endpoint_accepts_historical_daily_weather(monk
     assert history["daily_water_balance_usable_record_count"] == 2
     assert history["raw_precipitation_is_effective_rainfall"] is False
     assert body["cross_source_policy"]["historical_reanalysis_used_as_weather_station"] is False
+
+def test_farm_evidence_assessment_endpoint_uses_saved_planting_date_for_stage(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    payload["assessment_date"] = "2026-11-20"
+    payload["farm"]["planting_date_iso"] = "2026-10-01"
+
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    phenology = response.json()["data"]["evidence"]["crop_phenology"]
+    assert phenology["status"] == "STAGE_RESOLVED"
+    assert phenology["resolved_stage_code"] == "DEVELOPMENT"
