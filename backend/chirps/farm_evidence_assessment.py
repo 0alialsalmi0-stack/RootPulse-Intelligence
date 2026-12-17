@@ -210,6 +210,21 @@ def _assess_historical_weather(
             "Historical precipitation and ET0 must both use mm/day."
         )
 
+    climate_units_available = (
+        units.get("relative_humidity_2m_min") == "%"
+        and units.get("wind_speed_10m_mean") == "m/s"
+    )
+    if (
+        "relative_humidity_2m_min" in units
+        and units.get("relative_humidity_2m_min") != "%"
+    ) or (
+        "wind_speed_10m_mean" in units
+        and units.get("wind_speed_10m_mean") != "m/s"
+    ):
+        raise FarmEvidenceAssessmentError(
+            "Historical RHmin must use percent and mean 10 m wind must use m/s."
+        )
+
     records = historical_weather.get("records")
     if not isinstance(records, list) or len(records) != interval_days:
         raise FarmEvidenceAssessmentError(
@@ -242,6 +257,8 @@ def _assess_historical_weather(
             )
         precipitation = record.get("precipitation_sum")
         et0 = record.get("et0_fao_evapotranspiration")
+        relative_humidity_min = record.get("relative_humidity_2m_min")
+        wind_speed_10m_mean = record.get("wind_speed_10m_mean")
         precipitation_value = (
             None if precipitation is None else _number(
                 precipitation,
@@ -264,6 +281,31 @@ def _assess_historical_weather(
             raise FarmEvidenceAssessmentError(
                 "MISSING_DATE records cannot carry precipitation or ET0 values."
             )
+        relative_humidity_min_value = (
+            None if relative_humidity_min is None or not climate_units_available
+            else _number(
+                relative_humidity_min,
+                f"historical_weather.records[{index}].relative_humidity_2m_min",
+                0,
+                100,
+            )
+        )
+        wind_speed_10m_mean_value = (
+            None if wind_speed_10m_mean is None or not climate_units_available
+            else _number(
+                wind_speed_10m_mean,
+                f"historical_weather.records[{index}].wind_speed_10m_mean",
+                0,
+                100,
+            )
+        )
+        if record_status == "MISSING_DATE" and (
+            relative_humidity_min_value is not None
+            or wind_speed_10m_mean_value is not None
+        ):
+            raise FarmEvidenceAssessmentError(
+                "MISSING_DATE records cannot carry climate adjustment inputs."
+            )
         if record_status == "COMPLETE":
             complete_count += 1
             if precipitation_value is None or et0_value is None:
@@ -279,6 +321,13 @@ def _assess_historical_weather(
             "raw_precipitation_mm_day": precipitation_value,
             "et0_reference_mm_day": et0_value,
             "usable_for_daily_water_balance": bool(day_usable and timezone_match),
+            "relative_humidity_2m_min_percent": relative_humidity_min_value,
+            "wind_speed_10m_mean_m_s": wind_speed_10m_mean_value,
+            "climate_adjustment_inputs_available": (
+                relative_humidity_min_value is not None
+                and wind_speed_10m_mean_value is not None
+                and timezone_match
+            ),
             "raw_precipitation_is_effective_rainfall": False,
         })
 
