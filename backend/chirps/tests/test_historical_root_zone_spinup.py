@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from chirps.historical_root_zone_spinup import (
+from historical_root_zone_spinup import (
     HistoricalSpinupError,
     replay_historical_root_zone_balance,
 )
