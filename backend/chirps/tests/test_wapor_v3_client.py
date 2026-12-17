@@ -115,7 +115,7 @@ def test_summarize_polygon_reads_units_and_applies_explicit_scale(
         "L1-AETI-D",
         "WAPOR-3.L1-AETI-D.2026-12-D1",
         "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
-        {"scaleFactor": 0.1, "unit": "mm"},
+        {"scaleFactor": 0.1, "measureUnit": "mm", "measureCaption": "Actual EvapoTranspiration and Interception"},
     )
     monkeypatch.setattr(client, "select_raster", lambda *_: raster)
     real_open = rasterio.open
@@ -222,7 +222,8 @@ def test_sample_point_applies_scale_and_marks_result_as_context_only(
         "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
         {
             "scaleFactor": 0.1,
-            "unit": "%",
+            "measureUnit": "%",
+            "measureCaption": "Relative Soil Moisture",
             "dimensions": [{
                 "type": "TIME",
                 "member": {
@@ -251,6 +252,7 @@ def test_sample_point_applies_scale_and_marks_result_as_context_only(
 
     assert result["value"] == pytest.approx(1.0)
     assert result["unit"] == "%"
+    assert result["measure_caption"] == "Relative Soil Moisture"
     assert result["temporal_support"]["start_date"] == "2026-12-01"
     assert result["temporal_support"]["end_date"] == "2026-12-10"
     assert result["sampling_method"] == "CONTAINING_PIXEL"
