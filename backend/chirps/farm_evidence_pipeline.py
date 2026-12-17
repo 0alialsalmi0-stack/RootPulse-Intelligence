@@ -222,7 +222,12 @@ def _operation_bounds_by_local_date(
     for index, operation in enumerate(operations):
         if not isinstance(operation, dict):
             raise FarmEvidenceEvaluationError(f"operations[{index}] must be an object.")
-        if operation.get("farm_id") != farm_id:
+        operation_farm_id = operation.get("farm_id")
+        if not isinstance(operation_farm_id, str) or not operation_farm_id.strip():
+            raise FarmEvidenceEvaluationError(
+                f"operations[{index}].farm_id is required."
+            )
+        if operation_farm_id != farm_id:
             continue
         operation_plot_id = operation.get("plot_id")
         if target_plot_id is None:
