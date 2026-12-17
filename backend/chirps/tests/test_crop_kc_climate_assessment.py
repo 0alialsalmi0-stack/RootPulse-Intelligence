@@ -153,3 +153,15 @@ def test_complete_climate_evidence_must_have_valid_source_and_stage_semantics():
     assert result["status"] == "MID_SEASON_CLIMATE_NOT_COMPLETE"
     assert result["mid_season_status"] == "PROVENANCE_NOT_USABLE"
     assert result["adjustment"] is None
+
+def test_claimed_complete_stage_with_partial_coverage_is_rejected():
+    context = stage_context()
+    context["mid_season"]["stage_period"]["coverage_fraction"] = 0.95
+    context["mid_season"]["stage_period"]["expected_observed_day_count"] = 40
+    context["mid_season"]["stage_period"]["valid_day_count"] = 38
+
+    result = assess_climate_adjusted_crop_coefficients("TOMATO", context)
+
+    assert result["status"] == "MID_SEASON_CLIMATE_NOT_COMPLETE"
+    assert result["mid_season_status"] == "PROVENANCE_NOT_USABLE"
+    assert result["adjustment"] is None
