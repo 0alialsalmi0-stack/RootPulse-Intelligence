@@ -133,6 +133,8 @@ def build_crop_stage_kc_adjustment(
         return {**base, "reason": "CROP_CODE_MISSING"}
     if not isinstance(stage_climate_context, dict):
         return {**base, "reason": "STAGE_CLIMATE_CONTEXT_MISSING"}
+    if stage_climate_context.get("operational_use_allowed") is not False:
+        return {**base, "reason": "STAGE_CLIMATE_CONTEXT_NOT_MARKED_NON_OPERATIONAL"}
 
     try:
         catalog = load_crop_catalog()
@@ -201,6 +203,8 @@ def build_crop_stage_kc_adjustment(
         "tabulated_range": mid_range,
         "adjusted_range": None,
         "climate_period_status": mid_context_status,
+        "source_id": (stage_climate_context.get("mid_season") or {}).get("source_id"),
+        "stage_period": (stage_climate_context.get("mid_season") or {}).get("stage_period"),
     }
     if mid_range is not None and mid_height_range is not None and mid_context is not None:
         try:
@@ -237,6 +241,8 @@ def build_crop_stage_kc_adjustment(
         "tabulated_range": end_range,
         "adjusted_range": None,
         "climate_period_status": end_context_status,
+        "source_id": (stage_climate_context.get("late_season") or {}).get("source_id"),
+        "stage_period": (stage_climate_context.get("late_season") or {}).get("stage_period"),
     }
     if end_range is not None and max(end_range.values()) <= 0.45:
         end_result.update({
@@ -287,7 +293,6 @@ def build_crop_stage_kc_adjustment(
     elif end_range is not None:
         end_result["status"] = "STAGE_CLIMATE_MEAN_UNAVAILABLE"
 
-    statuses = {mid_result["status"], end_result["status"]}
     available = any(item.get("adjusted_range") is not None for item in (mid_result, end_result))
     if not available:
         overall = "UNAVAILABLE"
