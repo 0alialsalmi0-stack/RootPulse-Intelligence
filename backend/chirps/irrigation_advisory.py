@@ -400,6 +400,7 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
         "reference_method": FAO56_REV1_2025,
         "crop_reference_context": crop_reference,
         "operational_recommendation_allowed": operational,
+        "quantitative_irrigation_outputs_released": operational,
         "recommendation_status": status,
         "recommendation_status_ar": status_labels_ar[status],
         "instruction": instruction,
@@ -430,19 +431,19 @@ def calculate_daily_irrigation_advisory(payload: dict) -> dict:
             # using the net irrigation actually applied before tomorrow.
             "end_of_day_depletion_mm": depletion,
             "end_of_day_depletion_before_recommended_irrigation_mm": depletion,
-            "recommended_refill_mm": net_refill,
+            "recommended_refill_mm": net_refill if operational else None,
             "next_day_state_note": (
                 "Use next_previous_depletion_mm() with the actual applied net irrigation."
             ),
             "water_above_field_capacity_mm": excess_water,
             "unmet_root_zone_demand_mm": water_above_root_zone_capacity,
-            "irrigation_triggered": irrigation_triggered,
+            "irrigation_triggered": irrigation_triggered if operational else None,
         },
         "irrigation": {
-            "net_refill_depth_mm": net_refill,
-            "gross_application_depth_mm": gross_depth,
-            "net_volume_m3": net_volume,
-            "gross_volume_m3": gross_volume,
+            "net_refill_depth_mm": net_refill if operational else None,
+            "gross_application_depth_mm": gross_depth if operational else None,
+            "net_volume_m3": net_volume if operational else None,
+            "gross_volume_m3": gross_volume if operational else None,
             "application_efficiency": efficiency,
             "application_rate_mm_hour": application_rate,
             "infiltration_rate_mm_hour": infiltration,
