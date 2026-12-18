@@ -82,12 +82,16 @@ def _source_failure(provider: str, exc: Exception) -> dict:
     }
 
 
-def _validate_chirps_daily_payload(payload, start_date, end_date):
+def _validate_chirps_daily_payload(payload, start_date, end_date, expected_product=None):
     """Validate source identity, daily coverage, pixel support and values."""
     if not isinstance(payload, dict):
         raise ChirpsV3RemoteError("CHIRPS adapter returned a malformed payload.")
     product = payload.get("product")
-    if payload.get("dataset_version") != "3.0" or product not in {"rnl", "sat"}:
+    if (
+        payload.get("dataset_version") != "3.0"
+        or product not in {"rnl", "sat"}
+        or (expected_product is not None and product != expected_product)
+    ):
         raise ChirpsV3RemoteError("CHIRPS dataset version or daily product is unexpected.")
     expected_disaggregation = (
         "ECMWF ERA5 reanalysis" if product == "rnl"
@@ -823,7 +827,7 @@ def collect_farm_evidence(
                     "rnl",
                 )
                 records, valid_records = _validate_chirps_daily_payload(
-                    rainfall, chirps_start_date, chirps_end_date
+                    rainfall, chirps_start_date, chirps_end_date, expected_product="rnl"
                 )
                 selected_product = "rnl"
             except Exception as exc:
@@ -841,7 +845,7 @@ def collect_farm_evidence(
                     "sat",
                 )
                 records, valid_records = _validate_chirps_daily_payload(
-                    rainfall, chirps_start_date, chirps_end_date
+                    rainfall, chirps_start_date, chirps_end_date, expected_product="sat"
                 )
                 selected_product = "sat"
             if len(valid_records) == len(records):
