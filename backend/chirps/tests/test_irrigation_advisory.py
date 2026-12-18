@@ -282,6 +282,27 @@ def test_blocked_advisory_has_arabic_explanation_and_no_instruction():
     assert result["blocking_reasons_ar"]
 
 
+def test_blocked_advisory_redacts_all_actionable_irrigation_quantities():
+    payload = valid_payload()
+    payload["evidence_quality"]["et0"] = "ESTIMATED"
+    result = calculate_daily_irrigation_advisory(payload)
+
+    assert result["operational_recommendation_allowed"] is False
+    assert result["quantitative_irrigation_outputs_released"] is False
+    assert result["instruction"] is None
+    assert result["root_zone"]["recommended_refill_mm"] is None
+    assert result["root_zone"]["irrigation_triggered"] is None
+    for field in (
+        "net_refill_depth_mm",
+        "gross_application_depth_mm",
+        "net_volume_m3",
+        "gross_volume_m3",
+        "runtime_hours",
+    ):
+        assert result["irrigation"][field] is None
+    assert result["irrigation"]["runtime_available"] is False
+
+
 
 def test_recommended_refill_advances_next_day_depletion_without_double_counting():
     from irrigation_advisory import next_previous_depletion_mm
