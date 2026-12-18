@@ -106,6 +106,13 @@ def test_daily_advisory_api_blocks_forecast_et0(monkeypatch):
     data = response.json()["data"]
     assert data["operational_recommendation_allowed"] is False
     assert data["recommendation_status"] == "BLOCKED_BY_EVIDENCE"
+    assert data["quantitative_irrigation_outputs_released"] is False
+    assert data["root_zone"]["recommended_refill_mm"] is None
+    assert data["root_zone"]["irrigation_triggered"] is None
+    assert data["irrigation"]["net_refill_depth_mm"] is None
+    assert data["irrigation"]["gross_application_depth_mm"] is None
+    assert data["irrigation"]["net_volume_m3"] is None
+    assert data["irrigation"]["gross_volume_m3"] is None
     assert data["irrigation"]["runtime_hours"] is None
 
 
