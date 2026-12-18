@@ -962,3 +962,77 @@ def test_late_season_collection_includes_previous_mid_season_climate_window():
     assert set(result["sources"]["historical_weather"]["stage_windows_context"]) == {
         "MID_SEASON", "LATE_SEASON"
     }
+
+
+def test_chirps_rnl_failure_uses_validated_sat_product_without_blending():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append(product)
+        if product == "rnl":
+            raise RuntimeError("primary RNL endpoint unavailable")
+        return {
+            "provider": "Climate Hazards Center",
+            "dataset": "CHIRPS v3 daily final",
+            "dataset_version": "3.0",
+            "product": "sat",
+            "daily_disaggregation_source": "NASA IMERG Late V07",
+            "records": [
+                {
+                    "date": (start_date + timedelta(days=index)).isoformat(),
+                    "precipitation_mean_mm": 2.0,
+                    "precipitation_max_mm": 2.0,
+                    "pixel_count": 1,
+                    "valid_pixel_count": 1,
+                }
+                for index in range((end_date - start_date).days + 1)
+            ],
+            "record_count": (end_date - start_date).days + 1,
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        chirps_fetcher=fetcher,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["chirps_v3"]
+    assert calls == ["rnl", "sat"]
+    assert source["status"] == "AVAILABLE"
+    assert source["selected_product"] == "sat"
+    assert source["evidence"]["product"] == "sat"
+    assert source["evidence"]["daily_disaggregation_source"] == "NASA IMERG Late V07"
+    assert source["fallback"]["attempted"] is True
+    assert source["fallback"]["provider_values_averaged"] is False
+    assert source["fallback"]["daily_allocation_is_identical"] is False
+    assert source["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_chirps_sat_fallback_is_rejected_when_lineage_does_not_match_product():
+    def fetcher(geometry, start_date, end_date, product):
+        if product == "rnl":
+            raise RuntimeError("primary unavailable")
+        payload = make_chirps_payload(start_date, end_date, "sat")
+        payload["daily_disaggregation_source"] = "ECMWF ERA5 reanalysis"
+        return payload
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        chirps_fetcher=fetcher,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["chirps_v3"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["chirps_v3"]["error_type"] == "ChirpsV3RemoteError"
