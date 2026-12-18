@@ -1,0 +1,144 @@
+from datetime import datetime, timezone
+import io
+
+import h5py
+import numpy as np
+import pytest
+
+from smap_l4_client import (
+    CMR_GRANULES_URL,
+    SmapL4Error,
+    fetch_smap_l4_soil_moisture,
+)
+
+
+def make_hdf5():
+    buffer = io.BytesIO()
+    with h5py.File(buffer, "w") as handle:
+        lat = np.array([[15.45, 15.50], [15.55, 15.60]], dtype="float32")
+        lon = np.array([[48.15, 48.20], [48.25, 48.30]], dtype="float32")
+        handle.create_dataset("cell_lat", data=lat)
+        handle.create_dataset("cell_lon", data=lon)
+        group = handle.create_group("Geophysical_Data")
+        root = group.create_dataset(
+            "sm_rootzone", data=np.array([[0.21, 0.24], [0.26, 0.28]], dtype="float32")
+        )
+        root.attrs["units"] = "m3 m-3"
+        root.attrs["_FillValue"] = -9999.0
+        surface = group.create_dataset(
+            "sm_surface", data=np.array([[0.18, 0.20], [0.22, 0.23]], dtype="float32")
+        )
+        surface.attrs["units"] = "m3 m-3"
+        surface.attrs["_FillValue"] = -9999.0
+    return buffer.getvalue()
+
+
+class FakeResponse:
+    def __init__(self, body=None, content=None, status=200):
+        self.body = body
+        self.content = content
+        self.status_code = status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            import requests
+            raise requests.HTTPError(response=self)
+
+    def json(self):
+        return self.body
+
+    def iter_content(self, chunk_size):
+        yield self.content
+
+
+class FakeSession:
+    def __init__(self, entries=None, file_content=None):
+        self.entries = entries or []
+        self.file_content = file_content or make_hdf5()
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        if url == CMR_GRANULES_URL:
+            return FakeResponse({
+                "feed": {"entry": self.entries}
+            })
+        return FakeResponse(content=self.file_content)
+
+
+def granule():
+    return {
+        "dataset_id": "SMAP L4 Global 3-hourly 9 km EASE-Grid Surface and Root Zone Soil Moisture Geophysical Data",
+        "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
+        "time_start": "2026-12-18T00:00:00.000Z",
+        "links": [{
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://n5eil01u.ecs.nsidc.org/SMAP/file.h5",
+        }],
+    }
+
+
+def test_smap_l4_returns_volumetric_root_and_surface_soil_moisture():
+    session = FakeSession(entries=[granule()])
+    result = fetch_smap_l4_soil_moisture(
+        15.50, 48.20,
+        as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+        earthdata_token="x" * 32,
+        session=session,
+    )
+
+    assert result["source_id"] == "nasa_smap_l4_smgp_v8"
+    assert result["dataset_short_name"] == "SPL4SMGP"
+    assert result["dataset_version"] == "8"
+    assert result["evidence_class"] == "MODEL_ESTIMATE"
+    assert result["evidence"]["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
+    assert result["evidence"]["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
+    assert result["evidence"]["root_zone_depth"] == "0-100 cm vertical average"
+    assert result["nominal_spatial_resolution_m"] == 9000
+    assert result["operational_recommendation_allowed"] is False
+    assert session.calls[1][1]["headers"]["Authorization"] == "Bearer " + "x" * 32
+
+
+def test_smap_requires_user_supplied_earthdata_token_without_network_call():
+    session = FakeSession(entries=[granule()])
+    with pytest.raises(SmapL4Error, match="NASA_EARTHDATA_TOKEN_REQUIRED"):
+        fetch_smap_l4_soil_moisture(
+            15.5, 48.2,
+            as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+            session=session,
+        )
+    assert session.calls == []
+
+
+def test_smap_rejects_missing_granules_and_untrusted_hosts():
+    with pytest.raises(SmapL4Error, match="No accessible"):
+        fetch_smap_l4_soil_moisture(
+            15.5, 48.2,
+            as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+            earthdata_token="x" * 32,
+            session=FakeSession(entries=[]),
+        )
+
+    bad = granule()
+    bad["links"][0]["href"] = "https://example.com/evil.h5"
+    with pytest.raises(SmapL4Error, match="No accessible"):
+        fetch_smap_l4_soil_moisture(
+            15.5, 48.2,
+            as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+            earthdata_token="x" * 32,
+            session=FakeSession(entries=[bad]),
+        )
+
+
+def test_smap_rejects_invalid_coordinates_and_time():
+    with pytest.raises(SmapL4Error, match="latitude"):
+        fetch_smap_l4_soil_moisture(
+            90, 48, earthdata_token="x" * 32, session=FakeSession()
+        )
+    with pytest.raises(SmapL4Error, match="timezone-aware"):
+        fetch_smap_l4_soil_moisture(
+            15.5, 48.2,
+            as_of=datetime(2026, 12, 18),
+            earthdata_token="x" * 32,
+            session=FakeSession(),
+        )
