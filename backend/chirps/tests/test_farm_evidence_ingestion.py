@@ -607,7 +607,7 @@ def test_chirps_rejects_incomplete_or_reordered_daily_series():
 def test_chirps_rejects_unexpected_product_and_invalid_pixel_support():
     start_date = date(2026, 9, 18)
     end_date = date(2026, 10, 18)
-    payload = make_chirps_payload(start_date, end_date, "sat")
+    payload = make_chirps_payload(start_date, end_date, "unknown")
 
     with pytest.raises(ingestion.ChirpsV3RemoteError, match="version or daily product"):
         ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
