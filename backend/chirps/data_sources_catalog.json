@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "catalog_id": "ROOTPULSE_OPEN_AGRICULTURE_DATA_SOURCES",
-  "updated_at": "2026-12-17",
+  "updated_at": "2026-12-19",
   "policy": {
     "free_only": true,
     "credentials_must_not_be_embedded_in_android": true,
@@ -727,6 +727,61 @@
         "Remote-sensing estimate, not a field measurement"
       ],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data/en"
+    },
+    {
+      "id": "nasa_smap_l4_soil_moisture",
+      "provider": "NASA NSIDC / SMAP",
+      "dataset": "SMAP L4 Global 3-hourly 9 km Surface and Root Zone Soil Moisture",
+      "domain": "soil_moisture",
+      "variables": [
+        "surface_soil_moisture",
+        "root_zone_soil_moisture",
+        "soil_moisture_uncertainty",
+        "quality_flags"
+      ],
+      "coverage": "Global land; confirm valid land/vegetation and product-quality flags for each farm/date",
+      "spatial_resolution": "Approximately 9 km EASE-Grid",
+      "temporal_resolution": "3-hourly model-assimilation product; product-specific latency and version apply",
+      "access": "NASA Earthdata / NSIDC public data services; free Earthdata account and authenticated download may be required",
+      "license_or_terms": "NASA Earth science data are generally openly available; retain dataset citation, version, DOI and product-specific terms",
+      "status": "candidate",
+      "role": "Independent satellite-constrained land-surface model evidence for surface and root-zone soil moisture; compare with WaPOR RSM, Copernicus SWI and other soil-moisture products without averaging unlike variables",
+      "limitations": [
+        "SMAP L4 is a model-assimilation product constrained by SMAP observations, not a direct in-situ probe reading",
+        "Root-zone layer definition and units must be taken from the exact product collection and version metadata",
+        "Approximately 9 km support is too coarse to resolve many individual small farms; use as regional/model context and assess representativeness",
+        "Preserve surface and root-zone layers separately; do not substitute one for the other",
+        "NASA Earthdata authentication, product version, latency, quality flags and valid coverage must be tested before operational integration"
+      ],
+      "url": "https://nsidc.org/data/spl4smgp/versions/8"
+    },
+    {
+      "id": "nasa_usda_global_soil_moisture",
+      "provider": "NASA Goddard Hydrological Sciences Laboratory / USDA FAS",
+      "dataset": "NASA-USDA Global Soil Moisture Data (SMAP/SMOS assimilation into two-layer Palmer model)",
+      "domain": "soil_moisture",
+      "variables": [
+        "surface_soil_moisture_mm",
+        "subsurface_soil_moisture_mm",
+        "soil_moisture_profile_percent",
+        "surface_soil_moisture_anomaly",
+        "subsurface_soil_moisture_anomaly"
+      ],
+      "coverage": "Global gridded product; inspect exact product period and missing-data mask",
+      "spatial_resolution": "0.25 degree grid",
+      "temporal_resolution": "Product-specific time series; inspect the exact SMAP/SMOS release and timestamp metadata",
+      "access": "NASA GES DISC / NASA Earthdata and Google Earth Engine data catalogue where available; free account/authentication may apply",
+      "license_or_terms": "Follow NASA/USDA dataset citation and distribution terms; preserve algorithm lineage and product version",
+      "status": "candidate",
+      "role": "Additional integrated surface/subsurface soil-moisture context and anomalies for regional cross-checking; not an independent sensor from SMAP/SMOS because the product assimilates those observations",
+      "limitations": [
+        "The product combines satellite-derived SMAP and SMOS observations with a modified two-layer Palmer model and Ensemble Kalman Filter",
+        "It is model-assimilated evidence, not a direct field measurement",
+        "0.25 degree resolution is coarse for small farm polygons and may mix land covers",
+        "It shares upstream SMAP/SMOS information with other products and must not be counted as statistically independent confirmation",
+        "Confirm temporal coverage, product version, units, grid, quality flags and actual download/API route before integration"
+      ],
+      "url": "https://earth.gsfc.nasa.gov/hydro/data/nasa-usda-global-soil-moisture-data"
     }
   ]
 }

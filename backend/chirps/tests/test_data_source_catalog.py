@@ -68,6 +68,20 @@ def test_ifs_historical_forecast_is_registered_as_separate_non_operational_model
     assert "not used to extend root-zone state" in source["role"]
 
 
+def test_nasa_smap_and_nasa_usda_soil_moisture_candidates_are_distinguished():
+    sources = {item["id"]: item for item in list_data_sources()}
+    smap = sources["nasa_smap_l4_soil_moisture"]
+    nasa_usda = sources["nasa_usda_global_soil_moisture"]
+
+    assert smap["status"] == "candidate"
+    assert smap["domain"] == "soil_moisture"
+    assert "root_zone_soil_moisture" in smap["variables"]
+    assert any("9 km" in limitation for limitation in smap["limitations"])
+    assert nasa_usda["status"] == "candidate"
+    assert "soil_moisture_profile_percent" in nasa_usda["variables"]
+    assert any("not be counted as statistically independent" in limitation for limitation in nasa_usda["limitations"])
+
+
 def test_domain_and_status_filters_are_exact():
     soil_sources = list_data_sources(domain="soil_moisture")
     assert soil_sources
