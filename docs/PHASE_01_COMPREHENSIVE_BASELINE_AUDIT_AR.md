@@ -124,7 +124,7 @@
 
 ### 3.2 الإضافتان في هذا التدقيق
 
-1. `nasa_smap_l4_soil_moisture`: منتج NASA SMAP L4 العالمي، يضم رطوبة سطحية ورطوبة منطقة الجذور ضمن منتج استيعاب/نمذجة مقيد برصد SMAP، بدقة تقارب 9 كم. أُدرج كمرشح؛ يلزم اختبار الوصول الفعلي والنسخة والطبقات والوحدات والأعلام وجودة التغطية. لا يجوز استخدامه كقياس مجس حقلي، ولا تجاهل أن دقته خشنة للقطع الصغيرة.
+1. `nasa_smap_l4_soil_moisture`: منتج NASA SMAP L4 العالمي، يضم رطوبة سطحية ورطوبة منطقة الجذور المقدّرة اسميًا للطبقة العليا حتى عمق متر واحد، ضمن نظام استيعاب يدمج رصد SMAP مع نموذج Catchment. المنتج الأساسي يوفر حقولًا كل 3 ساعات على شبكة عالمية بدقة 9 كم. أُدرج كمرشح؛ يلزم اختبار الوصول الفعلي والنسخة والطبقات والوحدات والأعلام وجودة التغطية. تتضمن وثائق NSIDC مقاييس عدم يقين وجودة، وتذكر استثناءات/قيود تحقق في التضاريس الجبلية والمناطق الحضرية والمياه المفتوحة والغطاء النباتي الكثيف؛ لذلك لا يجوز افتراض أن كل خلية في مزارع حضرموت صالحة تلقائيًا. المنتج تقدير نموذجي مستند إلى استيعاب قياسات فضائية، وليس قراءة مجس حقلي، كما أن 9 كم قد لا تمثل القطع الزراعية الصغيرة.
 2. `nasa_usda_global_soil_moisture`: منتج NASA-USDA يدمج مشاهدات SMAP/SMOS ضمن نموذج Palmer ثنائي الطبقات باستخدام Ensemble Kalman Filter، ويقدم رطوبة سطحية وتحت سطحية وشذوذات. أُدرج كمرشح سياقي. لا يحتسب مصدرًا مستقلاً إحصائيًا عن SMAP/SMOS بسبب مشاركة بيانات الإدخال.
 
 ### 3.3 قاعدة التعامل مع تعدد المصادر
@@ -137,6 +137,8 @@
 - عدم عد المنتجات التي تشترك في مدخلات فضائية/نموذجية على أنها أدلة مستقلة بالكامل.
 
 **حالة الكود الحالية:** سياسة `automatic_cross_provider_substitution=false` موجودة في كتالوج Backend وفي واجهة API واختبارات الكتالوج. هذا يعكس أن التبديل الآلي لم يُنفذ بعد؛ لا نغير العلم إلى true قبل تنفيذ orchestrator واختبارات توافق البدائل في المرحلة الثانية.
+
+**توضيح موثق لرطوبة منطقة الجذور:** توثّق NSIDC أن SMAP L4 يقدّر رطوبة السطح ورطوبة منطقة الجذور (المعرّفة اسميًا في هذا المنتج بأنها أعلى متر من التربة) على شبكة 9 كم كل 3 ساعات، باستخدام استيعاب EnKF يجمع قياسات SMAP مع نموذج Catchment. هذه بيانات صالحة كمنتج فضائي/نمذجي لرطوبة منطقة الجذور، وليست قياسًا مباشرًا داخل كل مزرعة. يجب قراءة أعلام الجودة وعدم اليقين والتحقق من تمثيل الخلية للمزرعة، وبالأخص في التضاريس الجبلية. المرجع: https://nsidc.org/data/spl4smgp/versions/8
 
 ## 4. التقييم العلمي والمعماري
 
@@ -238,6 +240,7 @@
 - Copernicus SWI 1 km documentation: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/clms/bio-geophysical-parameters/soil-moisture/soil-water-index/swi_global_1km_daily_v3.html
 - NASA-USDA Global Soil Moisture: https://earth.gsfc.nasa.gov/hydro/data/nasa-usda-global-soil-moisture-data
 - NASA SMAP L4 / NSIDC: https://nsidc.org/data/spl4smgp/versions/8
+- NASA SMAP L4 Version 8 User Guide (quality flags, uncertainty and validation limitations): https://nsidc.org/data/documentation/smap-l4-global-9-km-ease-grid-surface-and-root-zone-soil-moisture-version-8-user-guide
 - GEOGLAM sub-national calendars: https://www.cropmonitor.org/baseline-data
 - GEOGLAM methodology: https://www.cropmonitor.org/methodology
 - FAO Crop Calendar: https://cropcalendar.apps.fao.org/
