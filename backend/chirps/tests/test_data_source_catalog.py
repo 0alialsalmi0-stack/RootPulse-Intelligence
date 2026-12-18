@@ -149,3 +149,15 @@ def test_chirps_product_failover_contract_preserves_distinct_daily_lineage():
     assert "ERA5" in contract["lineage"]["rnl"]
     assert "IMERG Late V07" in contract["lineage"]["sat"]
     assert any("Never average" in item for item in contract["restrictions"])
+
+
+def test_nasa_power_daily_connector_is_registered_as_independent_model_evidence():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "nasa_power_daily"
+    )
+    assert source["status"] == "implemented_backend"
+    assert source["domain"] == "weather"
+    assert "ET0" not in source["variables"]
+    assert any("not an in-field weather-station" in item for item in source["limitations"])
+    assert any("does not provide the ET0" in item for item in source["limitations"])
