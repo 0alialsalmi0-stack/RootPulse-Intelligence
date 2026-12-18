@@ -320,6 +320,14 @@ def test_recommended_refill_advances_next_day_depletion_without_double_counting(
     day2 = valid_payload()
     day2["previous_depletion_mm"] = next_depletion
     day2["et0_mm_day"] = 5.0
+    now = datetime.now(timezone.utc)
+    day2["evidence_attestation"] = create_evidence_attestation(
+        day2,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=now.isoformat(),
+        expires_at_utc=(now + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
     result = calculate_daily_irrigation_advisory(day2)
     assert result["root_zone"]["irrigation_triggered"] is False
     assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(0.0)
