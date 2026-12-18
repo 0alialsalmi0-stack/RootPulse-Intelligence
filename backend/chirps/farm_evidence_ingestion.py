@@ -86,8 +86,15 @@ def _validate_chirps_daily_payload(payload, start_date, end_date):
     """Validate source identity, daily coverage, pixel support and values."""
     if not isinstance(payload, dict):
         raise ChirpsV3RemoteError("CHIRPS adapter returned a malformed payload.")
-    if payload.get("dataset_version") != "3.0" or payload.get("product") != "rnl":
+    product = payload.get("product")
+    if payload.get("dataset_version") != "3.0" or product not in {"rnl", "sat"}:
         raise ChirpsV3RemoteError("CHIRPS dataset version or daily product is unexpected.")
+    expected_disaggregation = (
+        "ECMWF ERA5 reanalysis" if product == "rnl"
+        else "NASA IMERG Late V07"
+    )
+    if payload.get("daily_disaggregation_source") not in (None, expected_disaggregation):
+        raise ChirpsV3RemoteError("CHIRPS daily disaggregation lineage does not match the product.")
     records = payload.get("records")
     if not isinstance(records, list) or not records:
         raise ChirpsV3RemoteError("CHIRPS adapter returned no daily records.")
@@ -807,15 +814,36 @@ def collect_farm_evidence(
             "coordinates": [longitude, latitude],
         }
         try:
-            rainfall = chirps_fetcher(
-                rainfall_geometry,
-                chirps_start_date,
-                chirps_end_date,
-                "rnl",
-            )
-            records, valid_records = _validate_chirps_daily_payload(
-                rainfall, chirps_start_date, chirps_end_date
-            )
+            primary_error = None
+            try:
+                rainfall = chirps_fetcher(
+                    rainfall_geometry,
+                    chirps_start_date,
+                    chirps_end_date,
+                    "rnl",
+                )
+                records, valid_records = _validate_chirps_daily_payload(
+                    rainfall, chirps_start_date, chirps_end_date
+                )
+                selected_product = "rnl"
+            except Exception as exc:
+                primary_error = exc
+                # CHIRPS v3 SAT daily allocation is available from 1998.
+                # It shares CHIRPS v3 pentadal totals with RNL but allocates
+                # daily rainfall using IMERG Late rather than ERA5. Keep the
+                # alternate lineage explicit; never blend the two products.
+                if chirps_start_date < date(1998, 1, 1):
+                    raise
+                rainfall = chirps_fetcher(
+                    rainfall_geometry,
+                    chirps_start_date,
+                    chirps_end_date,
+                    "sat",
+                )
+                records, valid_records = _validate_chirps_daily_payload(
+                    rainfall, chirps_start_date, chirps_end_date
+                )
+                selected_product = "sat"
             if len(valid_records) == len(records):
                 chirps_status = "AVAILABLE"
             elif valid_records:
@@ -832,6 +860,20 @@ def collect_farm_evidence(
                 "requested_start_date": chirps_start_date.isoformat(),
                 "requested_end_date": chirps_end_date.isoformat(),
                 "publication_lag_days": CHIRPS_FINAL_PUBLICATION_LAG_DAYS,
+                "selected_product": selected_product,
+                "fallback": {
+                    "attempted": selected_product == "sat",
+                    "primary_product": "rnl",
+                    "selected_product": selected_product,
+                    "reason": (
+                        type(primary_error).__name__ if selected_product == "sat"
+                        else None
+                    ),
+                    "same_provider_product_fallback": True,
+                    "provider_values_averaged": False,
+                    "daily_allocation_is_identical": False,
+                    "pentadal_total_family_is_shared": True,
+                },
                 "evidence": rainfall,
                 "daily_interpretation": (
                     "Daily values are disaggregated from pentadal CHIRPS totals "
