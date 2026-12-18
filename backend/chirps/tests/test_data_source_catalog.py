@@ -18,6 +18,8 @@ def test_registry_has_unique_sources_and_explicit_limits():
     assert catalog["policy"]["free_only"] is True
     assert catalog["policy"]["preserve_provider_lineage"] is True
     assert catalog["policy"]["automatic_cross_provider_substitution"] is False
+    assert catalog["policy"]["automatic_compatible_product_failover"] is True
+    assert catalog["policy"]["cross_provider_substitution_requires_exact_semantic_contract"] is True
 
     for source in sources:
         assert source["variables"]
@@ -131,3 +133,31 @@ def test_catalog_loader_rejects_missing_registry_fields(monkeypatch, tmp_path):
         catalog_module.load_data_source_catalog()
 
     catalog_module.load_data_source_catalog.cache_clear()
+
+
+def test_chirps_product_failover_contract_preserves_distinct_daily_lineage():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "chirps_v3"
+    )
+    contract = source["product_failover"]
+
+    assert contract["primary_product"] == "rnl"
+    assert contract["alternate_product"] == "sat"
+    assert "1998-01-01" in contract["eligibility"]
+    assert "daily allocation algorithm is explicitly different" in contract["compatibility"]
+    assert "ERA5" in contract["lineage"]["rnl"]
+    assert "IMERG Late V07" in contract["lineage"]["sat"]
+    assert any("Never average" in item for item in contract["restrictions"])
+
+
+def test_nasa_power_daily_connector_is_registered_as_independent_model_evidence():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "nasa_power_daily"
+    )
+    assert source["status"] == "implemented_backend"
+    assert source["domain"] == "weather"
+    assert "ET0" not in source["variables"]
+    assert any("not an in-field weather-station" in item for item in source["limitations"])
+    assert any("does not provide the ET0" in item for item in source["limitations"])

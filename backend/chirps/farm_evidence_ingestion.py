@@ -27,6 +27,7 @@ from sentinel2_pipeline import (
     process_sentinel2_item,
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
+from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
 
@@ -82,12 +83,23 @@ def _source_failure(provider: str, exc: Exception) -> dict:
     }
 
 
-def _validate_chirps_daily_payload(payload, start_date, end_date):
+def _validate_chirps_daily_payload(payload, start_date, end_date, expected_product=None):
     """Validate source identity, daily coverage, pixel support and values."""
     if not isinstance(payload, dict):
         raise ChirpsV3RemoteError("CHIRPS adapter returned a malformed payload.")
-    if payload.get("dataset_version") != "3.0" or payload.get("product") != "rnl":
+    product = payload.get("product")
+    if (
+        payload.get("dataset_version") != "3.0"
+        or product not in {"rnl", "sat"}
+        or (expected_product is not None and product != expected_product)
+    ):
         raise ChirpsV3RemoteError("CHIRPS dataset version or daily product is unexpected.")
+    expected_disaggregation = (
+        "ECMWF ERA5 reanalysis" if product == "rnl"
+        else "NASA IMERG Late V07"
+    )
+    if payload.get("daily_disaggregation_source") not in (None, expected_disaggregation):
+        raise ChirpsV3RemoteError("CHIRPS daily disaggregation lineage does not match the product.")
     records = payload.get("records")
     if not isinstance(records, list) or not records:
         raise ChirpsV3RemoteError("CHIRPS adapter returned no daily records.")
@@ -397,6 +409,7 @@ def collect_farm_evidence(
     soilgrids_fetcher: Callable | None = None,
     historical_weather_fetcher: Callable | None = None,
     historical_forecast_fetcher: Callable | None = None,
+    nasa_power_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
@@ -454,6 +467,7 @@ def collect_farm_evidence(
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
     historical_weather_fetcher = historical_weather_fetcher or fetch_historical_weather
     historical_forecast_fetcher = historical_forecast_fetcher or fetch_historical_forecast
+    nasa_power_fetcher = nasa_power_fetcher or fetch_nasa_power_daily
 
     now = now or datetime.now(timezone.utc)
     if (
@@ -781,6 +795,73 @@ def collect_farm_evidence(
                     "Open-Meteo ECMWF IFS Historical Forecast archive", exc
                 )
 
+    # NASA POWER is collected as a separate daily meteorology stream. It is
+    # not substituted for Open-Meteo forecast/ERA5, and it does not supply ET0.
+    # A short publication buffer avoids treating an unfinished current day as
+    # a complete daily observation; records remain model/gridded estimates.
+    nasa_power_end = min(assessment_date, now.date() - timedelta(days=2))
+    nasa_power_start = nasa_power_end - timedelta(days=89)
+    try:
+        nasa_power = nasa_power_fetcher(
+            latitude, longitude, nasa_power_start, nasa_power_end
+        )
+        if not isinstance(nasa_power, dict):
+            raise NasaPowerError("NASA POWER adapter returned a malformed payload.")
+        if nasa_power.get("source_id") != "nasa_power_daily":
+            raise NasaPowerError("NASA POWER source identity is unexpected.")
+        if nasa_power.get("evidence_class") != "MODEL_ESTIMATE":
+            raise NasaPowerError("NASA POWER evidence must remain MODEL_ESTIMATE.")
+        if nasa_power.get("data_kind") != "NASA_POWER_GRIDDED_METEOROLOGY_NOT_FIELD_OBSERVATION":
+            raise NasaPowerError("NASA POWER data kind is not correctly classified.")
+        if nasa_power.get("time_standard") != "UTC":
+            raise NasaPowerError("NASA POWER time standard must be UTC.")
+        if (
+            nasa_power.get("start_date") != nasa_power_start.isoformat()
+            or nasa_power.get("end_date") != nasa_power_end.isoformat()
+        ):
+            raise NasaPowerError("NASA POWER returned a different date window.")
+        try:
+            returned_lat = float(nasa_power.get("requested_latitude"))
+            returned_lon = float(nasa_power.get("requested_longitude"))
+        except (TypeError, ValueError) as exc:
+            raise NasaPowerError("NASA POWER coordinates are invalid.") from exc
+        if (
+            not math.isfinite(returned_lat) or not math.isfinite(returned_lon)
+            or abs(returned_lat - latitude) > 1e-5
+            or abs(returned_lon - longitude) > 1e-5
+        ):
+            raise NasaPowerError("NASA POWER coordinates do not match the farm.")
+        records = nasa_power.get("records")
+        expected_count = (nasa_power_end - nasa_power_start).days + 1
+        if not isinstance(records, list) or len(records) != expected_count:
+            raise NasaPowerError("NASA POWER daily coverage is incomplete.")
+        expected_dates = [
+            (nasa_power_start + timedelta(days=index)).isoformat()
+            for index in range(expected_count)
+        ]
+        if [item.get("date") if isinstance(item, dict) else None for item in records] != expected_dates:
+            raise NasaPowerError("NASA POWER daily dates are missing, duplicated or unordered.")
+        complete_days = sum(
+            item.get("record_status") == "COMPLETE" for item in records
+        )
+        sources["nasa_power"] = {
+            "provider": "NASA POWER",
+            "dataset": "Daily Point API",
+            "status": "AVAILABLE" if complete_days == expected_count else "PARTIAL",
+            "evidence_class": "MODEL_ESTIMATE",
+            "requested_window_days": expected_count,
+            "complete_day_count": complete_days,
+            "daily_record_count": expected_count,
+            "evidence": nasa_power,
+            "cross_provider_substitution_performed": False,
+            "provider_values_averaged": False,
+            "raw_precipitation_is_effective_rainfall": False,
+            "et0_provided": False,
+            "operational_recommendation_allowed": False,
+        }
+    except Exception as exc:
+        sources["nasa_power"] = _source_failure("NASA POWER Daily API", exc)
+
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
     # COGs. Daily values are pentad-constrained ERA5 disaggregations, not
@@ -807,15 +888,36 @@ def collect_farm_evidence(
             "coordinates": [longitude, latitude],
         }
         try:
-            rainfall = chirps_fetcher(
-                rainfall_geometry,
-                chirps_start_date,
-                chirps_end_date,
-                "rnl",
-            )
-            records, valid_records = _validate_chirps_daily_payload(
-                rainfall, chirps_start_date, chirps_end_date
-            )
+            primary_error = None
+            try:
+                rainfall = chirps_fetcher(
+                    rainfall_geometry,
+                    chirps_start_date,
+                    chirps_end_date,
+                    "rnl",
+                )
+                records, valid_records = _validate_chirps_daily_payload(
+                    rainfall, chirps_start_date, chirps_end_date, expected_product="rnl"
+                )
+                selected_product = "rnl"
+            except Exception as exc:
+                primary_error = exc
+                # CHIRPS v3 SAT daily allocation is available from 1998.
+                # It shares CHIRPS v3 pentadal totals with RNL but allocates
+                # daily rainfall using IMERG Late rather than ERA5. Keep the
+                # alternate lineage explicit; never blend the two products.
+                if chirps_start_date < date(1998, 1, 1):
+                    raise
+                rainfall = chirps_fetcher(
+                    rainfall_geometry,
+                    chirps_start_date,
+                    chirps_end_date,
+                    "sat",
+                )
+                records, valid_records = _validate_chirps_daily_payload(
+                    rainfall, chirps_start_date, chirps_end_date, expected_product="sat"
+                )
+                selected_product = "sat"
             if len(valid_records) == len(records):
                 chirps_status = "AVAILABLE"
             elif valid_records:
@@ -832,6 +934,20 @@ def collect_farm_evidence(
                 "requested_start_date": chirps_start_date.isoformat(),
                 "requested_end_date": chirps_end_date.isoformat(),
                 "publication_lag_days": CHIRPS_FINAL_PUBLICATION_LAG_DAYS,
+                "selected_product": selected_product,
+                "fallback": {
+                    "attempted": selected_product == "sat",
+                    "primary_product": "rnl",
+                    "selected_product": selected_product,
+                    "reason": (
+                        type(primary_error).__name__ if selected_product == "sat"
+                        else None
+                    ),
+                    "same_provider_product_fallback": True,
+                    "provider_values_averaged": False,
+                    "daily_allocation_is_identical": False,
+                    "pentadal_total_family_is_shared": True,
+                },
                 "evidence": rainfall,
                 "daily_interpretation": (
                     "Daily values are disaggregated from pentadal CHIRPS totals "

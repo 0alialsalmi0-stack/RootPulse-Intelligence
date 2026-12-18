@@ -67,6 +67,40 @@ def fake_default_chirps_fetcher(monkeypatch):
         ),
     )
 
+    def fake_nasa_power(lat, lon, start, end):
+        count = (end - start).days + 1
+        records = [
+            {
+                "date": (start + timedelta(days=index)).isoformat(),
+                "record_status": "COMPLETE",
+                "PRECTOTCORR": 1.0,
+                "T2M": 25.0,
+                "T2M_MAX": 31.0,
+                "T2M_MIN": 20.0,
+                "RH2M": 50.0,
+                "WS10M": 2.0,
+                "ALLSKY_SFC_SW_DWN": 5.0,
+            }
+            for index in range(count)
+        ]
+        return {
+            "source_id": "nasa_power_daily",
+            "evidence_class": "MODEL_ESTIMATE",
+            "data_kind": "NASA_POWER_GRIDDED_METEOROLOGY_NOT_FIELD_OBSERVATION",
+            "requested_latitude": lat,
+            "requested_longitude": lon,
+            "time_standard": "UTC",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "records": records,
+            "units": {},
+            "raw_precipitation_is_effective_rainfall": False,
+            "et0_provided": False,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_nasa_power_daily", fake_nasa_power)
+
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
     records = []
@@ -573,7 +607,7 @@ def test_chirps_rejects_incomplete_or_reordered_daily_series():
 def test_chirps_rejects_unexpected_product_and_invalid_pixel_support():
     start_date = date(2026, 9, 18)
     end_date = date(2026, 10, 18)
-    payload = make_chirps_payload(start_date, end_date, "sat")
+    payload = make_chirps_payload(start_date, end_date, "unknown")
 
     with pytest.raises(ingestion.ChirpsV3RemoteError, match="version or daily product"):
         ingestion._validate_chirps_daily_payload(payload, start_date, end_date)
@@ -962,3 +996,124 @@ def test_late_season_collection_includes_previous_mid_season_climate_window():
     assert set(result["sources"]["historical_weather"]["stage_windows_context"]) == {
         "MID_SEASON", "LATE_SEASON"
     }
+
+
+def test_chirps_rnl_failure_uses_validated_sat_product_without_blending():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append(product)
+        if product == "rnl":
+            raise RuntimeError("primary RNL endpoint unavailable")
+        return {
+            "provider": "Climate Hazards Center",
+            "dataset": "CHIRPS v3 daily final",
+            "dataset_version": "3.0",
+            "product": "sat",
+            "daily_disaggregation_source": "NASA IMERG Late V07",
+            "records": [
+                {
+                    "date": (start_date + timedelta(days=index)).isoformat(),
+                    "precipitation_mean_mm": 2.0,
+                    "precipitation_max_mm": 2.0,
+                    "pixel_count": 1,
+                    "valid_pixel_count": 1,
+                }
+                for index in range((end_date - start_date).days + 1)
+            ],
+            "record_count": (end_date - start_date).days + 1,
+        }
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        chirps_fetcher=fetcher,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["chirps_v3"]
+    assert calls == ["rnl", "sat"]
+    assert source["status"] == "AVAILABLE"
+    assert source["selected_product"] == "sat"
+    assert source["evidence"]["product"] == "sat"
+    assert source["evidence"]["daily_disaggregation_source"] == "NASA IMERG Late V07"
+    assert source["fallback"]["attempted"] is True
+    assert source["fallback"]["provider_values_averaged"] is False
+    assert source["fallback"]["daily_allocation_is_identical"] is False
+    assert source["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_chirps_sat_fallback_is_rejected_when_lineage_does_not_match_product():
+    def fetcher(geometry, start_date, end_date, product):
+        if product == "rnl":
+            raise RuntimeError("primary unavailable")
+        payload = make_chirps_payload(start_date, end_date, "sat")
+        payload["daily_disaggregation_source"] = "ECMWF ERA5 reanalysis"
+        return payload
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        chirps_fetcher=fetcher,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["chirps_v3"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["chirps_v3"]["error_type"] == "ChirpsV3RemoteError"
+
+
+def test_nasa_power_is_collected_as_separate_model_evidence():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["nasa_power"]
+    assert source["status"] == "AVAILABLE"
+    assert source["provider"] == "NASA POWER"
+    assert source["evidence"]["source_id"] == "nasa_power_daily"
+    assert source["evidence"]["time_standard"] == "UTC"
+    assert source["cross_provider_substitution_performed"] is False
+    assert source["provider_values_averaged"] is False
+    assert source["raw_precipitation_is_effective_rainfall"] is False
+    assert source["et0_provided"] is False
+
+
+def test_nasa_power_failure_does_not_block_other_farm_sources(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_nasa_power_daily",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("NASA POWER temporarily unavailable")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    assert result["sources"]["nasa_power"]["status"] == "UNAVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"

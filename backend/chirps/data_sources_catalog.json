@@ -8,7 +8,9 @@
     "preserve_provider_lineage": true,
     "preserve_missing_values": true,
     "automatic_cross_provider_substitution": false,
-    "operational_recommendations_require_quality_gates": true
+    "operational_recommendations_require_quality_gates": true,
+    "automatic_compatible_product_failover": true,
+    "cross_provider_substitution_requires_exact_semantic_contract": true
   },
   "sources": [
     {
@@ -121,7 +123,24 @@
         "Daily rnl values are disaggregated from pentadal CHIRPS v3 totals using ECMWF ERA5; they are not independent daily observations",
         "Final product is published monthly, typically in the third week of the following month; RootPulse ingestion uses a conservative 60-day lag and therefore treats this as historical context, not near-real-time rainfall"
       ],
-      "url": "https://chc.ucsb.edu/data"
+      "url": "https://chc.ucsb.edu/data",
+      "product_failover": {
+        "primary_product": "rnl",
+        "alternate_product": "sat",
+        "eligibility": "Only when the requested interval starts on or after 1998-01-01 and the primary product request or validation fails",
+        "compatibility": "Same CHIRPS v3 daily precipitation variable, same daily units, same spatial grid and same requested dates; alternate daily allocation algorithm is explicitly different",
+        "lineage": {
+          "rnl": "ERA5-constrained daily disaggregation of CHIRPS pentadal totals",
+          "sat": "IMERG Late V07-constrained daily disaggregation of the same CHIRPS pentadal totals"
+        },
+        "restrictions": [
+          "Never average RNL and SAT daily values",
+          "Never represent RNL and SAT daily timing as identical",
+          "Preserve selected product and daily_disaggregation_source",
+          "Do not use SAT before 1998-01-01",
+          "Raw precipitation remains distinct from effective rainfall"
+        ]
+      }
     },
     {
       "id": "chirps_gefs",
@@ -343,14 +362,17 @@
       "coverage": "Global",
       "spatial_resolution": "Parameter/source dependent; many daily gridded products are approximately 0.5 degree",
       "temporal_resolution": "Daily time series",
-      "access": "Public API",
+      "access": "Public NASA POWER Daily Point API; no API key; bounded daily requests",
       "license_or_terms": "NASA data policy; cite POWER and underlying data sources",
-      "status": "candidate",
-      "role": "Independent weather/climate comparison and gap-filling candidate after validation",
+      "status": "implemented_backend",
+      "role": "Independent daily gridded meteorology comparison stream; not a forecast replacement and does not provide ET0",
       "limitations": [
-        "Coarse grid and model/reanalysis-derived variables",
-        "Not a farm station",
-        "Do not silently blend with Open-Meteo or CHIRPS"
+        "NASA POWER is gridded model-derived meteorological evidence, not an in-field weather-station observation",
+        "Parameter native spatial resolution varies; retain the exact parameter units and product metadata returned by the API",
+        "The integration requests UTC daily data and preserves nulls for NASA POWER missing-value sentinels",
+        "NASA POWER does not provide the ET0 variable used by the current RootPulse weather assessment; it must not be substituted for Open-Meteo forecast or ERA5 ET0",
+        "Raw precipitation is not effective rainfall and must not be used as infiltrated water without a separate validated rainfall-loss method",
+        "The connector has automated contract tests; live service reliability and local accuracy still require monitoring and field comparison"
       ],
       "url": "https://power.larc.nasa.gov/docs/services/api/temporal/daily/"
     },
