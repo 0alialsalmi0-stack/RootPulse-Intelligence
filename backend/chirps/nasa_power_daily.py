@@ -7,7 +7,7 @@ or field observations.
 from __future__ import annotations
 
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import requests
 
@@ -79,9 +79,9 @@ def fetch_nasa_power_daily(
     """Fetch NASA POWER daily UTC point data with native units and provenance."""
     latitude = _coordinate(latitude, "latitude", -90.0, 90.0)
     longitude = _coordinate(longitude, "longitude", -180.0, 180.0)
-    if not isinstance(start_date, date) or isinstance(start_date, type(None)):
+    if not isinstance(start_date, date) or isinstance(start_date, datetime):
         raise NasaPowerError("start_date must be a date.")
-    if not isinstance(end_date, date) or end_date < start_date:
+    if not isinstance(end_date, date) or isinstance(end_date, datetime) or end_date < start_date:
         raise NasaPowerError("end_date must be a date on or after start_date.")
     if (end_date - start_date).days > 365:
         raise NasaPowerError("NASA POWER request window cannot exceed 366 days.")
@@ -145,7 +145,7 @@ def fetch_nasa_power_daily(
         "dataset": "Daily Point API",
         "dataset_version": header.get("api_version"),
         "evidence_class": "MODEL_ESTIMATE",
-        "data_kind": "NASA_POWER_GRIDDed_METEOROLOGY_NOT_FIELD_OBSERVATION",
+        "data_kind": "NASA_POWER_GRIDDED_METEOROLOGY_NOT_FIELD_OBSERVATION",
         "requested_latitude": latitude,
         "requested_longitude": longitude,
         "returned_latitude": payload.get("geometry", {}).get("coordinates", [None, None])[1]
