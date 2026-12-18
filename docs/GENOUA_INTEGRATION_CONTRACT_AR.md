@@ -99,11 +99,11 @@ POST /v1/agronomy/effective-rainfall/monthly
 ## 6. شكل قرار التوصية في التطبيق
 
 على واجهة جنوة عرض الحالات التالية بوضوح:
-- `BLOCKED_BY_EVIDENCE`: لا تعرض كمية ري أو مدة تشغيل، واعرض `blocking_reasons_ar`.
-- `IRRIGATION_REQUIRED`: اعرض `instruction` العربية والعمق والحجم ومدة التشغيل إذا أعاد الخادم السماح بها.
+- `BLOCKED_BY_EVIDENCE`: لا تعرض كمية ري أو مدة تشغيل، واعرض `blocking_reasons_ar`. في استجابة المحرك، تكون حقول الكمية والعمق والحجم وزمن التشغيل وقرار بدء الري محجوبة بقيم `null`، ويكون `quantitative_irrigation_outputs_released=false`.
+- `IRRIGATION_REQUIRED`: اعرض `instruction` العربية والعمق والحجم ومدة التشغيل فقط عندما تكون `operational_recommendation_allowed=true` و`quantitative_irrigation_outputs_released=true`.
 - `NO_IRRIGATION_REQUIRED`: اعرض أن ميزان اليوم لا يطلق الري، دون أمر تشغيل.
 
-لا تفسر فئة الثقة على أنها احتمال إحصائي أو دقة مئوية. لا تعرض مدة تشغيل المضخة دون تدفق مقاس وكفاءة موثقة.
+لا تفسر فئة الثقة على أنها احتمال إحصائي أو دقة مئوية. لا تعرض مدة تشغيل المضخة دون تدفق مقاس وكفاءة موثقة. يجب على العميل ألا يعيد حساب أو يستنتج كمية ري من الحقول التشخيصية إذا كانت بوابة الأدلة محجوبة.
 
 ## 7. متطلبات ما قبل الإنتاج
 

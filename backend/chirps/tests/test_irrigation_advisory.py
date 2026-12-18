@@ -282,6 +282,27 @@ def test_blocked_advisory_has_arabic_explanation_and_no_instruction():
     assert result["blocking_reasons_ar"]
 
 
+def test_blocked_advisory_redacts_all_actionable_irrigation_quantities():
+    payload = valid_payload()
+    payload["evidence_quality"]["et0"] = "ESTIMATED"
+    result = calculate_daily_irrigation_advisory(payload)
+
+    assert result["operational_recommendation_allowed"] is False
+    assert result["quantitative_irrigation_outputs_released"] is False
+    assert result["instruction"] is None
+    assert result["root_zone"]["recommended_refill_mm"] is None
+    assert result["root_zone"]["irrigation_triggered"] is None
+    for field in (
+        "net_refill_depth_mm",
+        "gross_application_depth_mm",
+        "net_volume_m3",
+        "gross_volume_m3",
+        "runtime_hours",
+    ):
+        assert result["irrigation"][field] is None
+    assert result["irrigation"]["runtime_available"] is False
+
+
 
 def test_recommended_refill_advances_next_day_depletion_without_double_counting():
     from irrigation_advisory import next_previous_depletion_mm
@@ -299,6 +320,14 @@ def test_recommended_refill_advances_next_day_depletion_without_double_counting(
     day2 = valid_payload()
     day2["previous_depletion_mm"] = next_depletion
     day2["et0_mm_day"] = 5.0
+    now = datetime.now(timezone.utc)
+    day2["evidence_attestation"] = create_evidence_attestation(
+        day2,
+        issuer_id="authorized-agronomist-test",
+        issued_at_utc=now.isoformat(),
+        expires_at_utc=(now + timedelta(days=30)).isoformat(),
+        secret=SECRET,
+    )
     result = calculate_daily_irrigation_advisory(day2)
     assert result["root_zone"]["irrigation_triggered"] is False
     assert result["irrigation"]["net_refill_depth_mm"] == pytest.approx(0.0)
