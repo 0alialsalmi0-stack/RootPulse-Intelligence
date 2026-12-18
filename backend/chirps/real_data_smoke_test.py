@@ -7,7 +7,7 @@ neither can substitute for or make the CHIRPS v3 test pass.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from chirps_v3_remote import (
@@ -28,6 +28,7 @@ from soilgrids_wcs import (
     _sample_coverage,
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
+from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -141,6 +142,40 @@ def main():
             "error": str(exc),
         }
         print(f"Open-Meteo comparison unavailable: {exc}", flush=True)
+
+    # NASA POWER is an independent daily meteorology stream, not a
+    # substitute for the short-range Open-Meteo forecast or ERA5 reanalysis.
+    power_end = datetime.now(timezone.utc).date() - timedelta(days=3)
+    power_start = power_end - timedelta(days=2)
+    try:
+        power = fetch_nasa_power_daily(
+            LATITUDE, LONGITUDE, power_start, power_end
+        )
+        if power.get("source_id") != "nasa_power_daily":
+            raise AssertionError("NASA POWER source identity was not preserved.")
+        if len(power.get("records", [])) != 3:
+            raise AssertionError("NASA POWER did not return the requested three daily records.")
+        if power.get("time_standard") != "UTC":
+            raise AssertionError("NASA POWER daily timestamps must use UTC.")
+        if power.get("et0_provided") is not False:
+            raise AssertionError("NASA POWER must not be represented as an ET0 provider.")
+        report["sources"]["nasa_power_daily_live"] = {
+            "status": "passed",
+            "result": power,
+            "note": (
+                "Independent gridded daily meteorology. Not a field station, "
+                "not ET0, not effective rainfall, and not a substitute for "
+                "Open-Meteo forecast or ERA5."
+            ),
+        }
+        print("NASA POWER daily live integration passed.", flush=True)
+    except (NasaPowerError, AssertionError, ValueError) as exc:
+        report["sources"]["nasa_power_daily_live"] = {
+            "status": "unavailable",
+            "error": str(exc),
+            "note": "Optional independent provider check; does not replace primary sources.",
+        }
+        print(f"NASA POWER daily integration unavailable: {exc}", flush=True)
 
     # Probe one real SoilGrids WCS coverage without issuing 36 requests.
     # This validates transport and raster decoding while preserving the full
@@ -321,11 +356,12 @@ def main():
         "passed" if primary_error is None else "failed"
     )
     report["scientific_guardrail"] = (
-        "CHIRPS v3 rnl, ClimateSERV CHIRPS v2 lineage, and Open-Meteo are "
-        "separate source records. No substitution or cross-labeling occurs. "
-        "CHIRPS v3 daily values are pentad-constrained disaggregations, not "
-        "independent daily gauge-blended observations. Raw precipitation is "
-        "not effective rainfall."
+        "CHIRPS v3 rnl, ClimateSERV CHIRPS v2 lineage, Open-Meteo, and "
+        "NASA POWER are separate source records. No cross-provider substitution "
+        "or cross-labeling occurs. CHIRPS v3 daily values are pentad-constrained "
+        "disaggregations, not independent daily gauge-blended observations. "
+        "NASA POWER is gridded meteorological evidence, not a field station or "
+        "ET0 product. Raw precipitation is not effective rainfall."
     )
 
     REPORT_PATH.write_text(
