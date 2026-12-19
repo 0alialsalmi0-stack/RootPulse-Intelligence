@@ -291,6 +291,7 @@ class GraphiolaContextRequest(BaseModel):
     records: list[dict[str, Any]] = Field(min_length=1, max_length=400)
     region_code: str = Field(min_length=1, max_length=64)
     cultivar_name: str | None = Field(default=None, max_length=100)
+    tree_age_years: float | None = Field(default=None, ge=0, le=200)
     source: dict[str, Any]
 
 
@@ -1641,6 +1642,7 @@ async def assess_graphiola_context_endpoint(
             region_code=payload.region_code,
             cultivar_name=payload.cultivar_name,
             source=payload.source,
+            tree_age_years=payload.tree_age_years,
         )
     except CropHealthScreeningError as exc:
         raise HTTPException(
