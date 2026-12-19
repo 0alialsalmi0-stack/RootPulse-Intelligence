@@ -251,6 +251,13 @@ def _sample_coverage(
                         "mapped_value_mean": sum(mapped_values) / len(mapped_values),
                     })
 
+                if geometry_type != "Point" and method == "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS":
+                    # Retain the centroid sample for diagnostics, but never
+                    # promote one pixel to a polygon statistic.
+                    spatial_status = "PARTIAL_SPATIAL_SUPPORT"
+                else:
+                    spatial_status = "AVAILABLE"
+
                 if not values:
                     return {
                         **raster_diagnostics,
@@ -278,7 +285,11 @@ def _sample_coverage(
 
                 return {
                     **raster_diagnostics,
-                    "status": "AVAILABLE",
+                    "status": spatial_status,
+                    "reason": (
+                        "CENTROID_PIXEL_IS_CONTEXT_ONLY_NOT_A_POLYGON_SUMMARY"
+                        if spatial_status == "PARTIAL_SPATIAL_SUPPORT" else None
+                    ),
                     "pixel_count": pixel_count,
                     "valid_pixel_count": len(converted),
                     "value_m3_m3": sum(converted) / len(converted),
@@ -375,10 +386,16 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
                 quantile_results[key].get("status") == "QUALITY_CONFLICTED"
                 for key in PREDICTION_QUANTILES
             )
+            has_spatial_proxy = any(
+                quantile_results[key].get("status") == "PARTIAL_SPATIAL_SUPPORT"
+                for key in PREDICTION_QUANTILES
+            )
             if has_quality_conflict:
                 # Preserve metadata conflicts explicitly and prevent this
                 # depth from entering the soil-capacity calculation.
                 depth_status = "QUALITY_CONFLICTED"
+            elif has_spatial_proxy:
+                depth_status = "PARTIAL"
             elif all(value is not None for value in available):
                 ordered = available[0] <= available[1] <= available[2]
                 depth_status = "AVAILABLE" if ordered else "INVALID_QUANTILE_ORDER"
