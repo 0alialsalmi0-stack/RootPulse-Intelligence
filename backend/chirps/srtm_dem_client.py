@@ -99,6 +99,103 @@ def discover_srtm_tiles(bbox, *, session=None):
     return tiles
 
 
+def build_projected_dem_mosaic(tile_paths, output_path, *, target_crs, resolution_m=30.0):
+    """Mosaic downloaded HGT/GeoTIFF tiles and reproject to a metric CRS."""
+    import math
+    import numpy as np
+    import rasterio
+    from rasterio.merge import merge
+    from rasterio.warp import Resampling, calculate_default_transform, reproject
+    from rasterio.crs import CRS
+
+    if not isinstance(tile_paths, (list, tuple)) or not tile_paths:
+        raise SrtmDownloadError("tile_paths must contain at least one local raster.")
+    try:
+        crs = CRS.from_user_input(target_crs)
+    except Exception as exc:
+        raise SrtmDownloadError("target_crs is invalid.") from exc
+    if crs.is_geographic:
+        raise SrtmDownloadError("target_crs must be projected with linear units.")
+    try:
+        unit_name, factor = crs.linear_units_factor
+        factor = float(factor)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise SrtmDownloadError("target_crs linear units cannot be converted to metres.") from exc
+    if not unit_name or not math.isfinite(factor) or factor <= 0:
+        raise SrtmDownloadError("target_crs linear units cannot be converted to metres.")
+    if isinstance(resolution_m, bool) or not math.isfinite(float(resolution_m)) or resolution_m <= 0:
+        raise SrtmDownloadError("resolution_m must be positive and finite.")
+    datasets = []
+    try:
+        for path in tile_paths:
+            datasets.append(rasterio.open(path))
+        if any(ds.crs is None for ds in datasets):
+            raise SrtmDownloadError("Every DEM tile must have a declared CRS.")
+        if len({ds.crs for ds in datasets}) != 1:
+            raise SrtmDownloadError("DEM tiles must share one source CRS before mosaicking.")
+        if any((ds.units and ds.units[0] not in {"m", "metre", "meter"}) for ds in datasets):
+            raise SrtmDownloadError("DEM elevation units must be metres.")
+        mosaic, source_transform = merge(datasets, nodata=-32768)
+        source_crs = datasets[0].crs
+        left, bottom, right, top = rasterio.transform.array_bounds(
+            mosaic.shape[1], mosaic.shape[2], source_transform
+        )
+        resolution_units = float(resolution_m) / factor
+        target_transform, width, height = calculate_default_transform(
+            source_crs, crs, mosaic.shape[2], mosaic.shape[1],
+            left, bottom, right, top, resolution=resolution_units,
+        )
+        if width <= 0 or height <= 0 or width * height > 20_000_000:
+            raise SrtmDownloadError("Projected DEM mosaic exceeds the 20-million-cell safety limit.")
+        destination = np.full((1, height, width), -32768, dtype=np.int16)
+        reproject(
+            source=mosaic[0].astype(np.int16, copy=False),
+            destination=destination[0],
+            src_transform=source_transform,
+            src_crs=source_crs,
+            src_nodata=-32768,
+            dst_transform=target_transform,
+            dst_crs=crs,
+            dst_nodata=-32768,
+            resampling=Resampling.bilinear,
+        )
+        output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with rasterio.open(
+            output, "w", driver="GTiff", height=height, width=width, count=1,
+            dtype="int16", crs=crs, transform=target_transform, nodata=-32768,
+            compress="deflate", tiled=True,
+        ) as dst:
+            dst.write(destination)
+            dst.set_band_unit(1, "m")
+            dst.update_tags(
+                source_id="nasa_srtm_gl1_v003",
+                product="SRTMGL1.003",
+                vertical_datum="EGM96 geoid",
+                resampling="bilinear",
+                target_resolution_m=str(resolution_m),
+                evidence_class="REMOTE_SENSING_ESTIMATE",
+            )
+        return {
+            "path": str(output),
+            "crs": crs.to_string(),
+            "width": width,
+            "height": height,
+            "pixel_size_m": float(resolution_m),
+            "vertical_unit": "m",
+            "vertical_datum": "EGM96 geoid",
+            "nodata": -32768,
+            "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        }
+    except SrtmDownloadError:
+        raise
+    except Exception as exc:
+        raise SrtmDownloadError(f"Unable to mosaic/reproject SRTM tiles: {exc}") from exc
+    finally:
+        for dataset in datasets:
+            dataset.close()
+
+
 def download_srtm_tiles(bbox, destination_dir, *, token=None, session=None):
     """Download and safely extract only HGT files from official LP DAAC tiles."""
     bearer = token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
