@@ -30,7 +30,9 @@ public final class GatewaySyncOutboxTest {
 
     @Test
     public void enqueueMustShareCallerTransactionAndClaimIsAccountScoped() {
-        assertThrows(IllegalStateException.class, () -> enqueue("user-a", "event-000000000001"));
+        assertThrows(IllegalStateException.class, () -> GatewaySyncOutbox.enqueue(
+                database, "user-a", "FARM", "farm-1", "FARM_UPDATED",
+                "{\\\"farm_id\\\":\\\"farm-1\\\"}", "event-000000000001", 10_000L));
 
         String first = enqueue("user-a", "event-000000000001");
         enqueue("user-b", "event-000000000002");
