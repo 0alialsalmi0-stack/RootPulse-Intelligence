@@ -213,6 +213,42 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  postgres-cache-integration:
+    name: PostgreSQL Shared Cache Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: rootpulse_test
+          POSTGRES_USER: rootpulse
+          POSTGRES_PASSWORD: rootpulse_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rootpulse -d rootpulse_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      ROOTPULSE_TEST_POSTGRES_URL: postgresql://rootpulse:rootpulse_test_password@localhost:5432/rootpulse_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend and test dependencies
+        working-directory: backend/chirps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Verify real PostgreSQL cache persistence, sharing and TTL
+        working-directory: backend/chirps
+        run: python -m pytest -q integration_tests/test_provider_cache_postgres.py
+
   release-gate:
     name: Phase 5 Acceptance Gate
     runs-on: ubuntu-latest
@@ -220,6 +256,7 @@ jobs:
       - backend-validation
       - android-validation
       - live-source-validation
+      - postgres-cache-integration
     if: always()
     steps:
       - name: Require backend and Android gates
@@ -227,11 +264,14 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend-validation.result }}
           ANDROID_RESULT: ${{ needs.android-validation.result }}
           LIVE_SOURCE_RESULT: ${{ needs.live-source-validation.result }}
+          POSTGRES_RESULT: ${{ needs.postgres-cache-integration.result }}
         run: |
           echo "Backend validation: $BACKEND_RESULT"
           echo "Android validation: $ANDROID_RESULT"
           echo "Live source validation: $LIVE_SOURCE_RESULT"
+          echo "PostgreSQL cache integration: $POSTGRES_RESULT"
           test "$BACKEND_RESULT" = "success"
           test "$ANDROID_RESULT" = "success"
           test "$LIVE_SOURCE_RESULT" = "success"
+          test "$POSTGRES_RESULT" = "success"
           echo "Phase 5 automated acceptance gates passed."
