@@ -8,10 +8,10 @@ info:
     must authenticate the signed-in Janwah user, authorize farm/plot ownership,
     and proxy to the protected RootPulse API using a server-side service secret.
 servers:
-  - url: https://{host-api}
+  - url: https://{hostApi}
     description: Replace with the Befarm-approved HTTPS BFF origin; no default production host is assumed.
     variables:
-      host-api:
+      hostApi:
         default: api.example.invalid
 security:
   - HostUserBearer: []
@@ -22,7 +22,7 @@ paths:
   /api/rootpulse/v1/data-sources:
     get:
       tags: [RootPulse]
-      operationId: get_data-sources
+      operationId: get_data_sources
       summary: قراءة كتالوج مصادر البيانات
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -106,7 +106,7 @@ paths:
   /api/rootpulse/v1/agronomy/farm-evidence/collect:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_farm-evidence_collect
+      operationId: post_agronomy_farm_evidence_collect
       summary: جمع أدلة المزرعة متعددة المصادر
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -154,7 +154,7 @@ paths:
   /api/rootpulse/v1/agronomy/farm-evidence/evaluate:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_farm-evidence_evaluate
+      operationId: post_agronomy_farm_evidence_evaluate
       summary: تقييم أدلة المزرعة
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -202,7 +202,7 @@ paths:
   /api/rootpulse/v1/agronomy/irrigation-advisory/daily:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_irrigation-advisory_daily
+      operationId: post_agronomy_irrigation_advisory_daily
       summary: تقييم الري الزراعي اليومي
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -250,7 +250,7 @@ paths:
   /api/rootpulse/v1/earth-observation/search:
     post:
       tags: [RootPulse]
-      operationId: post_earth-observation_search
+      operationId: post_earth_observation_search
       summary: البحث عن مشاهد رصد الأرض
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -298,7 +298,7 @@ paths:
   /api/rootpulse/v1/earth-observation/sentinel-2/process:
     post:
       tags: [RootPulse]
-      operationId: post_earth-observation_sentinel-2_process
+      operationId: post_earth_observation_sentinel_2_process
       summary: معالجة مشهد Sentinel-2
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -346,7 +346,7 @@ paths:
   /api/rootpulse/v1/earth-observation/wapor/mapsets:
     get:
       tags: [RootPulse]
-      operationId: get_earth-observation_wapor_mapsets
+      operationId: get_earth_observation_wapor_mapsets
       summary: قراءة مجموعات خرائط WaPOR
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -382,7 +382,7 @@ paths:
   /api/rootpulse/v1/earth-observation/wapor/summary:
     post:
       tags: [RootPulse]
-      operationId: post_earth-observation_wapor_summary
+      operationId: post_earth_observation_wapor_summary
       summary: تلخيص منتج WaPOR لمنطقة
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -430,7 +430,7 @@ paths:
   /api/rootpulse/v1/agronomy/weather-hazards/assess:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_weather-hazards_assess
+      operationId: post_agronomy_weather_hazards_assess
       summary: فحص أخطار الطقس الزراعية
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -574,7 +574,7 @@ paths:
   /api/rootpulse/v1/hydrology/flash-flood/screen:
     post:
       tags: [RootPulse]
-      operationId: post_hydrology_flash-flood_screen
+      operationId: post_hydrology_flash_flood_screen
       summary: فحص محفزات السيول الوميضية
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -670,7 +670,7 @@ paths:
   /api/rootpulse/v1/agronomy/crop-health/graphiola/context:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_crop-health_graphiola_context
+      operationId: post_agronomy_crop_health_graphiola_context
       summary: سياق مراقبة Graphiola
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -718,7 +718,7 @@ paths:
   /api/rootpulse/v1/agronomy/crop-health/red-palm-weevil/surveillance:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_crop-health_red-palm-weevil_surveillance
+      operationId: post_agronomy_crop_health_red_palm_weevil_surveillance
       summary: مراقبة سوسة النخيل الحمراء
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -766,7 +766,7 @@ paths:
   /api/rootpulse/v1/agronomy/crop-health/bactrocera-zonata/surveillance:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_crop-health_bactrocera-zonata_surveillance
+      operationId: post_agronomy_crop_health_bactrocera_zonata_surveillance
       summary: مراقبة ذبابة الفاكهة
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -814,7 +814,7 @@ paths:
   /api/rootpulse/v1/agronomy/crop-health/coffee-berry-moth/differential:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_crop-health_coffee-berry-moth_differential
+      operationId: post_agronomy_crop_health_coffee_berry_moth_differential
       summary: المقارنة المرجعية لآفات ثمار البن
       description: >-
         The host backend MUST validate the current user's session and verify
@@ -862,7 +862,7 @@ paths:
   /api/rootpulse/v1/agronomy/crop-health/sorghum/early-pest-surveillance:
     post:
       tags: [RootPulse]
-      operationId: post_agronomy_crop-health_sorghum_early-pest-surveillance
+      operationId: post_agronomy_crop_health_sorghum_early_pest_surveillance
       summary: مراقبة آفات الذرة الرفيعة المبكرة
       description: >-
         The host backend MUST validate the current user's session and verify
