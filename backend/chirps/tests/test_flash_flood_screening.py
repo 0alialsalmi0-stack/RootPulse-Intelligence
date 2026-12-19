@@ -130,3 +130,11 @@ def test_partial_areal_coverage_suppresses_trigger_assessment():
     )
     assert result["status"] == "NOT_ASSESSED_INSUFFICIENT_AREAL_COVERAGE"
     assert result["trigger"] is None
+
+
+
+def test_rejects_mixing_imerg_early_late_and_final_runs():
+    items = records([2.0, 3.0])
+    items[1]["run_type"] = "LATE"
+    with pytest.raises(FlashFloodScreeningError, match="run type"):
+        assess_flash_flood_screen(items, rainfall_source=SOURCE, catchment=CATCHMENT)
