@@ -3,20 +3,30 @@ from __future__ import annotations
 
 import io
 import math
-from datetime import timedelta
+import os
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 import h5py
+import requests
 import numpy as np
 from shapely.geometry import box, shape
 from shapely.ops import transform as shapely_transform
 
 from gpm_imerg_half_hourly import (
+    CMR_GRANULES_URL,
+    EARTHDATA_CLOUD_HOST,
+    LEGACY_GESDISC_SUFFIX,
+    MAX_DOWNLOAD_BYTES,
+    RUN_PRODUCTS,
+    VERSION,
     EPOCH,
     GpmImergHalfHourlyError,
     _decode,
     _grid_index,
     _read_value,
 )
+from provider_resilience import request_with_retries
 
 
 class GpmImergBasinAggregationError(ValueError):
@@ -213,4 +223,159 @@ def aggregate_imerg_basin_half_hourly(
             "No missing cell is replaced by zero; valid-area coverage is reported explicitly.",
             "This is basin-average rainfall, not runoff, discharge, flood depth or flood probability.",
         ],
+    }
+
+
+
+def fetch_gpm_imerg_basin_half_hourly(
+    basin_geometry: dict,
+    *,
+    catchment_id: str,
+    target_start: datetime,
+    run_type: str = "FINAL",
+    max_lag_hours: float = 0.0,
+    earthdata_token: str | None = None,
+    session=None,
+) -> dict:
+    """Discover, download and aggregate one IMERG granule over a basin polygon."""
+    if not isinstance(target_start, datetime) or target_start.tzinfo is None:
+        raise GpmImergBasinAggregationError("target_start must be a timezone-aware datetime.")
+    start = target_start.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    if start.minute not in (0, 30):
+        raise GpmImergBasinAggregationError("target_start must align to a UTC half-hour boundary.")
+    if isinstance(max_lag_hours, bool) or not isinstance(max_lag_hours, (int, float)) or not math.isfinite(float(max_lag_hours)) or not 0 <= float(max_lag_hours) <= 48:
+        raise GpmImergBasinAggregationError("max_lag_hours must be between 0 and 48.")
+    normalized_run = str(run_type).strip().upper()
+    if normalized_run not in RUN_PRODUCTS:
+        raise GpmImergBasinAggregationError("run_type must be EARLY, LATE or FINAL.")
+    product = RUN_PRODUCTS[normalized_run]
+    token = earthdata_token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
+    if not isinstance(token, str) or len(token.strip()) < 20:
+        raise GpmImergBasinAggregationError("NASA_EARTHDATA_TOKEN_REQUIRED")
+    try:
+        basin = shape(basin_geometry)
+    except Exception as exc:
+        raise GpmImergBasinAggregationError("basin_geometry is invalid GeoJSON.") from exc
+    if basin.geom_type not in {"Polygon", "MultiPolygon"} or basin.is_empty or not basin.is_valid:
+        raise GpmImergBasinAggregationError("A valid Polygon or MultiPolygon is required.")
+    west, south, east, north = basin.bounds
+    search_start = start - timedelta(hours=float(max_lag_hours))
+    end = start + timedelta(minutes=30)
+    params = {
+        "short_name": product["short_name"],
+        "version": VERSION,
+        "temporal": search_start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "bounding_box": (
+            f"{max(-180.0, west - 0.05)},{max(-90.0, south - 0.05)},"
+            f"{min(180.0, east + 0.05)},{min(90.0, north + 0.05)}"
+        ),
+        "page_size": 30,
+        "sort_key": "-start_date",
+    }
+    http = session or requests.Session()
+    try:
+        response = request_with_retries(
+            http, "GET", CMR_GRANULES_URL, params=params, timeout=(15, 45),
+            headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
+        )
+        response.raise_for_status()
+        body = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise GpmImergBasinAggregationError(
+            f"NASA CMR basin IMERG search failed ({type(exc).__name__})."
+        ) from exc
+    entries = body.get("feed", {}).get("entry") if isinstance(body, dict) else None
+    if not isinstance(entries, list):
+        raise GpmImergBasinAggregationError("NASA CMR response has no granule entry list.")
+    selected = None
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            entry_start = datetime.fromisoformat(
+                entry["time_start"].replace("Z", "+00:00")
+            ).astimezone(timezone.utc)
+        except (KeyError, AttributeError, ValueError):
+            continue
+        if entry_start > start or entry_start < search_start:
+            continue
+        for link in entry.get("links", []):
+            if not isinstance(link, dict) or "data#" not in str(link.get("rel", "")):
+                continue
+            href = link.get("href")
+            if not isinstance(href, str):
+                continue
+            parsed = urlparse(href)
+            host = parsed.hostname or ""
+            allowed = (
+                parsed.scheme == "https"
+                and (host == EARTHDATA_CLOUD_HOST or host.endswith(LEGACY_GESDISC_SUFFIX))
+                and parsed.path.lower().endswith((".hdf5", ".h5", ".nc4", ".nc", ".rt-h5", ".rt-h5.gz"))
+            )
+            if allowed:
+                selected = (entry, href)
+                break
+        if selected:
+            break
+    if not selected:
+        raise GpmImergBasinAggregationError(
+            f"No accessible {product['short_name']} V07 basin granule found in the permitted time window."
+        )
+    entry, data_url = selected
+    granule_id = str(entry.get("producer_granule_id") or entry.get("title") or "")
+    expected_prefix = {"EARLY": "3B-HHR-E.", "LATE": "3B-HHR-L.", "FINAL": "3B-HHR."}[normalized_run]
+    if not granule_id.startswith(expected_prefix):
+        raise GpmImergBasinAggregationError("CMR returned a granule inconsistent with the requested run type.")
+    try:
+        response = request_with_retries(
+            http, "GET", data_url, timeout=(20, 180),
+            headers={"Authorization": f"Bearer {token.strip()}", "Accept": "application/x-hdf5"},
+            stream=True,
+        )
+        response.raise_for_status()
+        chunks = []
+        size = 0
+        for chunk in response.iter_content(chunk_size=1024 * 1024):
+            if not chunk:
+                continue
+            size += len(chunk)
+            if size > MAX_DOWNLOAD_BYTES:
+                raise GpmImergBasinAggregationError("IMERG half-hourly granule exceeds the download limit.")
+            chunks.append(chunk)
+        content = b"".join(chunks)
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403):
+            raise GpmImergBasinAggregationError("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
+        raise GpmImergBasinAggregationError(
+            f"IMERG basin granule download failed ({type(exc).__name__})."
+        ) from exc
+    evidence = aggregate_imerg_basin_half_hourly(
+        content, basin_geometry, catchment_id=catchment_id
+    )
+    actual_start = datetime.fromisoformat(
+        evidence["interval_start_utc"].replace("Z", "+00:00")
+    ).astimezone(timezone.utc)
+    staleness_seconds = (start - actual_start).total_seconds()
+    if staleness_seconds < 0 or staleness_seconds > float(max_lag_hours) * 3600:
+        raise GpmImergBasinAggregationError("Downloaded IMERG granule is outside the permitted lag window.")
+    return {
+        "source_id": product["source_id"],
+        "product_id": product["short_name"],
+        "provider": "NASA GES DISC / GPM",
+        "dataset": product["dataset"],
+        "version": "07B",
+        "doi": product["doi"],
+        "run_type": normalized_run,
+        "granule_id": entry.get("producer_granule_id") or entry.get("title") or "UNKNOWN",
+        "requested_interval_start_utc": start.isoformat().replace("+00:00", "Z"),
+        "actual_interval_start_utc": evidence["interval_start_utc"],
+        "staleness_seconds": int(staleness_seconds),
+        "max_lag_hours": float(max_lag_hours),
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "spatial_support": "CATCHMENT_AREAL_MEAN",
+        "catchment_id": catchment_id,
+        "evidence": evidence,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_flood_warning_allowed": False,
     }
