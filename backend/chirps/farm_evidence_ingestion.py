@@ -31,6 +31,10 @@ from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
+from gpm_imerg_half_hourly import (
+    GpmImergHalfHourlyError,
+    fetch_gpm_imerg_final_half_hourly,
+)
 from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
 from provider_resilience import cached_provider_call
 
@@ -418,6 +422,7 @@ def collect_farm_evidence(
     smap_fetcher: Callable | None = None,
     smap_daily_fetcher: Callable | None = None,
     gpm_imerg_fetcher: Callable | None = None,
+    gpm_imerg_half_hourly_fetcher: Callable | None = None,
     copernicus_swi_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
@@ -480,6 +485,9 @@ def collect_farm_evidence(
     smap_fetcher = smap_fetcher or fetch_smap_l4_harmony_subset
     smap_daily_fetcher = smap_daily_fetcher or fetch_nasa_power_smap_daily
     gpm_imerg_fetcher = gpm_imerg_fetcher or fetch_gpm_imerg_final_daily
+    gpm_imerg_half_hourly_fetcher = (
+        gpm_imerg_half_hourly_fetcher or fetch_gpm_imerg_final_half_hourly
+    )
     copernicus_swi_fetcher = copernicus_swi_fetcher or fetch_copernicus_swi_daily
 
     now = now or datetime.now(timezone.utc)
@@ -1087,6 +1095,84 @@ def collect_farm_evidence(
             elif isinstance(exc, GpmImergError) and "TOKEN_REJECTED" in str(exc):
                 failure["status"] = "AUTH_FAILED"
             sources["gpm_imerg_final_daily"] = failure
+
+    # GPM IMERG Final Half-Hourly is retained as a separate interval
+    # observation. Final has multi-month latency, so this collector requests
+    # the latest conservative historical interval rather than pretending it
+    # is a near-real-time alert feed.
+    imerg_half_hourly_target_day = min(assessment_date, now.date()) - timedelta(days=120)
+    imerg_half_hourly_start = datetime.combine(
+        imerg_half_hourly_target_day, time(23, 30), tzinfo=timezone.utc
+    )
+    if imerg_half_hourly_target_day < date(2000, 6, 1):
+        sources["gpm_imerg_final_half_hourly"] = {
+            "provider": "NASA GES DISC / GPM",
+            "status": "OUTSIDE_TEMPORAL_COVERAGE",
+            "available_from": "2000-06-01",
+        }
+    else:
+        try:
+            imerg_half_hourly = cached_provider_call(
+                "gpm_imerg_final_half_hourly_v07",
+                (
+                    round(latitude, 5), round(longitude, 5),
+                    imerg_half_hourly_start.isoformat(),
+                ),
+                7 * 24 * 60 * 60,
+                lambda: gpm_imerg_half_hourly_fetcher(
+                    latitude, longitude, imerg_half_hourly_start
+                ),
+            )
+            if (
+                not isinstance(imerg_half_hourly, dict)
+                or imerg_half_hourly.get("source_id") != "gpm_imerg_final_half_hourly_v07"
+                or imerg_half_hourly.get("run_type") != "FINAL"
+                or imerg_half_hourly.get("version") != "07B"
+            ):
+                raise GpmImergHalfHourlyError("IMERG half-hourly source identity/run/version is unexpected.")
+            if imerg_half_hourly.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise GpmImergHalfHourlyError("IMERG raw precipitation cannot be relabelled effective rainfall.")
+            evidence = imerg_half_hourly.get("evidence")
+            if not isinstance(evidence, dict):
+                raise GpmImergHalfHourlyError("IMERG half-hourly evidence is missing.")
+            actual_start = evidence.get("time_start_utc")
+            try:
+                actual_start_dt = datetime.fromisoformat(actual_start.replace("Z", "+00:00"))
+            except (AttributeError, ValueError) as exc:
+                raise GpmImergHalfHourlyError("IMERG half-hourly interval timestamp is invalid.") from exc
+            if actual_start_dt.astimezone(timezone.utc) != imerg_half_hourly_start:
+                raise GpmImergHalfHourlyError("IMERG half-hourly returned a different UTC interval.")
+            rate = evidence.get("precipitation_rate_mm_hr")
+            accumulation = evidence.get("precipitation_accumulation_mm_30min")
+            if (
+                isinstance(rate, bool) or not isinstance(rate, (int, float))
+                or not math.isfinite(float(rate)) or not 0 <= float(rate) <= 1000
+                or isinstance(accumulation, bool) or not isinstance(accumulation, (int, float))
+                or not math.isfinite(float(accumulation))
+                or abs(float(accumulation) - float(rate) * 0.5) > 1e-6
+            ):
+                raise GpmImergHalfHourlyError("IMERG half-hourly rate/accumulation is invalid or inconsistent.")
+            sources["gpm_imerg_final_half_hourly"] = {
+                "provider": "NASA GES DISC / GPM",
+                "dataset": imerg_half_hourly["dataset"],
+                "status": "AVAILABLE",
+                "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
+                "target_interval_start_utc": actual_start,
+                "evidence": imerg_half_hourly,
+                "raw_precipitation_is_effective_rainfall": False,
+                "cross_provider_substitution_performed": False,
+                "provider_values_averaged": False,
+                "operational_recommendation_allowed": False,
+                "latency_class": "HISTORICAL_FINAL_PRODUCT",
+            }
+        except Exception as exc:
+            failure = _source_failure("NASA GPM IMERG Final Half-Hourly", exc)
+            if isinstance(exc, GpmImergHalfHourlyError) and "NASA_EARTHDATA_TOKEN_REQUIRED" in str(exc):
+                failure["status"] = "AUTH_REQUIRED"
+                failure["required_environment_variable"] = "ROOTPULSE_EARTHDATA_TOKEN"
+            elif isinstance(exc, GpmImergHalfHourlyError) and "TOKEN_REJECTED" in str(exc):
+                failure["status"] = "AUTH_FAILED"
+            sources["gpm_imerg_final_half_hourly"] = failure
 
     # Copernicus CLMS SWI Global 1 km Daily V3 is a distinct soil-water
     # index with T-values describing temporal response, not soil depths.
