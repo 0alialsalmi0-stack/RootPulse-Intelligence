@@ -885,6 +885,32 @@
         "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation."
       ],
       "url": "https://power.larc.nasa.gov/docs/methodology/data/sources_hydrology/"
+    },
+    {
+      "id": "nasa_srtm_gl1_v003",
+      "provider": "NASA / USGS LP DAAC",
+      "dataset": "NASA Shuttle Radar Topography Mission Global 1 arc-second V003 (SRTMGL1)",
+      "domain": "terrain",
+      "variables": [
+        "elevation",
+        "derived_slope",
+        "derived_aspect"
+      ],
+      "coverage": "Near-global land from 60°N to 56°S; Yemen lies within latitude coverage; verify each requested tile and void mask",
+      "spatial_resolution": "1 arc-second postings, approximately 30 m at the equator; actual ground spacing varies with latitude",
+      "temporal_resolution": "Static terrain surface from the 2000 SRTM mission acquisition epoch; not a current land-cover observation",
+      "access": "Free NASA LP DAAC / USGS distribution; NASA Earthdata Login may be required for authenticated downloads",
+      "license_or_terms": "NASA Earth science data; preserve DOI, product version, source attribution and product-specific distribution terms",
+      "status": "candidate_for_integration",
+      "role": "Elevation and polygon-scale terrain context for slope screening and future hydrological terrain analysis; no direct irrigation or flood decision",
+      "limitations": [
+        "The backend terrain processor calculates polygon elevation and local slope only when a trusted georeferenced DEM raster is supplied; automated NASA tile discovery/download is not yet connected.",
+        "SRTM represents the surface at the mission epoch and can include vegetation/building influence; it is not a field survey or a bare-earth guarantee.",
+        "Check voids, vertical datum and spatial support for each tile; 30 m pixels can mix small farms, channels, roads and surrounding slopes.",
+        "Local slope is not flow direction, flow accumulation, channel delineation or catchment response.",
+        "DEM terrain alone cannot predict flash floods or determine field drainage or irrigation application suitability."
+      ],
+      "url": "https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003"
     }
   ]
 }
