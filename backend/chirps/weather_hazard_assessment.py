@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 VARIABLE_UNITS = {
@@ -72,6 +73,12 @@ def _validate_weather(weather: dict) -> tuple[list[dict], dict]:
     }:
         raise WeatherHazardAssessmentError("weather.evidence_class is unsupported.")
     timezone_name = _text(weather.get("timezone"), "weather.timezone")
+    try:
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise WeatherHazardAssessmentError(
+            "weather.timezone must be a valid IANA timezone."
+        ) from exc
     units = weather.get("units")
     if not isinstance(units, dict):
         raise WeatherHazardAssessmentError("weather.units must be an object.")
@@ -294,15 +301,24 @@ def assess_weather_hazards(
                 "interpretation": "SOURCE_BACKED_WEATHER_THRESHOLD_SCREEN_ONLY",
             })
 
-    if alerts:
+    if not rules:
+        status = "NO_THRESHOLD_RULES_CONFIGURED"
+    elif alerts and not_assessed:
+        status = "ALERTS_FOUND_PARTIAL_ASSESSMENT"
+    elif alerts:
         status = "ALERTS_FOUND"
-    elif not_assessed and len(not_assessed) == len(rules):
+    elif len(not_assessed) == len(rules):
         status = "NOT_ASSESSED"
+    elif not_assessed:
+        status = "PARTIALLY_ASSESSED"
     else:
         status = "NO_CONFIGURED_THRESHOLD_TRIGGERED"
 
     return {
         "status": status,
+        "rule_count": len(rules),
+        "not_assessed_rule_count": len(not_assessed),
+        "assessed_rule_count": len(rules) - len(not_assessed),
         "farm_context": {"crop_code": crop, "region_code": region},
         "weather_context": source,
         "alert_count": len(alerts),
