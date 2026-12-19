@@ -20,16 +20,15 @@ def geotiff():
         driver="GTiff",
         width=1,
         height=1,
-        count=17,
+        count=8,
         dtype="float32",
         crs="EPSG:4326",
         transform=from_origin(48.2, 15.5, 0.009, 0.009),
     ) as dataset:
         values = np.array(
-            [40, 42, 44, 46, 48, 50, 52, 54,
-             80, 81, 82, 83, 84, 85, 86, 87, 1],
+            [40, 42, 44, 46, 48, 50, 52, 54],
             dtype="float32",
-        ).reshape(17, 1, 1)
+        ).reshape(8, 1, 1)
         dataset.write(values)
     content = memory.read()
     memory.close()
@@ -64,7 +63,7 @@ class Session:
         raise AssertionError("Unexpected URL")
 
 
-def test_copernicus_swi_returns_scaled_indices_and_raw_quality_flags():
+def test_copernicus_swi_returns_scaled_indices_and_marks_unavailable_quality_fields():
     session = Session()
     result = fetch_copernicus_swi_daily(
         15.5, 48.2, date(2026, 12, 17),
@@ -75,8 +74,11 @@ def test_copernicus_swi_returns_scaled_indices_and_raw_quality_flags():
     assert result["source_id"] == "copernicus_clms_swi_global_1km_daily_v3"
     assert result["soil_water_index_percent_by_t_days"]["2"] == pytest.approx(40)
     assert result["soil_water_index_percent_by_t_days"]["100"] == pytest.approx(54)
-    assert result["quality_flag_percent_by_t_days_raw"]["2"] == pytest.approx(80)
-    assert result["surface_state_flag"] == 1
+    assert result["quality_flag_percent_by_t_days_raw"]["2"] is None
+    assert result["surface_state_flag"] is None
+    assert result["quality_flags_available"] is False
+    assert result["surface_state_flag_available"] is False
+    assert "not configured in this collection" in result["quality_fields_availability_note"]
     assert result["is_volumetric_soil_moisture"] is False
     assert result["t_values_are_temporal_response_days_not_physical_depths"] is True
     assert len(session.calls) == 2
@@ -85,11 +87,12 @@ def test_copernicus_swi_returns_scaled_indices_and_raw_quality_flags():
     assert process_call[1]["json"]["input"]["data"][0]["type"].startswith("byoc-")
     evalscript = process_call[1]["json"]["evalscript"]
     for band in (
-        "QFLAG_002", "QFLAG_005", "QFLAG_010", "QFLAG_015",
-        "QFLAG_020", "QFLAG_040", "QFLAG_060", "QFLAG_100",
+        "SWI002", "SWI005", "SWI010", "SWI015",
+        "SWI020", "SWI040", "SWI060", "SWI100",
     ):
         assert band in evalscript
-    assert "QFLAG002" not in evalscript
+    assert "QFLAG" not in evalscript
+    assert "SSF" not in evalscript
 
 
 def test_copernicus_swi_token_is_reused_and_missing_bands_are_null():
