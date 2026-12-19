@@ -161,7 +161,7 @@ class PostgresProviderPayloadCache:
         self._fallback = ProviderPayloadCache()
         self._lock = threading.Lock()
         self._last_error = None
-        self._active_backend = "postgresql"
+        self._active_backend = "unverified"
 
     def _connect(self):
         if self._connect_override is not None:
@@ -221,8 +221,8 @@ class PostgresProviderPayloadCache:
             self._set_status("memory_fallback", exc)
             return self._fallback.get_or_fetch(key, ttl_seconds, fetcher)
 
+        self._set_status("postgresql")
         if row is not None:
-            self._set_status("postgresql")
             payload = row[0]
             if isinstance(payload, str):
                 payload = json.loads(payload)
@@ -267,7 +267,11 @@ class PostgresProviderPayloadCache:
             return {
                 "configured_backend": "postgresql",
                 "active_backend": self._active_backend,
-                "status": "ACTIVE" if self._active_backend == "postgresql" else "DEGRADED_MEMORY_FALLBACK",
+                "status": (
+                    "ACTIVE" if self._active_backend == "postgresql"
+                    else "NOT_YET_VERIFIED" if self._active_backend == "unverified"
+                    else "DEGRADED_MEMORY_FALLBACK"
+                ),
                 "last_error_type": self._last_error,
                 "shared_across_instances": self._active_backend == "postgresql",
             }
