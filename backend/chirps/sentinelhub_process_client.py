@@ -123,9 +123,11 @@ def _fetch_process_raster(
         "evalscript": evalscript,
     }
 
+    owns_session = session is None
     http = session or requests.Session()
-    token = _access_token(http)
+    response = None
     try:
+        token = _access_token(http)
         response = request_with_retries(
             http,
             "post",
@@ -149,8 +151,10 @@ def _fetch_process_raster(
             f"Copernicus Process API request failed (HTTP {status or 'transport'})."
         ) from exc
     finally:
-        if "response" in locals():
+        if response is not None:
             response.close()
+        if owns_session:
+            http.close()
 
     if not payload:
         raise SentinelHubProcessError("Copernicus Process API returned an empty raster.")
