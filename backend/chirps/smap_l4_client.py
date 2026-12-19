@@ -348,7 +348,7 @@ def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval
     content_type = str(getattr(response, "headers", {}).get("Content-Type", "")).lower()
     content = getattr(response, "content", b"") or b""
     if response.status_code == 200 and (
-        "netcdf" in content_type or content.startswith(b"\x89HDF") or content.startswith(b"\x89CDF")
+        "netcdf" in content_type or content.startswith(b"\x89HDF") or content.startswith(b"CDF")
     ):
         if len(content) > MAX_HARMONY_RESULT_BYTES:
             raise SmapL4Error("Harmony SMAP subset exceeds the 20 MB safety limit.")
@@ -431,7 +431,7 @@ def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval
                 if (
                     "netcdf" in str(getattr(result_response, "headers", {}).get("Content-Type", "")).lower()
                     or result_content.startswith(b"\x89HDF")
-                    or result_content.startswith(b"\x89CDF")
+                    or result_content.startswith(b"CDF")
                 ):
                     return result_content
             raise SmapL4Error("NASA Harmony completed without a readable NetCDF/HDF5 subset.")
