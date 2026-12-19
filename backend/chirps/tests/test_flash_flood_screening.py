@@ -9,6 +9,7 @@ SOURCE = {
     "evidence_class": "REMOTE_SENSING_ESTIMATE",
     "spatial_support": "CATCHMENT_AREAL_MEAN",
     "catchment_id": "WADI_TEST_01",
+    "run_type": "FINAL",
 }
 CATCHMENT = {"catchment_id": "WADI_TEST_01", "area_km2": 12.5,
              "region_code": "YE-HU", "season_code": "KHARIF_2026"}
@@ -28,6 +29,9 @@ def records(amounts):
             "valid_area_fraction": 1.0,
             "spatial_support": "CATCHMENT_AREAL_MEAN",
             "catchment_id": "WADI_TEST_01",
+            "source_id": "gpm_imerg_final_half_hourly_v07",
+            "product_id": "GPM_3IMERGHH",
+            "run_type": "FINAL",
         })
         current = end
     return result
