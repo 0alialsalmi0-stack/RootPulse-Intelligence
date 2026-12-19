@@ -219,8 +219,6 @@ def fetch_smap_l4_soil_moisture(
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        if entry.get("dataset_id") and "SMAP L4" not in entry.get("dataset_id", ""):
-            continue
         links = entry.get("links")
         if not isinstance(links, list):
             continue
