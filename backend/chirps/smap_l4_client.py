@@ -229,7 +229,14 @@ def fetch_smap_l4_soil_moisture(
             + ","
             + end.strftime("%Y-%m-%dT%H:%M:%SZ")
         ),
-        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        # Use a small non-zero search box around the farm. CMR can return
+        # empty results for a zero-area point bbox even for global grids.
+        "bounding_box": (
+            f"{max(-180.0, longitude - 0.05)},"
+            f"{max(-85.044, latitude - 0.05)},"
+            f"{min(180.0, longitude + 0.05)},"
+            f"{min(85.044, latitude + 0.05)}"
+        ),
         "page_size": 20,
         "sort_key": "-start_date",
     }
