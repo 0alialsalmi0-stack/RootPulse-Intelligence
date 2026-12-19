@@ -40,6 +40,7 @@ def test_srtm_catchment_endpoint_uses_server_pipeline_and_returns_non_operationa
     assert response.status_code == 200
     body = response.json()
     assert captured["target_crs"] == "EPSG:32639"
+    assert captured["max_snap_distance_m"] == 300
     assert body["data"]["hydrology"]["catchment_geojson"]["type"] == "Polygon"
     assert body["data"]["raster_artifact_names"] == ["flow_direction_d8"]
     assert "private/path" not in response.text
