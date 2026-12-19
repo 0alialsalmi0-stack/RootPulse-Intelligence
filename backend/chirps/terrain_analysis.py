@@ -71,17 +71,17 @@ def _pixel_spacing_m(dataset, center_latitude: float) -> tuple[float, float]:
         x_m = x_spacing * 111320.0 * math.cos(math.radians(center_latitude))
         y_m = y_spacing * 110574.0
     else:
-        axes = dataset.crs.axis_info
-        if not axes or not axes[0].unit_conversion_factor:
+        try:
+            unit_name, conversion_factor = dataset.crs.linear_units_factor
+            factor = float(conversion_factor)
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise TerrainAnalysisError(
+                "DEM CRS linear units cannot be converted to metres."
+            ) from exc
+        if not unit_name or not math.isfinite(factor) or factor <= 0:
             raise TerrainAnalysisError("DEM CRS linear units cannot be converted to metres.")
-        factor = float(axes[0].unit_conversion_factor)
         x_m = x_spacing * factor
-        y_factor = (
-            float(axes[1].unit_conversion_factor)
-            if len(axes) > 1 and axes[1].unit_conversion_factor
-            else factor
-        )
-        y_m = y_spacing * y_factor
+        y_m = y_spacing * factor
     if not all(math.isfinite(v) and v > 0 for v in (x_m, y_m)):
         raise TerrainAnalysisError("DEM pixel spacing in metres is invalid.")
     return x_m, y_m
