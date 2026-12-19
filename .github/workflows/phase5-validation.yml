@@ -259,6 +259,20 @@ jobs:
           path: backend/chirps/sentinel2_live_report.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Validate live Sentinel-1 GRD terrain-corrected gamma0
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_CDSE_CLIENT_ID: ${{ secrets.ROOTPULSE_CDSE_CLIENT_ID }}
+          ROOTPULSE_CDSE_CLIENT_SECRET: ${{ secrets.ROOTPULSE_CDSE_CLIENT_SECRET }}
+        run: python -u sentinel1_live_acceptance.py
+      - name: Upload Sentinel-1 live acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase5-sentinel1-live-acceptance
+          path: backend/chirps/sentinel1_live_report.json
+          if-no-files-found: warn
+          retention-days: 30
 
   postgres-cache-integration:
     name: PostgreSQL Shared Cache Integration
