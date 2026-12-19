@@ -120,7 +120,12 @@ def _extract(content, latitude, longitude):
     except (OSError, KeyError) as exc:
         if isinstance(exc, GpmImergError):
             raise
-        raise GpmImergError("IMERG granule is not a valid readable NetCDF4/HDF5 file.") from exc
+        signature = content[:16].hex()
+        preview = content[:48].decode("ascii", errors="replace").replace("\\n", " ").replace("\\r", " ")
+        raise GpmImergError(
+            "IMERG download response is not a readable NetCDF4/HDF5 file "
+            f"(signature={signature}; preview={preview!r})."
+        ) from exc
 
 
 def fetch_gpm_imerg_final_daily(
