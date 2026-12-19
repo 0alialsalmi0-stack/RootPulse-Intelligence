@@ -184,3 +184,29 @@ Reference data APIs now include \`GET /v1/reference/crops\`, \`GET /v1/reference
 
 
 The daily advisory response includes Arabic farmer-facing status, blocking explanations, gross depth and water volume, and measured-flow runtime when all evidence gates pass. Blocked responses return no operational instruction.
+
+
+## المرحلة الثالثة — المحرك العلمي الزراعي (قيد التنفيذ)
+
+تضم المرحلة الثالثة تقييم أدلة المزرعة ومحرك ET0/ETc وميزان الجذور وبوابات الري، وفحص أخطار الطقس، كما توسعت في PR #87 المفتوح إلى تحليل SRTM/DEM وD8 والأحواض وتجميع IMERG نصف الساعي وفحص السيول الوميضية، وسياقات أمراض/آفات يمنية محددة، ومراجع المحاصيل والتقاويم والمقارنات المرجعية.
+
+لا تزال المرحلة الثالثة غير مغلقة رسميًا حتى اجتياز CI على آخر SHA ومراجعة التغييرات. العتبات اليومية المحلية غير المتاحة تبقى NOT_ASSESSED؛ لا يصدر النظام إنذار فيضان هيدروليكيًا أو تشخيصًا مرضيًا. راجع `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` و`docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md`.
+
+
+### التضاريس وDEM — المرحلة الثالثة
+
+أضيفت وحدة SRTM/DEM تنفذ اكتشاف البلاطات وتنزيل HGT والتحقق والفسيفساء وإعادة الإسقاط، وتحليل D8 وتراكم المساحة وشبكة المجاري وحدود حوض المصب في PR #87. يلزم أن يغطي DEM كامل الحوض، وتظل المقارنة المستقلة مع GIS مرجعي والتحقق الحقلي خارج ما تثبته الاختبارات الحالية. لا يستخدم DEM وحده للتنبؤ بالسيول أو إصدار توصية ري.
+
+## Phase 3 development — scientific agronomy and hydrology
+
+The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/87), which is open and marked ready for review (not draft). The current head must pass all required CI workflows before merge.
+
+- NASA SRTMGL1 V003 tile discovery/download, projected DEM preparation, D8 flow direction/accumulation, stream-network extraction and pour-point catchment delineation are implemented as protected backend services.
+- IMERG half-hourly granules are aggregated to catchment-area mean rainfall using cell-intersection area weights and explicit coverage checks; the flash-flood screen is catchment-, region- and season-scoped. It does not claim discharge, flood depth, probability or an official warning.
+- Crop/pathogen-specific local surveillance contexts cover date-palm Graphiola and red palm weevil, Lahij mango/guava Bactrocera zonata, Yemen coffee berry moth versus dieback, and historical sorghum shootfly/stem-borer monitoring. These models require scoped evidence and never diagnose from weather or prescribe pesticides.
+- Yemen crop-calendar, local cultivar, seasonal suitability and phenology references are versioned and cited. The strict resolver requires crop/region/season/cultivar-scope matching and never promotes reference ranges to operational thresholds. The Hadhramaut 2018 calendars remain historical monthly references; FAO GIEWS 2026 is a broad national seasonal reference.
+- Numeric crop/disease/pest thresholds remain disabled unless a source is explicit and applicable to the crop, cultivar, region and season. Missing local evidence returns NOT_ASSESSED.
+- The backend terrain cache is ephemeral unless `ROOTPULSE_TERRAIN_CACHE_DIR` is configured to a persistent deployment volume.
+- No field calibration, field acceptance, hydraulic flood simulation or direct Jinoh-app merge is claimed. Phase 4 is integration preparation and API/app contract work in this repository; actual merge and field acceptance remain with the Jinoh owner after the five development phases and handoff.
+
+See `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` for methods, references, limitations and the phase closure gate, and `docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md` for published and analytic reference comparisons.

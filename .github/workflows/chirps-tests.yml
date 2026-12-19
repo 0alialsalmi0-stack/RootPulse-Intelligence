@@ -8,10 +8,14 @@ on:
       - feat/daily-irrigation-advisory-engine
       - feat/farmer-guided-onboarding
       - feat/sentinel2-processing-pipeline
+      - "phase-03/**"
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
       - "render.yaml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
+      - "docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md"
 
   pull_request:
     branches:
@@ -22,6 +26,8 @@ on:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
       - "render.yaml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
 
   workflow_dispatch:
 

@@ -200,7 +200,8 @@
       "variables": [
         "precipitation",
         "randomError",
-        "precipitationQualityIndex"
+        "precipitationQualityIndex",
+        "catchment_area_weighted_mean_precipitation"
       ],
       "run_products": {
         "EARLY": {
@@ -225,7 +226,7 @@
       "access": "NASA CMR granule discovery + Earthdata Cloud HTTPS HDF5/RT-H5 download; free Earthdata Login token required",
       "license_or_terms": "NASA data use and product-specific terms",
       "status": "implemented_backend_auth_required",
-      "role": "Independent near-real-time and historical half-hourly rainfall-rate and interval-accumulation evidence",
+      "role": "Independent near-real-time and historical half-hourly rainfall-rate, interval-accumulation and catchment-area mean evidence",
       "limitations": [
         "Early, Late and Final are separate processing runs; values are never averaged or silently substituted across runs.",
         "The collector uses conservative target lags and bounded latest-available lookup (up to 6 hours for Early and 12 hours for Late); actual interval time and staleness are returned.",
@@ -234,9 +235,11 @@
         "A 30-minute interval accumulation is calculated as the reported rate multiplied by 0.5 hours; rate and accumulation are both preserved.",
         "randomError is retained in native mm/hr and converted to interval error by the same duration factor without claiming a calibrated confidence interval.",
         "precipitationQualityIndex is preserved as a raw qualitative index; no universal pass/fail threshold is invented.",
-        "The 0.1-degree nearest grid cell is not a farm-polygon average or a rain-gauge observation.",
         "Raw precipitation is not effective rainfall and does not authorize irrigation instructions.",
-        "A free NASA Earthdata Login token and GES DISC application authorization are required for automated granule download."
+        "A free NASA Earthdata Login token and GES DISC application authorization are required for automated granule download.",
+        "Point sampling remains a single-cell estimate and is not used as a catchment average.",
+        "The basin aggregator computes cell-polygon intersection weights with cos(latitude) area correction; it preserves valid-area coverage and does not fill missing cells.",
+        "Flash-flood screening requires at least 99.9% valid basin-area coverage for every interval and identical run lineage across the series."
       ],
       "url": "https://gpm.nasa.gov/data/directory"
     },
@@ -885,6 +888,392 @@
         "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation."
       ],
       "url": "https://power.larc.nasa.gov/docs/methodology/data/sources_hydrology/"
+    },
+    {
+      "id": "nasa_srtm_gl1_v003",
+      "provider": "NASA / USGS LP DAAC",
+      "dataset": "NASA Shuttle Radar Topography Mission Global 1 arc-second V003 (SRTMGL1)",
+      "domain": "terrain",
+      "variables": [
+        "elevation",
+        "derived_slope",
+        "derived_aspect"
+      ],
+      "coverage": "Near-global land from 60°N to 56°S; Yemen lies within latitude coverage; verify each requested tile and void mask",
+      "spatial_resolution": "1 arc-second postings, approximately 30 m at the equator; actual ground spacing varies with latitude",
+      "temporal_resolution": "Static terrain surface from the 2000 SRTM mission acquisition epoch; not a current land-cover observation",
+      "access": "Free NASA LP DAAC / USGS distribution; live download requires ROOTPULSE_EARTHDATA_TOKEN from the backend environment.",
+      "license_or_terms": "NASA Earth science data; preserve DOI, product version, source attribution and product-specific distribution terms",
+      "status": "implemented_backend_unvalidated",
+      "role": "Elevation and polygon-scale terrain context for slope screening and future hydrological terrain analysis; no direct irrigation or flood decision",
+      "limitations": [
+        "SRTM represents the surface at the mission epoch and can include vegetation/building influence; it is not a field survey or a bare-earth guarantee.",
+        "Check voids, vertical datum and spatial support for each tile; 30 m pixels can mix small farms, channels, roads and surrounding slopes.",
+        "Local slope is not flow direction, flow accumulation, channel delineation or catchment response.",
+        "DEM terrain alone cannot predict flash floods or determine field drainage or irrigation application suitability.",
+        "The backend includes CMR tile discovery, authenticated HGT download and projected DEM preparation; live source validation is tracked separately in CI.",
+        "Not field-calibrated; catchment completeness requires a DEM extent covering the full contributing area and independent GIS comparison."
+      ],
+      "url": "https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003"
+    },
+    {
+      "id": "nasa_srtm_gl1_v003_hydrology",
+      "provider": "NASA / USGS LP DAAC",
+      "dataset": "SRTMGL1 V003 elevation for D8 drainage analysis",
+      "domain": "hydrology",
+      "variables": [
+        "elevation",
+        "D8_flow_direction",
+        "flow_accumulation",
+        "stream_network",
+        "topographic_catchment"
+      ],
+      "coverage": "60N to 56S; each requested tile and void mask must be checked",
+      "spatial_resolution": "1 arc-second postings (~30 m near equator)",
+      "temporal_resolution": "Static elevation surface acquired in 2000",
+      "access": "Free NASA LP DAAC / USGS distribution; live download requires ROOTPULSE_EARTHDATA_TOKEN from the backend environment.",
+      "license_or_terms": "NASA Earth science data; preserve DOI and attribution",
+      "status": "implemented_backend_unvalidated",
+      "role": "Terrain-based topographic drainage screening and catchment delineation",
+      "limitations": [
+        "Requires a projected metric DEM covering the entire contributing catchment, not only the farm polygon.",
+        "D8 is single-flow and does not model hydraulic flood depth, velocity or inundation.",
+        "DEM voids, roads, culverts, channels and artificial drainage can change flow paths.",
+        "Channel initiation threshold is an analyst-supplied parameter and must be justified locally.",
+        "The backend includes CMR tile discovery, authenticated HGT download and projected DEM preparation; live source validation is tracked separately in CI.",
+        "Not field-calibrated; catchment completeness requires a DEM extent covering the full contributing area and independent GIS comparison."
+      ],
+      "url": "https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003"
+    },
+    {
+      "id": "fao_giews_yemen_crop_calendar_2026",
+      "provider": "FAO GIEWS",
+      "dataset": "Yemen Country Brief crop calendar, reference 2026-06-04",
+      "domain": "crop_calendar",
+      "variables": [
+        "winter_wheat_planting_window",
+        "winter_wheat_growth_window",
+        "winter_wheat_harvest_window",
+        "main_sorghum_planting_window",
+        "main_sorghum_growth_window",
+        "main_sorghum_harvest_window"
+      ],
+      "coverage": "Yemen broad national calendar; narrative includes regional seasonal updates",
+      "spatial_resolution": "National graphic plus broad regional narrative; not farm-level",
+      "temporal_resolution": "Seasonal reference for 2026; versioned by publication date",
+      "access": "Public FAO GIEWS country brief archive",
+      "license_or_terms": "FAO attribution and publication terms",
+      "status": "reference_model",
+      "role": "Broad crop-season context only; farmer planting date and region-specific observations take precedence",
+      "limitations": [
+        "Do not use as a farm-specific phenology schedule.",
+        "Do not blend with calendars from other publication years.",
+        "The brief reports regional harvest timing differences; use local narrative and farmer planting date."
+      ],
+      "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf"
+    },
+    {
+      "id": "yemen_date_palm_graphiola_local_study_2012",
+      "provider": "AGRICOLA / peer-reviewed local study",
+      "dataset": "Graphiola leaf spot on date palm in southern coastal plains of Yemen",
+      "domain": "crop_health_reference",
+      "variables": [
+        "Graphiola_phaenicis_observed_context",
+        "date_palm_cultivar_response"
+      ],
+      "coverage": "Study sites in southern coastal plains of Yemen",
+      "spatial_resolution": "Study locations; not nationwide",
+      "temporal_resolution": "Published 2012 observational study",
+      "access": "Public AGRIS bibliographic record",
+      "license_or_terms": "Cite original authors and journal record; full-text reuse terms vary",
+      "status": "reference_model",
+      "role": "Local pathogen/cultivar evidence for cautious environmental context screening",
+      "limitations": [
+        "Reported 32–38 C summer conditions are not a validated infection threshold.",
+        "No quantitative leaf-wetness duration, RH threshold or disease probability is available in the record.",
+        "Cultivar response cannot be generalized to other pathogens, districts or seasons.",
+        "Weather suitability is not disease diagnosis."
+      ],
+      "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27"
+    },
+    {
+      "id": "fao_yemen_coffee_local_names_2010",
+      "provider": "FAO",
+      "dataset": "Yemen Country Report on Plant Genetic Resources for Food and Agriculture",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "Yemeni_coffee_local_names"
+      ],
+      "coverage": "Yemen coffee-growing areas; historical national report",
+      "spatial_resolution": "National narrative; not a georeferenced cultivar map",
+      "temporal_resolution": "Historical report published around 2010",
+      "access": "Public FAO report PDF",
+      "license_or_terms": "FAO citation and publication terms",
+      "status": "reference_model",
+      "role": "Local coffee naming reference only",
+      "limitations": [
+        "Names may refer to areas or plant/fruit morphology rather than genetically distinct cultivars.",
+        "Do not assign cultivar-specific agronomic parameters without matching evidence."
+      ],
+      "url": "https://www.fao.org/4/i1500e/Yemen.pdf"
+    },
+    {
+      "id": "yemen_coffee_genetic_names_2022",
+      "provider": "Peer-reviewed research",
+      "dataset": "Vernacular names and genetic clusters of Yemeni Coffea arabica",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "Udaini",
+        "Dawairi",
+        "Tufahi",
+        "Burai",
+        "genetic_cluster_context"
+      ],
+      "coverage": "Sampled Yemeni coffee genotypes; not a complete national map",
+      "spatial_resolution": "Study samples; not farm-level genotype coverage",
+      "temporal_resolution": "Published 2022",
+      "access": "Open-access research article",
+      "license_or_terms": "Publisher terms; cite authors and DOI",
+      "status": "reference_model",
+      "role": "Disambiguate local coffee names and prevent false one-name-one-genotype assumptions",
+      "limitations": [
+        "Same local name may occur in multiple genetic clusters.",
+        "No cultivar-specific Kc, disease, or heat thresholds are provided."
+      ],
+      "url": "https://www.mdpi.com/2073-4395/12/8/1970"
+    },
+    {
+      "id": "yemen_coffee_soil_characteristics_2024",
+      "provider": "Sana'a University Journal of Applied Sciences and Technology",
+      "dataset": "Soil characteristics of four main Coffea arabica local names in Yemen",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "soil_texture",
+        "soil_pH",
+        "soil_nutrients",
+        "cultivar_cluster_context"
+      ],
+      "coverage": "12 coffee plantations in three districts across three governorates",
+      "spatial_resolution": "Study sites only",
+      "temporal_resolution": "Published 2024",
+      "access": "Public journal article",
+      "license_or_terms": "Publisher terms; cite authors and DOI 10.59628/jast.v2i3.1065",
+      "status": "reference_model",
+      "role": "Local coffee soil context, not a crop-specific numeric stress threshold",
+      "limitations": [
+        "Reported pH and soil texture ranges apply to the study sample as a whole, not independently to each local name.",
+        "No irrigation, heat, or disease threshold is supplied."
+      ],
+      "url": "https://www.journals.su.edu.ye/index.php/jast/ar/article/view/1065"
+    },
+    {
+      "id": "world_bank_yemen_crop_suitability_2021",
+      "provider": "World Bank",
+      "dataset": "Yemen seasonal rainfall and GDD land suitability reference values",
+      "domain": "crop_calendar",
+      "variables": [
+        "seasonal_rainfall_suitability",
+        "growing_degree_days",
+        "base_temperature"
+      ],
+      "coverage": "Yemen broad national synthesis; selected crops and season scenarios",
+      "spatial_resolution": "National/regional synthesis; not farm-level",
+      "temporal_resolution": "Published 2021; scenario-specific seasonal values",
+      "access": "Public World Bank report",
+      "license_or_terms": "World Bank publication citation",
+      "status": "reference_model",
+      "role": "Seasonal land-suitability context only, not daily crop stress or irrigation thresholds",
+      "limitations": [
+        "Values are not cultivar-specific.",
+        "June-September wheat suitability values must not be assigned to winter wheat.",
+        "No daily alerts or irrigation volume are derived."
+      ],
+      "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+    },
+    {
+      "id": "yemen_sorghum_local_phenology_2021",
+      "provider": "Genetic Resources Journal",
+      "dataset": "Local sorghum maturity duration by Yemen coastal/highland environment",
+      "domain": "crop_phenology",
+      "variables": [
+        "early_local_sorghum_maturity_days",
+        "late_local_sorghum_maturity_days"
+      ],
+      "coverage": "Yemen coastal and highland local population context",
+      "spatial_resolution": "Broad agroecological zones; no farm-level variety map",
+      "temporal_resolution": "Published 2021",
+      "access": "Public journal article",
+      "license_or_terms": "Cite article authors and journal",
+      "status": "reference_model",
+      "role": "Local phenology duration reference for broad early/late sorghum populations",
+      "limitations": [
+        "Not cultivar-specific genetic maturity calibration.",
+        "Farmer planting date and observed stage remain primary."
+      ],
+      "url": "https://www.genresj.org/index.php/grj/article/download/genresj.DVKV8430/181"
+    },
+    {
+      "id": "usaid_yemen_coffee_irrigation_practice_2023",
+      "provider": "USAID",
+      "dataset": "Reported Yemen coffee irrigation frequency for newly planted and established trees",
+      "domain": "crop_water_management_reference",
+      "variables": [
+        "newly_planted_coffee_irrigation_events_per_year",
+        "established_coffee_irrigation_events_per_year"
+      ],
+      "coverage": "Yemen coffee-growing areas; broad sector assessment",
+      "spatial_resolution": "National sector assessment; not farm-level",
+      "temporal_resolution": "Published 2023",
+      "access": "Public USAID report",
+      "license_or_terms": "USAID publication citation",
+      "status": "reference_model",
+      "role": "Observed management-practice reference only; not a water requirement or irrigation prescription",
+      "limitations": [
+        "No depth per event, flow rate, soil storage or measured ET is supplied.",
+        "Do not convert irrigation-event count into water volume or pump runtime."
+      ],
+      "url": "https://pdf.usaid.gov/pdf_docs/Pnadf516.pdf"
+    },
+    {
+      "id": "yemen_tihama_sorghum_calendar_1984",
+      "provider": "AOAD / Yemen Integrated Rural Development Project",
+      "dataset": "Historical Tihama sorghum early/late type sowing and harvest windows",
+      "domain": "crop_calendar",
+      "variables": [
+        "early_sorghum_sowing_months",
+        "late_sorghum_sowing_months",
+        "historical_harvest_months"
+      ],
+      "coverage": "Tihama Plain as described in 1984 project report",
+      "spatial_resolution": "Regional historical report",
+      "temporal_resolution": "Published 1984; historical calendar",
+      "access": "Public archived report",
+      "license_or_terms": "Cite report and institution",
+      "status": "reference_model",
+      "role": "Historical local calendar reference only",
+      "limitations": [
+        "Not a current seasonal forecast.",
+        "Do not transfer outside Tihama or to unverified cultivars."
+      ],
+      "url": "https://aoadkhub.org/AOADDL/Linked_Studies/The%20integrated%20rural%20development%20project%20in%20Hajjah%20province%20Yemen%20vol3%20part1%201984.pdf"
+    },
+    {
+      "id": "yemen_rpw_wadi_hadhramout_survey_2018",
+      "provider": "Hadhramout University Journal of Natural & Applied Sciences",
+      "dataset": "Red palm weevil field survey in Wadi Hadhramout",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "historical_infestation_sample_rate",
+        "date_palm_cultivar_sample_response",
+        "tree_age_group_sample_response",
+        "trunk_height_observation"
+      ],
+      "coverage": "Selected villages in Seiyun, Shibam and Al-Qateen, Wadi Hadhramout",
+      "spatial_resolution": "Seven villages / ten selected farms as described in methods",
+      "temporal_resolution": "Field survey April-July 2017; published 2018",
+      "access": "Public university journal PDF",
+      "license_or_terms": "Cite authors and journal",
+      "status": "reference_model",
+      "role": "Historical local RPW survey context; not current prevalence or diagnostic threshold",
+      "limitations": [
+        "Abstract and methods report different sample totals.",
+        "Do not generalize outside sampled Wadi Hadhramout locations or convert percentages to farm risk."
+      ],
+      "url": "https://hu.edu.ye/hu-publications/wp-content/uploads/2021/01/%D8%B7-15-1-2018%D8%A7%D9%84%D8%B9%D9%85%D9%88%D8%AF%D9%8A-%D9%85%D9%86%D8%B3%D9%827.pdf"
+    },
+    {
+      "id": "yemen_rpw_wadi_hadhramout_seasonal_traps_2025",
+      "provider": "Arab Journal of Plant Protection",
+      "dataset": "Seasonal fluctuation of red palm weevil in Wadi Hadhramout",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "pheromone_trap_activity",
+        "seasonal_peak_mid_march",
+        "seasonal_minimum_mid_july"
+      ],
+      "coverage": "Four districts in Wadi Hadhramout",
+      "spatial_resolution": "Study trap locations",
+      "temporal_resolution": "Published 2025; seasonal field observations",
+      "access": "Public journal article",
+      "license_or_terms": "Cite authors and DOI 10.22268/AJPP-001315",
+      "status": "reference_model",
+      "role": "Local seasonal trap-activity context only",
+      "limitations": [
+        "Not a forecast or absence/presence determination for an individual farm.",
+        "Current local trap observations are required."
+      ],
+      "url": "https://www.arabjournalpp.org/article/2025/02/4645/"
+    },
+    {
+      "id": "fao_yemen_bactrocera_zonata_lahij_2012",
+      "provider": "FAO Regional Symposium on Fruit Fly Management",
+      "dataset": "Ecological study of Bactrocera zonata in Lahij Governorate",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "seasonal_trap_capture",
+        "host_fruit_ripening",
+        "temperature_association",
+        "trap_color"
+      ],
+      "coverage": "Lahij Governorate, Yemen",
+      "spatial_resolution": "Study area and trap sites",
+      "temporal_resolution": "Field data labels 2010/2011 with an inconsistent 2006/2007 chart caption; published 2012",
+      "access": "Public FAO symposium PDF",
+      "license_or_terms": "FAO public resource; cite authors",
+      "status": "reference_model",
+      "role": "Local seasonal surveillance context for confirmed Bactrocera zonata on mango and guava",
+      "limitations": [
+        "The source contains an internal year-label inconsistency.",
+        "Temperature correlations are not causal or operational thresholds."
+      ],
+      "url": "https://www.fao.org/fileadmin/templates/agphome/documents/Pests_Pesticides/fruitflies/s2_3.pdf"
+    },
+    {
+      "id": "qima_yemen_coffee_berry_moth_2021",
+      "provider": "Qima Foundation / Prosperity Through Coffee Programme",
+      "dataset": "Coffee pest and disease diagnostic project in Yemen",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "coffee_berry_moth_diagnostic_context",
+        "local_khariz_differential",
+        "alkaline_soil_dieback_differential"
+      ],
+      "coverage": "Sana'a, Ibb and Dhamar project areas",
+      "spatial_resolution": "Project farms and participating smallholders",
+      "temporal_resolution": "2021 programme",
+      "access": "Public project report",
+      "license_or_terms": "Cite Qima Foundation and project partners",
+      "status": "reference_model",
+      "role": "Local differential-diagnosis context for Coffee Berry Moth versus non-pest dieback",
+      "limitations": [
+        "Local term Khariz is ambiguous and cannot identify the pest without confirmation.",
+        "No weather threshold or disease probability is supplied."
+      ],
+      "url": "https://www.qimafoundation.org/coffee-tree-pest-and-disease-management-in-yemen"
+    },
+    {
+      "id": "yemen_sorghum_shootfly_stemborer_trial",
+      "provider": "BCPC / University of Aden authors",
+      "dataset": "Effect of sowing date and sorghum cultivars on shootfly and stem borers",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "Atherigona_yorki",
+        "Chilo_partellus",
+        "Sesamia_cretica",
+        "early_stage_attack_window"
+      ],
+      "coverage": "Historical former PDR Yemen trial scope",
+      "spatial_resolution": "Experimental plots",
+      "temporal_resolution": "Historical study; publication year not clearly established",
+      "access": "Public conference PDF",
+      "license_or_terms": "Cite authors and conference",
+      "status": "reference_model",
+      "role": "Historical early-stage sorghum pest surveillance reference",
+      "limitations": [
+        "Historical PDR Yemen trial; not current distribution or incidence.",
+        "The first-three-week period is a surveillance window, not a diagnosis threshold."
+      ],
+      "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf"
     }
   ]
 }

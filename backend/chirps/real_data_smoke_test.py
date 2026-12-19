@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 
+import rasterio
 import requests
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -46,6 +48,11 @@ from copernicus_swi_client import (
     fetch_copernicus_swi_daily,
 )
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
+from srtm_dem_client import SrtmDownloadError, download_srtm_tiles
+from gpm_imerg_basin_aggregator import (
+    GpmImergBasinAggregationError,
+    fetch_gpm_imerg_basin_half_hourly,
+)
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -335,6 +342,99 @@ def main():
     # owner supplies free provider credentials as GitHub Actions secrets.
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
+        # Live LP DAAC SRTM access check for a small Yemen bounding box.
+        # This validates CMR discovery, Earthdata authorization, ZIP/HGT
+        # integrity and the actual 1-arc-second raster header; it does not
+        # claim a field-validated watershed or hydraulic flood model.
+        try:
+            with tempfile.TemporaryDirectory(prefix="rootpulse-srtm-smoke-") as temp_dir:
+                srtm_result = download_srtm_tiles(
+                    (49.05, 14.50, 49.10, 14.55),
+                    temp_dir,
+                    token=earthdata_token,
+                )
+                tile = srtm_result["tiles"][0]
+                with rasterio.open(tile["local_path"]) as dem:
+                    if dem.width != 3601 or dem.height != 3601:
+                        raise ValueError(
+                            f"SRTMGL1 tile dimensions are {dem.width}x{dem.height}, expected 3601x3601."
+                        )
+                    if dem.crs is None or not dem.crs.is_geographic:
+                        raise ValueError("SRTMGL1 tile does not expose a geographic CRS.")
+                    srtm_header = {
+                        "width": dem.width,
+                        "height": dem.height,
+                        "crs": dem.crs.to_string(),
+                        "nodata": dem.nodata,
+                        "bounds": list(dem.bounds),
+                    }
+            report["sources"]["nasa_srtm_gl1_yemen_live"] = {
+                "status": "passed",
+                "product": "SRTMGL1.003",
+                "tile_count": srtm_result["tile_count"],
+                "tile": tile["filename"],
+                "raster_header": srtm_header,
+                "note": "Live tile access and raster-header check only; no watershed calibration or flood prediction is claimed.",
+            }
+            print(
+                f"NASA SRTMGL1 Yemen tile passed: {tile['filename']} "
+                f"{json.dumps(srtm_header, default=str)}",
+                flush=True,
+            )
+        except Exception as exc:
+            report["sources"]["nasa_srtm_gl1_yemen_live"] = {
+                "status": "failed",
+                "error": str(exc),
+                "note": "Configured Earthdata credentials require a successful SRTM access check.",
+            }
+            print(f"NASA SRTMGL1 Yemen live access failed: {exc}", flush=True)
+
+        # Validate the basin-average IMERG path separately from point sampling.
+        try:
+            basin_geometry = {
+                "type": "Polygon",
+                "coordinates": [[
+                    [49.074, 14.493], [49.174, 14.493], [49.174, 14.593],
+                    [49.074, 14.593], [49.074, 14.493],
+                ]],
+            }
+            basin_rainfall = fetch_gpm_imerg_basin_half_hourly(
+                basin_geometry,
+                catchment_id="ROOTPULSE_LIVE_SMOKE_YEMEN",
+                target_start=datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
+                run_type="FINAL",
+                max_lag_hours=0,
+                earthdata_token=earthdata_token,
+            )
+            basin_evidence = basin_rainfall["evidence"]
+            if basin_evidence.get("valid_cell_count", 0) <= 0:
+                raise ValueError("IMERG basin aggregation returned no valid grid cells.")
+            report["sources"]["gpm_imerg_final_basin_half_hourly_live"] = {
+                "status": "passed",
+                "source_id": basin_rainfall["source_id"],
+                "product_id": basin_rainfall["product_id"],
+                "run_type": basin_rainfall["run_type"],
+                "granule_id": basin_rainfall["granule_id"],
+                "spatial_support": basin_rainfall["spatial_support"],
+                "catchment_id": basin_rainfall["catchment_id"],
+                "evidence": basin_evidence,
+                "note": (
+                    "Live basin-area rainfall aggregation. If coverage is partial, "
+                    "the downstream flash-flood screen remains NOT_ASSESSED."
+                ),
+            }
+            print(
+                "IMERG basin-area aggregation passed: "
+                + json.dumps(_json_safe(basin_evidence), ensure_ascii=False),
+                flush=True,
+            )
+        except Exception as exc:
+            report["sources"]["gpm_imerg_final_basin_half_hourly_live"] = {
+                "status": "failed",
+                "error": str(exc),
+            }
+            print(f"IMERG basin-area aggregation failed: {exc}", flush=True)
+
         # Read the live Harmony capability registry before requesting variable
         # subsets. The returned UMM-Var names are authoritative; HDF5 group
         # paths are not assumed to be Harmony variable identifiers.
@@ -755,6 +855,8 @@ def main():
     if earthdata_token:
         configured_authenticated_sources.extend((
             "nasa_smap_l4_harmony_live",
+            "nasa_srtm_gl1_yemen_live",
+            "gpm_imerg_final_basin_half_hourly_live",
             "gpm_imerg_final_daily_live",
             "gpm_imerg_final_half_hourly_live",
             "gpm_imerg_early_half_hourly_live",

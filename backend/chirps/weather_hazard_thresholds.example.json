@@ -1,0 +1,13 @@
+{
+  "catalog_id": "ROOTPULSE_SOURCE_BACKED_WEATHER_HAZARD_RULES",
+  "catalog_version": "0.1.0",
+  "policy": {
+    "default_thresholds_present": false,
+    "every_rule_requires_source_citation": true,
+    "crop_and_region_scope_required": true,
+    "official_emergency_warning": false,
+    "flash_flood_from_daily_rainfall": false,
+    "disease_diagnosis_from_weather_alone": false
+  },
+  "rules": []
+}

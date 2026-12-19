@@ -11,6 +11,7 @@ on:
       - feat/farmer-guided-onboarding
       - feat/sentinel2-processing-pipeline
       - feat/background-weather-refresh
+      - "phase-03/**"
 
   pull_request:
     branches:
@@ -24,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: rootpulse-android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: rootpulse-android-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

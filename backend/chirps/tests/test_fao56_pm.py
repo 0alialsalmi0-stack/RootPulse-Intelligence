@@ -80,3 +80,22 @@ def test_fao56_matches_independent_reference_implementation():
         day_of_year=187,
     )
     assert result["et0_mm_day"] == pytest.approx(3.9746, abs=0.002)
+
+
+
+def test_fao56_example_18_is_a_shared_python_android_reference_fixture():
+    # Uccle, Belgium, 6 July — FAO-56 Example 18.
+    result = calculate_fao56_et0_daily(
+        tmax_c=21.5,
+        tmin_c=12.3,
+        rhmax_percent=84.0,
+        rhmin_percent=63.0,
+        wind_speed_2m_m_s=2.078,
+        solar_radiation_mj_m2_day=22.07,
+        elevation_m=100.0,
+        latitude_deg=50.80,
+        day_of_year=187,
+    )
+    assert result["et0_mm_day"] == pytest.approx(3.88, abs=0.02)
+    assert result["components"]["actual_vapour_pressure_kpa"] == pytest.approx(1.409, abs=0.02)
+    assert result["operational_use_allowed"] is False

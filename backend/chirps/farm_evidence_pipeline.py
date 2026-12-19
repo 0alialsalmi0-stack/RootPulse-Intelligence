@@ -311,6 +311,23 @@ def build_assessment_payload(
     else:
         retained_but_not_normalized.append("soilgrids:EVIDENCE_UNAVAILABLE")
 
+    terrain_source = (
+        collection.get("sources", {}).get("terrain")
+        if isinstance(collection.get("sources"), dict) else None
+    )
+    terrain = _source_evidence(collection, "terrain")
+    if (
+        isinstance(terrain_source, dict)
+        and terrain_source.get("status") in {"AVAILABLE", "PARTIAL"}
+        and terrain is not None
+    ):
+        mapped_sources.append("terrain")
+    else:
+        terrain = None
+        retained_but_not_normalized.append(
+            "terrain:DEM_EVIDENCE_UNAVAILABLE_OR_SPATIAL_SUPPORT_INSUFFICIENT"
+        )
+
     wapor, wapor_mapping_status = _normalize_wapor_rsm_for_assessment(
         collection, assessment_day
     )
@@ -342,6 +359,7 @@ def build_assessment_payload(
         "wapor": wapor,
         "calendar": None,
         "soilgrids": soilgrids,
+        "terrain": terrain,
     }
     return payload, {
         "status": "READY",

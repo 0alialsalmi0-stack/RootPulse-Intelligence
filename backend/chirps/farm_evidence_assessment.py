@@ -831,6 +831,159 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
     }
 
 
+def _assess_terrain(terrain: dict | None) -> dict:
+    if terrain is None:
+        return {
+            "available": False,
+            "role": "FARM_PLOT_TERRAIN_CONTEXT",
+            "status": "UNAVAILABLE",
+            "reason": "TERRAIN_DEM_EVIDENCE_MISSING",
+        }
+    if not isinstance(terrain, dict):
+        raise FarmEvidenceAssessmentError("terrain must be an object.")
+    source = terrain.get("source")
+    if not isinstance(source, dict):
+        raise FarmEvidenceAssessmentError("terrain.source must be an object.")
+    source_id = _text(source.get("source_id"), "terrain.source.source_id")
+    dataset = _text(source.get("dataset"), "terrain.source.dataset")
+    version = _text(source.get("version"), "terrain.source.version")
+    citation = _text(source.get("citation"), "terrain.source.citation")
+    license_or_terms = _text(source.get("license_or_terms"), "terrain.source.license_or_terms")
+    vertical_datum = _text(source.get("vertical_datum"), "terrain.source.vertical_datum")
+    status = _text(terrain.get("status"), "terrain.status")
+    if status not in {"AVAILABLE", "PARTIAL", "INSUFFICIENT_SPATIAL_SUPPORT"}:
+        raise FarmEvidenceAssessmentError("terrain.status is unsupported.")
+    if _text(terrain.get("evidence_class"), "terrain.evidence_class") != "REMOTE_SENSING_ESTIMATE":
+        raise FarmEvidenceAssessmentError("Terrain DEM evidence must remain REMOTE_SENSING_ESTIMATE.")
+    if terrain.get("operational_recommendation_allowed") is not False:
+        raise FarmEvidenceAssessmentError("Terrain evidence cannot authorize operational recommendations.")
+    if _text(terrain.get("vertical_unit"), "terrain.vertical_unit").lower() != "m":
+        raise FarmEvidenceAssessmentError("Terrain elevation must use metres.")
+    if _text(terrain.get("vertical_datum"), "terrain.vertical_datum") != vertical_datum:
+        raise FarmEvidenceAssessmentError("Terrain vertical datum does not match source metadata.")
+    geometry_type = _text(terrain.get("geometry_type"), "terrain.geometry_type")
+    if geometry_type not in {"Polygon", "MultiPolygon"}:
+        raise FarmEvidenceAssessmentError("Terrain summary must describe a farm polygon.")
+    horizontal_crs = _text(terrain.get("horizontal_crs"), "terrain.horizontal_crs")
+    resolution = _number(
+        terrain.get("nominal_spatial_resolution_m"),
+        "terrain.nominal_spatial_resolution_m",
+        0.1,
+        10000,
+    )
+    valid_count_raw = terrain.get("valid_pixel_count")
+    inside_count_raw = terrain.get("inside_pixel_count")
+    if (
+        isinstance(valid_count_raw, bool) or not isinstance(valid_count_raw, int)
+        or isinstance(inside_count_raw, bool) or not isinstance(inside_count_raw, int)
+        or valid_count_raw < 0 or inside_count_raw < 0
+    ):
+        raise FarmEvidenceAssessmentError("Terrain pixel counts must be non-negative integers.")
+    valid_count = valid_count_raw
+    inside_count = inside_count_raw
+    valid_fraction = _number(
+        terrain.get("valid_pixel_fraction"), "terrain.valid_pixel_fraction", 0, 1
+    )
+    geometry_coverage_fraction = _number(
+        terrain.get("geometry_coverage_fraction"),
+        "terrain.geometry_coverage_fraction",
+        0,
+        1,
+    )
+    if valid_count > inside_count or (
+        inside_count > 0 and not math.isclose(valid_fraction, valid_count / inside_count, rel_tol=1e-3, abs_tol=1e-3)
+    ):
+        raise FarmEvidenceAssessmentError("Terrain valid-pixel counts and fraction are inconsistent.")
+    if status in {"AVAILABLE", "PARTIAL"} and valid_count < 9:
+        raise FarmEvidenceAssessmentError("Usable terrain summaries require at least nine valid pixels.")
+    if status == "AVAILABLE" and (
+        valid_fraction < 0.8 or geometry_coverage_fraction < 0.99
+    ):
+        raise FarmEvidenceAssessmentError(
+            "AVAILABLE terrain status requires at least 80% valid pixels and 99% polygon coverage."
+        )
+    if status == "PARTIAL" and (
+        valid_fraction >= 0.8 and geometry_coverage_fraction >= 0.99
+    ):
+        raise FarmEvidenceAssessmentError("PARTIAL terrain status conflicts with its spatial support fractions.")
+    slope_count_raw = terrain.get("slope_valid_pixel_count", valid_count)
+    if (
+        isinstance(slope_count_raw, bool) or not isinstance(slope_count_raw, int)
+        or slope_count_raw < 0 or slope_count_raw > valid_count
+    ):
+        raise FarmEvidenceAssessmentError("Terrain slope-valid pixel count is invalid.")
+    if status in {"AVAILABLE", "PARTIAL"} and slope_count_raw < 9:
+        raise FarmEvidenceAssessmentError("Usable terrain slope requires at least nine valid neighbouring pixels.")
+    elevation = terrain.get("elevation_m")
+    slope_degrees = terrain.get("slope_degrees")
+    slope_percent = terrain.get("slope_percent")
+    if status in {"AVAILABLE", "PARTIAL"}:
+        if not isinstance(elevation, dict) or not isinstance(slope_degrees, dict) or not isinstance(slope_percent, dict):
+            raise FarmEvidenceAssessmentError("Terrain elevation and slope statistics are required.")
+        elevation_values = {
+            key: _number(elevation.get(key), f"terrain.elevation_m.{key}")
+            for key in ("minimum", "median", "mean", "maximum")
+        }
+        if not elevation_values["minimum"] <= elevation_values["median"] <= elevation_values["maximum"]:
+            raise FarmEvidenceAssessmentError("Terrain elevation statistics are not ordered.")
+        if not elevation_values["minimum"] <= elevation_values["mean"] <= elevation_values["maximum"]:
+            raise FarmEvidenceAssessmentError("Terrain mean elevation is outside its extrema.")
+        slope_values = {
+            key: _number(slope_degrees.get(key), f"terrain.slope_degrees.{key}", 0, 90)
+            for key in ("minimum", "median", "p90", "maximum")
+        }
+        if not slope_values["minimum"] <= slope_values["median"] <= slope_values["p90"] <= slope_values["maximum"]:
+            raise FarmEvidenceAssessmentError("Terrain slope-degree statistics are not ordered.")
+        slope_percent_values = {
+            key: _number(slope_percent.get(key), f"terrain.slope_percent.{key}", 0, 1000)
+            for key in ("median", "p90", "maximum")
+        }
+        if not slope_percent_values["median"] <= slope_percent_values["p90"] <= slope_percent_values["maximum"]:
+            raise FarmEvidenceAssessmentError("Terrain slope-percent statistics are not ordered.")
+        for key in ("median", "p90", "maximum"):
+            expected_percent = math.tan(math.radians(slope_values[key])) * 100.0
+            if not math.isclose(
+                slope_percent_values[key], expected_percent, rel_tol=0.02, abs_tol=0.2
+            ):
+                raise FarmEvidenceAssessmentError(
+                    f"Terrain slope percent and degree values conflict for {key}."
+                )
+    else:
+        elevation_values = None
+        slope_values = None
+        slope_percent_values = None
+    return {
+        "available": status in {"AVAILABLE", "PARTIAL"},
+        "role": "FARM_PLOT_TERRAIN_CONTEXT",
+        "status": status,
+        "source_id": source_id,
+        "dataset": dataset,
+        "version": version,
+        "citation": citation,
+        "license_or_terms": license_or_terms,
+        "vertical_datum": vertical_datum,
+        "horizontal_crs": horizontal_crs,
+        "nominal_spatial_resolution_m": resolution,
+        "valid_pixel_count": valid_count,
+        "inside_pixel_count": inside_count,
+        "valid_pixel_fraction": valid_fraction,
+        "geometry_coverage_fraction": geometry_coverage_fraction,
+        "elevation_m": elevation_values,
+        "slope_degrees": slope_values,
+        "slope_percent": slope_percent_values,
+        "flow_direction_calculated": False,
+        "flow_accumulation_calculated": False,
+        "catchment_delimited": False,
+        "flash_flood_risk_assessed": False,
+        "operational_recommendation_allowed": False,
+        "limitations": [
+            "DEM elevation and slope are remote-sensing estimates, not a land survey.",
+            "A DEM slope summary does not establish field drainage or catchment response.",
+            "Terrain evidence alone cannot predict flash floods or authorize irrigation.",
+        ],
+    }
+
+
 def assess_farm_evidence(payload: dict) -> dict:
     """Assess a normalized, farm-scoped bundle without issuing irrigation orders."""
     if not isinstance(payload, dict):
@@ -875,6 +1028,7 @@ def assess_farm_evidence(payload: dict) -> dict:
     wapor = _assess_wapor(payload.get("wapor"), assessment_date)
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
     soil = _assess_soilgrids(payload.get("soilgrids"))
+    terrain = _assess_terrain(payload.get("terrain"))
     try:
         crop_phenology = resolve_crop_phenology(
             crop_code,
@@ -932,7 +1086,7 @@ def assess_farm_evidence(payload: dict) -> dict:
     climate_adjusted_crop_coefficients["assessment_date"] = assessment_date.isoformat()
 
     available = [
-        item for item in (weather, historical_weather, balance, sentinel, wapor, calendar, soil)
+        item for item in (weather, historical_weather, balance, sentinel, wapor, calendar, soil, terrain)
         if item.get("available")
     ]
     if balance["status"] == "REPLAY_REQUIRED":
@@ -959,6 +1113,7 @@ def assess_farm_evidence(payload: dict) -> dict:
             "wapor": wapor,
             "crop_calendar": calendar,
             "soilgrids": soil,
+            "terrain": terrain,
             "soil_capacity_reference": soil_capacity,
             "crop_phenology": crop_phenology,
             "stage_climate_context": stage_climate_context,

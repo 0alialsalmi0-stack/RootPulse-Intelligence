@@ -806,3 +806,39 @@ def test_forecast_deferral_preserves_required_soilgrids_quality_conflict():
         "reason": "SOILGRIDS_QUALITY_CONFLICT_IN_REQUIRED_ROOT_DEPTH",
         "quality_conflict_layers": ["30-60cm"],
     }
+
+
+def test_build_assessment_payload_maps_available_dem_terrain_without_promotion():
+    collection = sample_collection()
+    terrain = {
+        "source": {
+            "source_id": "nasa_srtm_gl1_v003",
+            "dataset": "NASA SRTM Global 1 arc-second",
+            "version": "003",
+            "citation": "NASA SRTMGL1 V003 DOI 10.5067/MEaSUREs/SRTM/SRTMGL1.003",
+            "vertical_datum": "EGM96 geoid",
+            "license_or_terms": "NASA open data attribution",
+        },
+        "status": "AVAILABLE",
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "geometry_type": "Polygon",
+        "horizontal_crs": "EPSG:4326",
+        "vertical_unit": "m",
+        "vertical_datum": "EGM96 geoid",
+        "nominal_spatial_resolution_m": 30.0,
+        "valid_pixel_count": 100,
+        "inside_pixel_count": 100,
+        "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
+        "elevation_m": {"minimum": 10, "median": 20, "mean": 21, "maximum": 30},
+        "slope_degrees": {"minimum": 2, "median": 5, "p90": 8, "maximum": 10},
+        "slope_percent": {"median": 8.7489, "p90": 14.0541, "maximum": 17.6327},
+        "operational_recommendation_allowed": False,
+    }
+    collection["sources"]["terrain"] = {
+        "status": "AVAILABLE",
+        "evidence": terrain,
+    }
+    payload, mapping = pipeline.build_assessment_payload(collection)
+    assert payload["terrain"]["source"]["source_id"] == "nasa_srtm_gl1_v003"
+    assert "terrain" in mapping["mapped_sources"]

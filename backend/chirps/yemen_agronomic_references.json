@@ -1,0 +1,450 @@
+{
+  "catalog_id": "ROOTPULSE_YEMEN_CROP_CALENDAR_CULTIVAR_AND_HEALTH_REFERENCES",
+  "catalog_version": "0.1.0",
+  "reference_policy": {
+    "national_calendar_is_not_farm_phenology": true,
+    "calendar_versions_must_not_be_blended": true,
+    "cultivar_names_are_not_verified_seed_identity": true,
+    "disease_environmental_suitability_is_not_diagnosis": true,
+    "no_numeric_threshold_without_explicit_source": true,
+    "no_local_probability_without_independent_validation": true
+  },
+  "crop_calendars": [
+    {
+      "calendar_id": "YEM_GIEWS_2026_MAJOR_CEREALS",
+      "crop_code": "WHEAT",
+      "crop_name": "Wheat",
+      "season": "winter_wheat_2026",
+      "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
+      "planting_months": [
+        9,
+        10
+      ],
+      "growing_months": [
+        11,
+        12,
+        1,
+        2
+      ],
+      "harvest_months": [
+        2,
+        3,
+        4
+      ],
+      "reference_date": "2026-06-04",
+      "source": {
+        "provider": "FAO GIEWS",
+        "title": "Yemen Country Brief, reference date 04 June 2026",
+        "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf",
+        "citation": "FAO GIEWS Yemen Country Brief, 04 June 2026, crop calendar and seasonal narrative"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "BROAD_NATIONAL_CALENDAR_REFERENCE",
+      "limitations": [
+        "The calendar graphic is a broad national typical calendar, not a district or farm-specific planting schedule.",
+        "The same brief reports regional harvest completion at different times, including April in the eastern Plateau and later in northern and central highlands; actual region-specific narrative takes precedence over this broad graphic.",
+        "Farmer-confirmed planting date and observed crop stage override this reference."
+      ]
+    },
+    {
+      "calendar_id": "YEM_GIEWS_2026_MAIN_SORGHUM",
+      "crop_code": "SORGHUM",
+      "crop_name": "Main sorghum",
+      "season": "main_rainfed_sorghum_2026",
+      "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
+      "planting_months": [
+        4,
+        5,
+        6
+      ],
+      "growing_months": [
+        7,
+        8,
+        9
+      ],
+      "harvest_months": [
+        10,
+        11
+      ],
+      "reference_date": "2026-06-04",
+      "source": {
+        "provider": "FAO GIEWS",
+        "title": "Yemen Country Brief, reference date 04 June 2026",
+        "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf",
+        "citation": "FAO GIEWS Yemen Country Brief, 04 June 2026, crop calendar and seasonal narrative"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "BROAD_NATIONAL_CALENDAR_REFERENCE",
+      "limitations": [
+        "National typical calendar does not resolve highland, coastal, valley and upland planting differences.",
+        "The 2026 narrative notes sowing progress varied between highlands and coastal areas; actual regional updates and farmer planting date must be retained.",
+        "Not a forecast for the next season."
+      ]
+    }
+  ],
+  "yemen_local_cultivar_references": [
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Al-Odaini",
+        "Al-Hammadi",
+        "Al-Shami",
+        "Al-Sharki",
+        "Koubri",
+        "Borai Bonen",
+        "Al-Baidani",
+        "Al-Matari",
+        "Al-Bori",
+        "Al-Jaadi",
+        "Biad",
+        "Sawed",
+        "Al-Bonen",
+        "Al-Haimi",
+        "Al-Yafei",
+        "Al-Dawaeri",
+        "Al-Tofahi",
+        "Hofaini"
+      ],
+      "region_code": "YEMEN_MULTIPLE_GROWING_AREAS",
+      "source": {
+        "provider": "FAO",
+        "title": "Country Report on the State of Plant Genetic Resources for Food and Agriculture — Yemen",
+        "url": "https://www.fao.org/4/i1500e/Yemen.pdf",
+        "citation": "FAO Yemen Country Report, section on coffee genetic resources and local variety names"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "DOCUMENTED_LOCAL_NAMES_NOT_GENETICALLY_VERIFIED",
+      "limitations": [
+        "Many names refer to growing areas or tree/fruit form and are not necessarily genetically distinct cultivars.",
+        "Do not attach cultivar-specific Kc, disease susceptibility or irrigation parameters without a matching primary study.",
+        "The report is historical and does not establish current planting prevalence."
+      ]
+    },
+    {
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "cultivars_or_local_names": [
+        "Gizaz",
+        "Tha-fal",
+        "Khodari",
+        "Sagaee",
+        "Shahree",
+        "Soqotree",
+        "Khalas"
+      ],
+      "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
+      "source": {
+        "provider": "AGRICOLA / peer-reviewed study record",
+        "title": "Occurrence of false smut on date palm (Phoenix dactylifera L.) in the southern coastal plains of Yemen",
+        "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27",
+        "citation": "Abdul Sattar, Ibrahim and Aulaqi (2012), cultivar response to Graphiola leaf spot"
+      },
+      "evidence_class": "LOCAL_STUDY_REFERENCE",
+      "status": "LOCAL_STUDY_CULTIVAR_RESPONSE",
+      "limitations": [
+        "Study findings apply to the studied southern coastal locations and sampled palms, not all Yemen.",
+        "Cultivar spelling and identity must be confirmed before matching a farmer-entered name.",
+        "Do not generalize this disease response to other pathogens or pests."
+      ],
+      "reported_graphiola_response": {
+        "lower_observed_infection": [
+          "Gizaz",
+          "Tha-fal",
+          "Khodari"
+        ],
+        "no_symptoms_reported_in_study": [
+          "Sagaee"
+        ],
+        "higher_observed_susceptibility": [
+          "Shahree",
+          "Soqotree",
+          "Khalas"
+        ]
+      }
+    },
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Udaini",
+        "Dawairi",
+        "Tufahi",
+        "Burai"
+      ],
+      "region_code": "YEMEN_MULTIPLE_COFFEE_GROWING_REGIONS",
+      "source": {
+        "provider": "Peer-reviewed research",
+        "title": "Vernacular Names and Genetics of Cultivated Coffee (Coffea arabica) in Yemen",
+        "publication_year": 2022,
+        "url": "https://www.mdpi.com/2073-4395/12/8/1970",
+        "citation": "2022 genetic study of 17 Yemeni coffee genotypes associated with local names"
+      },
+      "evidence_class": "LOCAL_GENETIC_STUDY_REFERENCE",
+      "status": "LOCAL_NAMES_NOT_ONE_TO_ONE_GENETIC_CULTIVAR_IDENTIFIERS",
+      "limitations": [
+        "The same vernacular name, including Udaini, may occur in different genetic clusters.",
+        "A farmer-entered local name is not sufficient to infer genotype or cultivar-specific Kc, disease susceptibility or heat threshold.",
+        "The study sample does not establish a complete national cultivar map."
+      ]
+    },
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Bura'ai",
+        "Dawairi",
+        "Tufahi",
+        "Udaini"
+      ],
+      "region_code": "YEMEN_THREE_GOVERNORATES_STUDY_SITES",
+      "source": {
+        "provider": "Sana'a University Journal of Applied Sciences and Technology",
+        "title": "Soil Characters of the Four Main Coffea arabica L. Cultivars in Yemen",
+        "publication_year": 2024,
+        "url": "https://www.journals.su.edu.ye/index.php/jast/ar/article/view/1065",
+        "citation": "2024 study based on 12 coffee plantations in three districts across three governorates"
+      },
+      "evidence_class": "LOCAL_SOIL_STUDY_REFERENCE",
+      "status": "MULTI_SITE_SOIL_CONTEXT_NOT_CULTIVAR_SPECIFIC_THRESHOLD",
+      "limitations": [
+        "Reported soil texture ranged from sandy loam to loamy sand and pH from 7.08 to 8.28 across the study samples; these are not separate validated ranges for each named cultivar.",
+        "The study does not supply crop water, heat-stress or disease thresholds.",
+        "Do not infer a cultivar-specific soil optimum from cluster grouping alone."
+      ]
+    }
+  ],
+  "crop_health_models": [
+    {
+      "model_id": "YEM_DATE_PALM_GRAPHIOLA_ENVIRONMENTAL_CONTEXT_2012",
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "pathogen": "Graphiola phaenicis",
+      "disease": "Graphiola leaf spot / false smut",
+      "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
+      "model_type": "OBSERVATIONAL_ENVIRONMENTAL_SUITABILITY_SCREEN",
+      "published_context": {
+        "temperature_range_c": [
+          32,
+          38
+        ],
+        "moisture_context": "humidity accompanied by heavy dew during night and early morning was reported as favorable",
+        "cultivar_response": "see cultivar reference above"
+      },
+      "source": {
+        "provider": "AGRICOLA / peer-reviewed study record",
+        "title": "Occurrence of false smut on date palm in the southern coastal plains of Yemen",
+        "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27",
+        "citation": "2012 Yemen southern coastal plains study of Graphiola phaenicis"
+      },
+      "status": "CONTEXT_ONLY_NO_CALIBRATED_THRESHOLD",
+      "limitations": [
+        "The publication summary does not provide a validated leaf-wetness duration, relative-humidity cut-off, infection probability or forecast lead time.",
+        "The 32–38 C range describes summer conditions reported in the study; it is not an independently validated infection threshold.",
+        "The model may only report whether supplied observations resemble the published environmental context; it must not calculate disease probability or diagnose infection.",
+        "A field symptom report or laboratory/pathology confirmation is required for diagnosis."
+      ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RED_PALM_WEEVIL_SURVEILLANCE",
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "pest": "Rhynchophorus ferrugineus",
+      "model_type": "FIELD_OBSERVATION_AND_TRAP_SURVEILLANCE",
+      "region_code": "YEMEN_STATUS_NOT_ESTABLISHED_BY_THIS_REFERENCE",
+      "status": "SURVEILLANCE_ONLY",
+      "source": {
+        "provider": "International Plant Protection Convention (IPPC)",
+        "title": "Yemen National Plant Protection Organization official contact point",
+        "url": "https://www.ippc.int/en/countries/yemen/",
+        "citation": "IPPC Yemen country page identifying the national plant protection contact point"
+      },
+      "required_evidence": [
+        "verified_species_trap_capture",
+        "trained_inspector_symptom_report",
+        "official_plant_protection_report"
+      ],
+      "limitations": [
+        "Weather alone cannot establish infestation.",
+        "Trap captures require species identification and trap effort metadata.",
+        "Suspected infestation should be referred to the competent plant-protection authority; the model does not prescribe pesticide use.",
+        "This IPPC page establishes the national plant-protection authority contact, not the current distribution or incidence of red palm weevil in Yemen; do not infer national pest presence from this reference."
+      ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RPW_WADI_HADHRAMOUT_FIELD_SURVEY_2017",
+      "crop_code": "DATE_PALM",
+      "pathogen_or_pest": "Rhynchophorus ferrugineus",
+      "region_code": "WADI_HADHRAMOUT_SEIYUN_SHIBAM_AL_QATEEN",
+      "model_type": "LOCAL_FIELD_SURVEY_REFERENCE_NOT_PREDICTIVE",
+      "reference_values": {
+        "surveyed_palms": 7544,
+        "reported_infested_palms": 322,
+        "observed_infestation_percent": 4.27,
+        "cultivar_sample_rates_percent": {
+          "Sabiahsafra": 16.67,
+          "Khalas": 11.67,
+          "Nabootsaif": 2.42,
+          "Mijraf": 1.32
+        },
+        "age_group_sample_rates_percent": {
+          "1-5_years": 5.77,
+          "6-10_years": 6.14,
+          "10-15_years": 4.46
+        },
+        "trunk_height_sample_rates_percent": {
+          "0-0.5_m": 73.9,
+          "0.6-1.0_m": 20.8,
+          "1.1-1.5_m": 4.65,
+          "1.6-2.0_m": 0.62
+        }
+      },
+      "source": {
+        "provider": "Hadhramout University Journal of Natural & Applied Sciences",
+        "title": "Survey on Red Palm Weevil on Date Palm in Some Infected Areas in Wadi Hadhramout",
+        "publication_year": 2018,
+        "study_year": 2017,
+        "url": "https://hu.edu.ye/hu-publications/wp-content/uploads/2021/01/%D8%B7-15-1-2018%D8%A7%D9%84%D8%B9%D9%85%D9%88%D8%AF%D9%8A-%D9%85%D9%86%D8%B3%D9%827.pdf"
+      },
+      "status": "HISTORICAL_LOCAL_SURVEY_REFERENCE",
+      "limitations": [
+        "Rates are from selected infected villages and farms in Wadi Hadhramout in 2017; they are not current prevalence, national prevalence or diagnostic thresholds.",
+        "Cultivar and age differences are descriptive associations from the surveyed sample, not causal susceptibility probabilities.",
+        "Use only as historical context when exact region and local cultivar are known; a verified inspection or trap record is still required.",
+        "The abstract and methods sections report different surveyed-palm totals (7,544 versus 7,455); the 7,544 figure is retained only as the abstract-reported value."
+      ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RPW_SEASONAL_TRAP_ACTIVITY_WADI_HADHRAMOUT_2025",
+      "crop_code": "DATE_PALM",
+      "pathogen_or_pest": "Rhynchophorus ferrugineus",
+      "region_code": "WADI_HADHRAMOUT_FOUR_DISTRICTS",
+      "model_type": "SEASONAL_TRAP_ACTIVITY_CONTEXT_NOT_FORECAST",
+      "reference_values": {
+        "reported_peak_activity_period": "MID_MARCH",
+        "reported_minimum_activity_period": "MID_JULY",
+        "trap_method": "PHEROMONE_TRAPS",
+        "observation": "All life stages were captured throughout the year in the study area."
+      },
+      "source": {
+        "provider": "Arab Journal of Plant Protection",
+        "title": "Seasonal Fluctuation of Red Palm Weevil, Rhynchophorus ferrugineus in Wadi Hadramout, Yemen",
+        "publication_year": 2025,
+        "url": "https://www.arabjournalpp.org/article/2025/02/4645/"
+      },
+      "status": "LOCAL_SEASONAL_REFERENCE_ONLY",
+      "limitations": [
+        "Peak/minimum periods describe trap captures in four Wadi Hadhramout districts in the study, not a universal activity forecast.",
+        "Lower trap capture in July does not mean pest absence or safe palms.",
+        "Do not use the seasonal pattern without current local trap records."
+      ]
+    },
+    {
+      "model_id": "YEM_MANGO_GUAVA_BACTROCERA_ZONATA_LAHEJ_2012",
+      "crop_code": [
+        "MANGO",
+        "GUAVA"
+      ],
+      "pathogen_or_pest": "Bactrocera zonata",
+      "region_code": "LAHIJ_GOVERNORATE",
+      "model_type": "LOCAL_SEASONAL_TRAP_AND_HOST_PHENOLOGY_REFERENCE",
+      "reference_values": {
+        "mango_ripening_months": [
+          6,
+          7,
+          8,
+          9
+        ],
+        "guava_ripening_months": [
+          5,
+          6,
+          7,
+          8
+        ],
+        "reported_high_capture_months": [
+          8,
+          9
+        ],
+        "reported_temperature_association_celsius": {
+          "june_september": [
+            39,
+            43
+          ],
+          "november_march": [
+            29,
+            32
+          ]
+        },
+        "temperature_correlation_coefficient": 0.85,
+        "chart_year_label_conflict": true
+      },
+      "source": {
+        "provider": "FAO Regional Symposium on Fruit Fly Management",
+        "title": "Ecological Studies on the Peach/Mango Fruit Fly Bactrocera zonata in Lahij Governorate, Yemen",
+        "publication_year": 2012,
+        "study_period": "2010/2011; chart caption also references 2006/2007",
+        "url": "https://www.fao.org/fileadmin/templates/agphome/documents/Pests_Pesticides/fruitflies/s2_3.pdf"
+      },
+      "status": "LOCAL_TRAP_CONTEXT_ONLY_NO_WEATHER_THRESHOLD",
+      "limitations": [
+        "The study includes an internal year-label inconsistency between the chart title and axis caption.",
+        "Temperature ranges are associated with trap captures in the study; they are not causal infection thresholds or validated weather alerts.",
+        "Use only for Bactrocera zonata surveillance in Lahij with species-confirmed traps and host fruit stage; do not generalize to all fruit flies or governorates."
+      ]
+    },
+    {
+      "model_id": "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+      "crop_code": "COFFEE",
+      "pathogen_or_pest": "Coffee Berry Moth (CBM; species identification as reported by the project)",
+      "region_code": "YEMEN_SANA_A_IBB_DHAMAR_PROJECT_AREAS",
+      "model_type": "LOCAL_DIAGNOSTIC_DIFFERENTIAL_NOT_WEATHER_PREDICTION",
+      "reference_values": {
+        "local_symptom_label": "KHARIZ",
+        "verified_cause": "COFFEE_BERRY_MOTH",
+        "alternative_differential": "DIEBACK_ASSOCIATED_WITH_NUTRIENT_DEFICIENCY_IN_ALKALINE_SOILS"
+      },
+      "source": {
+        "provider": "Qima Foundation / Prosperity Through Coffee Programme",
+        "title": "Coffee Tree Pest and Disease Management in Yemen",
+        "publication_year": 2021,
+        "url": "https://www.qimafoundation.org/coffee-tree-pest-and-disease-management-in-yemen"
+      },
+      "status": "LOCAL_DIAGNOSTIC_REFERENCE",
+      "limitations": [
+        "The local label Khariz is ambiguous and must not be treated as a pest species without examination.",
+        "The project reports Coffee Berry Moth confirmation after laboratory analysis, field visits and focus groups in project areas.",
+        "The same local complaint was also associated with non-pest dieback and nutrient deficiency in alkaline soils; no weather threshold or disease probability is provided."
+      ]
+    },
+    {
+      "model_id": "YEM_SORGHUM_SHOOTFLY_STEMBORER_EARLY_STAGE_1980S",
+      "crop_code": "SORGHUM",
+      "pathogen_or_pest": [
+        "Atherigona yorki",
+        "Chilo partellus",
+        "Sesamia cretica"
+      ],
+      "region_code": "FORMER_PDR_YEMEN_STUDY_SCOPE",
+      "model_type": "EARLY_CROP_STAGE_SURVEILLANCE_REFERENCE",
+      "reference_values": {
+        "surveillance_window_days_after_sowing": [
+          0,
+          21
+        ],
+        "observation": "The paper reports shootfly and stem borer attacks within the first three weeks after sowing."
+      },
+      "source": {
+        "provider": "BCPC / University of Aden authors",
+        "title": "Effect of Sowing Date and Sorghum Cultivars on Shootfly and Stem Borers",
+        "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf",
+        "study_period": "Historical former PDR Yemen trial; publication year not clearly established from the available source PDF."
+      },
+      "status": "HISTORICAL_EARLY_STAGE_SURVEILLANCE_REFERENCE",
+      "limitations": [
+        "The paper concerns former PDR Yemen and historical trials; it does not establish current distribution or incidence.",
+        "The 0–21 day interval is a surveillance window reported by the study, not a pest diagnosis or treatment threshold.",
+        "Do not transfer to unrelated regions, crops or cultivars without current local evidence."
+      ]
+    }
+  ]
+}

@@ -7,9 +7,12 @@ Raw precipitation is never converted into effective rainfall here.
 from __future__ import annotations
 
 import hmac
+import hashlib
+import json
 import logging
 import math
 import os
+from pathlib import Path
 from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
@@ -69,6 +72,35 @@ from farm_evidence_pipeline import (
 from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
+)
+from weather_hazard_assessment import (
+    WeatherHazardAssessmentError,
+    assess_weather_hazards,
+)
+from hydrology_analysis import HydrologyAnalysisError
+from srtm_hydrology_pipeline import (
+    SrtmHydrologyPipelineError,
+    run_srtm_catchment_pipeline,
+)
+from flash_flood_screening import (
+    FlashFloodScreeningError,
+    assess_flash_flood_screen,
+)
+from gpm_imerg_basin_aggregator import (
+    GpmImergBasinAggregationError,
+    fetch_gpm_imerg_basin_half_hourly,
+)
+from crop_health_screening import (
+    CropHealthScreeningError,
+    assess_date_palm_graphiola_context,
+    assess_red_palm_weevil_surveillance,
+    assess_bactrocera_zonata_surveillance,
+    assess_yemen_coffee_berry_moth_differential,
+    assess_sorghum_early_pest_surveillance,
+)
+from agronomic_reference_resolver import (
+    AgronomicReferenceResolutionError,
+    resolve_yemen_crop_references,
 )
 from data_source_catalog import (
     DataSourceCatalogError,
@@ -200,7 +232,110 @@ class FarmEvidenceAssessmentRequest(BaseModel):
     wapor: dict[str, Any] | None = None
     calendar: dict[str, Any] | None = None
     soilgrids: dict[str, Any] | None = None
+    terrain: dict[str, Any] | None = None
     historical_weather: dict[str, Any] | None = None
+
+class WeatherHazardAssessmentRequest(BaseModel):
+    """Source-backed weather hazard screening for a crop and region."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    crop_code: str = Field(min_length=1, max_length=64)
+    region_code: str = Field(min_length=1, max_length=64)
+    weather: dict[str, Any]
+    threshold_rules: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+
+
+class SrtmCatchmentRequest(BaseModel):
+    """Server-side NASA DEM processing request; no client filesystem paths."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    analysis_bbox_wgs84: list[float] = Field(min_length=4, max_length=4)
+    outlet_wgs84: list[float] = Field(min_length=2, max_length=2)
+    target_crs: str | None = Field(default=None, min_length=5, max_length=64)
+    channel_threshold_km2: float = Field(gt=0, le=100000)
+    max_snap_distance_m: float = Field(default=300, gt=0, le=5000)
+
+    @model_validator(mode="after")
+    def validate_geography(self):
+        west, south, east, north = self.analysis_bbox_wgs84
+        lon, lat = self.outlet_wgs84
+        if not all(math.isfinite(v) for v in self.analysis_bbox_wgs84 + self.outlet_wgs84):
+            raise ValueError("Coordinates must be finite.")
+        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError("analysis_bbox_wgs84 must be a non-empty WGS84 bbox.")
+        if (east - west) * (north - south) > 25:
+            raise ValueError("Catchment bbox is too large; split the request.")
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("outlet_wgs84 must be WGS84 longitude/latitude.")
+        return self
+
+
+class FlashFloodScreenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intervals: list[dict[str, Any]] = Field(min_length=1, max_length=20000)
+    rainfall_source: dict[str, Any]
+    catchment: dict[str, Any]
+    trigger_rule: dict[str, Any] | None = None
+
+
+class ImergBasinAggregationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    basin_geometry: dict[str, Any]
+    catchment_id: str = Field(min_length=1, max_length=128)
+    target_start: datetime
+    run_type: str = Field(default="FINAL", pattern="^(EARLY|LATE|FINAL)$")
+    max_lag_hours: float = Field(default=0, ge=0, le=48)
+
+
+class GraphiolaContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    records: list[dict[str, Any]] = Field(min_length=1, max_length=400)
+    region_code: str = Field(min_length=1, max_length=64)
+    cultivar_name: str | None = Field(default=None, max_length=100)
+    tree_age_years: float | None = Field(default=None, ge=0, le=200)
+    source: dict[str, Any]
+
+
+class RedPalmWeevilSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    observations: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
+class YemenAgronomicReferenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop_code: str = Field(min_length=1, max_length=64)
+    region_code: str = Field(min_length=1, max_length=128)
+    season_code: str = Field(min_length=1, max_length=128)
+    cultivar_scope: str | None = Field(default=None, max_length=128)
+
+
+class BactroceraSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop_code: str = Field(min_length=1, max_length=32)
+    region_code: str = Field(min_length=1, max_length=64)
+    observed_on: str = Field(min_length=10, max_length=10)
+    trap_capture_count: int = Field(ge=0, le=1000000)
+    species_identified: bool
+    source_reference: str = Field(min_length=1, max_length=512)
+    fruit_ripening_observed: bool | None = None
+
+
+class CoffeeBerryMothDifferentialRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_code: str = Field(min_length=1, max_length=64)
+    local_symptom_label: str = Field(min_length=1, max_length=64)
+    verified_cause: str | None = Field(default=None, max_length=128)
+    source_reference: str = Field(min_length=1, max_length=512)
+
+
+class SorghumEarlyPestSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_code: str = Field(min_length=1, max_length=64)
+    days_after_sowing: int = Field(ge=0, le=180)
+    observed_species: str | None = Field(default=None, max_length=128)
+    field_observation_reference: str | None = Field(default=None, max_length=512)
 
 
 def authenticate(
@@ -1311,6 +1446,348 @@ class DailyIrrigationAdvisoryRequest(BaseModel):
         if self.effective_root_depth_m > self.effective_soil_depth_m:
             raise ValueError("Effective root depth cannot exceed effective soil depth.")
         return self
+
+
+
+@app.post(
+    "/v1/agronomy/weather-hazards/assess",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_weather_hazards_endpoint(
+    payload: WeatherHazardAssessmentRequest,
+    request: Request,
+):
+    """Screen crop-specific weather hazards using explicit cited thresholds.
+
+    This endpoint does not issue official warnings, flood predictions, disease
+    diagnoses, or irrigation instructions.
+    """
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            assess_weather_hazards,
+            payload.weather,
+            payload.threshold_rules,
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+        )
+    except WeatherHazardAssessmentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_hazard_assessment",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "operational_recommendation_allowed": False,
+    }
+
+
+@app.post(
+    "/v1/hydrology/srtm/catchment/analyze",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def analyze_srtm_catchment_endpoint(
+    payload: SrtmCatchmentRequest,
+    request: Request,
+):
+    """Discover/download SRTM tiles and derive a topographic D8 catchment."""
+    request_id = get_request_id(request)
+    bbox = tuple(payload.analysis_bbox_wgs84)
+    outlet = tuple(payload.outlet_wgs84)
+    target_crs = payload.target_crs
+    if target_crs is None:
+        center_lon = (bbox[0] + bbox[2]) / 2.0
+        center_lat = (bbox[1] + bbox[3]) / 2.0
+        zone = max(1, min(60, int((center_lon + 180.0) // 6.0) + 1))
+        target_crs = f"EPSG:{32600 + zone if center_lat >= 0 else 32700 + zone}"
+    cache_root = Path(os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR", "/tmp/rootpulse-terrain-cache"))
+    request_key = hashlib.sha256(
+        json.dumps(
+            {
+                "bbox": bbox, "outlet": outlet, "target_crs": target_crs,
+                "channel_threshold_km2": payload.channel_threshold_km2,
+                "max_snap_distance_m": payload.max_snap_distance_m,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    output_dir = cache_root / request_key
+    try:
+        result = await run_in_threadpool(
+            run_srtm_catchment_pipeline,
+            analysis_bbox_wgs84=bbox,
+            outlet_wgs84=outlet,
+            target_crs=target_crs,
+            channel_threshold_km2=payload.channel_threshold_km2,
+            output_dir=output_dir,
+            max_snap_distance_m=payload.max_snap_distance_m,
+        )
+    except (SrtmHydrologyPipelineError, HydrologyAnalysisError) as exc:
+        logger.warning("SRTM catchment analysis unavailable: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "request_id": request_id,
+                "error": "srtm_catchment_analysis_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "source_id": "nasa_srtm_gl1_v003",
+        "data": {
+            "download": result["download"],
+            "projected_dem": result["projected_dem"],
+            "hydrology": result["hydrology"],
+            "raster_artifact_names": sorted(result["raster_outputs"].keys()),
+        },
+        "storage": {
+            "configured_cache_directory": bool(os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR")),
+            "durability": (
+                "DEPLOYMENT_STORAGE_DEPENDENT"
+                if os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR")
+                else "EPHEMERAL_LOCAL_CACHE"
+            ),
+        },
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "operational_flood_warning_allowed": False,
+        "operational_irrigation_recommendation_allowed": False,
+    }
+
+
+@app.post(
+    "/v1/hydrology/imerg/basin/aggregate",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def aggregate_imerg_basin_endpoint(
+    payload: ImergBasinAggregationRequest,
+    request: Request,
+):
+    """Fetch one IMERG granule and calculate catchment-area mean rainfall."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            fetch_gpm_imerg_basin_half_hourly,
+            payload.basin_geometry,
+            catchment_id=payload.catchment_id,
+            target_start=payload.target_start,
+            run_type=payload.run_type,
+            max_lag_hours=payload.max_lag_hours,
+        )
+    except GpmImergBasinAggregationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "request_id": request_id,
+                "error": "imerg_basin_aggregation_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "raw_precipitation_is_effective_rainfall": False,
+        "official_emergency_warning": False,
+    }
+
+
+@app.post(
+    "/v1/hydrology/flash-flood/screen",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def screen_flash_flood_endpoint(
+    payload: FlashFloodScreenRequest,
+    request: Request,
+):
+    """Screen IMERG half-hourly rainfall against a cited basin-specific rule."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_flash_flood_screen(
+            payload.intervals,
+            rainfall_source=payload.rainfall_source,
+            catchment=payload.catchment,
+            trigger_rule=payload.trigger_rule,
+        )
+    except FlashFloodScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_flash_flood_screen", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "official_emergency_warning": False,
+    }
+
+
+@app.post(
+    "/v1/agronomy/references/yemen/resolve",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def resolve_yemen_agronomic_reference_endpoint(
+    payload: YemenAgronomicReferenceRequest,
+    request: Request,
+):
+    """Resolve only cited Yemen crop references matching exact evidence scope."""
+    request_id = get_request_id(request)
+    try:
+        result = resolve_yemen_crop_references(
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+            season_code=payload.season_code,
+            cultivar_scope=payload.cultivar_scope,
+        )
+    except AgronomicReferenceResolutionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_agronomic_reference_query", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/graphiola/context",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_graphiola_context_endpoint(
+    payload: GraphiolaContextRequest,
+    request: Request,
+):
+    """Compare date-palm weather observations with the local Yemen study context."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_date_palm_graphiola_context(
+            payload.records,
+            region_code=payload.region_code,
+            cultivar_name=payload.cultivar_name,
+            source=payload.source,
+            tree_age_years=payload.tree_age_years,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_graphiola_context", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "diagnosis": False,
+        "disease_probability": None,
+    }
+
+
+@app.post(
+    "/v1/agronomy/crop-health/bactrocera-zonata/surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_bactrocera_surveillance_endpoint(
+    payload: BactroceraSurveillanceRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_bactrocera_zonata_surveillance(
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+            observed_on=payload.observed_on,
+            trap_capture_count=payload.trap_capture_count,
+            species_identified=payload.species_identified,
+            source_reference=payload.source_reference,
+            fruit_ripening_observed=payload.fruit_ripening_observed,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_bactrocera_surveillance", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/coffee-berry-moth/differential",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_coffee_berry_moth_endpoint(
+    payload: CoffeeBerryMothDifferentialRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_yemen_coffee_berry_moth_differential(
+            region_code=payload.region_code,
+            local_symptom_label=payload.local_symptom_label,
+            verified_cause=payload.verified_cause,
+            source_reference=payload.source_reference,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_coffee_differential", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/sorghum/early-pest-surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_sorghum_pest_endpoint(
+    payload: SorghumEarlyPestSurveillanceRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_sorghum_early_pest_surveillance(
+            region_code=payload.region_code,
+            days_after_sowing=payload.days_after_sowing,
+            observed_species=payload.observed_species,
+            field_observation_reference=payload.field_observation_reference,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_sorghum_surveillance", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/red-palm-weevil/surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_red_palm_weevil_endpoint(
+    payload: RedPalmWeevilSurveillanceRequest,
+    request: Request,
+):
+    """Create a referral screen from verified field/trap observations only."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_red_palm_weevil_surveillance(payload.observations)
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_pest_surveillance", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "pesticide_recommendation": False,
+    }
 
 
 @app.post(

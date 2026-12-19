@@ -339,3 +339,76 @@ def test_assessment_api_returns_non_operational_climate_adjusted_kc_status(monke
     assert adjustment["adjustment"] is None
     assert adjustment["operational_use_allowed"] is False
     assert result["cross_source_policy"]["climate_adjusted_kc_used_as_operational_value"] is False
+
+
+def terrain_evidence_payload():
+    return {
+        "source": {
+            "source_id": "nasa_srtm_gl1_v003",
+            "dataset": "NASA SRTM Global 1 arc-second",
+            "version": "003",
+            "citation": "NASA SRTMGL1 V003 DOI 10.5067/MEaSUREs/SRTM/SRTMGL1.003",
+            "license_or_terms": "NASA open data; retain attribution",
+            "vertical_datum": "EGM96 geoid",
+        },
+        "status": "AVAILABLE",
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "geometry_type": "Polygon",
+        "horizontal_crs": "EPSG:4326",
+        "vertical_unit": "m",
+        "vertical_datum": "EGM96 geoid",
+        "nominal_spatial_resolution_m": 30.0,
+        "valid_pixel_count": 100,
+        "inside_pixel_count": 100,
+        "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
+        "elevation_m": {
+            "minimum": 10.0,
+            "median": 20.0,
+            "mean": 21.0,
+            "maximum": 30.0,
+        },
+        "slope_degrees": {
+            "minimum": 2.0,
+            "median": 5.0,
+            "p90": 8.0,
+            "maximum": 10.0,
+        },
+        "slope_percent": {
+            "median": 8.7489,
+            "p90": 14.0541,
+            "maximum": 17.6327,
+        },
+        "operational_recommendation_allowed": False,
+    }
+
+
+def test_farm_evidence_assessment_includes_traceable_dem_terrain(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    payload["terrain"] = terrain_evidence_payload()
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+    assert response.status_code == 200
+    terrain = response.json()["data"]["evidence"]["terrain"]
+    assert terrain["available"] is True
+    assert terrain["source_id"] == "nasa_srtm_gl1_v003"
+    assert terrain["slope_percent"]["median"] == 8.7489
+    assert terrain["flash_flood_risk_assessed"] is False
+    assert terrain["operational_recommendation_allowed"] is False
+
+
+def test_farm_evidence_assessment_rejects_conflicting_dem_slope_units(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    payload = assessment_payload()
+    terrain = terrain_evidence_payload()
+    terrain["slope_percent"]["median"] = 80.0
+    payload["terrain"] = terrain
+    response = TestClient(api.app).post(
+        "/v1/agronomy/farm-evidence/assess",
+        json=payload,
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"] == "invalid_farm_evidence_assessment"

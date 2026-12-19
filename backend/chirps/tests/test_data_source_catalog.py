@@ -185,3 +185,15 @@ def test_copernicus_swi_connector_is_registered_as_index_not_rootzone_moisture()
     assert "Sentinel Hub" in source["access"]
     assert any("not volumetric water content" in item for item in source["limitations"])
     assert any("temporal response" in item for item in source["limitations"])
+
+
+def test_nasa_srtm_is_registered_as_open_terrain_candidate_not_live_connector():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "nasa_srtm_gl1_v003"
+    )
+    assert source["status"] == "implemented_backend_unvalidated"
+    assert source["domain"] == "terrain"
+    assert "elevation" in source["variables"]
+    assert any("CMR tile discovery" in item for item in source["limitations"])
+    assert any("cannot predict flash floods" in item for item in source["limitations"])
