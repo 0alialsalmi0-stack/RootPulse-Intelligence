@@ -15,13 +15,11 @@ import requests
 
 from provider_resilience import request_with_retries
 NASA_POWER_DAILY_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
-PARAMETERS = ("SFMC", "RZMC", "PRMC", "SFMC_PRCNTL", "RZMC_PRCNTL")
+PARAMETERS = ("SFMC", "RZMC", "PRMC")
 EXPECTED_UNITS = {
     "SFMC": {"m^3/m^3", "m3/m3", "m³/m³"},
     "RZMC": {"m^3/m^3", "m3/m3", "m³/m³"},
     "PRMC": {"m^3/m^3", "m3/m3", "m³/m³"},
-    "SFMC_PRCNTL": {"%", "percent"},
-    "RZMC_PRCNTL": {"%", "percent"},
 }
 SMAP_START_DATE = date(2015, 3, 31)
 
@@ -84,7 +82,13 @@ def fetch_nasa_power_smap_daily(
         response.raise_for_status()
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise NasaPowerSmapError(f"NASA POWER SMAP request failed ({type(exc).__name__}).") from exc
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        detail = getattr(response, "text", "") if response is not None else ""
+        detail = str(detail).replace("\\n", " ")[:600]
+        raise NasaPowerSmapError(
+            f"NASA POWER SMAP request failed ({type(exc).__name__}, HTTP {status}): {detail}"
+        ) from exc
     if not isinstance(payload, dict):
         raise NasaPowerSmapError("NASA POWER SMAP response is not a JSON object.")
     properties = payload.get("properties")
@@ -126,9 +130,6 @@ def fetch_nasa_power_smap_daily(
                     raise NasaPowerSmapError(f"NASA POWER {name} value is not finite.")
                 if value in missing_sentinels:
                     value = None
-                elif name.endswith("_PRCNTL"):
-                    if not 0 <= value <= 100:
-                        raise NasaPowerSmapError(f"NASA POWER {name} percentile is outside 0–100.")
                 elif not 0 <= value <= 1:
                     raise NasaPowerSmapError(f"NASA POWER {name} volumetric moisture is outside 0–1.")
             record[name] = value
@@ -180,7 +181,6 @@ def fetch_nasa_power_smap_daily(
             "Daily values are temporal aggregates and cannot replace the direct 3-hourly NSIDC product.",
             "POWER regrids native SMAP L4 data to an approximately 0.09-degree latitude/longitude delivery grid.",
             "Root-zone values represent the top 0-100 cm model layer, not a local in-situ measurement.",
-            "Percentiles are climatological context, not volumetric water content.",
-            "Grid cells are not farm polygon averages.",
+                "Grid cells are not farm polygon averages.",
         ],
     }
