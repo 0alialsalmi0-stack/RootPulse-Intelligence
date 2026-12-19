@@ -825,15 +825,15 @@
       "temporal_resolution": "Daily UTC; SMAP record begins 2015-03-31",
       "access": "Public NASA POWER HY Daily API; no API key or Earthdata account required",
       "license_or_terms": "NASA Earth science data; cite NASA POWER and SMAP L4 DOI 10.5067/T5RUATAQREF8",
-      "status": "implemented_backend",
+      "status": "implemented_backend_unvalidated",
       "role": "No-login daily access path to SMAP L4 surface and root-zone volumetric soil moisture and seasonal percentiles",
       "limitations": [
-        "SFMC is surface 0-5 cm volumetric moisture; RZMC is root-zone 0-100 cm volumetric moisture; PRMC is full profile and is not interchangeable with root-zone.",
-        "NASA POWER regrids the native 9 km SMAP product to approximately 0.09-degree latitude/longitude delivery grid.",
-        "Daily UTC values are temporal aggregates and are not the direct 3-hourly NSIDC granules.",
-        "The daily alias and direct NSIDC connector share underlying SMAP information and are not statistically independent confirmation.",
-        "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation.",
-        "Daily connector requests the documented volumetric SFMC/RZMC/PRMC parameters; climatological percentile aliases are not requested in this daily API call."
+        "Live CI checks against the Yemen project coordinate and an independent reference location returned no valid SFMC/RZMC pixels for the tested historical dates; this path must not be relied on for operational moisture evidence until a valid value is demonstrated.",
+        "Daily connector requests documented volumetric SFMC/RZMC/PRMC parameters; response may contain missing-value sentinels.",
+        "The daily alias regrids native SMAP L4 data to approximately 0.09-degree latitude/longitude delivery grid.",
+        "Daily values are temporal aggregates and are not the direct 3-hourly NSIDC granules.",
+        "Root-zone values represent the top 0-100 cm model layer, not a local in-situ measurement.",
+        "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation."
       ],
       "url": "https://power.larc.nasa.gov/docs/methodology/data/sources_hydrology/"
     }
