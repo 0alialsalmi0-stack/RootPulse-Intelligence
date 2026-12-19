@@ -607,3 +607,30 @@ def test_satellite_evidence_ending_on_assessment_date_remains_eligible():
 
     assert result["evidence"]["sentinel2"]["available"] is True
     assert result["evidence"]["wapor"]["available"] is True
+
+
+def test_soilgrids_partial_spatial_support_is_preserved_and_never_promoted():
+    payload = valid_bundle()
+    soil = valid_soilgrids()
+    for depth in (
+        "0-5cm", "5-15cm", "15-30cm",
+        "30-60cm", "60-100cm", "100-200cm",
+    ):
+        for property_code in ("wv0033", "wv1500"):
+            depth_data = soil["properties"][property_code]["depth_intervals"][depth]
+            depth_data["status"] = "PARTIAL_SPATIAL_SUPPORT"
+            for quantile in depth_data["quantiles"].values():
+                quantile["status"] = "PARTIAL_SPATIAL_SUPPORT"
+                quantile["value_m3_m3"] = None
+        soil["hydraulic_consistency_by_depth"][depth]["status"] = "INCOMPLETE"
+    payload["soilgrids"] = soil
+
+    result = assess_farm_evidence(payload)
+    assessed = result["evidence"]["soilgrids"]
+
+    assert assessed["status"] == "PARTIAL"
+    assert assessed["available"] is False
+    assert assessed["usable_depth_count"] == 0
+    assert assessed["partial_spatial_support_depth_count"] == 6
+    assert assessed["root_zone_taw_calculated"] is False
+    assert assessed["operational_use_allowed"] is False

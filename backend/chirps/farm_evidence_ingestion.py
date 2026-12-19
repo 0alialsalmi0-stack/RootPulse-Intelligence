@@ -27,6 +27,11 @@ from sentinel2_pipeline import (
     has_required_sentinel2_assets,
     process_sentinel2_item,
 )
+from sentinelhub_process_client import (
+    SentinelHubProcessError,
+    fetch_sentinel1_terrain_corrected_backscatter,
+    fetch_sentinel2_surface_indicators,
+)
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
@@ -52,6 +57,73 @@ HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS = 5
 
 class FarmEvidenceCollectionError(ValueError):
     """Raised when the farm context itself is invalid."""
+
+
+def _default_sentinel_processor(item: dict, geometry: dict) -> dict:
+    """Use AOI-limited Process API with machine credentials; otherwise use direct assets."""
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    user_name = os.getenv("CDSE_USERNAME", "").strip()
+    user_password = os.getenv("CDSE_PASSWORD", "")
+    if client_id or client_secret or user_name or user_password:
+        acquired_at = item.get("acquired_at")
+        if not isinstance(acquired_at, str) or not acquired_at:
+            raise SentinelHubProcessError(
+                "Sentinel-2 STAC scene has no acquisition timestamp."
+            )
+        try:
+            acquired = datetime.fromisoformat(acquired_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise SentinelHubProcessError(
+                "Sentinel-2 STAC acquisition timestamp is invalid."
+            ) from exc
+        if acquired.tzinfo is None:
+            acquired = acquired.replace(tzinfo=timezone.utc)
+        time_from = (acquired - timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        time_to = (acquired + timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        return fetch_sentinel2_surface_indicators(
+            geometry,
+            time_from,
+            time_to,
+            cloud_cover_max=80,
+            resolution_m=20,
+            minimum_valid_pixels=25,
+        )
+    return process_sentinel2_item(item, geometry)
+
+
+def _default_sentinel1_processor(item: dict, geometry: dict) -> dict:
+    """Request terrain-corrected gamma0 VV/VH for the exact scene time window."""
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    user_name = os.getenv("CDSE_USERNAME", "").strip()
+    user_password = os.getenv("CDSE_PASSWORD", "")
+    if not (client_id or client_secret or user_name or user_password):
+        raise SentinelHubProcessError(
+            "Sentinel-1 Process API requires CDSE machine or user credentials."
+        )
+    acquired_at = item.get("acquired_at")
+    if not isinstance(acquired_at, str) or not acquired_at:
+        raise SentinelHubProcessError(
+            "Sentinel-1 STAC scene has no acquisition timestamp."
+        )
+    try:
+        acquired = datetime.fromisoformat(acquired_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SentinelHubProcessError(
+            "Sentinel-1 STAC acquisition timestamp is invalid."
+        ) from exc
+    if acquired.tzinfo is None:
+        acquired = acquired.replace(tzinfo=timezone.utc)
+    time_from = (acquired - timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    time_to = (acquired + timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return fetch_sentinel1_terrain_corrected_backscatter(
+        geometry,
+        time_from,
+        time_to,
+        resolution_m=20,
+        minimum_valid_pixels=25,
+    )
 
 
 def _validate_coordinate(value: Any, label: str, minimum: float, maximum: float) -> float:
@@ -415,6 +487,8 @@ def collect_farm_evidence(
     forecast_fetcher: Callable | None = None,
     stac_searcher: Callable | None = None,
     sentinel_processor: Callable | None = None,
+    sentinel1_searcher: Callable | None = None,
+    sentinel1_processor: Callable | None = None,
     wapor_client_factory: Callable | None = None,
     chirps_fetcher: Callable | None = None,
     soilgrids_fetcher: Callable | None = None,
@@ -479,7 +553,9 @@ def collect_farm_evidence(
 
     forecast_fetcher = forecast_fetcher or get_forecast
     stac_searcher = stac_searcher or search_items
-    sentinel_processor = sentinel_processor or process_sentinel2_item
+    sentinel_processor = sentinel_processor or _default_sentinel_processor
+    sentinel1_searcher = sentinel1_searcher or search_items
+    sentinel1_processor = sentinel1_processor or _default_sentinel1_processor
     wapor_client_factory = wapor_client_factory or WaPORV3Client
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
@@ -636,12 +712,35 @@ def collect_farm_evidence(
                 selected_stage_windows = {}
         historical_requested_days = (historical_end_date - historical_start_date).days + 1
         try:
-            historical = historical_weather_fetcher(
-                latitude,
-                longitude,
-                historical_start_date,
-                historical_end_date,
-                now=now,
+            def _fetch_validated_era5_payload():
+                payload = historical_weather_fetcher(
+                    latitude,
+                    longitude,
+                    historical_start_date,
+                    historical_end_date,
+                    now=now,
+                )
+                _validate_historical_weather_payload(
+                    payload,
+                    historical_start_date,
+                    historical_end_date,
+                    latitude,
+                    longitude,
+                )
+                return payload
+
+            historical = cached_provider_call(
+                "open_meteo_era5_seamless_historical",
+                (
+                    "ERA5_SEAMLESS_HISTORICAL_SCHEMA_1",
+                    round(latitude, 5),
+                    round(longitude, 5),
+                    resolved_timezone,
+                    historical_start_date.isoformat(),
+                    historical_end_date.isoformat(),
+                ),
+                3 * 60 * 60,
+                _fetch_validated_era5_payload,
             )
             records, usable_days, complete_days = _validate_historical_weather_payload(
                 historical,
@@ -711,12 +810,35 @@ def collect_farm_evidence(
             }
         else:
             try:
-                historical_forecast = historical_forecast_fetcher(
-                    latitude,
-                    longitude,
-                    forecast_archive_start,
-                    forecast_archive_end,
-                    now=now,
+                def _fetch_validated_ifs_archive_payload():
+                    payload = historical_forecast_fetcher(
+                        latitude,
+                        longitude,
+                        forecast_archive_start,
+                        forecast_archive_end,
+                        now=now,
+                    )
+                    _validate_historical_forecast_payload(
+                        payload,
+                        forecast_archive_start,
+                        forecast_archive_end,
+                        latitude,
+                        longitude,
+                    )
+                    return payload
+
+                historical_forecast = cached_provider_call(
+                    "open_meteo_ecmwf_ifs_historical_forecast",
+                    (
+                        "ECMWF_IFS_HISTORICAL_ARCHIVE_SCHEMA_1",
+                        round(latitude, 5),
+                        round(longitude, 5),
+                        resolved_timezone,
+                        forecast_archive_start.isoformat(),
+                        forecast_archive_end.isoformat(),
+                    ),
+                    3 * 60 * 60,
+                    _fetch_validated_ifs_archive_payload,
                 )
                 forecast_records, forecast_usable_days, forecast_complete_days = (
                     _validate_historical_forecast_payload(
@@ -1544,10 +1666,25 @@ def collect_farm_evidence(
                 ),
             )
             items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
-            suitable = [
-                item for item in items
-                if has_required_sentinel2_assets(item)
-            ]
+            process_api_auth_requested = bool(
+                os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+                or os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+                or os.getenv("CDSE_USERNAME", "").strip()
+                or os.getenv("CDSE_PASSWORD", "")
+            )
+            if process_api_auth_requested:
+                # The Process API needs only the catalogue scene identity and
+                # acquisition time; it does not download the full SAFE assets.
+                suitable = [
+                    item for item in items
+                    if isinstance(item.get("item_id"), str)
+                    and isinstance(item.get("acquired_at"), str)
+                ]
+            else:
+                suitable = [
+                    item for item in items
+                    if has_required_sentinel2_assets(item)
+                ]
             suitable.sort(key=lambda item: item.get("acquired_at", ""), reverse=True)
             if not suitable:
                 sources["sentinel2"] = {
@@ -1563,8 +1700,9 @@ def collect_farm_evidence(
             else:
                 try:
                     processed = cached_provider_call(
-                        "copernicus_sentinel2_l2a_polygon_processing",
+                        "copernicus_sentinel2_l2a_polygon_processing_v2",
                         (
+                            "SENTINEL2_PROCESS_API_SCHEMA_2",
                             suitable[0].get("item_id"),
                             suitable[0].get("acquired_at"),
                             json.dumps(geometry, sort_keys=True, separators=(",", ":")),
@@ -1596,6 +1734,144 @@ def collect_farm_evidence(
         except Exception as exc:
             sources["sentinel2"] = _source_failure("Copernicus STAC", exc)
 
+    # Sentinel-1 GRD is processed to terrain-corrected gamma0 only when
+    # a confirmed parcel and machine OAuth credentials are available.
+    if geometry is None:
+        sources["sentinel1"] = {
+            "provider": "Copernicus Data Space Sentinel Hub Process API",
+            "status": "DEFERRED",
+            "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
+            "scene_discovery_performed": False,
+            "parcel_processing_performed": False,
+        }
+    elif resolved_timezone is None:
+        sources["sentinel1"] = {
+            "provider": "Copernicus Data Space Sentinel Hub Process API",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "scene_discovery_performed": False,
+            "parcel_processing_performed": False,
+        }
+    else:
+        cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+        cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+        cdse_user_name = os.getenv("CDSE_USERNAME", "").strip()
+        cdse_user_password = os.getenv("CDSE_PASSWORD", "")
+        process_api_auth_requested = bool(
+            cdse_client_id or cdse_client_secret or cdse_user_name or cdse_user_password
+        )
+        if not process_api_auth_requested:
+            sources["sentinel1"] = {
+                "provider": "Copernicus Data Space Sentinel Hub Process API",
+                "status": "DEFERRED",
+                "reason": "CDSE_MACHINE_CREDENTIALS_NOT_CONFIGURED",
+                "scene_discovery_performed": False,
+                "parcel_processing_performed": False,
+            }
+        elif (
+            (cdse_client_id or cdse_client_secret)
+            and not (cdse_client_id and cdse_client_secret)
+        ) or (
+            not (cdse_client_id or cdse_client_secret)
+            and (cdse_user_name or cdse_user_password)
+            and not (cdse_user_name and cdse_user_password)
+        ):
+            sources["sentinel1"] = {
+                "provider": "Copernicus Data Space Sentinel Hub Process API",
+                "status": "CONFIGURATION_ERROR",
+                "reason": "CDSE_CREDENTIAL_PAIR_INCOMPLETE",
+                "scene_discovery_performed": False,
+                "parcel_processing_performed": False,
+            }
+        else:
+            local_zone = ZoneInfo(resolved_timezone)
+            s1_start = datetime.combine(
+                assessment_date - timedelta(days=30),
+                time.min,
+                tzinfo=local_zone,
+            ).astimezone(timezone.utc)
+            s1_end = datetime.combine(
+                assessment_date,
+                time.max,
+                tzinfo=local_zone,
+            ).astimezone(timezone.utc)
+            s1_start_text = s1_start.isoformat().replace("+00:00", "Z")
+            s1_end_text = s1_end.isoformat().replace("+00:00", "Z")
+            try:
+                catalogue = cached_provider_call(
+                    "copernicus_stac_sentinel1_grd",
+                    (
+                        json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                        s1_start_text,
+                        s1_end_text,
+                        "sentinel-1-grd",
+                        20,
+                    ),
+                    6 * 60 * 60,
+                    lambda: sentinel1_searcher(
+                        geometry,
+                        s1_start_text,
+                        s1_end_text,
+                        collection="sentinel-1-grd",
+                        limit=20,
+                    ),
+                )
+                s1_items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
+                s1_suitable = [
+                    item for item in s1_items
+                    if "IW" in str(item.get("item_id", "")).upper()
+                    and "DV" in str(item.get("item_id", "")).upper()
+                    and isinstance(item.get("acquired_at"), str)
+                ]
+                s1_suitable.sort(
+                    key=lambda item: item.get("acquired_at", ""),
+                    reverse=True,
+                )
+                if not s1_suitable:
+                    sources["sentinel1"] = {
+                        "provider": "Copernicus Data Space Sentinel Hub Process API",
+                        "status": "NO_SUITABLE_SCENE",
+                        "catalogue_items_found": len(s1_items),
+                        "processed_scene": None,
+                        "processing_level": "GAMMA0_TERRAIN",
+                    }
+                else:
+                    selected_s1 = s1_suitable[0]
+                    processed_s1 = cached_provider_call(
+                        "copernicus_sentinel1_grd_polygon_processing_v1",
+                        (
+                            "SENTINEL1_GAMMA0_TERRAIN_SCHEMA_1",
+                            selected_s1.get("item_id"),
+                            selected_s1.get("acquired_at"),
+                            json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                            "COPERNICUS_30",
+                            "LEE_3x3",
+                            20,
+                        ),
+                        12 * 60 * 60,
+                        lambda: sentinel1_processor(selected_s1, geometry),
+                    )
+                    sources["sentinel1"] = {
+                        "provider": "Copernicus Data Space Sentinel Hub Process API",
+                        "status": processed_s1.get("status", "PROCESSING_COMPLETED"),
+                        "catalogue_items_found": len(s1_items),
+                        "processed_scene": processed_s1,
+                        "scene_metadata": {
+                            "item_id": selected_s1.get("item_id"),
+                            "acquired_at": selected_s1.get("acquired_at"),
+                            "collection": selected_s1.get("collection"),
+                        },
+                        "scientific_interpretation": (
+                            "Terrain-corrected gamma0 backscatter is influenced by surface moisture, "
+                            "vegetation, roughness and acquisition geometry; it is not direct volumetric "
+                            "or root-zone soil moisture."
+                        ),
+                    }
+            except Exception as exc:
+                sources["sentinel1"] = _source_failure(
+                    "Copernicus Sentinel-1 GRD processing", exc
+                )
+
     # SoilGrids water-retention predictions are static soil priors. A saved
     # plot polygon is used when available; otherwise sample the existing farm
     # coordinate. The adapter retains 90% quantiles and native depth layers.
@@ -1604,9 +1880,46 @@ def collect_farm_evidence(
         "coordinates": [longitude, latitude],
     }
     try:
-        soil_evidence = soilgrids_fetcher(soil_geometry)
+        def _fetch_validated_soilgrids_payload():
+            evidence = soilgrids_fetcher(soil_geometry)
+            if not isinstance(evidence, dict):
+                raise SoilGridsWcsError("SoilGrids adapter returned a malformed result.")
+            if evidence.get("source_id") != "isric_soilgrids_v2_wcs_water_retention":
+                raise SoilGridsWcsError("SoilGrids source identity is unexpected.")
+            if evidence.get("evidence_class") != "MODEL_ESTIMATE":
+                raise SoilGridsWcsError("SoilGrids evidence must remain MODEL_ESTIMATE.")
+            if evidence.get("geometry_type") != soil_geometry.get("type"):
+                raise SoilGridsWcsError("SoilGrids geometry identity does not match the request.")
+            successful_count = evidence.get("successful_coverage_count")
+            expected_count = evidence.get("expected_coverage_count")
+            if (
+                isinstance(successful_count, bool) or not isinstance(successful_count, int)
+                or isinstance(expected_count, bool) or not isinstance(expected_count, int)
+                or expected_count <= 0 or not 0 <= successful_count <= expected_count
+            ):
+                raise SoilGridsWcsError("SoilGrids coverage counts are invalid.")
+            conflicts = evidence.get("quality_conflict_coverage_count", 0)
+            if (
+                isinstance(conflicts, bool) or not isinstance(conflicts, int)
+                or conflicts < 0 or conflicts > expected_count - successful_count
+            ):
+                raise SoilGridsWcsError("SoilGrids quality-conflict count is invalid.")
+            consistency_payload = evidence.get("hydraulic_consistency_by_depth")
+            if not isinstance(consistency_payload, dict):
+                raise SoilGridsWcsError("SoilGrids hydraulic consistency payload is malformed.")
+            return evidence
+
+        soil_cache_geometry = json.dumps(
+            soil_geometry, sort_keys=True, separators=(",", ":")
+        )
+        soil_evidence = cached_provider_call(
+            "isric_soilgrids_v2_wcs_water_retention",
+            ("SOILGRIDS_WCS_WATER_RETENTION_SCHEMA_2", soil_cache_geometry),
+            30 * 24 * 60 * 60,
+            _fetch_validated_soilgrids_payload,
+        )
         if not isinstance(soil_evidence, dict):
-            raise SoilGridsWcsError("SoilGrids adapter returned a malformed result.")
+            raise SoilGridsWcsError("SoilGrids cache returned a malformed result.")
         successful = soil_evidence.get("successful_coverage_count")
         expected = soil_evidence.get("expected_coverage_count")
         if (

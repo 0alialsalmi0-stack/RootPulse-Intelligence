@@ -21,6 +21,7 @@ import rasterio
 import requests
 
 from provider_resilience import request_with_retries
+from copernicus_swi_client import CopernicusSwiError, _get_access_token as get_cdse_client_token
 from rasterio.enums import Resampling
 from rasterio.mask import mask
 from rasterio.windows import Window
@@ -62,21 +63,33 @@ def _safe_asset_url(value: str) -> str:
 
 
 def _get_access_token(session: requests.Session) -> str | None:
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    if client_id or client_secret:
+        if not client_id or not client_secret:
+            raise Sentinel2ProcessingError(
+                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
+            )
+        try:
+            return get_cdse_client_token(session, client_id, client_secret)
+        except CopernicusSwiError as exc:
+            raise Sentinel2ProcessingError(
+                "Copernicus client-credentials authentication failed."
+            ) from exc
+
     username = os.getenv("CDSE_USERNAME", "").strip()
     password = os.getenv("CDSE_PASSWORD", "")
     if not username and not password:
         return None
     if not username or not password:
-        raise Sentinel2ProcessingError("Both CDSE_USERNAME and CDSE_PASSWORD must be configured together.")
+        raise Sentinel2ProcessingError(
+            "Both CDSE_USERNAME and CDSE_PASSWORD must be configured together."
+        )
     token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
     try:
         response = request_with_retries(
-            session,
-            "post",
-            token_url,
-            max_attempts=3,
-            base_delay_seconds=0.5,
-            max_delay_seconds=4.0,
+            session, "post", token_url, max_attempts=3,
+            base_delay_seconds=0.5, max_delay_seconds=4.0,
             data={
                 "client_id": "cdse-public",
                 "grant_type": "password",
@@ -89,71 +102,70 @@ def _get_access_token(session: requests.Session) -> str | None:
         response.raise_for_status()
         token = response.json().get("access_token")
     except (requests.RequestException, ValueError, AttributeError) as exc:
-        raise Sentinel2ProcessingError("Copernicus authentication failed; check server-side credentials.") from exc
+        raise Sentinel2ProcessingError(
+            "Copernicus authentication failed; check server-side credentials."
+        ) from exc
     if not isinstance(token, str) or not token:
-        raise Sentinel2ProcessingError("Copernicus authentication response did not contain an access token.")
+        raise Sentinel2ProcessingError(
+            "Copernicus authentication response did not contain an access token."
+        )
     return token
-
-
 def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
     current_url = _safe_asset_url(url)
-    auth_host = (urlparse(current_url).hostname or "").lower()
-    base_headers = {"User-Agent": "RootPulse-Intelligence/0.3", "Accept": "image/tiff,application/octet-stream,*/*"}
-
+    auth_host = (urlparse(current_url).hostname or '').lower()
+    base_headers = {'User-Agent': 'RootPulse-Intelligence/0.3', 'Accept': 'image/tiff,application/octet-stream,*/*'}
     for _ in range(MAX_REDIRECTS + 1):
         headers = dict(base_headers)
-        if token and (urlparse(current_url).hostname or "").lower() == auth_host:
-            headers["Authorization"] = f"Bearer {token}"
+        if token and (urlparse(current_url).hostname or '').lower() == auth_host:
+            headers['Authorization'] = f'Bearer {token}'
         try:
-            response = request_with_retries(
-                session,
-                "get",
-                current_url,
-                max_attempts=3,
-                base_delay_seconds=0.5,
-                max_delay_seconds=4.0,
-                headers=headers,
-                stream=True,
-                timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
-                allow_redirects=False,
-            )
+            response = request_with_retries(session, 'get', current_url, max_attempts=3, base_delay_seconds=0.5, max_delay_seconds=4.0, headers=headers, stream=True, timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS), allow_redirects=False)
         except requests.RequestException as exc:
-            raise Sentinel2ProcessingError("Failed to connect to a Sentinel-2 asset host.") from exc
-
-        if response.status_code in (301, 302, 303, 307, 308):
-            location = response.headers.get("Location")
-            response.close()
-            if not location:
-                raise Sentinel2ProcessingError("Asset redirect did not include a Location header.")
-            current_url = _safe_asset_url(urljoin(current_url, location))
-            continue
+            host = (urlparse(current_url).hostname or 'unknown').lower()
+            raise Sentinel2ProcessingError(f'Sentinel-2 asset transport failed at {host}: {type(exc).__name__}.') from exc
         try:
-            response.raise_for_status()
-            declared_length = response.headers.get("Content-Length")
+            if response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get('Location')
+                if not location:
+                    raise Sentinel2ProcessingError('Asset redirect did not include a Location header.')
+                current_url = _safe_asset_url(urljoin(current_url, location))
+                continue
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as exc:
+                status = response.status_code
+                host = (urlparse(current_url).hostname or 'unknown').lower()
+                raise Sentinel2ProcessingError(f'Sentinel-2 asset HTTP request failed with status {status} at {host}.') from exc
+            declared_length = response.headers.get('Content-Length')
             if declared_length:
                 try:
                     if int(declared_length) > MAX_ASSET_BYTES:
-                        raise Sentinel2ProcessingError("Sentinel-2 asset exceeds the configured download size limit.")
+                        raise Sentinel2ProcessingError('Sentinel-2 asset exceeds the configured download size limit.')
                 except ValueError as exc:
-                    raise Sentinel2ProcessingError("Asset returned an invalid Content-Length.") from exc
+                    raise Sentinel2ProcessingError('Asset returned an invalid Content-Length.') from exc
             total = 0
-            with destination.open("wb") as output:
+            with destination.open('wb') as output:
                 for chunk in response.iter_content(chunk_size=1024 * 1024):
                     if not chunk:
                         continue
                     total += len(chunk)
                     if total > MAX_ASSET_BYTES:
-                        raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the configured download size limit.")
+                        raise Sentinel2ProcessingError('Sentinel-2 asset exceeded the configured download size limit.')
                     output.write(chunk)
             if total == 0:
-                raise Sentinel2ProcessingError("Sentinel-2 asset download was empty.")
+                raise Sentinel2ProcessingError('Sentinel-2 asset download was empty.')
             return total
         except requests.RequestException as exc:
-            raise Sentinel2ProcessingError("Sentinel-2 asset download failed.") from exc
+            host = (urlparse(current_url).hostname or 'unknown').lower()
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status is None:
+                status = getattr(response, "status_code", None)
+            raise Sentinel2ProcessingError(
+                f"Sentinel-2 asset download failed with status {status or 'transport'} at {host}."
+            ) from exc
         finally:
             response.close()
-    raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the redirect limit.")
-
+    raise Sentinel2ProcessingError('Sentinel-2 asset exceeded the redirect limit.')
 
 def _asset_record(item: dict, key: str) -> dict:
     assets = item.get("assets")

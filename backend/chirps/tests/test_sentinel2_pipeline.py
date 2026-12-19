@@ -1,6 +1,8 @@
 import os
 import shutil
 
+import requests
+
 import numpy as np
 import rasterio
 import pytest
@@ -223,3 +225,17 @@ def test_reflectance_calibration_is_used_when_raster_has_no_scale(tmp_path):
         scale, offset = pipeline._reflectance_scale(src, None, "B08", calibration)
     assert scale == pytest.approx(0.0001)
     assert offset == pytest.approx(-0.1)
+
+
+def test_asset_http_failure_reports_status_and_host_without_url(monkeypatch, tmp_path):
+    class Response:
+        status_code = 403
+        headers = {}
+        def raise_for_status(self):
+            raise requests.HTTPError(response=self)
+        def close(self):
+            pass
+    monkeypatch.setattr(pipeline, 'request_with_retries', lambda *args, **kwargs: Response())
+    with requests.Session() as session:
+        with pytest.raises(pipeline.Sentinel2ProcessingError, match='status 403 at zipper.dataspace.copernicus.eu'):
+            pipeline._download_asset('https://zipper.dataspace.copernicus.eu/private?token=secret', tmp_path / 'asset.jp2', 'token', session)

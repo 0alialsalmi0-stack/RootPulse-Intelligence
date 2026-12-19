@@ -409,6 +409,7 @@ def fake_soilgrids_evidence(geometry, successful=36, expected=36, inconsistent_d
     }
     return {
         "source_id": "isric_soilgrids_v2_wcs_water_retention",
+        "evidence_class": "MODEL_ESTIMATE",
         "geometry_type": geometry["type"],
         "successful_coverage_count": successful,
         "expected_coverage_count": expected,
@@ -1546,3 +1547,252 @@ def test_chirps_v3_invalid_payload_is_not_cached():
     # RNL fails validation on the first attempt and is never cached; the
     # second call fetches RNL again and succeeds.
     assert calls == ["rnl", "sat", "rnl"]
+
+
+def test_default_sentinel_processor_uses_process_api_with_machine_credentials(monkeypatch):
+    observed = {}
+
+    def fake_process(geometry, time_from, time_to, **kwargs):
+        observed["geometry"] = geometry
+        observed["time_from"] = time_from
+        observed["time_to"] = time_to
+        observed["kwargs"] = kwargs
+        return {"status": "USABLE_SURFACE_INDICATORS"}
+
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(
+        ingestion, "fetch_sentinel2_surface_indicators", fake_process
+    )
+    item = {
+        "item_id": "S2A_MSIL2A_20251119T071109",
+        "acquired_at": "2025-11-19T07:11:09Z",
+    }
+    geometry = polygon()
+
+    result = ingestion._default_sentinel_processor(item, geometry)
+
+    assert result["status"] == "USABLE_SURFACE_INDICATORS"
+    assert observed["geometry"] == geometry
+    assert observed["time_from"] == "2025-11-19T07:10:09Z"
+    assert observed["time_to"] == "2025-11-19T07:12:09Z"
+    assert observed["kwargs"] == {
+        "cloud_cover_max": 80,
+        "resolution_m": 20,
+        "minimum_valid_pixels": 25,
+    }
+
+
+def test_default_sentinel_processor_rejects_partial_machine_credentials(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+
+    with pytest.raises(
+        ingestion.SentinelHubProcessError,
+        match="required together",
+    ):
+        ingestion._default_sentinel_processor(
+            {"item_id": "S2A_TEST", "acquired_at": "2025-11-19T07:11:09Z"},
+            polygon(),
+        )
+
+
+def test_default_sentinel1_processor_uses_gamma0_terrain_process_api(monkeypatch):
+    observed = {}
+
+    def fake_process(geometry, time_from, time_to, **kwargs):
+        observed["geometry"] = geometry
+        observed["time_from"] = time_from
+        observed["time_to"] = time_to
+        observed["kwargs"] = kwargs
+        return {"status": "USABLE_TERRAIN_CORRECTED_BACKSCATTER"}
+
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(
+        ingestion, "fetch_sentinel1_terrain_corrected_backscatter", fake_process
+    )
+    item = {
+        "item_id": "S1A_IW_GRDH_1SDV_20251119T071109",
+        "acquired_at": "2025-11-19T07:11:09Z",
+    }
+    geometry = polygon()
+
+    result = ingestion._default_sentinel1_processor(item, geometry)
+
+    assert result["status"] == "USABLE_TERRAIN_CORRECTED_BACKSCATTER"
+    assert observed["geometry"] == geometry
+    assert observed["time_from"] == "2025-11-19T07:10:09Z"
+    assert observed["time_to"] == "2025-11-19T07:12:09Z"
+    assert observed["kwargs"] == {
+        "resolution_m": 20,
+        "minimum_valid_pixels": 25,
+    }
+
+
+def test_default_sentinel1_processor_requires_complete_machine_credentials(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+
+    with pytest.raises(
+        ingestion.SentinelHubProcessError,
+        match="required together",
+    ):
+        ingestion._default_sentinel1_processor(
+            {
+                "item_id": "S1A_IW_GRDH_1SDV_TEST",
+                "acquired_at": "2025-11-19T07:11:09Z",
+            },
+            polygon(),
+        )
+
+
+def test_soilgrids_static_cache_is_scoped_to_exact_geometry():
+    calls = []
+
+    def fetcher(request_geometry):
+        calls.append(request_geometry)
+        return fake_soilgrids_evidence(request_geometry)
+
+    common = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        "soilgrids_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+    first_geometry = polygon()
+    second_geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [48.21, 15.50], [48.211, 15.50], [48.211, 15.501],
+            [48.21, 15.501], [48.21, 15.50],
+        ]],
+    }
+
+    first = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    repeated = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    different_plot = ingestion.collect_farm_evidence(farm(second_geometry), **common)
+
+    assert first["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert different_plot["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert calls == [first_geometry, second_geometry]
+
+
+def test_soilgrids_malformed_payload_is_not_cached():
+    calls = []
+
+    def fetcher(request_geometry):
+        calls.append(request_geometry)
+        evidence = fake_soilgrids_evidence(request_geometry)
+        if len(calls) == 1:
+            evidence["source_id"] = "unexpected_source"
+        return evidence
+
+    kwargs = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        "soilgrids_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+    second = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+
+    assert first["sources"]["soilgrids"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert len(calls) == 2
+
+
+def test_open_meteo_history_caches_are_scoped_to_farm_point_and_window():
+    weather_calls = []
+    forecast_calls = []
+
+    def weather_fetcher(lat, lon, start, end, now=None):
+        weather_calls.append((lat, lon, start, end))
+        return make_historical_payload(lat, lon, start, end)
+
+    def archive_fetcher(lat, lon, start, end, now=None):
+        forecast_calls.append((lat, lon, start, end))
+        return make_historical_forecast_payload(lat, lon, start, end)
+
+    common = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "historical_weather_fetcher": weather_fetcher,
+        "historical_forecast_fetcher": archive_fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first_farm = farm()
+    repeated_farm = farm()
+    different_farm = farm()
+    different_farm["latitude"] = 15.6
+
+    first = ingestion.collect_farm_evidence(first_farm, **common)
+    repeated = ingestion.collect_farm_evidence(repeated_farm, **common)
+    different = ingestion.collect_farm_evidence(different_farm, **common)
+
+    assert first["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert different["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert first["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert different["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert len(weather_calls) == 2
+    assert len(forecast_calls) == 2
+
+
+def test_invalid_open_meteo_history_payloads_are_not_cached():
+    weather_calls = []
+    forecast_calls = []
+
+    def weather_fetcher(lat, lon, start, end, now=None):
+        weather_calls.append((lat, lon, start, end))
+        payload = make_historical_payload(lat, lon, start, end)
+        if len(weather_calls) == 1:
+            payload["source_id"] = "unexpected_era5_source"
+        return payload
+
+    def archive_fetcher(lat, lon, start, end, now=None):
+        forecast_calls.append((lat, lon, start, end))
+        payload = make_historical_forecast_payload(lat, lon, start, end)
+        if len(forecast_calls) == 1:
+            payload["source_id"] = "unexpected_ifs_source"
+        return payload
+
+    kwargs = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "historical_weather_fetcher": weather_fetcher,
+        "historical_forecast_fetcher": archive_fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first = ingestion.collect_farm_evidence(farm(), **kwargs)
+    second = ingestion.collect_farm_evidence(farm(), **kwargs)
+
+    assert first["sources"]["historical_weather"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert first["sources"]["historical_forecast"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert len(weather_calls) == 2
+    assert len(forecast_calls) == 2
