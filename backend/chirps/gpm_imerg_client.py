@@ -133,6 +133,8 @@ def fetch_gpm_imerg_final_daily(
     latitude = _coordinate(latitude, "latitude", -90, 90)
     longitude = _coordinate(longitude, "longitude", -180, 180)
     target_date = _utc_date(target_date)
+    if target_date < date(1998, 1, 1):
+        raise GpmImergError("IMERG V07 daily record begins on 1998-01-01.")
     latest_allowed = datetime.now(timezone.utc).date() - timedelta(
         days=FINAL_PRODUCT_CONSERVATIVE_LAG_DAYS
     )
