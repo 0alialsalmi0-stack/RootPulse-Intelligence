@@ -430,6 +430,7 @@ def fetch_smap_l4_soil_moisture(
         "nominal_spatial_resolution_m": 9000,
         "temporal_resolution_hours": 3,
         "evidence": evidence,
+        "polygon_evidence": polygon_evidence,
         "quality_flags": {
             "product_quality_flag_dataset_present": False,
             "note": "The selected SPL4SMGP geophysical granule does not expose a single universal per-pixel pass/fail flag in this adapter. Preserve dataset attributes and assess product QA documentation separately.",
@@ -561,8 +562,9 @@ def fetch_smap_l4_harmony_subset(
     earthdata_token: str | None = None,
     session=None,
     sleep=None,
+    geometry: dict | None = None,
 ):
-    """Fetch only the farm-neighbourhood SMAP L4 variables via NASA Harmony."""
+    """Fetch SMAP L4 for a farm point and, when supplied, summarize cell centres inside its polygon."""
     import time
 
     latitude = _coordinate(latitude, "latitude", -85.044, 85.044)
@@ -574,14 +576,33 @@ def fetch_smap_l4_harmony_subset(
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
     start = end - timedelta(hours=lookback_hours)
-    # A non-zero CMR search envelope is more robust for gridded products;
-    # the subsequent Harmony subset remains spatially constrained to this
-    # small neighbourhood and the requested geophysical variables.
-    half = 0.05
-    south = max(-85.044, latitude - half)
-    north = min(85.044, latitude + half)
-    west = max(-180.0, longitude - half)
-    east = min(180.0, longitude + half)
+    # Request the farm polygon bounds when available, with a small margin
+    # for native cell centres. The polygon summary below remains explicitly
+    # unweighted and partial; the bounding box is not itself a farm average.
+    if geometry is not None:
+        from shapely.geometry import shape
+        if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+            raise SmapL4Error("SMAP farm geometry must be a GeoJSON Polygon or MultiPolygon.")
+        try:
+            polygon = shape(geometry)
+        except Exception as exc:
+            raise SmapL4Error("SMAP farm geometry is invalid GeoJSON.") from exc
+        if polygon.is_empty or not polygon.is_valid or polygon.area <= 0:
+            raise SmapL4Error("SMAP farm geometry must be valid and non-empty.")
+        west, south, east, north = polygon.bounds
+        if west < -180 or east > 180 or south < -85.044 or north > 85.044:
+            raise SmapL4Error("SMAP farm geometry must use valid WGS84 coordinates.")
+        margin = 0.05
+        south = max(-85.044, south - margin)
+        north = min(85.044, north + margin)
+        west = max(-180.0, west - margin)
+        east = min(180.0, east + margin)
+    else:
+        half = 0.05
+        south = max(-85.044, latitude - half)
+        north = min(85.044, latitude + half)
+        west = max(-180.0, longitude - half)
+        east = min(180.0, longitude + half)
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
@@ -669,6 +690,10 @@ def fetch_smap_l4_harmony_subset(
             f"content-type={content_type}; response={body_preview!r})."
         ) from exc
     evidence = _extract_hdf5(content, latitude, longitude, granule_name)
+    polygon_evidence = (
+        summarize_smap_l4_polygon_cells(content, geometry, granule_name)
+        if geometry is not None else None
+    )
     return {
         "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
         "provider": "NASA NSIDC DAAC / Harmony",
