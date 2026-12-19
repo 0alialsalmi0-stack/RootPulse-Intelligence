@@ -59,6 +59,62 @@ public final class RootPulseGatewayClient {
         return execute("GET", "data-sources", null);
     }
 
+    public GatewayResponse searchEarthObservation(JsonObject request) throws IOException {
+        return post("earth-observation/search", request);
+    }
+
+    public GatewayResponse processSentinel2Scene(JsonObject request) throws IOException {
+        return post("earth-observation/sentinel-2/process", request);
+    }
+
+    public GatewayResponse getWaporMapsets() throws IOException {
+        return execute("GET", "earth-observation/wapor/mapsets", null);
+    }
+
+    public GatewayResponse summarizeWaporForPlot(JsonObject request) throws IOException {
+        return post("earth-observation/wapor/summary", request);
+    }
+
+    public GatewayResponse assessWeatherHazards(JsonObject request) throws IOException {
+        return post("agronomy/weather-hazards/assess", request);
+    }
+
+    public GatewayResponse analyzeSrtmCatchment(JsonObject request) throws IOException {
+        return post("hydrology/srtm/catchment/analyze", request);
+    }
+
+    public GatewayResponse aggregateImergBasinRainfall(JsonObject request) throws IOException {
+        return post("hydrology/imerg/basin/aggregate", request);
+    }
+
+    public GatewayResponse screenFlashFloodRisk(JsonObject request) throws IOException {
+        return post("hydrology/flash-flood/screen", request);
+    }
+
+    public GatewayResponse resolveYemenCropReferences(JsonObject request) throws IOException {
+        return post("agronomy/references/yemen/resolve", request);
+    }
+
+    public GatewayResponse assessDatePalmGraphiolaContext(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/graphiola/context", request);
+    }
+
+    public GatewayResponse assessRedPalmWeevilSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/red-palm-weevil/surveillance", request);
+    }
+
+    public GatewayResponse assessBactroceraZonataSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/bactrocera-zonata/surveillance", request);
+    }
+
+    public GatewayResponse assessCoffeeBerryMothDifferential(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/coffee-berry-moth/differential", request);
+    }
+
+    public GatewayResponse assessSorghumEarlyPestSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/sorghum/early-pest-surveillance", request);
+    }
+
     private GatewayResponse post(String route, JsonObject request) throws IOException {
         if (request == null) throw new IllegalArgumentException("Request JSON is required.");
         return execute("POST", route, request.toString());
