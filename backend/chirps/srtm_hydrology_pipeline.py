@@ -22,6 +22,7 @@ def run_srtm_catchment_pipeline(
     target_crs: str,
     channel_threshold_km2: float,
     output_dir: str | Path,
+    max_snap_distance_m: float = 300.0,
     earthdata_token: str | None = None,
 ) -> dict[str, Any]:
     """Download, clip, project, route and persist a complete topographic basin.
@@ -50,6 +51,7 @@ def run_srtm_catchment_pipeline(
             dem_path,
             channel_threshold_km2=channel_threshold_km2,
             outlet_wgs84=outlet_wgs84,
+            max_snap_distance_m=max_snap_distance_m,
         )
         arrays = analysis.pop("_arrays")
         raster_paths = {}
