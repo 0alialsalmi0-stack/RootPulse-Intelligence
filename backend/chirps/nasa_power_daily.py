@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+from provider_resilience import request_with_retries
 NASA_POWER_DAILY_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
 PARAMETERS = (
     "PRECTOTCORR",
@@ -98,8 +99,8 @@ def fetch_nasa_power_daily(
     }
     client = session or requests.Session()
     try:
-        response = client.get(
-            NASA_POWER_DAILY_URL,
+        response = request_with_retries(
+            client, "GET", NASA_POWER_DAILY_URL,
             params=params,
             timeout=(15, 60),
             headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
