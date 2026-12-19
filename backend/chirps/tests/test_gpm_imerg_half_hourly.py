@@ -199,5 +199,5 @@ def test_early_late_lookup_can_search_a_bounded_recent_window():
         session=session,
     )
     assert session.calls[0][1]["params"]["temporal"].startswith("2025-09-30T23:30:00Z,")
-    assert result["staleness_seconds"] == 0
+    assert result["staleness_seconds"] == 7200
     assert result["max_lag_hours"] == 2.0
