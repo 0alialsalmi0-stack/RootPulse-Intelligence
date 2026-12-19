@@ -142,6 +142,8 @@ def test_fetch_basin_uses_exact_final_granule_and_preserves_area_support():
     assert result["run_type"] == "FINAL"
     assert result["spatial_support"] == "CATCHMENT_AREAL_MEAN"
     assert result["evidence"]["valid_area_fraction"] == pytest.approx(1.0)
+    assert session.calls[0][1]["params"]["bounding_box"] == "49.0,14.7,49.2,14.9"
+    assert session.calls[0][1]["params"]["page_size"] == 20
     assert session.calls[1][1]["headers"]["Authorization"] == "Bearer " + "x" * 32
 
 
