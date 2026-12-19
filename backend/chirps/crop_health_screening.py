@@ -65,8 +65,6 @@ def assess_date_palm_graphiola_context(
     evidence_class = _text(source.get("evidence_class"), "source.evidence_class")
     if evidence_class not in {"MEASURED", "LOCALLY_VALIDATED", "MODEL_ESTIMATE", "FORECAST"}:
         raise CropHealthScreeningError("Weather evidence class is unsupported.")
-    if not isinstance(records, list) or not records or len(records) > 400:
-        raise CropHealthScreeningError("records must contain 1 to 400 daily observations.")
     parsed = []
     previous = None
     for index, item in enumerate(records):
@@ -157,10 +155,41 @@ def assess_red_palm_weevil_surveillance(observations: list[dict]) -> dict:
             raise CropHealthScreeningError("observed_on must use YYYY-MM-DD.") from exc
         verified = item.get("species_identified") is True if kind == "verified_species_trap_capture" else True
         if verified:
+            local_context = None
+            region = item.get("region_code")
+            cultivar = item.get("cultivar_name")
+            age = item.get("tree_age_years")
+            if region == "WADI_HADHRAMOUT_SEIYUN_SHIBAM_AL_QATEEN":
+                cultivar_rates = {
+                    "sabiahsafra": 16.67, "khalas": 11.67,
+                    "nabootsaif": 2.42, "mijraf": 1.32,
+                }
+                cultivar_rate = (
+                    cultivar_rates.get(cultivar.casefold())
+                    if isinstance(cultivar, str) else None
+                )
+                month = date.fromisoformat(observed_on).month
+                seasonal_context = (
+                    "PEAK_ACTIVITY_REPORTED_MID_MARCH"
+                    if month == 3 else
+                    "MINIMUM_ACTIVITY_REPORTED_MID_JULY"
+                    if month == 7 else
+                    "NO_MONTH_SPECIFIC_ACTIVITY_CONTEXT"
+                )
+                local_context = {
+                    "reference_id": "YEM_DATE_PALM_RPW_WADI_HADHRAMOUT_FIELD_SURVEY_2017",
+                    "historical_cultivar_sample_infestation_percent": cultivar_rate,
+                    "cultivar_rate_is_current_farm_risk": False,
+                    "tree_age_years_as_entered": age,
+                    "seasonal_activity_context": seasonal_context,
+                    "seasonal_reference_id": "YEM_DATE_PALM_RPW_SEASONAL_TRAP_ACTIVITY_WADI_HADHRAMOUT_2025",
+                    "interpretation": "Historical Wadi Hadhramout study context only; not a current risk score or absence/presence inference.",
+                }
             referrals.append({
                 "observation_type": kind,
                 "observed_on": observed_on,
                 "source_reference": source,
+                "local_reference_context": local_context,
                 "status": "REFER_TO_COMPETENT_PLANT_PROTECTION_AUTHORITY",
             })
     return {
@@ -175,5 +204,163 @@ def assess_red_palm_weevil_surveillance(observations: list[dict]) -> dict:
             "Weather alone cannot establish infestation.",
             "Trap capture requires species identification and trap-effort metadata.",
             "Referral is not a diagnosis; inspection by the competent plant-protection authority is required.",
+        ],
+    }
+
+
+
+def assess_bactrocera_zonata_surveillance(
+    *,
+    crop_code: str,
+    region_code: str,
+    observed_on: str,
+    trap_capture_count: int,
+    species_identified: bool,
+    source_reference: str,
+) -> dict:
+    """Use Lahij trap/host-season evidence only for species-confirmed B. zonata."""
+    crop = _text(crop_code, "crop_code").upper()
+    region = _text(region_code, "region_code").upper()
+    source = _text(source_reference, "source_reference")
+    if crop not in {"MANGO", "GUAVA"}:
+        raise CropHealthScreeningError("Bactrocera zonata reference is limited to mango and guava.")
+    if not isinstance(species_identified, bool):
+        raise CropHealthScreeningError("species_identified must be boolean.")
+    if isinstance(trap_capture_count, bool) or not isinstance(trap_capture_count, int) or trap_capture_count < 0:
+        raise CropHealthScreeningError("trap_capture_count must be a non-negative integer.")
+    try:
+        day = date.fromisoformat(_text(observed_on, "observed_on"))
+    except ValueError as exc:
+        raise CropHealthScreeningError("observed_on must use YYYY-MM-DD.") from exc
+    if region != "LAHIJ_GOVERNORATE":
+        return {
+            "status": "OUTSIDE_STUDY_REGION",
+            "model_id": "YEM_MANGO_GUAVA_BACTROCERA_ZONATA_LAHEJ_2012",
+            "referral_required": False,
+            "limitations": ["The local trap study is specific to Lahij Governorate."],
+        }
+    if not species_identified:
+        status = "NOT_ASSESSED_SPECIES_UNCONFIRMED"
+    elif trap_capture_count <= 0:
+        status = "NO_CAPTURE_RECORDED"
+    else:
+        status = "VERIFIED_TRAP_SURVEILLANCE_TRIGGER"
+    ripening_months = {6, 7, 8, 9} if crop == "MANGO" else {5, 6, 7, 8}
+    return {
+        "status": status,
+        "model_id": "YEM_MANGO_GUAVA_BACTROCERA_ZONATA_LAHEJ_2012",
+        "crop_code": crop,
+        "region_code": region,
+        "observed_on": day.isoformat(),
+        "trap_capture_count": trap_capture_count,
+        "species_identified": species_identified,
+        "host_ripening_period_context": day.month in ripening_months,
+        "historical_peak_capture_month_context": day.month in {8, 9},
+        "source_reference": source,
+        "referral_required": status == "VERIFIED_TRAP_SURVEILLANCE_TRIGGER",
+        "disease_or_pest_probability": None,
+        "limitations": [
+            "The local study has an internal year-label inconsistency and is used only as historical context.",
+            "Temperature association is not a causal threshold; trap capture and species identification are required.",
+            "A trap trigger is a referral for inspection, not proof of crop infestation or a pesticide recommendation.",
+        ],
+    }
+
+
+def assess_yemen_coffee_berry_moth_differential(
+    *,
+    region_code: str,
+    local_symptom_label: str,
+    verified_cause: str | None,
+    source_reference: str,
+) -> dict:
+    """Separate locally reported coffee 'Khariz' from confirmed moth and dieback."""
+    region = _text(region_code, "region_code").upper()
+    symptom = _text(local_symptom_label, "local_symptom_label").upper()
+    source = _text(source_reference, "source_reference")
+    allowed_regions = {
+        "YEMEN_SANAA_PROJECT_AREA",
+        "YEMEN_IBB_PROJECT_AREA",
+        "YEMEN_DHAMAR_PROJECT_AREA",
+    }
+    if region not in allowed_regions:
+        return {
+            "status": "OUTSIDE_PROJECT_REGIONS",
+            "model_id": "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+            "diagnosis": False,
+        }
+    if symptom != "KHARIZ":
+        return {
+            "status": "NOT_ASSESSED_SYMPTOM_NOT_IN_LOCAL_REFERENCE",
+            "model_id": "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+            "diagnosis": False,
+        }
+    cause = verified_cause.strip().upper() if isinstance(verified_cause, str) and verified_cause.strip() else None
+    if cause == "COFFEE_BERRY_MOTH":
+        status = "CONFIRMED_CAUSE_REQUIRES_PLANT_PROTECTION_FOLLOWUP"
+    elif cause == "DIEBACK_NUTRIENT_DEFICIENCY":
+        status = "NON_PEST_AGRONOMIC_DIFFERENTIAL"
+    else:
+        status = "NOT_ASSESSED_AMBIGUOUS_LOCAL_SYMPTOM"
+    return {
+        "status": status,
+        "model_id": "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+        "crop_code": "COFFEE",
+        "region_code": region,
+        "local_symptom_label": symptom,
+        "verified_cause": cause,
+        "source_reference": source,
+        "diagnosis": False,
+        "pesticide_recommendation": False,
+        "limitations": [
+            "Khariz is a local symptom label, not a pathogen or insect identification.",
+            "Coffee Berry Moth was confirmed in the project through laboratory analysis and field visits.",
+            "The project also documented non-pest dieback associated with nutrient deficiency in alkaline soils.",
+            "No weather threshold or disease probability is supplied by the reference.",
+        ],
+    }
+
+
+def assess_sorghum_early_pest_surveillance(
+    *,
+    region_code: str,
+    days_after_sowing: int,
+    observed_species: str | None = None,
+    field_observation_reference: str | None = None,
+) -> dict:
+    """Expose the historical first-three-weeks surveillance window for sorghum."""
+    region = _text(region_code, "region_code").upper()
+    if isinstance(days_after_sowing, bool) or not isinstance(days_after_sowing, int) or not 0 <= days_after_sowing <= 180:
+        raise CropHealthScreeningError("days_after_sowing must be an integer from 0 to 180.")
+    allowed_species = {"ATHERIGONA YORKI", "CHILO PARTELLUS", "SESAMIA CRETICA"}
+    species = observed_species.strip().upper() if isinstance(observed_species, str) and observed_species.strip() else None
+    reference = field_observation_reference.strip() if isinstance(field_observation_reference, str) and field_observation_reference.strip() else None
+    in_region = region == "FORMER_PDR_YEMEN_STUDY_SCOPE"
+    if not in_region:
+        return {
+            "status": "OUTSIDE_HISTORICAL_STUDY_SCOPE",
+            "model_id": "YEM_SORGHUM_SHOOTFLY_STEMBORER_EARLY_STAGE_1980S",
+            "diagnosis": False,
+        }
+    if days_after_sowing <= 21:
+        status = "EARLY_STAGE_SURVEILLANCE_WINDOW_REPORTED"
+    else:
+        status = "OUTSIDE_PUBLISHED_EARLY_STAGE_WINDOW"
+    verified = species in allowed_species and reference is not None
+    return {
+        "status": "VERIFIED_PEST_OBSERVATION_REQUIRES_REFERRAL" if verified else status,
+        "model_id": "YEM_SORGHUM_SHOOTFLY_STEMBORER_EARLY_STAGE_1980S",
+        "crop_code": "SORGHUM",
+        "region_code": region,
+        "days_after_sowing": days_after_sowing,
+        "surveillance_window_days": [0, 21],
+        "observed_species": species,
+        "field_observation_reference": reference,
+        "referral_required": verified,
+        "diagnosis": False,
+        "limitations": [
+            "The study is historical and specific to former PDR Yemen trial conditions.",
+            "The first-three-week period is a surveillance window, not a diagnosis or treatment threshold.",
+            "No pesticide or crop-loss recommendation is generated.",
         ],
     }
