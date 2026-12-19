@@ -472,7 +472,7 @@ def fetch_smap_l4_harmony_subset(
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
-        "version": DATASET_VERSION,
+        "version": CMR_DATASET_VERSION,
         "temporal": (
             start.strftime("%Y-%m-%dT%H:%M:%SZ")
             + ","
