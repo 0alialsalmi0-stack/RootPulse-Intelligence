@@ -221,7 +221,7 @@ def test_sample_point_applies_scale_and_marks_result_as_context_only(
         "WAPOR-3.L1-RSM-D.2026-12-D1",
         "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
         {
-            "scaleFactor": 0.1,
+            "scaleFactor": 0.01,
             "measureUnit": "%",
             "measureCaption": "Relative Soil Moisture",
             "dimensions": [{
@@ -250,8 +250,12 @@ def test_sample_point_applies_scale_and_marks_result_as_context_only(
         {"type": "Point", "coordinates": [49.005, 14.995]},
     )
 
-    assert result["value"] == pytest.approx(1.0)
+    assert result["value"] == pytest.approx(10.0)
     assert result["unit"] == "%"
+    assert result["post_scale_multiplier"] == pytest.approx(100.0)
+    assert result["unit_conversion"] == "SCALED_FRACTION_0_1_TO_PERCENT_X100"
+    assert result["relative_root_zone_moisture_estimate"] is True
+    assert result["not_volumetric_soil_moisture"] is True
     assert result["measure_caption"] == "Relative Soil Moisture"
     assert result["temporal_support"]["start_date"] == "2026-12-01"
     assert result["temporal_support"]["end_date"] == "2026-12-10"
@@ -341,6 +345,8 @@ def test_summarize_preserves_temporal_dimension_metadata(tmp_path, monkeypatch):
         "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
         {
             "unit": "%",
+            "scaleFactor": 0.001,
+            "measureCaption": "Relative Soil Moisture",
             "dimensions": [{
                 "type": "TIME",
                 "member": {
@@ -372,3 +378,6 @@ def test_summarize_preserves_temporal_dimension_metadata(tmp_path, monkeypatch):
         "period_code": "2026-12-D1",
         "period_caption": "1st dekad of December 2026",
     }
+    assert result["unit"] == "%"
+    assert result["statistics"]["mean"] == pytest.approx(2.5)
+    assert result["unit_conversion"] == "SCALED_FRACTION_0_1_TO_PERCENT_X100"
