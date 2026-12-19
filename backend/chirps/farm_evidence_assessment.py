@@ -718,6 +718,7 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
     usable_depth_count = 0
     conflict_count = 0
     quality_conflict_depth_count = 0
+    partial_spatial_support_depth_count = 0
     for depth in SOILGRIDS_DEPTH_INTERVALS:
         fc_values, fc_status = _soilgrids_property_quantiles(
             wv0033, depth, "soilgrids.wv0033"
@@ -754,6 +755,8 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
             conflict_count += 1
         if "QUALITY_CONFLICTED" in {fc_status, wp_status}:
             quality_conflict_depth_count += 1
+        if "PARTIAL_SPATIAL_SUPPORT" in {fc_status, wp_status}:
+            partial_spatial_support_depth_count += 1
 
         usable = (
             fc_status == "AVAILABLE"
@@ -784,9 +787,17 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
             if quality_conflict_depth_count
             else (
                 "SOILGRIDS_PROFILE_CONTAINS_HYDRAULIC_CONFLICTS"
-                if conflict_count else "SOILGRIDS_PROFILE_INCOMPLETE"
+                if conflict_count
+                else (
+                    "SOILGRIDS_PROFILE_HAS_PARTIAL_SPATIAL_SUPPORT"
+                    if partial_spatial_support_depth_count
+                    else "SOILGRIDS_PROFILE_INCOMPLETE"
+                )
             )
         )
+    elif partial_spatial_support_depth_count > 0:
+        status = "PARTIAL"
+        reason = "SOILGRIDS_PROFILE_HAS_PARTIAL_SPATIAL_SUPPORT"
     else:
         has_quality_conflict = quality_conflict_depth_count > 0
         status = (
@@ -817,6 +828,7 @@ def _assess_soilgrids(soilgrids: dict | None) -> dict:
         "expected_depth_count": len(SOILGRIDS_DEPTH_INTERVALS),
         "hydraulic_conflict_depth_count": conflict_count,
         "quality_conflict_depth_count": quality_conflict_depth_count,
+        "partial_spatial_support_depth_count": partial_spatial_support_depth_count,
         "depth_profiles": depth_profiles,
         "root_zone_taw_calculated": False,
         "root_zone_hydraulic_reference_ready": False,
