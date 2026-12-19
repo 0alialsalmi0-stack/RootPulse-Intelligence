@@ -188,7 +188,7 @@ def test_smap_harmony_subset_reads_only_farm_neighbourhood_and_preserves_depths(
     assert kwargs["params"]["format"] == "application/netcdf"
     assert len(kwargs["params"]["subset"]) == 2
     assert kwargs["params"]["variable"] == (
-        "Geophysical_Data/sm_rootzone,Geophysical_Data/sm_surface"
+        "sm_rootzone,sm_surface"
     )
     assert session.calls[0][1]["params"]["version"] == "008"
     assert session.calls[0][1]["params"]["bounding_box"] == "48.15000,15.45000,48.25000,15.55000"
