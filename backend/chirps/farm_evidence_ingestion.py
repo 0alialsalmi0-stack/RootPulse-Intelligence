@@ -1404,13 +1404,6 @@ def collect_farm_evidence(
                 )
                 return payload
 
-            chirps_cache_key = (
-                "CHIRPS_V3_DAILY_FINAL",
-                product,
-                rainfall_geometry,
-                chirps_start_date.isoformat(),
-                chirps_end_date.isoformat(),
-            )
             try:
                 rainfall = cached_provider_call(
                     "climate_hazards_chirps_v3_daily_final",
