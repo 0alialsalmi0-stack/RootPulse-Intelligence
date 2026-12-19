@@ -971,7 +971,7 @@ components:
         entity_type: { type: string, enum: [FARM, PLOT, FARM_OPERATION, WATER_BALANCE_STATE] }
         entity_id: { type: string, minLength: 1, maxLength: 128 }
         event_type: { type: string, enum: [CREATED, UPDATED, DELETED] }
-        base_version: { type: string, maxLength: 128, nullable: true }
+        base_version: { type: [string, "null"], maxLength: 128 }
         occurred_at: { type: string, format: date-time }
         payload:
           type: object
