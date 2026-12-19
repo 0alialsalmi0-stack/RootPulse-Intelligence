@@ -1407,7 +1407,13 @@ def collect_farm_evidence(
             try:
                 rainfall = cached_provider_call(
                     "climate_hazards_chirps_v3_daily_final",
-                    chirps_cache_key[:1] + chirps_cache_key[1:],
+                    (
+                        "CHIRPS_V3_DAILY_FINAL",
+                        "rnl",
+                        rainfall_geometry,
+                        chirps_start_date.isoformat(),
+                        chirps_end_date.isoformat(),
+                    ),
                     30 * 24 * 60 * 60,
                     lambda: _fetch_validated_chirps_product("rnl"),
                 )
