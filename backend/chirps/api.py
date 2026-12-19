@@ -1599,6 +1599,32 @@ async def screen_flash_flood_endpoint(
 
 
 @app.post(
+    "/v1/agronomy/references/yemen/resolve",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def resolve_yemen_agronomic_reference_endpoint(
+    payload: YemenAgronomicReferenceRequest,
+    request: Request,
+):
+    """Resolve only cited Yemen crop references matching exact evidence scope."""
+    request_id = get_request_id(request)
+    try:
+        result = resolve_yemen_crop_references(
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+            season_code=payload.season_code,
+            cultivar_scope=payload.cultivar_scope,
+        )
+    except AgronomicReferenceResolutionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_agronomic_reference_query", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result}
+
+
+@app.post(
     "/v1/agronomy/crop-health/graphiola/context",
     tags=["agronomy"],
     dependencies=[Depends(authenticate)],
