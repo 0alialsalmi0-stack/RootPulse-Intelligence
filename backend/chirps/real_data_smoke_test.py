@@ -222,9 +222,10 @@ def main():
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
         try:
-            imerg_date = datetime.now(timezone.utc).date() - timedelta(days=120)
             imerg = fetch_gpm_imerg_final_daily(
-                LATITUDE, LONGITUDE, imerg_date,
+                LATITUDE, LONGITUDE, None,
+                as_of=datetime.now(timezone.utc).date(),
+                lookback_days=730,
                 earthdata_token=earthdata_token,
             )
             if imerg.get("source_id") != "gpm_imerg_final_daily_v07":
