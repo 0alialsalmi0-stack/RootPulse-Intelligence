@@ -249,8 +249,21 @@ def fetch_sentinel2_surface_indicators(
     valid_count = int(np.count_nonzero(valid))
     total_count = int(np.count_nonzero(inside))
     if valid_count < minimum_valid_pixels:
+        scl_values, scl_counts = np.unique(np.rint(scl[inside]).astype("int16"), return_counts=True) if total_count else (np.array([], dtype="int16"), np.array([], dtype="int64"))
+        diagnostics = {
+            "aoi_pixel_count": total_count,
+            "data_mask_valid_pixels": int(np.count_nonzero(inside & (data_mask > 0))),
+            "reflectance_valid_pixels": int(np.count_nonzero(inside & reflectance_valid)),
+            "accepted_scl_pixels": int(np.count_nonzero(inside & scl_valid)),
+            "scl_class_histogram": {
+                str(int(value)): int(count) for value, count in zip(scl_values, scl_counts)
+            },
+            "positive_ndvi_denominator_pixels": int(np.count_nonzero(inside & (ndvi_den > 1e-8))),
+            "positive_ndmi_denominator_pixels": int(np.count_nonzero(inside & (ndmi_den > 1e-8))),
+        }
         raise SentinelHubProcessError(
-            f"Sentinel-2 has only {valid_count} valid AOI pixels; minimum is {minimum_valid_pixels}."
+            f"Sentinel-2 has only {valid_count} valid AOI pixels; minimum is {minimum_valid_pixels}; "
+            f"quality diagnostics={diagnostics}."
         )
     ndvi = (nir[valid] - red[valid]) / ndvi_den[valid]
     ndmi = (nir[valid] - swir[valid]) / ndmi_den[valid]
