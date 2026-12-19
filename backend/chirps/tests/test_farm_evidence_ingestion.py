@@ -1594,3 +1594,53 @@ def test_default_sentinel_processor_rejects_partial_machine_credentials(monkeypa
             {"item_id": "S2A_TEST", "acquired_at": "2025-11-19T07:11:09Z"},
             polygon(),
         )
+
+
+def test_default_sentinel1_processor_uses_gamma0_terrain_process_api(monkeypatch):
+    observed = {}
+
+    def fake_process(geometry, time_from, time_to, **kwargs):
+        observed["geometry"] = geometry
+        observed["time_from"] = time_from
+        observed["time_to"] = time_to
+        observed["kwargs"] = kwargs
+        return {"status": "USABLE_TERRAIN_CORRECTED_BACKSCATTER"}
+
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(
+        ingestion, "fetch_sentinel1_terrain_corrected_backscatter", fake_process
+    )
+    item = {
+        "item_id": "S1A_IW_GRDH_1SDV_20251119T071109",
+        "acquired_at": "2025-11-19T07:11:09Z",
+    }
+    geometry = polygon()
+
+    result = ingestion._default_sentinel1_processor(item, geometry)
+
+    assert result["status"] == "USABLE_TERRAIN_CORRECTED_BACKSCATTER"
+    assert observed["geometry"] == geometry
+    assert observed["time_from"] == "2025-11-19T07:10:09Z"
+    assert observed["time_to"] == "2025-11-19T07:12:09Z"
+    assert observed["kwargs"] == {
+        "resolution_m": 20,
+        "minimum_valid_pixels": 25,
+    }
+
+
+def test_default_sentinel1_processor_requires_complete_machine_credentials(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+
+    with pytest.raises(
+        ingestion.SentinelHubProcessError,
+        match="requires both CDSE machine credentials",
+    ):
+        ingestion._default_sentinel1_processor(
+            {
+                "item_id": "S1A_IW_GRDH_1SDV_TEST",
+                "acquired_at": "2025-11-19T07:11:09Z",
+            },
+            polygon(),
+        )
