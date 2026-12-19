@@ -261,8 +261,11 @@ def download_srtm_tiles(bbox, destination_dir, *, token=None, session=None):
                 payload = archive.read(member)
         except zipfile.BadZipFile as exc:
             raise SrtmDownloadError(f"{tile['filename']} is not a valid ZIP archive.") from exc
-        if not payload:
-            raise SrtmDownloadError(f"{tile['filename']} contains an empty HGT raster.")
+        expected_hgt_bytes = 3601 * 3601 * 2
+        if len(payload) != expected_hgt_bytes:
+            raise SrtmDownloadError(
+                f"{tile['filename']} HGT size is invalid: expected {expected_hgt_bytes} bytes."
+            )
         temporary = target.with_suffix(target.suffix + ".part")
         temporary.write_bytes(payload)
         temporary.replace(target)
