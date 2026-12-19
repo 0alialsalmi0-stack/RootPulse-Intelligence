@@ -79,7 +79,7 @@ def run_srtm_catchment_pipeline(
             raster_profile = profile.copy()
             raster_profile.update(
                 driver="GTiff", count=1, dtype=dtype, nodata=nodata,
-                compress="deflate", tiled=True,
+                compress="deflate", tiled=True, blockxsize=256, blockysize=256,
             )
             with rasterio.open(raster_path, "w", **raster_profile) as target:
                 target.write(output_array, 1)
