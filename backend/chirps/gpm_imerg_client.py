@@ -117,14 +117,23 @@ def _extract(content, latitude, longitude):
                 "random_error_mm_day": random_error,
                 "daily_product_semantics": "mean precipitation rate over the day, expressed as mm/day; not a measured daily event total",
             }
-    except (OSError, KeyError) as exc:
-        if isinstance(exc, GpmImergError):
-            raise
+    except KeyError as exc:
+        try:
+            with h5py.File(io.BytesIO(content), "r") as handle:
+                top_level = list(handle.keys())
+                grid_fields = list(handle["Grid"].keys()) if "Grid" in handle else []
+        except OSError:
+            top_level, grid_fields = [], []
+        raise GpmImergError(
+            f"IMERG daily HDF5 is readable but lacks an expected field {str(exc)!r}; "
+            f"top_level={top_level}; Grid_fields={grid_fields}."
+        ) from exc
+    except OSError as exc:
         signature = content[:16].hex()
         preview = content[:48].decode("ascii", errors="replace").replace("\\n", " ").replace("\\r", " ")
         raise GpmImergError(
             "IMERG download response is not a readable NetCDF4/HDF5 file "
-            f"(signature={signature}; preview={preview!r})."
+            f"(signature={signature}; hdf5_error={str(exc)[:240]!r}; preview={preview!r})."
         ) from exc
 
 
