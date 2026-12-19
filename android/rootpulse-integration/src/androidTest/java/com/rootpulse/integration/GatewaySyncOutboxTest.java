@@ -101,7 +101,7 @@ public final class GatewaySyncOutboxTest {
         inTransaction(() -> GatewaySyncOutbox.claimBatch(
                 database, "user-a", 10_000L, 60_000L, 10));
         assertTrue(inTransaction(() -> GatewaySyncOutbox.retryLater(
-                database, "user-a", id, "temporary upstream failure", 10_000L, 5)));
+                database, "user-a", id, "UPSTREAM_TEMPORARY", 10_000L, 5)));
         assertEquals(1, GatewaySyncOutbox.countByStatus(
                 database, "user-a", GatewaySyncOutbox.PENDING));
 
