@@ -65,6 +65,37 @@ public final class RootPulseGatewayClient {
         return post("agronomy/farm-evidence/evaluate", request);
     }
 
+    /**
+     * Builds the standard farm-evidence evaluation request from the host app's
+     * saved farm context and local operation history.
+     */
+    public GatewayResponse evaluateFarm(
+            JsonObject farm, String assessmentDate, int forecastDays,
+            com.google.gson.JsonArray operations, JsonObject waterBalance)
+            throws IOException {
+        if (farm == null || !farm.has("farm_id")
+                || !farm.has("latitude") || !farm.has("longitude")) {
+            throw new IllegalArgumentException(
+                    "Farm context must include farm_id, latitude, and longitude.");
+        }
+        if (assessmentDate == null
+                || !assessmentDate.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            throw new IllegalArgumentException(
+                    "Assessment date must use canonical YYYY-MM-DD.");
+        }
+        if (forecastDays < 1 || forecastDays > 7) {
+            throw new IllegalArgumentException("Forecast days must be between 1 and 7.");
+        }
+        com.google.gson.JsonObject request = new com.google.gson.JsonObject();
+        request.add("farm", farm.deepCopy());
+        request.addProperty("assessment_date", assessmentDate);
+        request.addProperty("forecast_days", forecastDays);
+        request.add("operations", operations == null
+                ? new com.google.gson.JsonArray() : operations.deepCopy());
+        if (waterBalance != null) request.add("water_balance", waterBalance.deepCopy());
+        return evaluateFarmEvidence(request);
+    }
+
     public GatewayResponse requestDailyIrrigationAssessment(JsonObject request)
             throws IOException {
         return post("agronomy/irrigation-advisory/daily", request);
