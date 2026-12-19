@@ -20,7 +20,7 @@ def test_srtm_catchment_endpoint_uses_server_pipeline_and_returns_non_operationa
             "status": "AVAILABLE",
             "download": {"source_id": "nasa_srtm_gl1_v003", "product": "SRTMGL1.003",
                          "tile_count": 1, "requested_bbox_wgs84": [48, 14, 48.1, 14.1]},
-            "projected_dem": {"crs": "EPSG:32638", "width": 10, "height": 10},
+            "projected_dem": {"crs": "EPSG:32639", "width": 10, "height": 10},
             "hydrology": {
                 "catchment_geojson": {"type": "Polygon", "coordinates": []},
                 "stream_network_geojson": {"type": "FeatureCollection", "features": []},
@@ -39,7 +39,7 @@ def test_srtm_catchment_endpoint_uses_server_pipeline_and_returns_non_operationa
     )
     assert response.status_code == 200
     body = response.json()
-    assert captured["target_crs"] == "EPSG:32638"
+    assert captured["target_crs"] == "EPSG:32639"
     assert body["data"]["hydrology"]["catchment_geojson"]["type"] == "Polygon"
     assert body["data"]["raster_artifact_names"] == ["flow_direction_d8"]
     assert "private/path" not in response.text
