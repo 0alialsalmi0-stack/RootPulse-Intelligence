@@ -203,9 +203,10 @@ def test_nodata_is_not_converted_to_zero(monkeypatch):
 
 def test_fetch_coverage_bytes_uses_official_wcs_201_request_and_duplicate_subset_keys(monkeypatch):
     content = geotiff_bytes([[250]])
-    observed = {}
+    observed = {"calls": 0}
 
     def fake_get(url, params, **kwargs):
+        observed["calls"] += 1
         observed["url"] = url
         observed["params"] = params
         observed["kwargs"] = kwargs
@@ -226,6 +227,7 @@ def test_fetch_coverage_bytes_uses_official_wcs_201_request_and_duplicate_subset
 
     assert result == content
     assert repeated == content
+    assert observed["calls"] == 1
     assert observed["url"] == soil.SOILGRIDS_WCS_URL
     assert observed["url"] == soil.SOILGRIDS_WCS_URL
     params = observed["params"]
