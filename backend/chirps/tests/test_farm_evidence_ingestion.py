@@ -1205,7 +1205,7 @@ def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately():
         },
         wapor_client_factory=FakeWaPOR,
     )
-    source = result["sources"]["smap_l4"]
+    source = result["sources"]["smap_l4_native_3hourly"]
     assert source["status"] == "AVAILABLE_WITH_SPATIAL_AND_MODEL_LIMITATIONS"
     assert source["is_direct_root_zone_product"] is True
     assert source["root_zone_depth"] == "0-100 cm vertical average"
@@ -1216,6 +1216,7 @@ def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately():
 
 
 def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_ENABLE_DIRECT_NSIDC_SMAP", "true")
     monkeypatch.setattr(
         ingestion,
         "fetch_smap_l4_soil_moisture",
@@ -1233,7 +1234,7 @@ def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypat
         },
         wapor_client_factory=FakeWaPOR,
     )
-    assert result["sources"]["smap_l4"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "AUTH_REQUIRED"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
     assert result["sources"]["nasa_power"]["status"] == "AVAILABLE"
 
@@ -1284,3 +1285,18 @@ def test_gpm_earthdata_auth_required_does_not_block_smap_or_weather(monkeypatch)
     assert result["sources"]["gpm_imerg_final_daily"]["status"] == "AUTH_REQUIRED"
     assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_native_smap_granule_download_is_disabled_by_default():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "DISABLED_BY_DEFAULT_LARGE_GRANULE_DOWNLOAD"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
