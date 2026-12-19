@@ -15,7 +15,8 @@ from gpm_imerg_client import (
 def make_netcdf4():
     buffer = io.BytesIO()
     with h5py.File(buffer, "w") as handle:
-        group = handle.create_group("Grid")
+        # IMERG Final Daily V07 stores its datasets at the file root.
+        group = handle
         group.create_dataset("lat", data=np.array([15.45, 15.55], dtype="float32"))
         group.create_dataset("lon", data=np.array([48.15, 48.25], dtype="float32"))
         group.create_dataset(
