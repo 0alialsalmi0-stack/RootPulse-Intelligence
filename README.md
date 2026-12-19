@@ -184,3 +184,10 @@ Reference data APIs now include \`GET /v1/reference/crops\`, \`GET /v1/reference
 
 
 The daily advisory response includes Arabic farmer-facing status, blocking explanations, gross depth and water volume, and measured-flow runtime when all evidence gates pass. Blocked responses return no operational instruction.
+
+
+## المرحلة الثالثة — المحرك العلمي الزراعي (قيد التنفيذ)
+
+المكونات العلمية الحالية تربط جمع أدلة المزرعة وتقييمها، مراجع مراحل المحصول وKc، سعة التربة، تحليل نطاقات ميزان الجذور، ومحرك الري اليومي ذي بوابة الأدلة. أضيف في فرع المرحلة الثالثة فحص طقس زراعي قائم على عتبات مصدرية موثقة، مع واجهة API واختبارات.
+
+المرحلة الثالثة لم تُغلق بعد: ما زال يلزم إعداد عتبات محلية موثقة للمحاصيل والمناطق، ونموذج مستقل للسيول الوميضية، ونماذج مرض/آفة خاصة بالمحصول والمسبب، ومراجعة التقاويم والأصناف المحلية. لا تُستنتج السيول من المطر اليومي ولا يصدر تشخيص مرضي عام. انظر `docs/PHASE_03_SCIENTIFIC_AGRONOMIC_ENGINE_AR.md`.
