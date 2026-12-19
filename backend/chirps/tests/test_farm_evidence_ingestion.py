@@ -409,6 +409,7 @@ def fake_soilgrids_evidence(geometry, successful=36, expected=36, inconsistent_d
     }
     return {
         "source_id": "isric_soilgrids_v2_wcs_water_retention",
+        "evidence_class": "MODEL_ESTIMATE",
         "geometry_type": geometry["type"],
         "successful_coverage_count": successful,
         "expected_coverage_count": expected,
