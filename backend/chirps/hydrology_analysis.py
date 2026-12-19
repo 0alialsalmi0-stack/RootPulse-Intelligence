@@ -186,17 +186,24 @@ def _outlet_index(dataset, outlet_wgs84: tuple[float, float], valid: np.ndarray,
 
 def _catchment_mask(outlet: int, receiver: np.ndarray, valid: np.ndarray) -> np.ndarray:
     rows, cols = valid.shape
-    upstream: list[list[int]] = [[] for _ in range(rows * cols)]
-    for idx in np.flatnonzero(valid.ravel()):
-        target = int(receiver.ravel()[idx])
-        if target >= 0:
-            upstream[target].append(int(idx))
+    flat_receiver = receiver.ravel()
+    source_cells = np.flatnonzero(valid.ravel() & (flat_receiver >= 0))
+    targets = flat_receiver[source_cells]
+    order = np.argsort(targets, kind="stable")
+    sorted_targets = targets[order]
+    sorted_sources = source_cells[order]
+    counts = np.bincount(sorted_targets, minlength=rows * cols)
+    offsets = np.empty(rows * cols + 1, dtype=np.int64)
+    offsets[0] = 0
+    np.cumsum(counts, out=offsets[1:])
+
     selected = np.zeros(rows * cols, dtype=bool)
     queue = deque([outlet])
     selected[outlet] = True
     while queue:
         current = queue.popleft()
-        for source in upstream[current]:
+        for position in range(int(offsets[current]), int(offsets[current + 1])):
+            source = int(sorted_sources[position])
             if not selected[source]:
                 selected[source] = True
                 queue.append(source)
@@ -262,7 +269,7 @@ def analyze_hydrology_dem(
     channel_threshold_km2: float,
     outlet_wgs84: tuple[float, float] | None = None,
     max_snap_distance_m: float = 300.0,
-    max_cells: int = 4_000_000,
+    max_cells: int = 1_500_000,
 ) -> dict[str, Any]:
     """Derive D8 direction, contributing area, channel mask and optional basin.
 
