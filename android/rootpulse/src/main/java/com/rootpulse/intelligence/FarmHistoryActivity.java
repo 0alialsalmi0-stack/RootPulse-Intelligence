@@ -213,7 +213,8 @@ public final class FarmHistoryActivity extends Activity {
                 12, Color.GRAY, false));
         String plot = operation.getPlotId() == null
                 ? "المزرعة بالكامل"
-                : plotNames.getOrDefault(operation.getPlotId(), "قطعة غير معروفة");
+                : (plotNames.containsKey(operation.getPlotId())
+                ? plotNames.get(operation.getPlotId()) : "قطعة غير معروفة");
         card.addView(text("النطاق: " + plot, 13, Color.DKGRAY, false));
         if (operation.getWaterDepthMm() == null) {
             card.addView(text("الكمية: غير محددة", 13, Color.DKGRAY, false));
