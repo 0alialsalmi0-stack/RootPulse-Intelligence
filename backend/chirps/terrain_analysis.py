@@ -15,7 +15,7 @@ import rasterio
 from rasterio.mask import mask
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
-from shapely.geometry import shape, mapping
+from shapely.geometry import shape, mapping, box
 
 
 class TerrainAnalysisError(ValueError):
@@ -104,6 +104,10 @@ def analyze_dem_polygon(
         raise TerrainAnalysisError("Farm geometry must be a non-empty Polygon or MultiPolygon.")
     if not polygon.is_valid or polygon.area <= 0:
         raise TerrainAnalysisError("Farm geometry must be topologically valid and non-zero.")
+    min_lon, min_lat, max_lon, max_lat = polygon.bounds
+    if not (-180 <= min_lon <= 180 and -180 <= max_lon <= 180
+            and -90 <= min_lat <= 90 and -90 <= max_lat <= 90):
+        raise TerrainAnalysisError("Farm geometry coordinates must be WGS84 longitude/latitude.")
 
     path = Path(dem_path)
     if not path.is_file():
@@ -127,6 +131,14 @@ def analyze_dem_polygon(
             raster_geometry = transform_geom(
                 "EPSG:4326", dataset.crs, mapping(polygon), precision=8
             )
+            polygon_in_raster_crs = shape(raster_geometry)
+            raster_footprint = box(*dataset.bounds)
+            intersection_area = polygon_in_raster_crs.intersection(raster_footprint).area
+            geometry_coverage_fraction = (
+                intersection_area / polygon_in_raster_crs.area
+                if polygon_in_raster_crs.area > 0 else 0.0
+            )
+            geometry_coverage_fraction = min(1.0, max(0.0, geometry_coverage_fraction))
             clipped, clipped_transform = mask(
                 dataset, [raster_geometry], crop=True, filled=False
             )
@@ -158,6 +170,7 @@ def analyze_dem_polygon(
                     "y": round(y_spacing_m, 3),
                 },
                 "nominal_spatial_resolution_m": round(resolution_m, 3),
+                "geometry_coverage_fraction": round(geometry_coverage_fraction, 6),
                 "pixel_spacing_method": (
                     "LOCAL_GEOGRAPHIC_APPROXIMATION_AT_POLYGON_CENTROID"
                     if dataset.crs.is_geographic
@@ -200,7 +213,9 @@ def analyze_dem_polygon(
             return {
                 **base_metadata,
                 "status": (
-                    "AVAILABLE" if valid_count / inside_count >= 0.8 else "PARTIAL"
+                    "AVAILABLE"
+                    if valid_count / inside_count >= 0.8 and geometry_coverage_fraction >= 0.99
+                    else "PARTIAL"
                 ),
                 "valid_pixel_count": valid_count,
                 "slope_valid_pixel_count": slope_count,
