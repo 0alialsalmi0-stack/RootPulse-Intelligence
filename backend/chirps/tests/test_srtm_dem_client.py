@@ -146,6 +146,6 @@ def test_download_srtm_tiles_returns_validated_bbox_and_hgt(tmp_path):
         token="x" * 32,
         session=session,
     )
-    assert result["requested_bbox"] == [48.1, 14.1, 48.2, 14.2]
+    assert result["requested_bbox_wgs84"] == [48.1, 14.1, 48.2, 14.2]
     assert result["tile_count"] == 1
     assert (tmp_path / "N15E048.SRTMGL1.hgt").exists()
