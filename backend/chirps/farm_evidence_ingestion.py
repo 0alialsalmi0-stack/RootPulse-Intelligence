@@ -1834,9 +1834,46 @@ def collect_farm_evidence(
         "coordinates": [longitude, latitude],
     }
     try:
-        soil_evidence = soilgrids_fetcher(soil_geometry)
+        def _fetch_validated_soilgrids_payload():
+            evidence = soilgrids_fetcher(soil_geometry)
+            if not isinstance(evidence, dict):
+                raise SoilGridsWcsError("SoilGrids adapter returned a malformed result.")
+            if evidence.get("source_id") != "isric_soilgrids_v2_wcs_water_retention":
+                raise SoilGridsWcsError("SoilGrids source identity is unexpected.")
+            if evidence.get("evidence_class") != "MODEL_ESTIMATE":
+                raise SoilGridsWcsError("SoilGrids evidence must remain MODEL_ESTIMATE.")
+            if evidence.get("geometry_type") != soil_geometry.get("type"):
+                raise SoilGridsWcsError("SoilGrids geometry identity does not match the request.")
+            successful_count = evidence.get("successful_coverage_count")
+            expected_count = evidence.get("expected_coverage_count")
+            if (
+                isinstance(successful_count, bool) or not isinstance(successful_count, int)
+                or isinstance(expected_count, bool) or not isinstance(expected_count, int)
+                or expected_count <= 0 or not 0 <= successful_count <= expected_count
+            ):
+                raise SoilGridsWcsError("SoilGrids coverage counts are invalid.")
+            conflicts = evidence.get("quality_conflict_coverage_count", 0)
+            if (
+                isinstance(conflicts, bool) or not isinstance(conflicts, int)
+                or conflicts < 0 or conflicts > expected_count - successful_count
+            ):
+                raise SoilGridsWcsError("SoilGrids quality-conflict count is invalid.")
+            consistency_payload = evidence.get("hydraulic_consistency_by_depth")
+            if not isinstance(consistency_payload, dict):
+                raise SoilGridsWcsError("SoilGrids hydraulic consistency payload is malformed.")
+            return evidence
+
+        soil_cache_geometry = json.dumps(
+            soil_geometry, sort_keys=True, separators=(",", ":")
+        )
+        soil_evidence = cached_provider_call(
+            "isric_soilgrids_v2_wcs_water_retention",
+            ("SOILGRIDS_WCS_WATER_RETENTION_SCHEMA_2", soil_cache_geometry),
+            30 * 24 * 60 * 60,
+            _fetch_validated_soilgrids_payload,
+        )
         if not isinstance(soil_evidence, dict):
-            raise SoilGridsWcsError("SoilGrids adapter returned a malformed result.")
+            raise SoilGridsWcsError("SoilGrids cache returned a malformed result.")
         successful = soil_evidence.get("successful_coverage_count")
         expected = soil_evidence.get("expected_coverage_count")
         if (
