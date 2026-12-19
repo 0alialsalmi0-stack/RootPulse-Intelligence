@@ -258,3 +258,45 @@ def test_cdse_partial_machine_credentials_fail_closed(monkeypatch):
         match="must be configured together",
     ):
         pipeline._get_access_token(object())
+
+def test_cdse_client_credentials_are_used_for_machine_authentication(monkeypatch):
+    observed = {}
+    class Response:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {'access_token': 'machine-token'}
+    class Session:
+        def post(self, url, **kwargs):
+            observed['url'] = url
+            observed['data'] = kwargs['data']
+            return Response()
+    monkeypatch.setenv('ROOTPULSE_CDSE_CLIENT_ID', 'client-id')
+    monkeypatch.setenv('ROOTPULSE_CDSE_CLIENT_SECRET', 'client-secret')
+    monkeypatch.delenv('CDSE_USERNAME', raising=False)
+    monkeypatch.delenv('CDSE_PASSWORD', raising=False)
+    monkeypatch.setattr(pipeline, 'request_with_retries', lambda session, method, url, **kwargs: session.post(url, **kwargs))
+    assert pipeline._get_access_token(Session()) == 'machine-token'
+    assert observed['data'] == {'client_id': 'client-id', 'client_secret': 'client-secret', 'grant_type': 'client_credentials'}
+
+def test_cdse_partial_machine_credentials_fail_closed(monkeypatch):
+    monkeypatch.setenv('ROOTPULSE_CDSE_CLIENT_ID', 'client-id')
+    monkeypatch.delenv('ROOTPULSE_CDSE_CLIENT_SECRET', raising=False)
+    monkeypatch.delenv('CDSE_USERNAME', raising=False)
+    monkeypatch.delenv('CDSE_PASSWORD', raising=False)
+    with pytest.raises(pipeline.Sentinel2ProcessingError, match='must be configured together'):
+        pipeline._get_access_token(object())
+
+def test_asset_http_failure_reports_status_and_host_without_url(monkeypatch, tmp_path):
+    class Response:
+        status_code = 403
+        headers = {}
+        def raise_for_status(self):
+            raise requests.HTTPError(response=self)
+        def close(self):
+            pass
+    import requests
+    monkeypatch.setattr(pipeline, 'request_with_retries', lambda *args, **kwargs: Response())
+    with requests.Session() as session:
+        with pytest.raises(pipeline.Sentinel2ProcessingError, match='status 403 at zipper.dataspace.copernicus.eu'):
+            pipeline._download_asset('https://zipper.dataspace.copernicus.eu/private?token=secret', tmp_path / 'asset.jp2', 'token', session)
