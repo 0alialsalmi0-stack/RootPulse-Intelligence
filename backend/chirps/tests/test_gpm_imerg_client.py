@@ -62,7 +62,7 @@ class Session:
                     "time_start": f"{self.target_date.isoformat()}T00:00:00.000Z",
                     "links": [{
                         "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
-                        "href": "https://disc2.gesdisc.eosdis.nasa.gov/data/GPM/file.nc4",
+                        "href": "https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGDF.07/file.nc4",
                     }],
                 }]}
             })
