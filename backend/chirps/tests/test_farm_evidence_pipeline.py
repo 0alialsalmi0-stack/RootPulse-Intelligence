@@ -829,6 +829,7 @@ def test_build_assessment_payload_maps_available_dem_terrain_without_promotion()
         "valid_pixel_count": 100,
         "inside_pixel_count": 100,
         "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
         "elevation_m": {"minimum": 10, "median": 20, "mean": 21, "maximum": 30},
         "slope_degrees": {"minimum": 2, "median": 5, "p90": 8, "maximum": 10},
         "slope_percent": {"median": 8.7489, "p90": 14.0541, "maximum": 17.6327},
