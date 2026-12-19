@@ -1518,6 +1518,43 @@ async def analyze_srtm_catchment_endpoint(
 
 
 @app.post(
+    "/v1/hydrology/imerg/basin/aggregate",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def aggregate_imerg_basin_endpoint(
+    payload: ImergBasinAggregationRequest,
+    request: Request,
+):
+    """Fetch one IMERG granule and calculate catchment-area mean rainfall."""
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            fetch_gpm_imerg_basin_half_hourly,
+            payload.basin_geometry,
+            catchment_id=payload.catchment_id,
+            target_start=payload.target_start,
+            run_type=payload.run_type,
+            max_lag_hours=payload.max_lag_hours,
+        )
+    except GpmImergBasinAggregationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "request_id": request_id,
+                "error": "imerg_basin_aggregation_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "raw_precipitation_is_effective_rainfall": False,
+        "official_emergency_warning": False,
+    }
+
+
+@app.post(
     "/v1/hydrology/flash-flood/screen",
     tags=["hydrology"],
     dependencies=[Depends(authenticate)],
