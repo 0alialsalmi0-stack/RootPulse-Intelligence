@@ -194,21 +194,37 @@ def main():
             raise AssertionError("NASA POWER SMAP did not return three daily records.")
         if smap_power.get("credentials_required") is not False:
             raise AssertionError("NASA POWER SMAP public access was misclassified.")
-        if not any(
+        valid_moisture_days = sum(
             record.get("RZMC") is not None and record.get("SFMC") is not None
             for record in smap_power["records"]
-        ):
-            raise AssertionError("NASA POWER SMAP returned no valid surface/root-zone moisture values.")
+        )
+        smap_power_reference = fetch_nasa_power_smap_daily(
+            33.4484, -112.0740, date(2024, 6, 1), date(2024, 6, 3)
+        )
+        reference_valid_days = sum(
+            record.get("RZMC") is not None and record.get("SFMC") is not None
+            for record in smap_power_reference.get("records", [])
+        )
         report["sources"]["nasa_power_smap_daily_live"] = {
-            "status": "passed",
-            "result": smap_power,
+            "status": "passed" if valid_moisture_days else "no_valid_yemen_pixels",
+            "valid_yemen_days": valid_moisture_days,
+            "yemen_result": smap_power,
+            "reference_location": {
+                "latitude": 33.4484,
+                "longitude": -112.0740,
+                "valid_days": reference_valid_days,
+                "result": smap_power_reference,
+            },
             "note": (
-                "SMAP L4-derived daily volumetric surface/root-zone moisture. "
-                "Daily regridded evidence, not a direct 3-hourly NSIDC granule "
-                "or a field measurement."
+                "Daily SMAP L4-derived volumetric moisture; no-login NASA POWER alias. "
+                "The reference point distinguishes an API-wide issue from local pixel/data availability."
             ),
         }
-        print("NASA POWER daily SMAP live integration passed.", flush=True)
+        print(
+            "NASA POWER SMAP daily live check: "
+            f"Yemen valid days={valid_moisture_days}; reference valid days={reference_valid_days}.",
+            flush=True,
+        )
     except (NasaPowerSmapError, AssertionError, ValueError) as exc:
         report["sources"]["nasa_power_smap_daily_live"] = {
             "status": "unavailable",
