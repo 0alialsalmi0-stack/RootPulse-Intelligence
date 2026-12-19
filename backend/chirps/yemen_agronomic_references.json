@@ -1,0 +1,162 @@
+{
+  "catalog_id": "ROOTPULSE_YEMEN_CROP_CALENDAR_CULTIVAR_AND_HEALTH_REFERENCES",
+  "catalog_version": "0.1.0",
+  "reference_policy": {
+    "national_calendar_is_not_farm_phenology": true,
+    "calendar_versions_must_not_be_blended": true,
+    "cultivar_names_are_not_verified_seed_identity": true,
+    "disease_environmental_suitability_is_not_diagnosis": true,
+    "no_numeric_threshold_without_explicit_source": true,
+    "no_local_probability_without_independent_validation": true
+  },
+  "crop_calendars": [
+    {
+      "calendar_id": "YEM_GIEWS_2026_MAJOR_CEREALS",
+      "crop_code": "WHEAT",
+      "crop_name": "Wheat",
+      "season": "winter_wheat_2026",
+      "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
+      "planting_months": [9, 10],
+      "growing_months": [11, 12, 1, 2],
+      "harvest_months": [2, 3, 4],
+      "reference_date": "2026-06-04",
+      "source": {
+        "provider": "FAO GIEWS",
+        "title": "Yemen Country Brief, reference date 04 June 2026",
+        "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf",
+        "citation": "FAO GIEWS Yemen Country Brief, 04 June 2026, crop calendar and seasonal narrative"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "BROAD_NATIONAL_CALENDAR_REFERENCE",
+      "limitations": [
+        "The calendar graphic is a broad national typical calendar, not a district or farm-specific planting schedule.",
+        "The same brief reports regional harvest completion at different times, including April in the eastern Plateau and later in northern and central highlands; actual region-specific narrative takes precedence over this broad graphic.",
+        "Farmer-confirmed planting date and observed crop stage override this reference."
+      ]
+    },
+    {
+      "calendar_id": "YEM_GIEWS_2026_MAIN_SORGHUM",
+      "crop_code": "SORGHUM",
+      "crop_name": "Main sorghum",
+      "season": "main_rainfed_sorghum_2026",
+      "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
+      "planting_months": [4, 5, 6],
+      "growing_months": [7, 8, 9],
+      "harvest_months": [10, 11],
+      "reference_date": "2026-06-04",
+      "source": {
+        "provider": "FAO GIEWS",
+        "title": "Yemen Country Brief, reference date 04 June 2026",
+        "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf",
+        "citation": "FAO GIEWS Yemen Country Brief, 04 June 2026, crop calendar and seasonal narrative"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "BROAD_NATIONAL_CALENDAR_REFERENCE",
+      "limitations": [
+        "National typical calendar does not resolve highland, coastal, valley and upland planting differences.",
+        "The 2026 narrative notes sowing progress varied between highlands and coastal areas; actual regional updates and farmer planting date must be retained.",
+        "Not a forecast for the next season."
+      ]
+    }
+  ],
+  "yemen_local_cultivar_references": [
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Al-Odaini", "Al-Hammadi", "Al-Shami", "Al-Sharki", "Koubri",
+        "Borai Bonen", "Al-Baidani", "Al-Matari", "Al-Bori", "Al-Jaadi",
+        "Biad", "Sawed", "Al-Bonen", "Al-Haimi", "Al-Yafei",
+        "Al-Dawaeri", "Al-Tofahi", "Hofaini"
+      ],
+      "region_code": "YEMEN_MULTIPLE_GROWING_AREAS",
+      "source": {
+        "provider": "FAO",
+        "title": "Country Report on the State of Plant Genetic Resources for Food and Agriculture — Yemen",
+        "url": "https://www.fao.org/4/i1500e/Yemen.pdf",
+        "citation": "FAO Yemen Country Report, section on coffee genetic resources and local variety names"
+      },
+      "evidence_class": "HISTORICAL_REFERENCE",
+      "status": "DOCUMENTED_LOCAL_NAMES_NOT_GENETICALLY_VERIFIED",
+      "limitations": [
+        "Many names refer to growing areas or tree/fruit form and are not necessarily genetically distinct cultivars.",
+        "Do not attach cultivar-specific Kc, disease susceptibility or irrigation parameters without a matching primary study.",
+        "The report is historical and does not establish current planting prevalence."
+      ]
+    },
+    {
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "cultivars_or_local_names": ["Gizaz", "Tha-fal", "Khodari", "Sagaee", "Shahree", "Soqotree", "Khalas"],
+      "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
+      "source": {
+        "provider": "AGRICOLA / peer-reviewed study record",
+        "title": "Occurrence of false smut on date palm (Phoenix dactylifera L.) in the southern coastal plains of Yemen",
+        "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27",
+        "citation": "Abdul Sattar, Ibrahim and Aulaqi (2012), cultivar response to Graphiola leaf spot"
+      },
+      "evidence_class": "LOCAL_STUDY_REFERENCE",
+      "status": "LOCAL_STUDY_CULTIVAR_RESPONSE",
+      "limitations": [
+        "Study findings apply to the studied southern coastal locations and sampled palms, not all Yemen.",
+        "Cultivar spelling and identity must be confirmed before matching a farmer-entered name.",
+        "Do not generalize this disease response to other pathogens or pests."
+      ],
+      "reported_graphiola_response": {
+        "lower_observed_infection": ["Gizaz", "Tha-fal", "Khodari"],
+        "no_symptoms_reported_in_study": ["Sagaee"],
+        "higher_observed_susceptibility": ["Shahree", "Soqotree", "Khalas"]
+      }
+    }
+  ],
+  "crop_health_models": [
+    {
+      "model_id": "YEM_DATE_PALM_GRAPHIOLA_ENVIRONMENTAL_CONTEXT_2012",
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "pathogen": "Graphiola phaenicis",
+      "disease": "Graphiola leaf spot / false smut",
+      "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
+      "model_type": "OBSERVATIONAL_ENVIRONMENTAL_SUITABILITY_SCREEN",
+      "published_context": {
+        "temperature_range_c": [32, 38],
+        "moisture_context": "humidity accompanied by heavy dew during night and early morning was reported as favorable",
+        "cultivar_response": "see cultivar reference above"
+      },
+      "source": {
+        "provider": "AGRICOLA / peer-reviewed study record",
+        "title": "Occurrence of false smut on date palm in the southern coastal plains of Yemen",
+        "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27",
+        "citation": "2012 Yemen southern coastal plains study of Graphiola phaenicis"
+      },
+      "status": "CONTEXT_ONLY_NO_CALIBRATED_THRESHOLD",
+      "limitations": [
+        "The publication summary does not provide a validated leaf-wetness duration, relative-humidity cut-off, infection probability or forecast lead time.",
+        "The 32–38 C range describes summer conditions reported in the study; it is not an independently validated infection threshold.",
+        "The model may only report whether supplied observations resemble the published environmental context; it must not calculate disease probability or diagnose infection.",
+        "A field symptom report or laboratory/pathology confirmation is required for diagnosis."
+      ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RED_PALM_WEEVIL_SURVEILLANCE",
+      "crop_code": "DATE_PALM",
+      "species": "Phoenix dactylifera",
+      "pest": "Rhynchophorus ferrugineus",
+      "model_type": "FIELD_OBSERVATION_AND_TRAP_SURVEILLANCE",
+      "region_code": "YEMEN",
+      "status": "SURVEILLANCE_ONLY",
+      "source": {
+        "provider": "FAO",
+        "title": "FAO regional Red Palm Weevil management programme; Yemen status discussed",
+        "url": "https://www.fao.org/neareast/news/details/First-Virtual-Meeting-of-the-national-focal-points-of-Red-Palm-Weevil-Management-Programme-in-the-Near-East-and-North-Africa-/en",
+        "citation": "FAO NENA Red Palm Weevil programme, 2020"
+      },
+      "required_evidence": ["verified_species_trap_capture", "trained_inspector_symptom_report", "official_plant_protection_report"],
+      "limitations": [
+        "Weather alone cannot establish infestation.",
+        "Trap captures require species identification and trap effort metadata.",
+        "Suspected infestation should be referred to the competent plant-protection authority; the model does not prescribe pesticide use."
+      ]
+    }
+  ]
+}
