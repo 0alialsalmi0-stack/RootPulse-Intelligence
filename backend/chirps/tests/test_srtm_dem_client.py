@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import zipfile
+
 import numpy as np
 import pytest
 import rasterio
@@ -9,6 +12,7 @@ from srtm_dem_client import (
     SrtmDownloadError,
     build_projected_dem_mosaic,
     discover_srtm_tiles,
+    download_srtm_tiles,
 )
 
 
@@ -95,3 +99,53 @@ def test_projected_mosaic_rejects_geographic_target(tmp_path):
         ds.set_band_unit(1, "m")
     with pytest.raises(SrtmDownloadError, match="projected"):
         build_projected_dem_mosaic([source], tmp_path / "x.tif", target_crs="EPSG:4326")
+
+
+
+class DownloadFakeResponse(FakeResponse):
+    def __init__(self, payload=None, archive=None):
+        super().__init__(payload)
+        self.archive = archive
+
+    def raise_for_status(self):
+        return None
+
+    def iter_content(self, chunk_size):
+        yield self.archive
+
+
+class DownloadFakeSession:
+    def __init__(self, archive):
+        self.archive = archive
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        if "cmr.earthdata.nasa.gov" in url:
+            return DownloadFakeResponse(payload={
+                "feed": {"entry": [{
+                    "id": "G1",
+                    "links": [{
+                        "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+                        "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/SRTMGL1.003/N15E048.SRTMGL1.hgt/N15E048.SRTMGL1.hgt.zip",
+                    }],
+                }]}
+            })
+        return DownloadFakeResponse(archive=self.archive)
+
+
+def test_download_srtm_tiles_returns_validated_bbox_and_hgt(tmp_path):
+    hgt = np.zeros((3601, 3601), dtype=">i2").tobytes()
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("N15E048.SRTMGL1.hgt", hgt)
+    session = DownloadFakeSession(archive_buffer.getvalue())
+    result = download_srtm_tiles(
+        (48.1, 14.1, 48.2, 14.2),
+        tmp_path,
+        token="x" * 32,
+        session=session,
+    )
+    assert result["requested_bbox"] == [48.1, 14.1, 48.2, 14.2]
+    assert result["tile_count"] == 1
+    assert (tmp_path / "N15E048.SRTMGL1.hgt").exists()
