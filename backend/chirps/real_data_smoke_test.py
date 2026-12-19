@@ -501,7 +501,9 @@ def main():
             report["sources"]["copernicus_swi_daily_live"] = {
                 "status": "passed",
                 "result": swi,
-                "note": "1 km CLMS SWI index with raw quality flags; not volumetric or direct root-zone moisture.",
+                "quality_flags_available": swi.get("quality_flags_available"),
+                "surface_state_flag_available": swi.get("surface_state_flag_available"),
+                "note": "1 km CLMS SWI index; the live BYOC collection exposes SWI bands only, while QFLAG/SSF are explicitly unavailable. Not volumetric or direct root-zone moisture.",
             }
         except (CopernicusSwiError, AssertionError, ValueError) as exc:
             report["sources"]["copernicus_swi_daily_live"] = {
