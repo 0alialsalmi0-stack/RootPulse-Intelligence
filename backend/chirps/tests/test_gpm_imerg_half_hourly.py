@@ -87,9 +87,14 @@ class Response:
 
 
 class Session:
-    def __init__(self, granule_id="3B-HHR.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5"):
+    def __init__(
+        self,
+        granule_id="3B-HHR.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5",
+        data_url="https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHH.07/sample.HDF5",
+    ):
         self.calls = []
         self.granule_id = granule_id
+        self.data_url = data_url
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
@@ -99,7 +104,7 @@ class Session:
                 "time_start": "2025-09-30T23:30:00.000Z",
                 "links": [{
                     "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
-                    "href": "https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHH.07/sample.HDF5",
+                    "href": self.data_url,
                 }],
             }]}})
         return Response(content=sample_hdf5())
@@ -161,3 +166,19 @@ def test_generic_half_hourly_fetch_rejects_unknown_run_type():
             15, 49, datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
             run_type="PROVISIONAL", earthdata_token="x" * 32, session=Session(),
         )
+
+
+def test_early_run_accepts_nasa_rt_h5_granule_suffix():
+    session = Session(
+        granule_id="3B-HHR-E.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.RT-H5",
+        data_url="https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHHE.07/sample.V07B.RT-H5",
+    )
+    result = fetch_gpm_imerg_half_hourly_run(
+        15.05, 49.95,
+        datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
+        run_type="EARLY",
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert result["run_type"] == "EARLY"
+    assert result["source_id"] == "gpm_imerg_early_half_hourly_v07"
