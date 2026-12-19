@@ -142,9 +142,13 @@ def _extract_hdf5(content, latitude, longitude, granule_id):
             latitude_dataset = find_dataset(("/cell_lat", "/Grid/lat", "/lat", "/latitude"), "cell_lat")
             longitude_dataset = find_dataset(("/cell_lon", "/Grid/lon", "/lon", "/longitude"), "cell_lon")
             if latitude_dataset is None:
-                latitude_dataset = discovered.get("lat") or discovered.get("latitude")
+                latitude_dataset = discovered.get("lat")
+                if latitude_dataset is None:
+                    latitude_dataset = discovered.get("latitude")
             if longitude_dataset is None:
-                longitude_dataset = discovered.get("lon") or discovered.get("longitude")
+                longitude_dataset = discovered.get("lon")
+                if longitude_dataset is None:
+                    longitude_dataset = discovered.get("longitude")
             root_dataset = find_dataset(
                 ("/Geophysical_Data/sm_rootzone", "/sm_rootzone"),
                 "sm_rootzone",
