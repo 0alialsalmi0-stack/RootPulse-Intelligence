@@ -1194,7 +1194,8 @@ def test_nasa_power_failure_does_not_block_other_farm_sources(monkeypatch):
     assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
 
 
-def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately():
+def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_ENABLE_DIRECT_NSIDC_SMAP", "true")
     result = ingestion.collect_farm_evidence(
         farm(),
         date(2026, 12, 17),
