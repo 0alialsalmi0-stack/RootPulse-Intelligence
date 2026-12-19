@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from provider_resilience import (
+    PostgresProviderPayloadCache,
     ProviderPayloadCache,
     cached_provider_call,
     clear_provider_cache,
@@ -69,6 +70,7 @@ def test_provider_cache_expires_copies_payload_and_does_not_cache_failures():
     clock = [10.0]
     cache = ProviderPayloadCache(clock=lambda: clock[0])
     calls = []
+
     def fetch():
         calls.append(1)
         return {"records": [{"value": 2}]}
@@ -107,6 +109,7 @@ def test_provider_cache_single_flight_prevents_duplicate_concurrent_fetches():
 
     cache = ProviderPayloadCache()
     calls = []
+
     def fetch():
         calls.append(1)
         time.sleep(0.05)
@@ -119,3 +122,128 @@ def test_provider_cache_single_flight_prevents_duplicate_concurrent_fetches():
         ))
     assert calls == [1]
     assert all(result == {"payload": "shared"} for result in results)
+
+
+class FakePostgresStore:
+    def __init__(self):
+        self.rows = {}
+
+
+class FakePostgresCursor:
+    def __init__(self, store):
+        self.store = store
+        self.row = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, query, params=None):
+        normalized = " ".join(query.split()).upper()
+        if normalized.startswith("CREATE TABLE"):
+            return
+        if normalized.startswith("SELECT PAYLOAD"):
+            provider_id, cache_key = params
+            record = self.store.rows.get((provider_id, cache_key))
+            self.row = (
+                (record["payload"],)
+                if record and record["expires_at"] > time.time()
+                else None
+            )
+            return
+        if normalized.startswith("INSERT INTO ROOTPULSE_PROVIDER_PAYLOAD_CACHE"):
+            import json
+            provider_id, cache_key, payload_json, ttl = params
+            self.store.rows[(provider_id, cache_key)] = {
+                "payload": json.loads(payload_json),
+                "expires_at": time.time() + float(ttl),
+            }
+            return
+        raise AssertionError(f"Unexpected SQL: {query}")
+
+    def fetchone(self):
+        return self.row
+
+
+class FakePostgresConnection:
+    def __init__(self, store):
+        self.store = store
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def cursor(self):
+        return FakePostgresCursor(self.store)
+
+    def commit(self):
+        return None
+
+
+def test_postgres_cache_is_shared_between_cache_instances():
+    store = FakePostgresStore()
+    connect = lambda: FakePostgresConnection(store)
+    first_cache = PostgresProviderPayloadCache("postgresql://test", connect=connect)
+    second_cache = PostgresProviderPayloadCache("postgresql://test", connect=connect)
+    calls = []
+
+    first = first_cache.get_or_fetch(
+        ("nasa_power_daily", (14.5, 49.1, "2026-12-01", "2026-12-03")),
+        600,
+        lambda: calls.append("first") or {"records": [{"rain_mm": 1.2}]},
+    )
+    second = second_cache.get_or_fetch(
+        ("nasa_power_daily", (14.5, 49.1, "2026-12-01", "2026-12-03")),
+        600,
+        lambda: calls.append("second") or {"records": [{"rain_mm": 99.0}]},
+    )
+
+    assert first == second == {"records": [{"rain_mm": 1.2}]}
+    assert calls == ["first"]
+    assert first_cache.status()["shared_across_instances"] is True
+
+
+def test_postgres_cache_fails_open_to_memory_but_reports_degraded_state():
+    calls = []
+
+    def unavailable_database():
+        raise OSError("database unavailable")
+
+    cache = PostgresProviderPayloadCache(
+        "postgresql://test",
+        connect=unavailable_database,
+    )
+    key = ("gpm_imerg_final_daily_v07", (15.0, 48.0, "2026-12-01"))
+    first = cache.get_or_fetch(
+        key, 60, lambda: calls.append("first") or {"value": 3}
+    )
+    second = cache.get_or_fetch(
+        key, 60, lambda: calls.append("second") or {"value": 4}
+    )
+
+    assert first == second == {"value": 3}
+    assert calls == ["first"]
+    status = cache.status()
+    assert status["status"] == "DEGRADED_MEMORY_FALLBACK"
+    assert status["active_backend"] == "memory_fallback"
+    assert status["last_error_type"] == "OSError"
+
+
+def test_postgres_cache_does_not_swallow_provider_fetch_errors():
+    store = FakePostgresStore()
+    cache = PostgresProviderPayloadCache(
+        "postgresql://test",
+        connect=lambda: FakePostgresConnection(store),
+    )
+
+    with pytest.raises(RuntimeError, match="provider failure"):
+        cache.get_or_fetch(
+            ("source", ("key",)),
+            30,
+            lambda: (_ for _ in ()).throw(RuntimeError("provider failure")),
+        )
+    assert store.rows == {}
