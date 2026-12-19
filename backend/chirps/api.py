@@ -94,6 +94,9 @@ from crop_health_screening import (
     CropHealthScreeningError,
     assess_date_palm_graphiola_context,
     assess_red_palm_weevil_surveillance,
+    assess_bactrocera_zonata_surveillance,
+    assess_yemen_coffee_berry_moth_differential,
+    assess_sorghum_early_pest_surveillance,
 )
 from agronomic_reference_resolver import (
     AgronomicReferenceResolutionError,
@@ -306,6 +309,32 @@ class YemenAgronomicReferenceRequest(BaseModel):
     region_code: str = Field(min_length=1, max_length=128)
     season_code: str = Field(min_length=1, max_length=128)
     cultivar_scope: str | None = Field(default=None, max_length=128)
+
+
+class BactroceraSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop_code: str = Field(min_length=1, max_length=32)
+    region_code: str = Field(min_length=1, max_length=64)
+    observed_on: str = Field(min_length=10, max_length=10)
+    trap_capture_count: int = Field(ge=0, le=1000000)
+    species_identified: bool
+    source_reference: str = Field(min_length=1, max_length=512)
+
+
+class CoffeeBerryMothDifferentialRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_code: str = Field(min_length=1, max_length=64)
+    local_symptom_label: str = Field(min_length=1, max_length=64)
+    verified_cause: str | None = Field(default=None, max_length=128)
+    source_reference: str = Field(min_length=1, max_length=512)
+
+
+class SorghumEarlyPestSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_code: str = Field(min_length=1, max_length=64)
+    days_after_sowing: int = Field(ge=0, le=180)
+    observed_species: str | None = Field(default=None, max_length=128)
+    field_observation_reference: str | None = Field(default=None, max_length=512)
 
 
 def authenticate(
