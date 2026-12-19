@@ -168,7 +168,7 @@ def test_nasa_power_smap_daily_and_gpm_imerg_are_registered_with_access_limits()
     power_smap = sources["nasa_power_smap_l4_daily"]
     imerg = sources["gpm_imerg"]
 
-    assert power_smap["status"] == "implemented_backend"
+    assert power_smap["status"] == "implemented_backend_unvalidated"
     assert "root_zone_soil_moisture" in power_smap["variables"]
     assert "no API key or Earthdata account" in power_smap["access"]
     assert imerg["status"] == "implemented_backend_auth_required"
