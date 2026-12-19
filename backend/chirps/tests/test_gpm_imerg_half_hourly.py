@@ -10,6 +10,7 @@ from gpm_imerg_half_hourly import (
     GpmImergHalfHourlyError,
     extract_half_hourly,
     fetch_gpm_imerg_final_half_hourly,
+    fetch_gpm_imerg_half_hourly_run,
 )
 
 
@@ -86,14 +87,15 @@ class Response:
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, granule_id="3B-HHR.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5"):
         self.calls = []
+        self.granule_id = granule_id
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
         if url == CMR_GRANULES_URL:
             return Response(body={"feed": {"entry": [{
-                "producer_granule_id": "3B-HHR.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5",
+                "producer_granule_id": self.granule_id,
                 "time_start": "2025-09-30T23:30:00.000Z",
                 "links": [{
                     "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
@@ -128,4 +130,34 @@ def test_fetch_requires_token_and_half_hour_boundary():
         fetch_gpm_imerg_final_half_hourly(
             15, 49, datetime(2025, 9, 30, 23, 20, tzinfo=timezone.utc),
             earthdata_token="x" * 32, session=session
+        )
+
+
+@pytest.mark.parametrize(
+    ("run_type", "short_name", "granule_id", "source_id"),
+    [
+        ("EARLY", "GPM_3IMERGHHE", "3B-HHR-E.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5", "gpm_imerg_early_half_hourly_v07"),
+        ("LATE", "GPM_3IMERGHHL", "3B-HHR-L.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5", "gpm_imerg_late_half_hourly_v07"),
+        ("FINAL", "GPM_3IMERGHH", "3B-HHR.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.HDF5", "gpm_imerg_final_half_hourly_v07"),
+    ],
+)
+def test_fetch_supports_distinct_early_late_final_catalogues(run_type, short_name, granule_id, source_id):
+    session = Session(granule_id=granule_id)
+    result = fetch_gpm_imerg_half_hourly_run(
+        15.05, 49.95,
+        datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
+        run_type=run_type,
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert result["source_id"] == source_id
+    assert result["run_type"] == run_type
+    assert session.calls[0][1]["params"]["short_name"] == short_name
+
+
+def test_generic_half_hourly_fetch_rejects_unknown_run_type():
+    with pytest.raises(GpmImergHalfHourlyError, match="EARLY, LATE or FINAL"):
+        fetch_gpm_imerg_half_hourly_run(
+            15, 49, datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
+            run_type="PROVISIONAL", earthdata_token="x" * 32, session=Session(),
         )
