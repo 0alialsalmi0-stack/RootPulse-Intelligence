@@ -190,5 +190,7 @@ jobs:
           path: |
             android/rootpulse/build/reports/androidTests/
             android/rootpulse/build/outputs/androidTest-results/
+            android/rootpulse-integration/build/reports/androidTests/
+            android/rootpulse-integration/build/outputs/androidTest-results/
           if-no-files-found: warn
           retention-days: 14
