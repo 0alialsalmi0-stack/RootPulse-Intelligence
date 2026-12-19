@@ -1687,6 +1687,83 @@ async def assess_graphiola_context_endpoint(
 
 
 @app.post(
+    "/v1/agronomy/crop-health/bactrocera-zonata/surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_bactrocera_surveillance_endpoint(
+    payload: BactroceraSurveillanceRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_bactrocera_zonata_surveillance(
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+            observed_on=payload.observed_on,
+            trap_capture_count=payload.trap_capture_count,
+            species_identified=payload.species_identified,
+            source_reference=payload.source_reference,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_bactrocera_surveillance", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/coffee-berry-moth/differential",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_coffee_berry_moth_endpoint(
+    payload: CoffeeBerryMothDifferentialRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_yemen_coffee_berry_moth_differential(
+            region_code=payload.region_code,
+            local_symptom_label=payload.local_symptom_label,
+            verified_cause=payload.verified_cause,
+            source_reference=payload.source_reference,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_coffee_differential", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
+    "/v1/agronomy/crop-health/sorghum/early-pest-surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_sorghum_pest_endpoint(
+    payload: SorghumEarlyPestSurveillanceRequest,
+    request: Request,
+):
+    request_id = get_request_id(request)
+    try:
+        result = assess_sorghum_early_pest_surveillance(
+            region_code=payload.region_code,
+            days_after_sowing=payload.days_after_sowing,
+            observed_species=payload.observed_species,
+            field_observation_reference=payload.field_observation_reference,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_sorghum_surveillance", "detail": str(exc)},
+        ) from exc
+    return {"request_id": request_id, "data": result, "pesticide_recommendation": False}
+
+
+@app.post(
     "/v1/agronomy/crop-health/red-palm-weevil/surveillance",
     tags=["agronomy"],
     dependencies=[Depends(authenticate)],
