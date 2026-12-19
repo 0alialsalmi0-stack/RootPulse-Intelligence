@@ -49,6 +49,10 @@ from copernicus_swi_client import (
 )
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 from srtm_dem_client import SrtmDownloadError, download_srtm_tiles
+from gpm_imerg_basin_aggregator import (
+    GpmImergBasinAggregationError,
+    fetch_gpm_imerg_basin_half_hourly,
+)
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -384,6 +388,52 @@ def main():
                 "note": "Configured Earthdata credentials require a successful SRTM access check.",
             }
             print(f"NASA SRTMGL1 Yemen live access failed: {exc}", flush=True)
+
+        # Validate the basin-average IMERG path separately from point sampling.
+        try:
+            basin_geometry = {
+                "type": "Polygon",
+                "coordinates": [[
+                    [49.05, 14.50], [49.20, 14.50], [49.20, 14.65],
+                    [49.05, 14.65], [49.05, 14.50],
+                ]],
+            }
+            basin_rainfall = fetch_gpm_imerg_basin_half_hourly(
+                basin_geometry,
+                catchment_id="ROOTPULSE_LIVE_SMOKE_YEMEN",
+                target_start=datetime(2025, 11, 1, 0, 0, tzinfo=timezone.utc),
+                run_type="FINAL",
+                max_lag_hours=0,
+                earthdata_token=earthdata_token,
+            )
+            basin_evidence = basin_rainfall["evidence"]
+            if basin_evidence.get("valid_cell_count", 0) <= 0:
+                raise ValueError("IMERG basin aggregation returned no valid grid cells.")
+            report["sources"]["gpm_imerg_final_basin_half_hourly_live"] = {
+                "status": "passed",
+                "source_id": basin_rainfall["source_id"],
+                "product_id": basin_rainfall["product_id"],
+                "run_type": basin_rainfall["run_type"],
+                "granule_id": basin_rainfall["granule_id"],
+                "spatial_support": basin_rainfall["spatial_support"],
+                "catchment_id": basin_rainfall["catchment_id"],
+                "evidence": basin_evidence,
+                "note": (
+                    "Live basin-area rainfall aggregation. If coverage is partial, "
+                    "the downstream flash-flood screen remains NOT_ASSESSED."
+                ),
+            }
+            print(
+                "IMERG basin-area aggregation passed: "
+                + json.dumps(_json_safe(basin_evidence), ensure_ascii=False),
+                flush=True,
+            )
+        except Exception as exc:
+            report["sources"]["gpm_imerg_final_basin_half_hourly_live"] = {
+                "status": "failed",
+                "error": str(exc),
+            }
+            print(f"IMERG basin-area aggregation failed: {exc}", flush=True)
 
         # Read the live Harmony capability registry before requesting variable
         # subsets. The returned UMM-Var names are authoritative; HDF5 group
@@ -806,6 +856,7 @@ def main():
         configured_authenticated_sources.extend((
             "nasa_smap_l4_harmony_live",
             "nasa_srtm_gl1_yemen_live",
+            "gpm_imerg_final_basin_half_hourly_live",
             "gpm_imerg_final_daily_live",
             "gpm_imerg_final_half_hourly_live",
             "gpm_imerg_early_half_hourly_live",
