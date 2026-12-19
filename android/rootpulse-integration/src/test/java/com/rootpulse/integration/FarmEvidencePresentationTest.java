@@ -17,7 +17,7 @@ public final class FarmEvidencePresentationTest {
                 + "\"mapped_sources\":[],\"retained_but_not_normalized\":[]},"
                 + "\"collection\":{\"sources\":{"
                 + "\"weather\":{\"status\":\"AVAILABLE\",\"source_id\":\"open_meteo_forecast\"},"
-                + "\"soilgrids\":{\"status\":\"UNAVAILABLE\"}}}}}}").getAsJsonObject();
+                + "\"soilgrids\":{\"status\":\"UNAVAILABLE\"}}}}}").getAsJsonObject();
         FarmEvidencePresentation view = FarmEvidencePresentation.fromJson(response);
         assertEquals(FarmEvidencePresentation.State.DEFERRED, view.getState());
         assertEquals("FARM_TIMEZONE_UNRESOLVED", view.getDeferredReason());
