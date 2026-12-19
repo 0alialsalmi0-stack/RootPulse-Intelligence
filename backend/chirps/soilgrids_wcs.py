@@ -13,6 +13,8 @@ import math
 import numpy as np
 import rasterio
 import requests
+
+from provider_resilience import request_with_retries
 from rasterio.io import MemoryFile
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
@@ -110,8 +112,13 @@ def _fetch_coverage_bytes(
         ("OUTPUTCRS", SOILGRIDS_OUTPUT_CRS_URI),
     ]
     try:
-        response = requests.get(
+        response = request_with_retries(
+            requests,
+            "get",
             url,
+            max_attempts=3,
+            base_delay_seconds=0.5,
+            max_delay_seconds=4.0,
             params=params,
             timeout=(15, 60),
             headers={
