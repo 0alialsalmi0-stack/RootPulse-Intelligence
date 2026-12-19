@@ -929,7 +929,7 @@
       "temporal_resolution": "Static elevation surface acquired in 2000",
       "access": "Free NASA LP DAAC / USGS; Earthdata Login may be required",
       "license_or_terms": "NASA Earth science data; preserve DOI and attribution",
-      "status": "terrain_processor_implemented_download_not_automated",
+      "status": "candidate_for_integration",
       "role": "Terrain-based topographic drainage screening and catchment delineation",
       "limitations": [
         "Requires a projected metric DEM covering the entire contributing catchment, not only the farm polygon.",
