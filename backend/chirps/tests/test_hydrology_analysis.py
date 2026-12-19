@@ -71,3 +71,35 @@ def test_rejects_invalid_channel_threshold(tmp_path):
     path = write_projected_dem(tmp_path, np.ones((10, 10)))
     with pytest.raises(HydrologyAnalysisError, match="positive finite"):
         analyze_hydrology_dem(path, channel_threshold_km2=0)
+
+
+
+def test_d8_plane_matches_analytic_eastward_flow_reference(tmp_path):
+    rows, cols = np.mgrid[0:15, 0:15]
+    dem = 500 + rows * 0.1 + (14 - cols) * 2.0
+    path = write_projected_dem(tmp_path, dem)
+    from hydrology_analysis import _priority_flood, _route_d8, _accumulate
+    with rasterio.open(path) as dataset:
+        source = dataset.read(1, masked=True)
+        elevation = np.asarray(source.astype(np.float64).filled(np.nan))
+        valid = ~np.ma.getmaskarray(source) & np.isfinite(elevation)
+        filled, parent, rank = _priority_flood(elevation, valid)
+        direction, receiver, _ = _route_d8(filled, valid, parent, rank, 30, 30)
+        accumulation = _accumulate(valid, receiver, rank, filled)
+    # Eastward drop (2 m per 30 m) dominates the 0.1 m north/south gradient.
+    assert np.all(direction[1:-1, 1:-1] == 1)
+    assert np.all(accumulation[1:-1, -1] == 15)
+
+
+def test_flow_accumulation_conserves_all_valid_cells_at_outlets(tmp_path):
+    path = write_projected_dem(tmp_path, np.full((12, 12), 100.0))
+    from hydrology_analysis import _priority_flood, _route_d8, _accumulate
+    with rasterio.open(path) as dataset:
+        source = dataset.read(1, masked=True)
+        elevation = np.asarray(source.astype(np.float64).filled(np.nan))
+        valid = ~np.ma.getmaskarray(source) & np.isfinite(elevation)
+        filled, parent, rank = _priority_flood(elevation, valid)
+        _, receiver, _ = _route_d8(filled, valid, parent, rank, 30, 30)
+        accumulation = _accumulate(valid, receiver, rank, filled)
+    outlets = valid & (receiver < 0)
+    assert accumulation[outlets].sum() == pytest.approx(valid.sum())
