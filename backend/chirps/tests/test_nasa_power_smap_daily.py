@@ -97,3 +97,15 @@ def test_power_smap_rejects_out_of_range_dates_and_values():
             15.5, 48.2, date(2026, 12, 1), date(2026, 12, 2),
             session=Session(payload),
         )
+
+def test_power_smap_uses_published_hydrology_units_when_header_omits_them():
+    payload = make_payload()
+    payload["header"].pop("parameter")
+    result = fetch_nasa_power_smap_daily(
+        15.5, 48.2, date(2026, 12, 1), date(2026, 12, 2),
+        session=Session(payload),
+    )
+    assert result["units"]["SFMC"] == "m³/m³"
+    assert result["units"]["RZMC"] == "m³/m³"
+    assert result["units_returned_by_api"] is False
+    assert "NASA POWER Hydrology methodology" in result["unit_metadata_source"]
