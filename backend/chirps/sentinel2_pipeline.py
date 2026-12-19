@@ -112,37 +112,55 @@ def _get_access_token(session: requests.Session) -> str | None:
     return token
 def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
     current_url = _safe_asset_url(url)
-    auth_host = (urlparse(current_url).hostname or "").lower()
-    base_headers = {"User-Agent": "RootPulse-Intelligence/0.3", "Accept": "image/tiff,application/octet-stream,*/*"}
-
+    auth_host = (urlparse(current_url).hostname or '').lower()
+    base_headers = {'User-Agent': 'RootPulse-Intelligence/0.3', 'Accept': 'image/tiff,application/octet-stream,*/*'}
     for _ in range(MAX_REDIRECTS + 1):
         headers = dict(base_headers)
-        if token and (urlparse(current_url).hostname or "").lower() == auth_host:
-            headers["Authorization"] = f"Bearer {token}"
+        if token and (urlparse(current_url).hostname or '').lower() == auth_host:
+            headers['Authorization'] = f'Bearer {token}'
         try:
-            response = request_with_retries(
-                session,
-                "get",
-                current_url,
-                max_attempts=3,
-                base_delay_seconds=0.5,
-                max_delay_seconds=4.0,
-                headers=headers,
-                stream=True,
-                timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
-                allow_redirects=False,
-            )
-        except requests.HTTPError as exc:
-            status = exc.response.status_code if exc.response is not None else 'unknown'
-            host = (urlparse(current_url).hostname or 'unknown').lower()
-            raise Sentinel2ProcessingError(f'Sentinel-2 asset HTTP request failed with status {status} at {host}.') from exc
+            response = request_with_retries(session, 'get', current_url, max_attempts=3, base_delay_seconds=0.5, max_delay_seconds=4.0, headers=headers, stream=True, timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS), allow_redirects=False)
         except requests.RequestException as exc:
             host = (urlparse(current_url).hostname or 'unknown').lower()
             raise Sentinel2ProcessingError(f'Sentinel-2 asset transport failed at {host}: {type(exc).__name__}.') from exc
+        try:
+            if response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get('Location')
+                if not location:
+                    raise Sentinel2ProcessingError('Asset redirect did not include a Location header.')
+                current_url = _safe_asset_url(urljoin(current_url, location))
+                continue
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as exc:
+                status = response.status_code
+                host = (urlparse(current_url).hostname or 'unknown').lower()
+                raise Sentinel2ProcessingError(f'Sentinel-2 asset HTTP request failed with status {status} at {host}.') from exc
+            declared_length = response.headers.get('Content-Length')
+            if declared_length:
+                try:
+                    if int(declared_length) > MAX_ASSET_BYTES:
+                        raise Sentinel2ProcessingError('Sentinel-2 asset exceeds the configured download size limit.')
+                except ValueError as exc:
+                    raise Sentinel2ProcessingError('Asset returned an invalid Content-Length.') from exc
+            total = 0
+            with destination.open('wb') as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_ASSET_BYTES:
+                        raise Sentinel2ProcessingError('Sentinel-2 asset exceeded the configured download size limit.')
+                    output.write(chunk)
+            if total == 0:
+                raise Sentinel2ProcessingError('Sentinel-2 asset download was empty.')
+            return total
+        except requests.RequestException as exc:
+            host = (urlparse(current_url).hostname or 'unknown').lower()
+            raise Sentinel2ProcessingError(f'Sentinel-2 asset stream failed at {host}: {type(exc).__name__}.') from exc
         finally:
             response.close()
-    raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the redirect limit.")
-
+    raise Sentinel2ProcessingError('Sentinel-2 asset exceeded the redirect limit.')
 
 def _asset_record(item: dict, key: str) -> dict:
     assets = item.get("assets")
