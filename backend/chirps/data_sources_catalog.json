@@ -1062,6 +1062,97 @@
         "No irrigation, heat, or disease threshold is supplied."
       ],
       "url": "https://www.journals.su.edu.ye/index.php/jast/ar/article/view/1065"
+    },
+    {
+      "id": "world_bank_yemen_crop_suitability_2021",
+      "provider": "World Bank",
+      "dataset": "Yemen seasonal rainfall and GDD land suitability reference values",
+      "domain": "crop_calendar",
+      "variables": [
+        "seasonal_rainfall_suitability",
+        "growing_degree_days",
+        "base_temperature"
+      ],
+      "coverage": "Yemen broad national synthesis; selected crops and season scenarios",
+      "spatial_resolution": "National/regional synthesis; not farm-level",
+      "temporal_resolution": "Published 2021; scenario-specific seasonal values",
+      "access": "Public World Bank report",
+      "license_or_terms": "World Bank publication citation",
+      "status": "reference_model",
+      "role": "Seasonal land-suitability context only, not daily crop stress or irrigation thresholds",
+      "limitations": [
+        "Values are not cultivar-specific.",
+        "June-September wheat suitability values must not be assigned to winter wheat.",
+        "No daily alerts or irrigation volume are derived."
+      ],
+      "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+    },
+    {
+      "id": "yemen_sorghum_local_phenology_2021",
+      "provider": "Genetic Resources Journal",
+      "dataset": "Local sorghum maturity duration by Yemen coastal/highland environment",
+      "domain": "crop_phenology",
+      "variables": [
+        "early_local_sorghum_maturity_days",
+        "late_local_sorghum_maturity_days"
+      ],
+      "coverage": "Yemen coastal and highland local population context",
+      "spatial_resolution": "Broad agroecological zones; no farm-level variety map",
+      "temporal_resolution": "Published 2021",
+      "access": "Public journal article",
+      "license_or_terms": "Cite article authors and journal",
+      "status": "reference_model",
+      "role": "Local phenology duration reference for broad early/late sorghum populations",
+      "limitations": [
+        "Not cultivar-specific genetic maturity calibration.",
+        "Farmer planting date and observed stage remain primary."
+      ],
+      "url": "https://www.genresj.org/index.php/grj/article/download/genresj.DVKV8430/181"
+    },
+    {
+      "id": "usaid_yemen_coffee_irrigation_practice_2023",
+      "provider": "USAID",
+      "dataset": "Reported Yemen coffee irrigation frequency for newly planted and established trees",
+      "domain": "crop_water_management_reference",
+      "variables": [
+        "newly_planted_coffee_irrigation_events_per_year",
+        "established_coffee_irrigation_events_per_year"
+      ],
+      "coverage": "Yemen coffee-growing areas; broad sector assessment",
+      "spatial_resolution": "National sector assessment; not farm-level",
+      "temporal_resolution": "Published 2023",
+      "access": "Public USAID report",
+      "license_or_terms": "USAID publication citation",
+      "status": "reference_model",
+      "role": "Observed management-practice reference only; not a water requirement or irrigation prescription",
+      "limitations": [
+        "No depth per event, flow rate, soil storage or measured ET is supplied.",
+        "Do not convert irrigation-event count into water volume or pump runtime."
+      ],
+      "url": "https://pdf.usaid.gov/pdf_docs/Pnadf516.pdf"
+    },
+    {
+      "id": "yemen_tihama_sorghum_calendar_1984",
+      "provider": "AOAD / Yemen Integrated Rural Development Project",
+      "dataset": "Historical Tihama sorghum early/late type sowing and harvest windows",
+      "domain": "crop_calendar",
+      "variables": [
+        "early_sorghum_sowing_months",
+        "late_sorghum_sowing_months",
+        "historical_harvest_months"
+      ],
+      "coverage": "Tihama Plain as described in 1984 project report",
+      "spatial_resolution": "Regional historical report",
+      "temporal_resolution": "Published 1984; historical calendar",
+      "access": "Public archived report",
+      "license_or_terms": "Cite report and institution",
+      "status": "reference_model",
+      "role": "Historical local calendar reference only",
+      "limitations": [
+        "Not a current seasonal forecast.",
+        "Do not transfer outside Tihama or to unverified cultivars."
+      ],
+      "url": "https://aoadkhub.org/AOADDL/Linked_Studies/The%20integrated%20rural%20development%20project%20in%20Hajjah%20province%20Yemen%20vol3%20part1%201984.pdf"
     }
   ]
 }
