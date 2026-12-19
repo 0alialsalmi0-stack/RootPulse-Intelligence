@@ -298,3 +298,247 @@ def fetch_smap_l4_soil_moisture(
         "raw_precipitation_is_effective_rainfall": False,
         "operational_recommendation_allowed": False,
     }
+
+
+HARMONY_BASE_URL = "https://harmony.earthdata.nasa.gov"
+HARMONY_COVERAGE_URL = (
+    HARMONY_BASE_URL
+    + "/SPL4SMGP/ogc-api-coverages/1.0.0/collections/all/coverage/rangeset"
+)
+MAX_HARMONY_RESULT_BYTES = 20 * 1024 * 1024
+
+
+def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval=1.0, sleep=None):
+    """Resolve a synchronous Harmony response or a bounded asynchronous job."""
+    import time
+    import zipfile
+    from urllib.parse import urlparse
+
+    content_type = str(getattr(response, "headers", {}).get("Content-Type", "")).lower()
+    content = getattr(response, "content", b"") or b""
+    if response.status_code == 200 and (
+        "netcdf" in content_type or content.startswith(b"\x89HDF") or content.startswith(b"\x89CDF")
+    ):
+        if len(content) > MAX_HARMONY_RESULT_BYTES:
+            raise SmapL4Error("Harmony SMAP subset exceeds the 20 MB safety limit.")
+        return content
+    payload = None
+    if "json" in content_type or response.status_code in (202, 201):
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+    location = getattr(response, "headers", {}).get("Location")
+    job_id = payload.get("jobID") if isinstance(payload, dict) else None
+    if not location and job_id:
+        location = f"{HARMONY_BASE_URL}/jobs/{job_id}"
+    if response.status_code not in (200, 201, 202) or not location:
+        raise SmapL4Error(
+            f"NASA Harmony did not return a NetCDF subset or a trackable job (HTTP {response.status_code})."
+        )
+    status_url = location
+    pause = sleep or time.sleep
+    for _ in range(max_polls):
+        status_response = request_with_retries(
+            session, "GET", status_url,
+            timeout=(15, 45),
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        )
+        status_response.raise_for_status()
+        try:
+            status_payload = status_response.json()
+        except ValueError as exc:
+            raise SmapL4Error("NASA Harmony job status response is not JSON.") from exc
+        status = str(status_payload.get("status", "")).lower()
+        if status in {"failed", "canceled", "cancelled", "aborted"}:
+            raise SmapL4Error(f"NASA Harmony subset job ended with status {status}.")
+        if status in {"successful", "complete", "completed"}:
+            links = status_payload.get("links", [])
+            if not isinstance(links, list):
+                links = []
+            result_links = [
+                item for item in links
+                if isinstance(item, dict)
+                and isinstance(item.get("href"), str)
+                and (
+                    "data" in str(item.get("rel", "")).lower()
+                    or "result" in str(item.get("rel", "")).lower()
+                    or item["href"].lower().endswith((".nc", ".nc4", ".h5", ".zip"))
+                )
+            ]
+            if not result_links:
+                raise SmapL4Error("NASA Harmony job completed but returned no data link.")
+            for item in result_links:
+                result_url = item["href"]
+                host = urlparse(result_url).hostname or ""
+                result_headers = (
+                    {"Authorization": f"Bearer {token}", "Accept": "application/netcdf"}
+                    if host.endswith("earthdata.nasa.gov")
+                    else {"Accept": "application/netcdf"}
+                )
+                result_response = request_with_retries(
+                    session, "GET", result_url,
+                    timeout=(20, 120),
+                    headers=result_headers,
+                    stream=False,
+                )
+                result_response.raise_for_status()
+                result_content = getattr(result_response, "content", b"") or b""
+                if len(result_content) > MAX_HARMONY_RESULT_BYTES:
+                    raise SmapL4Error("Harmony SMAP subset exceeds the 20 MB safety limit.")
+                if result_content.startswith(b"PK"):
+                    try:
+                        with zipfile.ZipFile(io.BytesIO(result_content)) as archive:
+                            candidates = [
+                                name for name in archive.namelist()
+                                if name.lower().endswith((".nc", ".nc4", ".h5"))
+                            ]
+                            if candidates:
+                                return archive.read(candidates[0])
+                    except zipfile.BadZipFile as exc:
+                        raise SmapL4Error("Harmony result archive is invalid.") from exc
+                if (
+                    "netcdf" in str(getattr(result_response, "headers", {}).get("Content-Type", "")).lower()
+                    or result_content.startswith(b"\x89HDF")
+                    or result_content.startswith(b"\x89CDF")
+                ):
+                    return result_content
+            raise SmapL4Error("NASA Harmony completed without a readable NetCDF/HDF5 subset.")
+        pause(poll_interval)
+    raise SmapL4Error("NASA Harmony subset job exceeded the bounded polling window.")
+
+
+def fetch_smap_l4_harmony_subset(
+    latitude,
+    longitude,
+    *,
+    as_of: datetime | None = None,
+    lookback_hours: int = 72,
+    earthdata_token: str | None = None,
+    session=None,
+    sleep=None,
+):
+    """Fetch only the farm-neighbourhood SMAP L4 variables via NASA Harmony."""
+    import time
+
+    latitude = _coordinate(latitude, "latitude", -85.044, 85.044)
+    longitude = _coordinate(longitude, "longitude", -180.0, 180.0)
+    end = _utc_datetime(as_of or datetime.now(timezone.utc), "as_of")
+    if isinstance(lookback_hours, bool) or not isinstance(lookback_hours, int) or not 3 <= lookback_hours <= 168:
+        raise SmapL4Error("lookback_hours must be an integer from 3 to 168.")
+    token = earthdata_token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
+    if not isinstance(token, str) or len(token.strip()) < 20:
+        raise SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
+    start = end - timedelta(hours=lookback_hours)
+    http = session or requests.Session()
+    params = {
+        "short_name": DATASET_SHORT_NAME,
+        "version": DATASET_VERSION,
+        "temporal": (
+            start.strftime("%Y-%m-%dT%H:%M:%SZ")
+            + ","
+            + end.strftime("%Y-%m-%dT%H:%M:%SZ")
+        ),
+        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        "page_size": 20,
+        "sort_key": "-start_date",
+    }
+    try:
+        response = request_with_retries(
+            http, "GET", CMR_GRANULES_URL,
+            params=params,
+            timeout=(15, 45),
+            headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
+        )
+        response.raise_for_status()
+        body = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403):
+            raise SmapL4Error("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
+        raise SmapL4Error(f"NASA CMR SMAP granule search failed ({type(exc).__name__}).") from exc
+    entries = body.get("feed", {}).get("entry") if isinstance(body, dict) else None
+    if not isinstance(entries, list):
+        raise SmapL4Error("NASA CMR response has no SMAP granule entry list.")
+    candidates = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        granule_name = entry.get("producer_granule_id") or entry.get("title")
+        if not isinstance(granule_name, str) or not granule_name.lower().endswith(".h5"):
+            continue
+        acquired = entry.get("time_start")
+        try:
+            acquired_dt = datetime.fromisoformat(acquired.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except (AttributeError, ValueError):
+            continue
+        if start <= acquired_dt <= end:
+            candidates.append((acquired_dt, granule_name))
+    if not candidates:
+        raise SmapL4Error("No SPL4SMGP V8 granule intersects the requested farm/time window.")
+    acquired_dt, granule_name = max(candidates, key=lambda item: item[0])
+    half = 0.05
+    south = max(-85.044, latitude - half)
+    north = min(85.044, latitude + half)
+    west = max(-180.0, longitude - half)
+    east = min(180.0, longitude + half)
+    query = {
+        "granuleName": granule_name,
+        "subset": [f"lat({south:.5f}:{north:.5f})", f"lon({west:.5f}:{east:.5f})"],
+        "format": "application/netcdf",
+        "maxResults": 1,
+        "skipPreview": "true",
+        "ignoreErrors": "false",
+    }
+    try:
+        harmony_response = request_with_retries(
+            http, "GET", HARMONY_COVERAGE_URL,
+            params=query,
+            timeout=(20, 120),
+            headers={"Authorization": f"Bearer {token.strip()}", "Accept": "application/netcdf"},
+        )
+        if harmony_response.status_code not in (200, 201, 202):
+            status = harmony_response.status_code
+            if status in (401, 403):
+                raise SmapL4Error("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED")
+            harmony_response.raise_for_status()
+        content = _harmony_job_result(
+            http, harmony_response, token.strip(),
+            max_polls=30, poll_interval=1.0, sleep=sleep,
+        )
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403):
+            raise SmapL4Error("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
+        raise SmapL4Error(f"NASA Harmony SMAP subset failed ({type(exc).__name__}).") from exc
+    evidence = _extract_hdf5(content, latitude, longitude, granule_name)
+    return {
+        "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
+        "provider": "NASA NSIDC DAAC / Harmony",
+        "dataset": "SMAP L4 Global 3-hourly 9 km EASE-Grid Surface and Root Zone Soil Moisture Geophysical Data",
+        "dataset_short_name": DATASET_SHORT_NAME,
+        "dataset_version": DATASET_VERSION,
+        "doi": DATASET_DOI,
+        "access_method": "NASA Harmony spatial and variable subset; not full global granule download",
+        "evidence_class": "MODEL_ESTIMATE",
+        "data_kind": "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION",
+        "acquired_at_utc": acquired_dt.isoformat().replace("+00:00", "Z"),
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "requested_latitude": latitude,
+        "requested_longitude": longitude,
+        "native_grid": "EASE-Grid 2.0 Global, EPSG:6933",
+        "nominal_spatial_resolution_m": 9000,
+        "temporal_resolution_hours": 3,
+        "evidence": evidence,
+        "quality_flags": {
+            "product_quality_flag_dataset_present": False,
+            "note": "The selected geophysical variables preserve source attributes; product-specific diagnostics are not decoded as a universal pass/fail flag.",
+        },
+        "representativeness_limitations": [
+            "The nearest 9 km cell is not a farm-boundary average and may mix land cover and soil conditions.",
+            "Root-zone value is a model/assimilation estimate for the 0-100 cm layer, not a direct in-situ measurement.",
+            "A grid-cell estimate must not be interpreted as farm-scale sensor precision.",
+        ],
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+    }
