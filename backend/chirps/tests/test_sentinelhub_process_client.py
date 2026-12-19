@@ -117,8 +117,10 @@ def test_sentinel1_process_api_requests_terrain_corrected_gamma0(monkeypatch):
         np.full((height, width), 0.01),
         np.full((height, width), 35),
         np.ones((height, width)),
+        np.zeros((height, width)),
+        np.ones((height, width)),
     ]
-    content = _tiff_bytes(4, width, height, crs, bounds, resolution, arrays)
+    content = _tiff_bytes(6, width, height, crs, bounds, resolution, arrays)
     observed = {}
 
     monkeypatch.setattr(client, "_access_token", lambda session: "test-token")
@@ -142,6 +144,9 @@ def test_sentinel1_process_api_requests_terrain_corrected_gamma0(monkeypatch):
     assert result["gamma0_vv_db_median"] == pytest.approx(-10.0)
     assert result["gamma0_vh_db_median"] == pytest.approx(-20.0)
     assert result["vv_vh_ratio_db_median"] == pytest.approx(10.0)
+    assert result["radar_shadow_mask_applied"] is True
+    assert result["radar_shadow_rejected_pixel_count"] == 0
+    assert result["mean_scattering_area"] == pytest.approx(1.0)
     assert result["root_zone_soil_moisture_estimated"] is False
     data = observed["request"]["input"]["data"][0]
     assert data["type"] == "sentinel-1-grd"
@@ -203,3 +208,33 @@ def test_cdse_process_client_rejects_partial_user_credentials(monkeypatch):
 
     with pytest.raises(client.SentinelHubProcessError, match="required together"):
         client._access_token(object())
+
+
+def test_sentinel1_process_api_excludes_radar_shadow_pixels(monkeypatch):
+    resolution = 5
+    width, height, bounds = _dimensions(resolution)
+    _, _, crs = client._projected_aoi(AOI)
+    arrays = [
+        np.full((height, width), 0.1),
+        np.full((height, width), 0.01),
+        np.full((height, width), 35),
+        np.ones((height, width)),
+        np.ones((height, width)),
+        np.ones((height, width)),
+    ]
+    content = _tiff_bytes(6, width, height, crs, bounds, resolution, arrays)
+    monkeypatch.setattr(client, "_access_token", lambda session: "test-token")
+    monkeypatch.setattr(
+        client,
+        "request_with_retries",
+        lambda session, method, url, **kwargs: FakeResponse(content),
+    )
+
+    with pytest.raises(client.SentinelHubProcessError, match="only 0 valid AOI pixels"):
+        client.fetch_sentinel1_terrain_corrected_backscatter(
+            AOI,
+            "2025-11-19T07:10:09Z",
+            "2025-11-19T07:12:09Z",
+            resolution_m=resolution,
+            minimum_valid_pixels=1,
+        )
