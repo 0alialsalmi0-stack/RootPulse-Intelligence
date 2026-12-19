@@ -1588,7 +1588,7 @@ def test_default_sentinel_processor_rejects_partial_machine_credentials(monkeypa
 
     with pytest.raises(
         ingestion.SentinelHubProcessError,
-        match="must be configured together",
+        match="required together",
     ):
         ingestion._default_sentinel_processor(
             {"item_id": "S2A_TEST", "acquired_at": "2025-11-19T07:11:09Z"},
@@ -1635,7 +1635,7 @@ def test_default_sentinel1_processor_requires_complete_machine_credentials(monke
 
     with pytest.raises(
         ingestion.SentinelHubProcessError,
-        match="requires both CDSE machine credentials",
+        match="required together",
     ):
         ingestion._default_sentinel1_processor(
             {
