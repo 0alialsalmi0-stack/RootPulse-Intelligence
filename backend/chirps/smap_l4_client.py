@@ -62,7 +62,14 @@ def _attribute_text(value):
 
 
 def _dataset_value(dataset, row, column):
-    raw = dataset[row, column]
+    if dataset.ndim == 2:
+        raw = dataset[row, column]
+    elif dataset.ndim == 3 and dataset.shape[0] == 1:
+        raw = dataset[0, row, column]
+    elif dataset.ndim == 3 and dataset.shape[-1] == 1:
+        raw = dataset[row, column, 0]
+    else:
+        raise SmapL4Error(f"{dataset.name} has an unsupported spatial subset shape.")
     if np.ma.is_masked(raw):
         return None
     try:
@@ -91,10 +98,12 @@ def _dataset_value(dataset, row, column):
 
 
 def _nearest_grid_cell(latitude_grid, longitude_grid, latitude, longitude):
-    if latitude_grid.shape != longitude_grid.shape or latitude_grid.ndim != 2:
-        raise SmapL4Error("SMAP cell_lat/cell_lon grids are missing or incompatible.")
     lat = np.asarray(latitude_grid, dtype="float64")
     lon = np.asarray(longitude_grid, dtype="float64")
+    if lat.ndim == 1 and lon.ndim == 1:
+        lat, lon = np.meshgrid(lat, lon, indexing="ij")
+    if lat.shape != lon.shape or lat.ndim != 2:
+        raise SmapL4Error("SMAP cell_lat/cell_lon grids are missing or incompatible.")
     valid = (
         np.isfinite(lat) & np.isfinite(lon)
         & (lat >= -85.1) & (lat <= 85.1)
@@ -118,22 +127,40 @@ def _nearest_grid_cell(latitude_grid, longitude_grid, latitude, longitude):
 def _extract_hdf5(content, latitude, longitude, granule_id):
     try:
         with h5py.File(io.BytesIO(content), "r") as handle:
-            required = (
-                "/cell_lat", "/cell_lon",
-                "/Geophysical_Data/sm_rootzone",
-                "/Geophysical_Data/sm_surface",
+            discovered = {}
+            def visit(name, item):
+                if isinstance(item, h5py.Dataset):
+                    discovered.setdefault(name.split("/")[-1].lower(), item)
+            handle.visititems(visit)
+
+            def find_dataset(candidates, basename):
+                for candidate in candidates:
+                    if candidate in handle:
+                        return handle[candidate]
+                return discovered.get(basename.lower())
+
+            latitude_dataset = find_dataset(("/cell_lat", "/Grid/lat", "/lat", "/latitude"), "cell_lat")
+            longitude_dataset = find_dataset(("/cell_lon", "/Grid/lon", "/lon", "/longitude"), "cell_lon")
+            if latitude_dataset is None:
+                latitude_dataset = discovered.get("lat") or discovered.get("latitude")
+            if longitude_dataset is None:
+                longitude_dataset = discovered.get("lon") or discovered.get("longitude")
+            root_dataset = find_dataset(
+                ("/Geophysical_Data/sm_rootzone", "/sm_rootzone"),
+                "sm_rootzone",
             )
-            missing = [path for path in required if path not in handle]
-            if missing:
-                raise SmapL4Error("SMAP granule lacks required geophysical or geolocation datasets.")
+            surface_dataset = find_dataset(
+                ("/Geophysical_Data/sm_surface", "/sm_surface"),
+                "sm_surface",
+            )
+            if any(item is None for item in (latitude_dataset, longitude_dataset, root_dataset, surface_dataset)):
+                raise SmapL4Error("SMAP subset lacks required geophysical or geolocation datasets.")
             row, column, grid_lat, grid_lon, distance_km = _nearest_grid_cell(
-                handle["/cell_lat"][:],
-                handle["/cell_lon"][:],
+                latitude_dataset[:],
+                longitude_dataset[:],
                 latitude,
                 longitude,
             )
-            root_dataset = handle["/Geophysical_Data/sm_rootzone"]
-            surface_dataset = handle["/Geophysical_Data/sm_surface"]
             root_value = _dataset_value(root_dataset, row, column)
             surface_value = _dataset_value(surface_dataset, row, column)
             if root_value is None or surface_value is None:
