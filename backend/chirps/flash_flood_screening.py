@@ -143,7 +143,7 @@ def assess_flash_flood_screen(
         result["status"] = "NOT_ASSESSED_RULE_SCOPE_MISMATCH"
         return result
     variable = _text(trigger_rule.get("variable"), "trigger_rule.variable")
-    if variable not in {"maximum_30min_intensity_mm_h", "maximum_1h_total_mm", "maximum_3h_total_mm", "event_total_mm"}:
+    if variable not in {"maximum_30min_intensity_mm_h", "maximum_1h_total_mm", "maximum_3h_total_mm", "period_total_mm"}:
         raise FlashFloodScreeningError("trigger_rule.variable is unsupported.")
     threshold = _positive(trigger_rule.get("threshold"), "trigger_rule.threshold")
     metric = result["rainfall_metrics"][variable]
