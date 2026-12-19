@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 import numpy as np
 import rasterio
 import requests
+
+from provider_resilience import request_with_retries
 from rasterio.mask import mask
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
@@ -109,8 +111,14 @@ class WaPORV3Client:
             seen_urls.add(next_url)
 
             try:
-                response = self.session.get(
-                    next_url, timeout=self.timeout_seconds
+                response = request_with_retries(
+                    self.session,
+                    "get",
+                    next_url,
+                    max_attempts=3,
+                    base_delay_seconds=0.5,
+                    max_delay_seconds=4.0,
+                    timeout=self.timeout_seconds,
                 )
                 response.raise_for_status()
                 payload = response.json()
