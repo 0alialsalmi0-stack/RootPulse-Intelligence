@@ -368,7 +368,7 @@ def main():
         try:
             swi = fetch_copernicus_swi_daily(
                 LATITUDE, LONGITUDE,
-                datetime.now(timezone.utc).date() - timedelta(days=2),
+                date(2025, 9, 30),
                 client_id=cdse_client_id,
                 client_secret=cdse_client_secret,
             )
