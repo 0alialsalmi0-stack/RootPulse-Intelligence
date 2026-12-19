@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Spinner;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
@@ -87,6 +88,87 @@ public final class FarmHistoryActivityTest {
                 assertNotNull(findText(root, "الكمية: 12.00 مم (قياس)"));
             });
         }
+    }
+
+    @Test
+    public void plotFilterShowsOnlyEventsBelongingToSelectedPlot() throws Exception {
+        FarmRepository farms = new FarmRepository(context);
+        PlotRepository plots = new PlotRepository(context);
+        FarmProfile farm = FarmProfile.create(
+                "مزرعة التصفية", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        farms.insert(farm);
+        PlotProfile north = PlotProfile.create(
+                farm.getFarmId(), "شمالية",
+                "{\"type\":\"Polygon\",\"coordinates\":[[[49.1,15.2],"
+                        + "[49.11,15.2],[49.11,15.21],[49.1,15.21],[49.1,15.2]]]}",
+                0.4, "TOMATO", "", "", "", "", null, null, "", "", null, null);
+        PlotProfile south = PlotProfile.create(
+                farm.getFarmId(), "جنوبية",
+                "{\"type\":\"Polygon\",\"coordinates\":[[[49.2,15.2],"
+                        + "[49.21,15.2],[49.21,15.21],[49.2,15.21],[49.2,15.2]]]}",
+                0.6, "TOMATO", "", "", "", "", null, null, "", "", null, null);
+        plots.insert(north);
+        plots.insert(south);
+        farms.insertOperation(FarmOperation.createForPlot(
+                farm.getFarmId(), north.getPlotId(),
+                FarmOperation.Type.FIELD_OBSERVATION, System.currentTimeMillis(),
+                null, FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "ملاحظة القطعة الشمالية"));
+        farms.insertOperation(FarmOperation.createForPlot(
+                farm.getFarmId(), south.getPlotId(),
+                FarmOperation.Type.FIELD_OBSERVATION, System.currentTimeMillis() + 1,
+                null, FarmOperation.QuantityBasis.NOT_QUANTIFIED,
+                "", "ملاحظة القطعة الجنوبية"));
+        farms.close();
+        plots.close();
+
+        Intent intent = new Intent(context, FarmHistoryActivity.class);
+        intent.putExtra(FarmHistoryActivity.EXTRA_FARM_ID, farm.getFarmId());
+        try (ActivityScenario<FarmHistoryActivity> scenario =
+                     ActivityScenario.launch(intent)) {
+            AtomicBoolean bothLoaded = new AtomicBoolean(false);
+            long deadline = System.currentTimeMillis() + 7000L;
+            while (!bothLoaded.get() && System.currentTimeMillis() < deadline) {
+                scenario.onActivity(activity -> {
+                    View root = activity.getWindow().getDecorView();
+                    bothLoaded.set(findText(root, "ملاحظة القطعة الشمالية") != null
+                            && findText(root, "ملاحظة القطعة الجنوبية") != null);
+                });
+                if (!bothLoaded.get()) Thread.sleep(50L);
+            }
+            assertTrue("All-plot history did not load both records", bothLoaded.get());
+
+            scenario.onActivity(activity -> {
+                Spinner spinner = findSpinner(activity.getWindow().getDecorView());
+                assertNotNull(spinner);
+                spinner.setSelection(2);
+            });
+            AtomicBoolean filtered = new AtomicBoolean(false);
+            deadline = System.currentTimeMillis() + 3000L;
+            while (!filtered.get() && System.currentTimeMillis() < deadline) {
+                scenario.onActivity(activity -> {
+                    View root = activity.getWindow().getDecorView();
+                    filtered.set(findText(root, "ملاحظة القطعة الشمالية") != null
+                            && findText(root, "ملاحظة القطعة الجنوبية") == null);
+                });
+                if (!filtered.get()) Thread.sleep(50L);
+            }
+            assertTrue("Selecting a plot must filter out other plot events", filtered.get());
+        }
+    }
+
+    private static Spinner findSpinner(View root) {
+        if (root instanceof Spinner) return (Spinner) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Spinner found = findSpinner(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static TextView findText(View root, String value) {
