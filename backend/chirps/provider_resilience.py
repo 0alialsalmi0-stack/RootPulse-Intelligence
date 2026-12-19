@@ -9,7 +9,6 @@ that fallback is not shared or durable.
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import os
 import threading
@@ -231,8 +230,13 @@ class PostgresProviderPayloadCache:
         if row is not None:
             payload = row[0]
             if isinstance(payload, str):
-                payload = json.loads(payload)
-            return copy.deepcopy(payload)
+                try:
+                    payload = json.loads(payload)
+                except json.JSONDecodeError:
+                    # Treat a malformed cache row as a miss and replace it.
+                    payload = None
+            if payload is not None:
+                return copy.deepcopy(payload)
 
         # Keep network work outside a database transaction.
         value = fetcher()
