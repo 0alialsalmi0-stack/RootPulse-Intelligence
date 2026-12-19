@@ -1057,7 +1057,10 @@ def collect_farm_evidence(
         try:
             run_payload = cached_provider_call(
                 expected_source_id,
-                (round(latitude, 5), round(longitude, 5), target_start.isoformat()),
+                (
+                    round(latitude, 5), round(longitude, 5),
+                    target_start.isoformat(), max_lag_hours,
+                ),
                 cache_ttl,
                 lambda fetcher=run_fetcher, target=target_start, max_lag=max_lag_hours: fetcher(
                     latitude, longitude, target, max_lag_hours=max_lag

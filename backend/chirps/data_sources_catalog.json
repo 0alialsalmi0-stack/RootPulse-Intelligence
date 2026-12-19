@@ -195,22 +195,42 @@
     {
       "id": "gpm_imerg_half_hourly",
       "provider": "NASA GPM",
-      "dataset": "GPM IMERG Final Precipitation L3 Half Hourly 0.1 degree V07B (GPM_3IMERGHH)",
+      "dataset": "GPM IMERG Half-Hourly Early/Late/Final Precipitation L3 0.1 degree V07B",
       "domain": "rainfall",
       "variables": [
         "precipitation",
         "randomError",
         "precipitationQualityIndex"
       ],
+      "run_products": {
+        "EARLY": {
+          "short_name": "GPM_3IMERGHHE",
+          "doi": "10.5067/GPM/IMERG/3B-HH-E/07",
+          "nominal_latency_hours": 4
+        },
+        "LATE": {
+          "short_name": "GPM_3IMERGHHL",
+          "doi": "10.5067/GPM/IMERG/3B-HH-L/07",
+          "nominal_latency_hours": 14
+        },
+        "FINAL": {
+          "short_name": "GPM_3IMERGHH",
+          "doi": "10.5067/GPM/IMERG/3B-HH/07",
+          "nominal_latency_days": 120
+        }
+      },
       "coverage": "Global",
       "spatial_resolution": "0.1 degree, approximately 10 km",
-      "temporal_resolution": "Final Run; one 30-minute granule per interval",
-      "access": "NASA CMR granule discovery + Earthdata Cloud HTTPS HDF5 download; free Earthdata Login token required",
+      "temporal_resolution": "30-minute granules; Early (~4 h), Late (~14 h), Final (~3.5-4 months)",
+      "access": "NASA CMR granule discovery + Earthdata Cloud HTTPS HDF5/RT-H5 download; free Earthdata Login token required",
       "license_or_terms": "NASA data use and product-specific terms",
       "status": "implemented_backend_auth_required",
-      "role": "Half-hourly rainfall-rate and interval-accumulation evidence with source quality metadata",
+      "role": "Independent near-real-time and historical half-hourly rainfall-rate and interval-accumulation evidence",
       "limitations": [
-        "V07 half-hourly gauge-adjusted merged precipitation is stored in Grid/precipitation (formerly precipitationCal) in mm/hr.",
+        "Early, Late and Final are separate processing runs; values are never averaged or silently substituted across runs.",
+        "The collector uses conservative target lags and bounded latest-available lookup (up to 6 hours for Early and 12 hours for Late); actual interval time and staleness are returned.",
+        "Final has multi-month latency and is historical context, not a near-real-time alert feed.",
+        "V07 half-hourly merged precipitation is stored in Grid/precipitation (formerly precipitationCal) in mm/hr.",
         "A 30-minute interval accumulation is calculated as the reported rate multiplied by 0.5 hours; rate and accumulation are both preserved.",
         "randomError is retained in native mm/hr and converted to interval error by the same duration factor without claiming a calibrated confidence interval.",
         "precipitationQualityIndex is preserved as a raw qualitative index; no universal pass/fail threshold is invented.",
