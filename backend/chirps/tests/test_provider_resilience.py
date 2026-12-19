@@ -249,3 +249,27 @@ def test_postgres_cache_does_not_swallow_provider_fetch_errors():
             lambda: (_ for _ in ()).throw(RuntimeError("provider failure")),
         )
     assert store.rows == {}
+
+
+def test_retry_closes_discarded_response_before_retrying():
+    class ClosableResponse(Response):
+        def __init__(self, status=200):
+            super().__init__(status)
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    first = ClosableResponse(503)
+    second = ClosableResponse(200)
+    session = FlakySession([first, second])
+    result = request_with_retries(
+        session,
+        "GET",
+        "https://provider.example/stream",
+        sleep=lambda _: None,
+    )
+
+    assert result is second
+    assert first.closed is True
+    assert second.closed is False
