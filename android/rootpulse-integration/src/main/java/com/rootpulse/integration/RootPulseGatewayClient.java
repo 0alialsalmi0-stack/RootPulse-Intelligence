@@ -10,6 +10,10 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -74,14 +78,17 @@ public final class RootPulseGatewayClient {
             com.google.gson.JsonArray operations, JsonObject waterBalance)
             throws IOException {
         if (farm == null || !farm.has("farm_id")
-                || !farm.has("latitude") || !farm.has("longitude")) {
+                || !farm.get("farm_id").isJsonPrimitive()
+                || !farm.getAsJsonPrimitive("farm_id").isString()
+                || farm.get("farm_id").getAsString().trim().isEmpty()
+                || !isCoordinate(farm, "latitude", -90.0, 90.0)
+                || !isCoordinate(farm, "longitude", -180.0, 180.0)) {
             throw new IllegalArgumentException(
-                    "Farm context must include farm_id, latitude, and longitude.");
+                    "Farm context must include a non-empty farm_id and valid numeric latitude/longitude.");
         }
-        if (assessmentDate == null
-                || !assessmentDate.matches("\\d{4}-\\d{2}-\\d{2}")) {
+        if (!isCanonicalIsoDate(assessmentDate)) {
             throw new IllegalArgumentException(
-                    "Assessment date must use canonical YYYY-MM-DD.");
+                    "Assessment date must be a real calendar date in canonical YYYY-MM-DD.");
         }
         if (forecastDays < 1 || forecastDays > 7) {
             throw new IllegalArgumentException("Forecast days must be between 1 and 7.");
@@ -209,6 +216,29 @@ public final class RootPulseGatewayClient {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private static boolean isCoordinate(
+            JsonObject object, String key, double minimum, double maximum) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()
+                || !object.get(key).isJsonPrimitive()
+                || !object.getAsJsonPrimitive(key).isNumber()) return false;
+        try {
+            double value = object.get(key).getAsDouble();
+            return Double.isFinite(value) && value >= minimum && value <= maximum;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isCanonicalIsoDate(String value) {
+        if (value == null || !value.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setLenient(false);
+        ParsePosition position = new ParsePosition(0);
+        Date parsed = format.parse(value, position);
+        return parsed != null && position.getIndex() == value.length()
+                && value.equals(format.format(parsed));
     }
 
     static String normalizeBaseUrl(String value) {
