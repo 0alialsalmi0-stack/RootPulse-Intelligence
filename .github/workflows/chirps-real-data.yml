@@ -57,6 +57,11 @@ jobs:
           # RootPulse has confirmed non-commercial use. Keep the public,
           # unauthenticated Open-Meteo endpoint explicit in CI as in Render.
           ROOTPULSE_OPEN_METEO_ACCESS_MODE: NON_COMMERCIAL
+          # Optional provider credentials are supplied only as repository
+          # Actions secrets. Missing secrets skip authenticated smoke checks.
+          ROOTPULSE_EARTHDATA_TOKEN: ${{ secrets.ROOTPULSE_EARTHDATA_TOKEN }}
+          ROOTPULSE_CDSE_CLIENT_ID: ${{ secrets.ROOTPULSE_CDSE_CLIENT_ID }}
+          ROOTPULSE_CDSE_CLIENT_SECRET: ${{ secrets.ROOTPULSE_CDSE_CLIENT_SECRET }}
         run: |
           python -u real_data_smoke_test.py
 
