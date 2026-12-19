@@ -1723,9 +1723,12 @@ def collect_farm_evidence(
                 "parcel_processing_performed": False,
             }
         elif (
-            (cdse_client_id or cdse_client_secret) and not (cdse_client_id and cdse_client_secret)
+            (cdse_client_id or cdse_client_secret)
+            and not (cdse_client_id and cdse_client_secret)
         ) or (
-            (cdse_user_name or cdse_user_password) and not (cdse_user_name and cdse_user_password)
+            not (cdse_client_id or cdse_client_secret)
+            and (cdse_user_name or cdse_user_password)
+            and not (cdse_user_name and cdse_user_password)
         ):
             sources["sentinel1"] = {
                 "provider": "Copernicus Data Space Sentinel Hub Process API",
