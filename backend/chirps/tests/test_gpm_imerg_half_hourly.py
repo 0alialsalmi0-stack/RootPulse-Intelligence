@@ -45,9 +45,10 @@ def test_half_hourly_extraction_uses_dimension_names_and_converts_rate_to_interv
 
 
 def test_half_hourly_rejects_invalid_time_bounds_and_missing_fields():
-    bad = sample_hdf5()
-    with h5py.File(io.BytesIO(bad), "r+") as f:
+    bad_buffer = io.BytesIO(sample_hdf5())
+    with h5py.File(bad_buffer, "r+") as f:
         f["Grid/time_bnds"][0, 1] = f["Grid/time_bnds"][0, 1] + 60
+    bad = bad_buffer.getvalue()
     with pytest.raises(GpmImergHalfHourlyError, match="exactly 30 minutes"):
         extract_half_hourly(bad, 15.05, 49.95)
 
