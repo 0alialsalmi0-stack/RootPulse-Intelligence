@@ -198,7 +198,7 @@ def aggregate_imerg_basin_half_hourly(
     coverage = valid_area_weight / total_area_weight
     mean_rate = weighted_rate / valid_area_weight
     return {
-        "status": "AVAILABLE" if coverage >= 0.95 else "PARTIAL_AREAL_COVERAGE",
+        "status": "AVAILABLE" if coverage >= 0.999 else "PARTIAL_AREAL_COVERAGE",
         "catchment_id": catchment_id.strip(),
         "spatial_support": "CATCHMENT_AREAL_MEAN",
         "precipitation_rate_mm_h": mean_rate,
