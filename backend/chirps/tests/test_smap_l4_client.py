@@ -195,6 +195,36 @@ def test_smap_harmony_subset_reads_only_farm_neighbourhood_and_preserves_depths(
     assert kwargs["headers"]["Authorization"] == "Bearer " + "x" * 32
 
 
+def test_smap_harmony_polygon_request_returns_explicit_partial_polygon_evidence():
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    granule_entry = {
+        "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
+        "time_start": "2026-12-18T00:00:00.000Z",
+    }
+    session = HarmonySession([
+        FakeResponse(body={"feed": {"entry": [granule_entry]}}),
+        FakeResponse(content=make_hdf5(), headers={"Content-Type": "application/netcdf"}),
+    ])
+    result = fetch_smap_l4_harmony_subset(
+        15.50, 48.20,
+        as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+        earthdata_token="x" * 32,
+        session=session,
+        geometry=geometry,
+    )
+    query = session.calls[1][1]["params"]
+    assert query["subset"] == ["lat(15.39000:15.66000)", "lon(48.09000:48.36000)"]
+    polygon = result["polygon_evidence"]
+    assert polygon["spatial_method"] == "CELL_CENTRE_IN_POLYGON_UNWEIGHTED"
+    assert polygon["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert polygon["root_zone_mean_m3_m3"] == pytest.approx(0.2475)
+    assert polygon["operational_recommendation_allowed"] is False
+
+
 def test_smap_harmony_subset_resolves_async_job_and_signed_result():
     granule_entry = {
         "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
@@ -266,3 +296,76 @@ def test_smap_harmony_subset_extractor_supports_1d_coordinates_and_singleton_tim
     evidence = _extract_hdf5(buffer.getvalue(), 15.45, 48.25, "subset.nc4")
     assert evidence["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
     assert evidence["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
+
+
+def test_smap_polygon_summary_reports_cell_centres_without_claiming_area_weighted_mean():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    result = summarize_smap_l4_polygon_cells(
+        make_hdf5(), geometry, "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5"
+    )
+    assert result["spatial_method"] == "CELL_CENTRE_IN_POLYGON_UNWEIGHTED"
+    assert result["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["valid_cell_count"] == 4
+    assert result["root_zone_mean_m3_m3"] == pytest.approx(0.2475)
+    assert result["surface_mean_m3_m3"] == pytest.approx(0.2075)
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_smap_polygon_with_no_cell_centres_returns_partial_without_centroid_proxy():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.196, 15.496], [48.199, 15.496], [48.199, 15.499],
+                         [48.196, 15.499], [48.196, 15.496]]],
+    }
+    result = summarize_smap_l4_polygon_cells(make_hdf5(), geometry, "granule")
+    assert result["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["expected_cell_centres_in_polygon"] == 0
+    assert result["valid_cell_count"] == 0
+    assert result["root_zone_mean_m3_m3"] is None
+    assert result["surface_mean_m3_m3"] is None
+
+
+def test_smap_polygon_summary_rejects_invalid_or_non_wgs84_geometry():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    with pytest.raises(SmapL4Error, match="valid and non-empty"):
+        summarize_smap_l4_polygon_cells(make_hdf5(), {
+            "type": "Polygon", "coordinates": [[[48, 15], [49, 16], [48, 16], [49, 15], [48, 15]]]
+        }, "granule")
+    with pytest.raises(SmapL4Error, match="WGS84"):
+        summarize_smap_l4_polygon_cells(make_hdf5(), {
+            "type": "Polygon", "coordinates": [[[200, 15], [201, 15], [201, 16], [200, 16], [200, 15]]]
+        }, "granule")
+
+
+def test_smap_polygon_support_counts_expected_centres_and_variable_nodata_separately():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    buffer = io.BytesIO()
+    with h5py.File(buffer, "w") as handle:
+        lat = np.array([[15.45, 15.50], [15.55, 15.60]], dtype="float32")
+        lon = np.array([[48.15, 48.20], [48.25, 48.30]], dtype="float32")
+        handle.create_dataset("cell_lat", data=lat)
+        handle.create_dataset("cell_lon", data=lon)
+        group = handle.create_group("Geophysical_Data")
+        root = group.create_dataset("sm_rootzone", data=np.array([[0.21, -9999.0], [0.26, 0.28]], dtype="float32"))
+        root.attrs["_FillValue"] = -9999.0
+        surface = group.create_dataset("sm_surface", data=np.array([[0.18, 0.20], [-9999.0, 0.23]], dtype="float32"))
+        surface.attrs["_FillValue"] = -9999.0
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    result = summarize_smap_l4_polygon_cells(buffer.getvalue(), geometry, "granule")
+    assert result["expected_cell_centres_in_polygon"] == 4
+    assert result["root_zone_valid_cell_count"] == 3
+    assert result["root_zone_valid_fraction"] == pytest.approx(0.75)
+    assert result["surface_valid_cell_count"] == 3
+    assert result["surface_valid_fraction"] == pytest.approx(0.75)
+    assert result["root_zone_mean_m3_m3"] == pytest.approx((0.21 + 0.26 + 0.28) / 3)
+    assert result["surface_mean_m3_m3"] == pytest.approx((0.18 + 0.20 + 0.23) / 3)

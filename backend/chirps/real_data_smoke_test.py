@@ -59,6 +59,18 @@ LATITUDE = 14.543
 START_DATE = date(2025, 11, 1)
 END_DATE = date(2025, 11, 3)
 REPORT_PATH = Path("real_data_report.json")
+# A bounded Yemen test AOI for live polygon-subset plumbing only. This is
+# not represented as a farmer's registered parcel or field-validation site.
+SMAP_TEST_POLYGON = {
+    "type": "Polygon",
+    "coordinates": [[
+        [LONGITUDE - 0.05, LATITUDE - 0.05],
+        [LONGITUDE + 0.05, LATITUDE - 0.05],
+        [LONGITUDE + 0.05, LATITUDE + 0.05],
+        [LONGITUDE - 0.05, LATITUDE + 0.05],
+        [LONGITUDE - 0.05, LATITUDE - 0.05],
+    ]],
+}
 
 
 def _json_safe(value):
@@ -470,6 +482,7 @@ def main():
                 as_of=datetime.now(timezone.utc),
                 lookback_hours=168,
                 earthdata_token=earthdata_token,
+                geometry=SMAP_TEST_POLYGON,
             )
             if smap_native.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
                 raise AssertionError("Native SMAP Harmony source identity was not preserved.")
@@ -479,10 +492,19 @@ def main():
                 and isinstance(evidence.get("surface_soil_moisture_m3_m3"), (int, float))
             ):
                 raise AssertionError("Native SMAP Harmony returned no valid root-zone/surface moisture.")
+            polygon_evidence = smap_native.get("polygon_evidence")
+            if not isinstance(polygon_evidence, dict):
+                raise AssertionError("Native SMAP Harmony returned no polygon evidence for the test AOI.")
+            if (
+                polygon_evidence.get("spatial_method") != "CELL_CENTRE_IN_POLYGON_UNWEIGHTED"
+                or polygon_evidence.get("spatial_support_status") != "PARTIAL_SPATIAL_SUPPORT"
+                or polygon_evidence.get("operational_recommendation_allowed") is not False
+            ):
+                raise AssertionError("Native SMAP polygon evidence lost its conservative spatial-support limits.")
             report["sources"]["nasa_smap_l4_harmony_live"] = {
                 "status": "passed",
                 "result": smap_native,
-                "note": "Spatially subsetted native 3-hourly SMAP L4; 9 km model/assimilation estimate, not field observation.",
+                "note": "Live Harmony request includes a bounded Yemen test AOI polygon. Polygon values are unweighted native cell-centre samples at ~9 km, not an area-weighted parcel mean, field observation, or field validation.",
             }
         except (SmapL4Error, AssertionError, ValueError) as exc:
             report["sources"]["nasa_smap_l4_harmony_live"] = {
