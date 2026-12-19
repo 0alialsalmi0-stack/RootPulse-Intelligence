@@ -21,6 +21,7 @@ import rasterio
 import requests
 
 from provider_resilience import request_with_retries
+from copernicus_swi_client import CopernicusSwiError, _get_access_token as get_cdse_client_token
 from rasterio.enums import Resampling
 from rasterio.mask import mask
 from rasterio.windows import Window
@@ -62,6 +63,19 @@ def _safe_asset_url(value: str) -> str:
 
 
 def _get_access_token(session: requests.Session) -> str | None:
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    if client_id or client_secret:
+        if not client_id or not client_secret:
+            raise Sentinel2ProcessingError(
+                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
+            )
+        try:
+            return get_cdse_client_token(session, client_id, client_secret)
+        except CopernicusSwiError as exc:
+            raise Sentinel2ProcessingError("Copernicus client-credentials authentication failed.") from exc
+
+    # Backward compatibility for deployments that still use a user account.
     username = os.getenv("CDSE_USERNAME", "").strip()
     password = os.getenv("CDSE_PASSWORD", "")
     if not username and not password:
@@ -71,18 +85,10 @@ def _get_access_token(session: requests.Session) -> str | None:
     token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
     try:
         response = request_with_retries(
-            session,
-            "post",
-            token_url,
-            max_attempts=3,
-            base_delay_seconds=0.5,
-            max_delay_seconds=4.0,
-            data={
-                "client_id": "cdse-public",
-                "grant_type": "password",
-                "username": username,
-                "password": password,
-            },
+            session, "post", token_url, max_attempts=3,
+            base_delay_seconds=0.5, max_delay_seconds=4.0,
+            data={"client_id": "cdse-public", "grant_type": "password",
+                  "username": username, "password": password},
             headers={"Accept": "application/json"},
             timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
         )
@@ -148,7 +154,12 @@ def _download_asset(url: str, destination: Path, token: str | None, session: req
                 raise Sentinel2ProcessingError("Sentinel-2 asset download was empty.")
             return total
         except requests.RequestException as exc:
-            raise Sentinel2ProcessingError("Sentinel-2 asset download failed.") from exc
+            status = getattr(response, "status_code", None)
+            reason = getattr(response, "reason", None)
+            # Do not include signed URLs, response bodies, or credentials in logs.
+            raise Sentinel2ProcessingError(
+                f"Sentinel-2 asset HTTP transfer failed (status={status}, reason={reason or 'unknown'})."
+            ) from exc
         finally:
             response.close()
     raise Sentinel2ProcessingError("Sentinel-2 asset exceeded the redirect limit.")
