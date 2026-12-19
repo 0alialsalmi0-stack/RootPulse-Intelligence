@@ -911,6 +911,105 @@
         "DEM terrain alone cannot predict flash floods or determine field drainage or irrigation application suitability."
       ],
       "url": "https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003"
+    },
+    {
+      "id": "nasa_srtm_gl1_v003_hydrology",
+      "provider": "NASA / USGS LP DAAC",
+      "dataset": "SRTMGL1 V003 elevation for D8 drainage analysis",
+      "domain": "hydrology",
+      "variables": [
+        "elevation",
+        "D8_flow_direction",
+        "flow_accumulation",
+        "stream_network",
+        "topographic_catchment"
+      ],
+      "coverage": "60N to 56S; each requested tile and void mask must be checked",
+      "spatial_resolution": "1 arc-second postings (~30 m near equator)",
+      "temporal_resolution": "Static elevation surface acquired in 2000",
+      "access": "Free NASA LP DAAC / USGS; Earthdata Login may be required",
+      "license_or_terms": "NASA Earth science data; preserve DOI and attribution",
+      "status": "terrain_processor_implemented_download_not_automated",
+      "role": "Terrain-based topographic drainage screening and catchment delineation",
+      "limitations": [
+        "Requires a projected metric DEM covering the entire contributing catchment, not only the farm polygon.",
+        "D8 is single-flow and does not model hydraulic flood depth, velocity or inundation.",
+        "DEM voids, roads, culverts, channels and artificial drainage can change flow paths.",
+        "Channel initiation threshold is an analyst-supplied parameter and must be justified locally."
+      ],
+      "url": "https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003"
+    },
+    {
+      "id": "fao_giews_yemen_crop_calendar_2026",
+      "provider": "FAO GIEWS",
+      "dataset": "Yemen Country Brief crop calendar, reference 2026-06-04",
+      "domain": "crop_calendar",
+      "variables": [
+        "winter_wheat_planting_window",
+        "winter_wheat_growth_window",
+        "winter_wheat_harvest_window",
+        "main_sorghum_planting_window",
+        "main_sorghum_growth_window",
+        "main_sorghum_harvest_window"
+      ],
+      "coverage": "Yemen broad national calendar; narrative includes regional seasonal updates",
+      "spatial_resolution": "National graphic plus broad regional narrative; not farm-level",
+      "temporal_resolution": "Seasonal reference for 2026; versioned by publication date",
+      "access": "Public FAO GIEWS country brief archive",
+      "license_or_terms": "FAO attribution and publication terms",
+      "status": "bundled_historical_reference_not_farm_validated",
+      "role": "Broad crop-season context only; farmer planting date and region-specific observations take precedence",
+      "limitations": [
+        "Do not use as a farm-specific phenology schedule.",
+        "Do not blend with calendars from other publication years.",
+        "The brief reports regional harvest timing differences; use local narrative and farmer planting date."
+      ],
+      "url": "https://cb.apps.fao.org/country/YEM/pdf_archive/YEM_Archive.pdf"
+    },
+    {
+      "id": "yemen_date_palm_graphiola_local_study_2012",
+      "provider": "AGRICOLA / peer-reviewed local study",
+      "dataset": "Graphiola leaf spot on date palm in southern coastal plains of Yemen",
+      "domain": "crop_health_reference",
+      "variables": [
+        "Graphiola_phaenicis_observed_context",
+        "date_palm_cultivar_response"
+      ],
+      "coverage": "Study sites in southern coastal plains of Yemen",
+      "spatial_resolution": "Study locations; not nationwide",
+      "temporal_resolution": "Published 2012 observational study",
+      "access": "Public AGRIS bibliographic record",
+      "license_or_terms": "Cite original authors and journal record; full-text reuse terms vary",
+      "status": "literature_context_only_no_calibrated_disease_model",
+      "role": "Local pathogen/cultivar evidence for cautious environmental context screening",
+      "limitations": [
+        "Reported 32–38 C summer conditions are not a validated infection threshold.",
+        "No quantitative leaf-wetness duration, RH threshold or disease probability is available in the record.",
+        "Cultivar response cannot be generalized to other pathogens, districts or seasons.",
+        "Weather suitability is not disease diagnosis."
+      ],
+      "url": "https://agris.fao.org/search/en/providers/124008/records/6474732e2d3f560f80ab6e27"
+    },
+    {
+      "id": "fao_yemen_coffee_local_names_2010",
+      "provider": "FAO",
+      "dataset": "Yemen Country Report on Plant Genetic Resources for Food and Agriculture",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "Yemeni_coffee_local_names"
+      ],
+      "coverage": "Yemen coffee-growing areas; historical national report",
+      "spatial_resolution": "National narrative; not a georeferenced cultivar map",
+      "temporal_resolution": "Historical report published around 2010",
+      "access": "Public FAO report PDF",
+      "license_or_terms": "FAO citation and publication terms",
+      "status": "documented_local_names_not_genetically_verified",
+      "role": "Local coffee naming reference only",
+      "limitations": [
+        "Names may refer to areas or plant/fruit morphology rather than genetically distinct cultivars.",
+        "Do not assign cultivar-specific agronomic parameters without matching evidence."
+      ],
+      "url": "https://www.fao.org/4/i1500e/Yemen.pdf"
     }
   ]
 }
