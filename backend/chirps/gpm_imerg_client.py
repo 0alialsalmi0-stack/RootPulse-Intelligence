@@ -91,11 +91,41 @@ def _extract(content, latitude, longitude):
             count = group["precipitation_cnt"]
             error = group["randomError"]
             def index_for(dataset):
-                if dataset.ndim == 3:
-                    return (0, lat_index, lon_index)
+                # Respect the HDF5 dimension order. IMERG Daily commonly stores
+                # (time, lon, lat), unlike many local rasters that use (lat, lon).
+                raw_dimensions = dataset.attrs.get("DimensionNames")
+                if isinstance(raw_dimensions, bytes):
+                    raw_dimensions = raw_dimensions.decode("utf-8", errors="replace")
+                if isinstance(raw_dimensions, str):
+                    names = [name.strip().lower() for name in raw_dimensions.split(",")]
+                    if len(names) == dataset.ndim and "lat" in names and "lon" in names:
+                        indices = []
+                        for name in names:
+                            if name == "time":
+                                indices.append(0)
+                            elif name == "lat":
+                                indices.append(lat_index)
+                            elif name == "lon":
+                                indices.append(lon_index)
+                            else:
+                                raise GpmImergError(
+                                    f"{dataset.name} has unsupported dimension {name!r}."
+                                )
+                        return tuple(indices)
+                if dataset.ndim == 3 and dataset.shape[0] == 1:
+                    if dataset.shape[1:] == (len(lat), len(lon)):
+                        return (0, lat_index, lon_index)
+                    if dataset.shape[1:] == (len(lon), len(lat)):
+                        return (0, lon_index, lat_index)
                 if dataset.ndim == 2:
-                    return (lat_index, lon_index)
-                raise GpmImergError(f"{dataset.name} has an unsupported grid shape.")
+                    if dataset.shape == (len(lat), len(lon)):
+                        return (lat_index, lon_index)
+                    if dataset.shape == (len(lon), len(lat)):
+                        return (lon_index, lat_index)
+                raise GpmImergError(
+                    f"{dataset.name} grid shape {dataset.shape} does not match "
+                    f"lat={len(lat)}, lon={len(lon)}."
+                )
             rate = _read_scalar(precip, index_for(precip))
             valid_count = _read_scalar(count, index_for(count))
             random_error = _read_scalar(error, index_for(error))
@@ -131,7 +161,7 @@ def _extract(content, latitude, longitude):
             f"IMERG daily HDF5 is readable but lacks an expected field {str(exc)!r}; "
             f"top_level={top_level}; Grid_fields={grid_fields}."
         ) from exc
-    except OSError as exc:
+    except (OSError, IndexError) as exc:
         signature = content[:16].hex()
         preview = content[:48].decode("ascii", errors="replace").replace("\\n", " ").replace("\\r", " ")
         raise GpmImergError(
