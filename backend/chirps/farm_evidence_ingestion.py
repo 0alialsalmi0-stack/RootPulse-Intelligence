@@ -1027,13 +1027,23 @@ def collect_farm_evidence(
     # Retrieve only the local 9 km neighbourhood through NASA Harmony.
     # This avoids downloading the full global ~145 MB granule per farm.
     try:
+        smap_cache_geometry = (
+            json.dumps(geometry, sort_keys=True, separators=(",", ":"))
+            if geometry is not None else None
+        )
+        def _fetch_smap():
+            kwargs = {"as_of": now, "lookback_hours": 72}
+            if geometry is not None:
+                kwargs["geometry"] = geometry
+            return smap_fetcher(latitude, longitude, **kwargs)
         smap = cached_provider_call(
             "nasa_smap_l4_smgp_v8_harmony_subset",
-            (round(latitude, 5), round(longitude, 5), now.date().isoformat(), 72),
-            3 * 60 * 60,
-            lambda: smap_fetcher(
-                latitude, longitude, as_of=now, lookback_hours=72
+            (
+                round(latitude, 5), round(longitude, 5),
+                now.date().isoformat(), 72, smap_cache_geometry,
             ),
+            3 * 60 * 60,
+            _fetch_smap,
         )
         if not isinstance(smap, dict) or smap.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
             raise SmapL4Error("NASA SMAP Harmony source identity is unexpected.")
@@ -1047,6 +1057,16 @@ def collect_farm_evidence(
             raise SmapL4Error("NASA SMAP native resolution metadata is unexpected.")
         if smap.get("operational_recommendation_allowed") is not False:
             raise SmapL4Error("NASA SMAP evidence cannot directly authorize operational recommendations.")
+        polygon_evidence = smap.get("polygon_evidence")
+        if geometry is not None:
+            if not isinstance(polygon_evidence, dict):
+                raise SmapL4Error("NASA SMAP polygon evidence is missing for a farm with a boundary.")
+            if polygon_evidence.get("spatial_method") != "CELL_CENTRE_IN_POLYGON_UNWEIGHTED":
+                raise SmapL4Error("NASA SMAP polygon spatial method is unexpected.")
+            if polygon_evidence.get("spatial_support_status") != "PARTIAL_SPATIAL_SUPPORT":
+                raise SmapL4Error("NASA SMAP polygon support must remain explicitly partial.")
+            if polygon_evidence.get("operational_recommendation_allowed") is not False:
+                raise SmapL4Error("NASA SMAP polygon evidence cannot authorize operational recommendations.")
         evidence = smap.get("evidence")
         if not isinstance(evidence, dict):
             raise SmapL4Error("NASA SMAP geophysical evidence is missing.")
@@ -1076,6 +1096,11 @@ def collect_farm_evidence(
             "root_zone_depth": "0-100 cm vertical average",
             "surface_depth": "0-5 cm vertical average",
             "farm_pixel_is_parcel_average": False,
+            "polygon_evidence": polygon_evidence,
+            "polygon_spatial_support_status": (
+                polygon_evidence.get("spatial_support_status")
+                if isinstance(polygon_evidence, dict) else "POINT_NEAREST_CELL_ONLY"
+            ),
             "cross_provider_substitution_performed": False,
             "provider_values_averaged": False,
             "operational_recommendation_allowed": False,
