@@ -28,7 +28,8 @@ permissions:
 
 concurrency:
   group: rootpulse-phase5-${{ github.event.pull_request.head.ref || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a running emulator/live-provider validation when a newer commit arrives.
+  cancel-in-progress: false
 
 jobs:
   backend-validation:
