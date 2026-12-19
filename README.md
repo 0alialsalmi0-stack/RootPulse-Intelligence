@@ -1,5 +1,11 @@
 # RootPulse Intelligence
 
+## Verified repository state — 2026-12-19 (Phase 2 post-merge)
+
+PR #93 was merged after the Phase 5 full-system workflow completed successfully on its validated head. The recorded run passed the Backend full suite and coverage, PostgreSQL 16 shared-cache integration, Android unit/build/API 30 instrumentation, live-provider checks, WaPOR L1/L2 polygon acceptance, Sentinel-1/2 live processing acceptance, and the Phase 5 Acceptance Gate. See [workflow run 50495793988](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50495793988) and [merged PR #93](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/93).
+
+This is software and synthetic-AOI acceptance evidence, not field calibration or operational agronomic validation. The backend is not thereby deployed; production PostgreSQL DSN, production provider credentials, real farm-boundary acceptance, and Jinoh's actual host-app authentication/BFF integration remain external gates. The detailed operational checklist is in [the Phase 2 post-merge acceptance and production runbook](docs/PHASE_02_POST_MERGE_ACCEPTANCE_AND_PRODUCTION_RUNBOOK_AR.md).
+
 ## Smart Irrigation and Agricultural Intelligence — Hadramout, Yemen
 
 RootPulse is an independent, Arabic-first agricultural intelligence application. Its intended architecture combines farm records, documented crop and soil references, meteorological inputs, satellite observations, and traceable crop-water calculations. It is being developed for Hadramout first, with a region-independent scientific core.
