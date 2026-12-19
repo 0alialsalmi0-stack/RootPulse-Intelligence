@@ -143,6 +143,28 @@ def _independent_rasterio_summary(raster, geometry: dict) -> dict:
                 )
                 if not isinstance(unit, str) or not unit.strip():
                     raise WaPORMetadataError("WaPOR unit is missing.")
+                if raster.mapset_code in {"L1-RSM-D", "L2-RSM-D"}:
+                    caption = metadata.get("measureCaption")
+                    if (
+                        not isinstance(caption, str)
+                        or "relative soil moisture" not in caption.lower()
+                        or unit.strip().lower() not in {"%", "percent", "percentage"}
+                    ):
+                        raise WaPORMetadataError(
+                            "WaPOR RSM metadata does not confirm relative soil moisture in percent."
+                        )
+                    if (
+                        not np.all(np.isfinite(valid))
+                        or np.any(valid < -1e-6)
+                        or np.any(valid > 1.0 + 1e-6)
+                    ):
+                        raise WaPORMetadataError(
+                            "Scaled WaPOR RSM values are not within the expected 0..1 fraction range."
+                        )
+                    # Independent implementation of the documented fraction
+                    # (0..1) to percent (0..100) conversion.
+                    valid = valid * 100.0
+                    unit = "%"
 
                 return {
                     "statistics": {
