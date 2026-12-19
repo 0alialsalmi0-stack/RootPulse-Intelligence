@@ -224,7 +224,8 @@ def download_srtm_tiles(bbox, destination_dir, *, token=None, session=None):
     bearer = token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if not isinstance(bearer, str) or not bearer.strip():
         raise SrtmDownloadError("ROOTPULSE_EARTHDATA_TOKEN is required for LP DAAC downloads.")
-    tiles = discover_srtm_tiles(bbox, session=session)
+    west, south, east, north = _validate_bbox(bbox)
+    tiles = discover_srtm_tiles((west, south, east, north), session=session)
     client = session or requests.Session()
     destination = Path(destination_dir)
     destination.mkdir(parents=True, exist_ok=True)
