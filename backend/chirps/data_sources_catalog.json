@@ -1013,6 +1013,55 @@
         "Do not assign cultivar-specific agronomic parameters without matching evidence."
       ],
       "url": "https://www.fao.org/4/i1500e/Yemen.pdf"
+    },
+    {
+      "id": "yemen_coffee_genetic_names_2022",
+      "provider": "Peer-reviewed research",
+      "dataset": "Vernacular names and genetic clusters of Yemeni Coffea arabica",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "Udaini",
+        "Dawairi",
+        "Tufahi",
+        "Burai",
+        "genetic_cluster_context"
+      ],
+      "coverage": "Sampled Yemeni coffee genotypes; not a complete national map",
+      "spatial_resolution": "Study samples; not farm-level genotype coverage",
+      "temporal_resolution": "Published 2022",
+      "access": "Open-access research article",
+      "license_or_terms": "Publisher terms; cite authors and DOI",
+      "status": "reference_model",
+      "role": "Disambiguate local coffee names and prevent false one-name-one-genotype assumptions",
+      "limitations": [
+        "Same local name may occur in multiple genetic clusters.",
+        "No cultivar-specific Kc, disease, or heat thresholds are provided."
+      ],
+      "url": "https://www.mdpi.com/2073-4395/12/8/1970"
+    },
+    {
+      "id": "yemen_coffee_soil_characteristics_2024",
+      "provider": "Sana'a University Journal of Applied Sciences and Technology",
+      "dataset": "Soil characteristics of four main Coffea arabica local names in Yemen",
+      "domain": "crop_cultivar_reference",
+      "variables": [
+        "soil_texture",
+        "soil_pH",
+        "soil_nutrients",
+        "cultivar_cluster_context"
+      ],
+      "coverage": "12 coffee plantations in three districts across three governorates",
+      "spatial_resolution": "Study sites only",
+      "temporal_resolution": "Published 2024",
+      "access": "Public journal article",
+      "license_or_terms": "Publisher terms; cite authors and DOI 10.59628/jast.v2i3.1065",
+      "status": "reference_model",
+      "role": "Local coffee soil context, not a crop-specific numeric stress threshold",
+      "limitations": [
+        "Reported pH and soil texture ranges apply to the study sample as a whole, not independently to each local name.",
+        "No irrigation, heat, or disease threshold is supplied."
+      ],
+      "url": "https://www.journals.su.edu.ye/index.php/jast/ar/article/view/1065"
     }
   ]
 }
