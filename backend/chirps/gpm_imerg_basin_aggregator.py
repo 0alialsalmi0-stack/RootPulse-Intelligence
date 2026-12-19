@@ -275,11 +275,10 @@ def fetch_gpm_imerg_basin_half_hourly(
         "short_name": product["short_name"],
         "version": VERSION,
         "temporal": search_start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "bounding_box": (
-            f"{max(-180.0, west - 0.05)},{max(-90.0, south - 0.05)},"
-            f"{min(180.0, east + 0.05)},{min(90.0, north + 0.05)}"
-        ),
-        "page_size": 30,
+        # A polygon already has non-zero area; use its exact bbox rather than
+        # broadening the CMR query beyond the catchment evidence footprint.
+        "bounding_box": f"{west},{south},{east},{north}",
+        "page_size": 20,
         "sort_key": "-start_date",
     }
     http = session or requests.Session()
@@ -298,6 +297,9 @@ def fetch_gpm_imerg_basin_half_hourly(
     if not isinstance(entries, list):
         raise GpmImergBasinAggregationError("NASA CMR response has no granule entry list.")
     selected = None
+    time_matched_entries = 0
+    data_links_seen = 0
+    allowed_data_links = 0
     for entry in entries:
         if not isinstance(entry, dict):
             continue
@@ -309,9 +311,11 @@ def fetch_gpm_imerg_basin_half_hourly(
             continue
         if entry_start > start or entry_start < search_start:
             continue
+        time_matched_entries += 1
         for link in entry.get("links", []):
             if not isinstance(link, dict) or "data#" not in str(link.get("rel", "")):
                 continue
+            data_links_seen += 1
             href = link.get("href")
             if not isinstance(href, str):
                 continue
@@ -323,13 +327,16 @@ def fetch_gpm_imerg_basin_half_hourly(
                 and parsed.path.lower().endswith((".hdf5", ".h5", ".nc4", ".nc", ".rt-h5", ".rt-h5.gz"))
             )
             if allowed:
+                allowed_data_links += 1
                 selected = (entry, href)
                 break
         if selected:
             break
     if not selected:
         raise GpmImergBasinAggregationError(
-            f"No accessible {product['short_name']} V07 basin granule found in the permitted time window."
+            f"No accessible {product['short_name']} V07 basin granule found in the permitted time window "
+            f"(CMR entries={len(entries)}, time-matched={time_matched_entries}, "
+            f"data-links={data_links_seen}, allowed-links={allowed_data_links})."
         )
     entry, data_url = selected
     granule_id = str(entry.get("producer_granule_id") or entry.get("title") or "")
