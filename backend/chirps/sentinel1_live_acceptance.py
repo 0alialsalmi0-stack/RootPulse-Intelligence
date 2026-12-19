@@ -41,7 +41,8 @@ def run_acceptance() -> dict:
     )
     candidates = [
         item for item in catalogue.get("items", [])
-        if "DV" in str(item.get("item_id", "")).upper()
+        if "IW" in str(item.get("item_id", "")).upper()
+        and "DV" in str(item.get("item_id", "")).upper()
     ]
     candidates.sort(key=lambda item: item.get("acquired_at", ""), reverse=True)
     if not candidates:
