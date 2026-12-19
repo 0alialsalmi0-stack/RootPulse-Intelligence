@@ -180,6 +180,28 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_gpm_imerg_final_daily", fake_imerg)
 
+    def fake_imerg_half_hourly(lat, lon, target_start):
+        return {
+            "source_id": "gpm_imerg_final_half_hourly_v07",
+            "dataset": "GPM IMERG Final Half-Hourly V07B",
+            "version": "07B",
+            "run_type": "FINAL",
+            "requested_interval_start_utc": target_start.isoformat().replace("+00:00", "Z"),
+            "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
+            "raw_precipitation_is_effective_rainfall": False,
+            "evidence": {
+                "time_start_utc": target_start.isoformat().replace("+00:00", "Z"),
+                "time_end_utc": (target_start + timedelta(minutes=30)).isoformat().replace("+00:00", "Z"),
+                "precipitation_rate_mm_hr": 0.4,
+                "precipitation_accumulation_mm_30min": 0.2,
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(
+        ingestion, "fetch_gpm_imerg_final_half_hourly", fake_imerg_half_hourly
+    )
+
     def fake_swi(lat, lon, target_date):
         return {
             "source_id": "copernicus_clms_swi_global_1km_daily_v3",
@@ -191,9 +213,11 @@ def fake_default_chirps_fetcher(monkeypatch):
                 "20": 49.0, "40": 50.0, "60": 51.0, "100": 52.0,
             },
             "quality_flag_percent_by_t_days_raw": {
-                "2": 80.0, "5": 81.0, "10": 82.0, "15": 83.0,
-                "20": 84.0, "40": 85.0, "60": 86.0, "100": 87.0,
+                "2": None, "5": None, "10": None, "15": None,
+                "20": None, "40": None, "60": None, "100": None,
             },
+            "quality_flags_available": False,
+            "quality_fields_status": "NOT_EXPOSED_BY_LIVE_BYOC_COLLECTION",
             "is_volumetric_soil_moisture": False,
             "is_direct_root_zone_depth_measurement": False,
             "t_values_are_temporal_response_days_not_physical_depths": True,
@@ -1288,6 +1312,14 @@ def test_power_smap_daily_and_imerg_are_collected_as_separate_sources():
     assert imerg["raw_precipitation_is_effective_rainfall"] is False
     assert imerg["provider_values_averaged"] is False
 
+    imerg_half_hourly = result["sources"]["gpm_imerg_final_half_hourly"]
+    assert imerg_half_hourly["status"] == "AVAILABLE"
+    assert imerg_half_hourly["evidence"]["run_type"] == "FINAL"
+    assert imerg_half_hourly["evidence"]["evidence"]["precipitation_rate_mm_hr"] == pytest.approx(0.4)
+    assert imerg_half_hourly["evidence"]["evidence"]["precipitation_accumulation_mm_30min"] == pytest.approx(0.2)
+    assert imerg_half_hourly["latency_class"] == "HISTORICAL_FINAL_PRODUCT"
+    assert imerg_half_hourly["raw_precipitation_is_effective_rainfall"] is False
+
 
 def test_gpm_earthdata_auth_required_does_not_block_smap_or_weather(monkeypatch):
     monkeypatch.setattr(
@@ -1351,7 +1383,9 @@ def test_copernicus_swi_keeps_index_t_values_and_quality_flags_separate():
     assert source["is_volumetric_soil_moisture"] is False
     assert source["is_direct_root_zone_measurement"] is False
     assert source["evidence"]["soil_water_index_percent_by_t_days"]["100"] == 52.0
-    assert source["evidence"]["quality_flag_percent_by_t_days_raw"]["100"] == 87.0
+    assert source["evidence"]["quality_flag_percent_by_t_days_raw"]["100"] is None
+    assert source["evidence"]["quality_flags_available"] is False
+    assert source["evidence"]["quality_fields_status"] == "NOT_EXPOSED_BY_LIVE_BYOC_COLLECTION"
     assert source["provider_values_averaged"] is False
 
 
