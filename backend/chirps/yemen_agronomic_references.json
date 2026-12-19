@@ -16,9 +16,21 @@
       "crop_name": "Wheat",
       "season": "winter_wheat_2026",
       "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
-      "planting_months": [9, 10],
-      "growing_months": [11, 12, 1, 2],
-      "harvest_months": [2, 3, 4],
+      "planting_months": [
+        9,
+        10
+      ],
+      "growing_months": [
+        11,
+        12,
+        1,
+        2
+      ],
+      "harvest_months": [
+        2,
+        3,
+        4
+      ],
       "reference_date": "2026-06-04",
       "source": {
         "provider": "FAO GIEWS",
@@ -40,9 +52,20 @@
       "crop_name": "Main sorghum",
       "season": "main_rainfed_sorghum_2026",
       "region_code": "YEMEN_NATIONAL_BROAD_REFERENCE",
-      "planting_months": [4, 5, 6],
-      "growing_months": [7, 8, 9],
-      "harvest_months": [10, 11],
+      "planting_months": [
+        4,
+        5,
+        6
+      ],
+      "growing_months": [
+        7,
+        8,
+        9
+      ],
+      "harvest_months": [
+        10,
+        11
+      ],
       "reference_date": "2026-06-04",
       "source": {
         "provider": "FAO GIEWS",
@@ -64,10 +87,24 @@
       "crop_code": "COFFEE",
       "species": "Coffea arabica",
       "cultivars_or_local_names": [
-        "Al-Odaini", "Al-Hammadi", "Al-Shami", "Al-Sharki", "Koubri",
-        "Borai Bonen", "Al-Baidani", "Al-Matari", "Al-Bori", "Al-Jaadi",
-        "Biad", "Sawed", "Al-Bonen", "Al-Haimi", "Al-Yafei",
-        "Al-Dawaeri", "Al-Tofahi", "Hofaini"
+        "Al-Odaini",
+        "Al-Hammadi",
+        "Al-Shami",
+        "Al-Sharki",
+        "Koubri",
+        "Borai Bonen",
+        "Al-Baidani",
+        "Al-Matari",
+        "Al-Bori",
+        "Al-Jaadi",
+        "Biad",
+        "Sawed",
+        "Al-Bonen",
+        "Al-Haimi",
+        "Al-Yafei",
+        "Al-Dawaeri",
+        "Al-Tofahi",
+        "Hofaini"
       ],
       "region_code": "YEMEN_MULTIPLE_GROWING_AREAS",
       "source": {
@@ -87,7 +124,15 @@
     {
       "crop_code": "DATE_PALM",
       "species": "Phoenix dactylifera",
-      "cultivars_or_local_names": ["Gizaz", "Tha-fal", "Khodari", "Sagaee", "Shahree", "Soqotree", "Khalas"],
+      "cultivars_or_local_names": [
+        "Gizaz",
+        "Tha-fal",
+        "Khodari",
+        "Sagaee",
+        "Shahree",
+        "Soqotree",
+        "Khalas"
+      ],
       "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
       "source": {
         "provider": "AGRICOLA / peer-reviewed study record",
@@ -103,9 +148,19 @@
         "Do not generalize this disease response to other pathogens or pests."
       ],
       "reported_graphiola_response": {
-        "lower_observed_infection": ["Gizaz", "Tha-fal", "Khodari"],
-        "no_symptoms_reported_in_study": ["Sagaee"],
-        "higher_observed_susceptibility": ["Shahree", "Soqotree", "Khalas"]
+        "lower_observed_infection": [
+          "Gizaz",
+          "Tha-fal",
+          "Khodari"
+        ],
+        "no_symptoms_reported_in_study": [
+          "Sagaee"
+        ],
+        "higher_observed_susceptibility": [
+          "Shahree",
+          "Soqotree",
+          "Khalas"
+        ]
       }
     }
   ],
@@ -119,7 +174,10 @@
       "region_code": "YEMEN_SOUTHERN_COASTAL_PLAINS",
       "model_type": "OBSERVATIONAL_ENVIRONMENTAL_SUITABILITY_SCREEN",
       "published_context": {
-        "temperature_range_c": [32, 38],
+        "temperature_range_c": [
+          32,
+          38
+        ],
         "moisture_context": "humidity accompanied by heavy dew during night and early morning was reported as favorable",
         "cultivar_response": "see cultivar reference above"
       },
@@ -143,19 +201,24 @@
       "species": "Phoenix dactylifera",
       "pest": "Rhynchophorus ferrugineus",
       "model_type": "FIELD_OBSERVATION_AND_TRAP_SURVEILLANCE",
-      "region_code": "YEMEN",
+      "region_code": "YEMEN_STATUS_NOT_ESTABLISHED_BY_THIS_REFERENCE",
       "status": "SURVEILLANCE_ONLY",
       "source": {
-        "provider": "FAO",
-        "title": "FAO regional Red Palm Weevil management programme; Yemen status discussed",
-        "url": "https://www.fao.org/neareast/news/details/First-Virtual-Meeting-of-the-national-focal-points-of-Red-Palm-Weevil-Management-Programme-in-the-Near-East-and-North-Africa-/en",
-        "citation": "FAO NENA Red Palm Weevil programme, 2020"
+        "provider": "International Plant Protection Convention (IPPC)",
+        "title": "Yemen National Plant Protection Organization official contact point",
+        "url": "https://www.ippc.int/en/countries/yemen/",
+        "citation": "IPPC Yemen country page identifying the national plant protection contact point"
       },
-      "required_evidence": ["verified_species_trap_capture", "trained_inspector_symptom_report", "official_plant_protection_report"],
+      "required_evidence": [
+        "verified_species_trap_capture",
+        "trained_inspector_symptom_report",
+        "official_plant_protection_report"
+      ],
       "limitations": [
         "Weather alone cannot establish infestation.",
         "Trap captures require species identification and trap effort metadata.",
-        "Suspected infestation should be referred to the competent plant-protection authority; the model does not prescribe pesticide use."
+        "Suspected infestation should be referred to the competent plant-protection authority; the model does not prescribe pesticide use.",
+        "This IPPC page establishes the national plant-protection authority contact, not the current distribution or incidence of red palm weevil in Yemen; do not infer national pest presence from this reference."
       ]
     }
   ]
