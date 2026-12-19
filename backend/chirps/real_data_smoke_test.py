@@ -33,6 +33,7 @@ from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
 from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
+from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -238,6 +239,32 @@ def main():
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
         try:
+            smap_native = fetch_smap_l4_harmony_subset(
+                LATITUDE, LONGITUDE,
+                as_of=datetime.now(timezone.utc),
+                lookback_hours=72,
+                earthdata_token=earthdata_token,
+            )
+            if smap_native.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
+                raise AssertionError("Native SMAP Harmony source identity was not preserved.")
+            evidence = smap_native.get("evidence", {})
+            if not (
+                isinstance(evidence.get("root_zone_soil_moisture_m3_m3"), (int, float))
+                and isinstance(evidence.get("surface_soil_moisture_m3_m3"), (int, float))
+            ):
+                raise AssertionError("Native SMAP Harmony returned no valid root-zone/surface moisture.")
+            report["sources"]["nasa_smap_l4_harmony_live"] = {
+                "status": "passed",
+                "result": smap_native,
+                "note": "Spatially subsetted native 3-hourly SMAP L4; 9 km model/assimilation estimate, not field observation.",
+            }
+        except (SmapL4Error, AssertionError, ValueError) as exc:
+            report["sources"]["nasa_smap_l4_harmony_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+
+        try:
             imerg = fetch_gpm_imerg_final_daily(
                 LATITUDE, LONGITUDE, None,
                 as_of=datetime.now(timezone.utc).date(),
@@ -259,6 +286,10 @@ def main():
                 "error": str(exc),
             }
     else:
+        report["sources"]["nasa_smap_l4_harmony_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
         report["sources"]["gpm_imerg_final_daily_live"] = {
             "status": "auth_required",
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
