@@ -117,10 +117,10 @@ def _route_d8(filled: np.ndarray, valid: np.ndarray, parent: np.ndarray,
             if not (0 <= nr < rows and 0 <= nc < cols) or not valid[nr, nc]:
                 continue
             nidx = nr * cols + nc
-            # Strictly lower terrain prevents cycles. Only already discovered
-            # receivers are eligible, preserving the priority-flood DAG order.
+            # Strictly lower terrain prevents cycles; equal-height routing uses
+            # the priority-flood parent tree below to resolve flats acyclically.
             drop = float(filled[r, c] - filled[nr, nc])
-            if rank[nr, nc] >= rank[r, c] or drop <= 1e-10:
+            if drop <= 1e-10:
                 continue
             distance = math.hypot(dc * x_size, dr * y_size)
             gradient = drop / distance
@@ -140,13 +140,15 @@ def _route_d8(filled: np.ndarray, valid: np.ndarray, parent: np.ndarray,
     return direction, receiver, slope
 
 
-def _accumulate(valid: np.ndarray, receiver: np.ndarray, rank: np.ndarray) -> np.ndarray:
+def _accumulate(valid: np.ndarray, receiver: np.ndarray, rank: np.ndarray, filled: np.ndarray) -> np.ndarray:
     rows, cols = valid.shape
     accumulation = np.zeros(valid.shape, dtype=np.float64)
     accumulation[valid] = 1.0
     # Every edge points to an earlier priority-flood discovery rank.
     cells = np.flatnonzero(valid)
-    order = cells[np.argsort(rank.ravel()[cells])[::-1]]
+    # Process higher elevations first; on flats, process later priority-flood
+    # discoveries first because their parent was discovered earlier.
+    order = cells[np.lexsort((-rank.ravel()[cells], -filled.ravel()[cells]))]
     flat_acc = accumulation.ravel()
     flat_receiver = receiver.ravel()
     for idx in order:
@@ -235,7 +237,7 @@ def analyze_hydrology_dem(
         elevation = np.asarray(data.filled(np.nan), dtype=np.float64)
         filled, parent, rank = _priority_flood(elevation, valid)
         direction, receiver, slope = _route_d8(filled, valid, parent, rank, x_size, y_size)
-        accumulation = _accumulate(valid, receiver, rank)
+        accumulation = _accumulate(valid, receiver, rank, filled)
         pixel_area = x_size * y_size
         contributing_area_km2 = accumulation * pixel_area / 1_000_000.0
         channel = valid & (contributing_area_km2 >= float(channel_threshold_km2))
