@@ -202,7 +202,7 @@ The daily advisory response includes Arabic farmer-facing status, blocking expla
 The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/87) and remains a draft pending CI review.
 
 - NASA SRTMGL1 V003 tile discovery/download, projected DEM preparation, D8 flow direction/accumulation, stream-network extraction and pour-point catchment delineation are implemented as protected backend services.
-- IMERG half-hourly rainfall screening is catchment-, region- and season-scoped. It does not claim discharge, flood depth, probability or an official warning.
+- IMERG half-hourly granules are aggregated to catchment-area mean rainfall using cell-intersection area weights and explicit coverage checks; the flash-flood screen is catchment-, region- and season-scoped. It does not claim discharge, flood depth, probability or an official warning.
 - Date-palm Graphiola environmental-context screening and observation-led red-palm-weevil surveillance are implemented with explicit geographic/evidence limits. Neither diagnoses disease or prescribes pesticides.
 - Yemen crop-calendar and local cultivar references are versioned and cited. The Hadhramaut 2018 calendars remain historical monthly references; FAO GIEWS 2026 is a broad national seasonal reference.
 - Numeric crop/disease/pest thresholds remain disabled unless a source is explicit and applicable to the crop, cultivar, region and season. Missing local evidence returns NOT_ASSESSED.
