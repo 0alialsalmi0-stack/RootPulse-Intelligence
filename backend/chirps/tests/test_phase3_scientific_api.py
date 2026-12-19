@@ -79,7 +79,7 @@ def test_flash_flood_api_endpoint_preserves_not_assessed_without_local_rule(monk
                  "product_id": "GPM_3IMERGHH", "run_type": "FINAL"},
             ],
             "rainfall_source": {
-                "source_id": "nasa_gpm_imerg_half_hourly",
+                "source_id": "gpm_imerg_final_half_hourly_v07",
                 "product_id": "GPM_3IMERGHH",
                 "evidence_class": "REMOTE_SENSING_ESTIMATE",
                 "spatial_support": "CATCHMENT_AREAL_MEAN",
