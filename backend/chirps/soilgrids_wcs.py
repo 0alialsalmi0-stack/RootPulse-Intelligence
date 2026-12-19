@@ -455,7 +455,18 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         for quantile_result in depth_result["quantiles"].values()
         if quantile_result.get("status") == "QUALITY_CONFLICTED"
     )
-    if successful_layers == 0 and quality_conflict_coverages == 0:
+    partial_spatial_support_coverages = sum(
+        1
+        for property_result in result.values()
+        for depth_result in property_result["depth_intervals"].values()
+        for quantile_result in depth_result["quantiles"].values()
+        if quantile_result.get("status") == "PARTIAL_SPATIAL_SUPPORT"
+    )
+    if (
+        successful_layers == 0
+        and quality_conflict_coverages == 0
+        and partial_spatial_support_coverages == 0
+    ):
         raise SoilGridsWcsError("No SoilGrids water-retention coverages were available.")
 
     return {
@@ -474,6 +485,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         "hydraulic_consistency_by_depth": hydraulic_consistency,
         "successful_coverage_count": successful_layers,
         "quality_conflict_coverage_count": quality_conflict_coverages,
+        "partial_spatial_support_coverage_count": partial_spatial_support_coverages,
         "expected_coverage_count": (
             len(properties) * len(DEPTH_INTERVALS) * len(PREDICTION_QUANTILES)
         ),
