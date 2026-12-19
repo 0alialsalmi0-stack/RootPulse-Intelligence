@@ -5,7 +5,7 @@ log_file=/tmp/rootpulse-instrumented-tests.log
 max_attempts=4
 
 for attempt in $(seq 1 "$max_attempts"); do
-  if bash ./gradlew :android:rootpulse:connectedDebugAndroidTest :android:rootpulse-integration:connectedDebugAndroidTest --no-daemon --stacktrace >"$log_file" 2>&1; then
+  if bash ./gradlew :android:rootpulse:connectedDebugAndroidTest :android:rootpulse-integration:connectedDebugAndroidTest :android:genoua-sandbox:connectedDebugAndroidTest --no-daemon --stacktrace >"$log_file" 2>&1; then
     cat "$log_file"
     exit 0
   else
