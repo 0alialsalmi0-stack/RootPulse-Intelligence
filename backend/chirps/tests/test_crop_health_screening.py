@@ -20,10 +20,13 @@ def test_graphiola_is_context_screen_not_diagnosis():
         region_code="YEMEN_SOUTHERN_COASTAL_PLAINS",
         cultivar_name="Shahree",
         source=SOURCE,
+        tree_age_years=70,
     )
     assert result["status"] == "CONTEXT_SCREEN_COMPLETED"
     assert result["environmental_context_match_days"] == 1
     assert result["cultivar_response_context"] == "HIGHER_SUSCEPTIBILITY_REPORTED_IN_ONE_LOCAL_STUDY"
+    assert result["tree_age_years"] == 70.0
+    assert result["tree_age_context"].startswith("AGE_ASSOCIATION_REPORTED")
     assert result["disease_probability"] is None
     assert result["diagnosis"] is False
 
