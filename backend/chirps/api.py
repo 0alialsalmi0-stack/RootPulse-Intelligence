@@ -70,6 +70,10 @@ from bounded_water_balance import (
     BoundedWaterBalanceError,
     analyze_bounded_root_zone_balance,
 )
+from weather_hazard_assessment import (
+    WeatherHazardAssessmentError,
+    assess_weather_hazards,
+)
 from data_source_catalog import (
     DataSourceCatalogError,
     list_data_sources,
@@ -201,6 +205,17 @@ class FarmEvidenceAssessmentRequest(BaseModel):
     calendar: dict[str, Any] | None = None
     soilgrids: dict[str, Any] | None = None
     historical_weather: dict[str, Any] | None = None
+
+class WeatherHazardAssessmentRequest(BaseModel):
+    """Source-backed weather hazard screening for a crop and region."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    crop_code: str = Field(min_length=1, max_length=64)
+    region_code: str = Field(min_length=1, max_length=64)
+    weather: dict[str, Any]
+    threshold_rules: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+
 
 
 def authenticate(
@@ -1311,6 +1326,46 @@ class DailyIrrigationAdvisoryRequest(BaseModel):
         if self.effective_root_depth_m > self.effective_soil_depth_m:
             raise ValueError("Effective root depth cannot exceed effective soil depth.")
         return self
+
+
+
+@app.post(
+    "/v1/agronomy/weather-hazards/assess",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_weather_hazards_endpoint(
+    payload: WeatherHazardAssessmentRequest,
+    request: Request,
+):
+    """Screen crop-specific weather hazards using explicit cited thresholds.
+
+    This endpoint does not issue official warnings, flood predictions, disease
+    diagnoses, or irrigation instructions.
+    """
+    request_id = get_request_id(request)
+    try:
+        result = await run_in_threadpool(
+            assess_weather_hazards,
+            payload.weather,
+            payload.threshold_rules,
+            crop_code=payload.crop_code,
+            region_code=payload.region_code,
+        )
+    except WeatherHazardAssessmentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "request_id": request_id,
+                "error": "invalid_weather_hazard_assessment",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "operational_recommendation_allowed": False,
+    }
 
 
 @app.post(
