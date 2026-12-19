@@ -204,7 +204,23 @@ public final class GatewaySyncOutbox {
                 new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
     }
 
-    /** Release events after 401/403 so a refreshed session can retry without consuming attempts. */
+    /** Move authorization/validation/conflict failures to review instead of retrying forever. */
+    public static boolean rejectPermanently(
+            SQLiteDatabase db, String ownerScope, String eventId, String error, long nowMs) {
+        requireTransaction(db);
+        requireText(ownerScope, "ownerScope", 128);
+        requireText(eventId, "eventId", 128);
+        ContentValues update = new ContentValues();
+        update.put("status", DEAD_LETTER);
+        update.putNull("lease_until_ms");
+        update.put("updated_at_ms", nowMs);
+        update.put("last_error", safeErrorCode(error));
+        return db.update(TABLE, update,
+                "event_id = ? AND owner_scope = ? AND status = ?",
+                new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
+    }
+
+    /** Release events after 401 only; a 403 is an authorization failure, not an expired session. */
     public static boolean releaseForAuthentication(
             SQLiteDatabase db, String ownerScope, String eventId, long nowMs) {
         requireTransaction(db);
