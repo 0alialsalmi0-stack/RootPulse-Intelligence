@@ -27,6 +27,10 @@ from sentinel2_pipeline import (
     has_required_sentinel2_assets,
     process_sentinel2_item,
 )
+from sentinelhub_process_client import (
+    SentinelHubProcessError,
+    fetch_sentinel2_surface_indicators,
+)
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
@@ -52,6 +56,41 @@ HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS = 5
 
 class FarmEvidenceCollectionError(ValueError):
     """Raised when the farm context itself is invalid."""
+
+
+def _default_sentinel_processor(item: dict, geometry: dict) -> dict:
+    """Use AOI-limited Process API with machine credentials; otherwise use direct assets."""
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    if client_id or client_secret:
+        if not client_id or not client_secret:
+            raise SentinelHubProcessError(
+                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
+            )
+        acquired_at = item.get("acquired_at")
+        if not isinstance(acquired_at, str) or not acquired_at:
+            raise SentinelHubProcessError(
+                "Sentinel-2 STAC scene has no acquisition timestamp."
+            )
+        try:
+            acquired = datetime.fromisoformat(acquired_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise SentinelHubProcessError(
+                "Sentinel-2 STAC acquisition timestamp is invalid."
+            ) from exc
+        if acquired.tzinfo is None:
+            acquired = acquired.replace(tzinfo=timezone.utc)
+        time_from = (acquired - timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        time_to = (acquired + timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        return fetch_sentinel2_surface_indicators(
+            geometry,
+            time_from,
+            time_to,
+            cloud_cover_max=80,
+            resolution_m=20,
+            minimum_valid_pixels=25,
+        )
+    return process_sentinel2_item(item, geometry)
 
 
 def _validate_coordinate(value: Any, label: str, minimum: float, maximum: float) -> float:
@@ -479,7 +518,7 @@ def collect_farm_evidence(
 
     forecast_fetcher = forecast_fetcher or get_forecast
     stac_searcher = stac_searcher or search_items
-    sentinel_processor = sentinel_processor or process_sentinel2_item
+    sentinel_processor = sentinel_processor or _default_sentinel_processor
     wapor_client_factory = wapor_client_factory or WaPORV3Client
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
@@ -1544,10 +1583,23 @@ def collect_farm_evidence(
                 ),
             )
             items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
-            suitable = [
-                item for item in items
-                if has_required_sentinel2_assets(item)
-            ]
+            machine_auth_requested = bool(
+                os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+                or os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+            )
+            if machine_auth_requested:
+                # The Process API needs only the catalogue scene identity and
+                # acquisition time; it does not download the full SAFE assets.
+                suitable = [
+                    item for item in items
+                    if isinstance(item.get("item_id"), str)
+                    and isinstance(item.get("acquired_at"), str)
+                ]
+            else:
+                suitable = [
+                    item for item in items
+                    if has_required_sentinel2_assets(item)
+                ]
             suitable.sort(key=lambda item: item.get("acquired_at", ""), reverse=True)
             if not suitable:
                 sources["sentinel2"] = {
@@ -1563,8 +1615,9 @@ def collect_farm_evidence(
             else:
                 try:
                     processed = cached_provider_call(
-                        "copernicus_sentinel2_l2a_polygon_processing",
+                        "copernicus_sentinel2_l2a_polygon_processing_v2",
                         (
+                            "SENTINEL2_PROCESS_API_SCHEMA_2",
                             suitable[0].get("item_id"),
                             suitable[0].get("acquired_at"),
                             json.dumps(geometry, sort_keys=True, separators=(",", ":")),
