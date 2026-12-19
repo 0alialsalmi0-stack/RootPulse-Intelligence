@@ -57,16 +57,23 @@ def assess_flash_flood_screen(
     source_id = _text(rainfall_source.get("source_id"), "rainfall_source.source_id")
     product_id = _text(rainfall_source.get("product_id"), "rainfall_source.product_id")
     evidence_class = _text(rainfall_source.get("evidence_class"), "rainfall_source.evidence_class")
+    spatial_support = _text(rainfall_source.get("spatial_support"), "rainfall_source.spatial_support")
+    source_catchment_id = _text(rainfall_source.get("catchment_id"), "rainfall_source.catchment_id")
+    if spatial_support != "CATCHMENT_AREAL_MEAN":
+        raise FlashFloodScreeningError("Flash-flood screening requires catchment-area mean rainfall, not point sampling.")
     if evidence_class not in {"MEASURED", "MODEL_ESTIMATE", "FORECAST", "REMOTE_SENSING_ESTIMATE"}:
         raise FlashFloodScreeningError("Unsupported rainfall evidence class.")
     if not isinstance(catchment, dict):
         raise FlashFloodScreeningError("catchment must be an object.")
     area = _positive(catchment.get("area_km2"), "catchment.area_km2")
     catchment_id = _text(catchment.get("catchment_id"), "catchment.catchment_id")
+    if source_catchment_id != catchment_id:
+        raise FlashFloodScreeningError("Rainfall source catchment_id does not match the hydrologic catchment.")
     if not isinstance(intervals, list) or not intervals or len(intervals) > 20000:
         raise FlashFloodScreeningError("intervals must contain 1 to 20000 half-hour records.")
     parsed = []
     previous = None
+    insufficient_area_coverage = False
     for index, record in enumerate(intervals):
         if not isinstance(record, dict):
             raise FlashFloodScreeningError(f"intervals[{index}] must be an object.")
@@ -77,6 +84,13 @@ def assess_flash_flood_screen(
         if previous is not None and start != previous:
             raise FlashFloodScreeningError("Half-hour rainfall intervals must be contiguous; gaps are not interpolated.")
         previous = end
+        if record.get("catchment_id") != catchment_id or record.get("spatial_support") != "CATCHMENT_AREAL_MEAN":
+            raise FlashFloodScreeningError("Every rainfall interval must match the catchment and declare areal-mean support.")
+        coverage = record.get("valid_area_fraction")
+        if isinstance(coverage, bool) or not isinstance(coverage, (int, float)) or not math.isfinite(float(coverage)) or not 0 <= coverage <= 1:
+            raise FlashFloodScreeningError("valid_area_fraction must be between 0 and 1.")
+        if coverage < 0.999:
+            insufficient_area_coverage = True
         amount = record.get("precipitation_mm_30min")
         if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(float(amount)) or amount < 0:
             raise FlashFloodScreeningError("precipitation_mm_30min must be a finite non-negative number.")
@@ -99,6 +113,8 @@ def assess_flash_flood_screen(
             "source_id": source_id,
             "product_id": product_id,
             "evidence_class": evidence_class,
+            "spatial_support": spatial_support,
+            "catchment_id": source_catchment_id,
         },
         "catchment": {"catchment_id": catchment_id, "area_km2": area},
         "period": {
@@ -126,6 +142,9 @@ def assess_flash_flood_screen(
             "No warning is issued when the local trigger rule is absent or not applicable.",
         ],
     }
+    if insufficient_area_coverage:
+        result["status"] = "NOT_ASSESSED_INSUFFICIENT_AREAL_COVERAGE"
+        return result
     if trigger_rule is None:
         return result
     if not isinstance(trigger_rule, dict):
