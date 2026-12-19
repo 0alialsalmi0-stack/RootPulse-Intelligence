@@ -997,7 +997,11 @@ def collect_farm_evidence(
             sources["smap_l4_daily"] = {
                 "provider": "NASA POWER / SMAP L4",
                 "dataset": smap_daily["dataset"],
-                "status": "AVAILABLE" if complete_days == expected_count else "PARTIAL",
+                "status": (
+                    "NO_VALID_DATA" if complete_days == 0
+                    else "AVAILABLE" if complete_days == expected_count
+                    else "PARTIAL"
+                ),
                 "evidence_class": "MODEL_ESTIMATE",
                 "complete_day_count": complete_days,
                 "daily_record_count": expected_count,
