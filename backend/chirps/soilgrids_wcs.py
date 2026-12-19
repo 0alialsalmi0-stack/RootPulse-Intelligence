@@ -7,14 +7,14 @@ field measurements or operational irrigation inputs.
 """
 from __future__ import annotations
 
-from functools import lru_cache
+import base64
 import math
 
 import numpy as np
 import rasterio
 import requests
 
-from provider_resilience import request_with_retries
+from provider_resilience import cached_provider_call, request_with_retries
 from rasterio.io import MemoryFile
 from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
@@ -88,8 +88,7 @@ def _coverage_bbox_projected(geometry_wgs84: dict, geometry_type: str) -> tuple[
     return tuple(float(round(value, 1)) for value in bounds)
 
 
-@lru_cache(maxsize=72)
-def _fetch_coverage_bytes(
+def _fetch_coverage_bytes_uncached(
     mapfile: str,
     coverage_id: str,
     west: float,
@@ -138,6 +137,45 @@ def _fetch_coverage_bytes(
     if content[:4] not in (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"):
         raise SoilGridsWcsError("SoilGrids WCS response is not a GeoTIFF coverage.")
     return content
+
+
+def _fetch_coverage_bytes(
+    mapfile: str,
+    coverage_id: str,
+    west: float,
+    south: float,
+    east: float,
+    north: float,
+) -> bytes:
+    """Cache validated immutable SoilGrids subsets by product, layer and exact extent.
+
+    The provider cache stores base64 JSON text so the same payload can use the
+    PostgreSQL JSONB backend when configured. The raw WCS response is validated
+    as a GeoTIFF before the fetcher returns and therefore before it is cached.
+    """
+    cache_key = (
+        "SOILGRIDS_2_WCS",
+        mapfile,
+        coverage_id,
+        round(west, 1),
+        round(south, 1),
+        round(east, 1),
+        round(north, 1),
+    )
+    encoded = cached_provider_call(
+        "isric_soilgrids_2_wcs_coverage",
+        cache_key,
+        30 * 24 * 60 * 60,
+        lambda: base64.b64encode(
+            _fetch_coverage_bytes_uncached(
+                mapfile, coverage_id, west, south, east, north
+            )
+        ).decode("ascii"),
+    )
+    try:
+        return base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise SoilGridsWcsError("Cached SoilGrids WCS payload is not valid base64.") from exc
 
 
 def _sample_coverage(
