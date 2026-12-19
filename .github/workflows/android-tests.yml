@@ -11,6 +11,7 @@ on:
       - feat/farmer-guided-onboarding
       - feat/sentinel2-processing-pipeline
       - feat/background-weather-refresh
+      - "phase-03/**"
 
   pull_request:
     branches:
