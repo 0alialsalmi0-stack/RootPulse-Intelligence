@@ -103,6 +103,7 @@
 4. افحص `GET /healthz`:
    - `provider_cache.status = ACTIVE` و`shared_across_instances = true`: قاعدة PostgreSQL متصلة وتُستخدم.
    - `PROCESS_LOCAL_ONLY`: لا يوجد DSN؛ التخزين محلي للنسخة الحالية.
+   - `NOT_YET_VERIFIED`: تم ضبط DSN لكن لم ينجح أي فحص اتصال بعد.
    - `DEGRADED_MEMORY_FALLBACK`: تعذر الوصول إلى PostgreSQL؛ الخدمة لا تتوقف عن جلب البيانات، لكن cache المشترك غير متاح.
 5. لا يفرغ helper الاختبارات جدول PostgreSQL المشترك؛ لا تستخدمه لمسح cache الإنتاج. حذف السجلات المنتهية يمكن إضافته لاحقاً كصيانة دورية مستقلة.
 
