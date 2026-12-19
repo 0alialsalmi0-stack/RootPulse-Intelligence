@@ -195,6 +195,36 @@ def test_smap_harmony_subset_reads_only_farm_neighbourhood_and_preserves_depths(
     assert kwargs["headers"]["Authorization"] == "Bearer " + "x" * 32
 
 
+def test_smap_harmony_polygon_request_returns_explicit_partial_polygon_evidence():
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    granule_entry = {
+        "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
+        "time_start": "2026-12-18T00:00:00.000Z",
+    }
+    session = HarmonySession([
+        FakeResponse(body={"feed": {"entry": [granule_entry]}}),
+        FakeResponse(content=make_hdf5(), headers={"Content-Type": "application/netcdf"}),
+    ])
+    result = fetch_smap_l4_harmony_subset(
+        15.50, 48.20,
+        as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+        earthdata_token="x" * 32,
+        session=session,
+        geometry=geometry,
+    )
+    query = session.calls[1][1]["params"]
+    assert query["subset"] == ["lat(15.39000:15.66000)", "lon(48.09000:48.36000)"]
+    polygon = result["polygon_evidence"]
+    assert polygon["spatial_method"] == "CELL_CENTRE_IN_POLYGON_UNWEIGHTED"
+    assert polygon["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert polygon["root_zone_mean_m3_m3"] == pytest.approx(0.2475)
+    assert polygon["operational_recommendation_allowed"] is False
+
+
 def test_smap_harmony_subset_resolves_async_job_and_signed_result():
     granule_entry = {
         "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
