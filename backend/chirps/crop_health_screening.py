@@ -159,6 +159,15 @@ def assess_red_palm_weevil_surveillance(observations: list[dict]) -> dict:
             region = item.get("region_code")
             cultivar = item.get("cultivar_name")
             age = item.get("tree_age_years")
+            if age is not None and (
+                isinstance(age, bool) or not isinstance(age, (int, float))
+                or not math.isfinite(float(age)) or not 0 <= age <= 200
+            ):
+                raise CropHealthScreeningError("tree_age_years must be between 0 and 200 when supplied.")
+            if region is not None and (not isinstance(region, str) or not region.strip()):
+                raise CropHealthScreeningError("region_code must be a non-empty string when supplied.")
+            if cultivar is not None and (not isinstance(cultivar, str) or not cultivar.strip()):
+                raise CropHealthScreeningError("cultivar_name must be a non-empty string when supplied.")
             if region == "WADI_HADHRAMOUT_SEIYUN_SHIBAM_AL_QATEEN":
                 cultivar_rates = {
                     "sabiahsafra": 16.67, "khalas": 11.67,
