@@ -306,12 +306,40 @@ public final class RootPulseGatewayClient {
     }
 
     static String routePath(String route) {
-        if (route == null || route.isEmpty() || route.startsWith("/")
-                || route.contains("..") || route.contains("?") || route.contains("#")
-                || route.contains("\\")) {
-            throw new IllegalArgumentException("Invalid gateway route.");
+        // postIdempotent() is public for host-owned retry workflows. Never let
+        // callers turn it into an arbitrary authenticated URL/path primitive.
+        if (!isSupportedRoute(route)) {
+            throw new IllegalArgumentException("Unsupported RootPulse gateway route.");
         }
         return API_PREFIX + "/" + route;
+    }
+
+    private static boolean isSupportedRoute(String route) {
+        if (route == null) return false;
+        switch (route) {
+            case "data-sources":
+            case "plots/validate":
+            case "agronomy/farm-evidence/collect":
+            case "agronomy/farm-evidence/evaluate":
+            case "agronomy/irrigation-advisory/daily":
+            case "earth-observation/search":
+            case "earth-observation/sentinel-2/process":
+            case "earth-observation/wapor/mapsets":
+            case "earth-observation/wapor/summary":
+            case "agronomy/weather-hazards/assess":
+            case "hydrology/srtm/catchment/analyze":
+            case "hydrology/imerg/basin/aggregate":
+            case "hydrology/flash-flood/screen":
+            case "agronomy/references/yemen/resolve":
+            case "agronomy/crop-health/graphiola/context":
+            case "agronomy/crop-health/red-palm-weevil/surveillance":
+            case "agronomy/crop-health/bactrocera-zonata/surveillance":
+            case "agronomy/crop-health/coffee-berry-moth/differential":
+            case "agronomy/crop-health/sorghum/early-pest-surveillance":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static String readLimited(InputStream stream, int maximumBytes)
