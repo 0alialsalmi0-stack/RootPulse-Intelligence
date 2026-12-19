@@ -212,6 +212,22 @@ jobs:
           path: backend/chirps/real_data_report.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Validate live WaPOR RSM polygon extraction against independent Rasterio
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_WAPOR_MAPSET_CODE: L1-RSM-D
+          ROOTPULSE_WAPOR_SELECT_LATEST: "true"
+        run: |
+          export ROOTPULSE_WAPOR_AOI_GEOJSON="$(cat tests/fixtures/yemen_wapor_validation_polygon.geojson)"
+          python -u wapor_polygon_live_acceptance.py
+      - name: Upload WaPOR polygon acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase5-wapor-polygon-live-report
+          path: backend/chirps/wapor_polygon_live_report.json
+          if-no-files-found: warn
+          retention-days: 30
 
   postgres-cache-integration:
     name: PostgreSQL Shared Cache Integration
