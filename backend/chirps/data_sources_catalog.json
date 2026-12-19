@@ -1153,6 +1153,124 @@
         "Do not transfer outside Tihama or to unverified cultivars."
       ],
       "url": "https://aoadkhub.org/AOADDL/Linked_Studies/The%20integrated%20rural%20development%20project%20in%20Hajjah%20province%20Yemen%20vol3%20part1%201984.pdf"
+    },
+    {
+      "id": "yemen_rpw_wadi_hadhramout_survey_2018",
+      "provider": "Hadhramout University Journal of Natural & Applied Sciences",
+      "dataset": "Red palm weevil field survey in Wadi Hadhramout",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "historical_infestation_sample_rate",
+        "date_palm_cultivar_sample_response",
+        "tree_age_group_sample_response",
+        "trunk_height_observation"
+      ],
+      "coverage": "Selected villages in Seiyun, Shibam and Al-Qateen, Wadi Hadhramout",
+      "spatial_resolution": "Seven villages / ten selected farms as described in methods",
+      "temporal_resolution": "Field survey April-July 2017; published 2018",
+      "access": "Public university journal PDF",
+      "license_or_terms": "Cite authors and journal",
+      "status": "reference_model",
+      "role": "Historical local RPW survey context; not current prevalence or diagnostic threshold",
+      "limitations": [
+        "Abstract and methods report different sample totals.",
+        "Do not generalize outside sampled Wadi Hadhramout locations or convert percentages to farm risk."
+      ],
+      "url": "https://hu.edu.ye/hu-publications/wp-content/uploads/2021/01/%D8%B7-15-1-2018%D8%A7%D9%84%D8%B9%D9%85%D9%88%D8%AF%D9%8A-%D9%85%D9%86%D8%B3%D9%827.pdf"
+    },
+    {
+      "id": "yemen_rpw_wadi_hadhramout_seasonal_traps_2025",
+      "provider": "Arab Journal of Plant Protection",
+      "dataset": "Seasonal fluctuation of red palm weevil in Wadi Hadhramout",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "pheromone_trap_activity",
+        "seasonal_peak_mid_march",
+        "seasonal_minimum_mid_july"
+      ],
+      "coverage": "Four districts in Wadi Hadhramout",
+      "spatial_resolution": "Study trap locations",
+      "temporal_resolution": "Published 2025; seasonal field observations",
+      "access": "Public journal article",
+      "license_or_terms": "Cite authors and DOI 10.22268/AJPP-001315",
+      "status": "reference_model",
+      "role": "Local seasonal trap-activity context only",
+      "limitations": [
+        "Not a forecast or absence/presence determination for an individual farm.",
+        "Current local trap observations are required."
+      ],
+      "url": "https://www.arabjournalpp.org/article/2025/02/4645/"
+    },
+    {
+      "id": "fao_yemen_bactrocera_zonata_lahij_2012",
+      "provider": "FAO Regional Symposium on Fruit Fly Management",
+      "dataset": "Ecological study of Bactrocera zonata in Lahij Governorate",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "seasonal_trap_capture",
+        "host_fruit_ripening",
+        "temperature_association",
+        "trap_color"
+      ],
+      "coverage": "Lahij Governorate, Yemen",
+      "spatial_resolution": "Study area and trap sites",
+      "temporal_resolution": "Field data labels 2010/2011 with an inconsistent 2006/2007 chart caption; published 2012",
+      "access": "Public FAO symposium PDF",
+      "license_or_terms": "FAO public resource; cite authors",
+      "status": "reference_model",
+      "role": "Local seasonal surveillance context for confirmed Bactrocera zonata on mango and guava",
+      "limitations": [
+        "The source contains an internal year-label inconsistency.",
+        "Temperature correlations are not causal or operational thresholds."
+      ],
+      "url": "https://www.fao.org/fileadmin/templates/agphome/documents/Pests_Pesticides/fruitflies/s2_3.pdf"
+    },
+    {
+      "id": "qima_yemen_coffee_berry_moth_2021",
+      "provider": "Qima Foundation / Prosperity Through Coffee Programme",
+      "dataset": "Coffee pest and disease diagnostic project in Yemen",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "coffee_berry_moth_diagnostic_context",
+        "local_khariz_differential",
+        "alkaline_soil_dieback_differential"
+      ],
+      "coverage": "Sana'a, Ibb and Dhamar project areas",
+      "spatial_resolution": "Project farms and participating smallholders",
+      "temporal_resolution": "2021 programme",
+      "access": "Public project report",
+      "license_or_terms": "Cite Qima Foundation and project partners",
+      "status": "reference_model",
+      "role": "Local differential-diagnosis context for Coffee Berry Moth versus non-pest dieback",
+      "limitations": [
+        "Local term Khariz is ambiguous and cannot identify the pest without confirmation.",
+        "No weather threshold or disease probability is supplied."
+      ],
+      "url": "https://www.qimafoundation.org/coffee-tree-pest-and-disease-management-in-yemen"
+    },
+    {
+      "id": "yemen_sorghum_shootfly_stemborer_trial",
+      "provider": "BCPC / University of Aden authors",
+      "dataset": "Effect of sowing date and sorghum cultivars on shootfly and stem borers",
+      "domain": "crop_pest_reference",
+      "variables": [
+        "Atherigona_yorki",
+        "Chilo_partellus",
+        "Sesamia_cretica",
+        "early_stage_attack_window"
+      ],
+      "coverage": "Historical former PDR Yemen trial scope",
+      "spatial_resolution": "Experimental plots",
+      "temporal_resolution": "Historical study; publication year not clearly established",
+      "access": "Public conference PDF",
+      "license_or_terms": "Cite authors and conference",
+      "status": "reference_model",
+      "role": "Historical early-stage sorghum pest surveillance reference",
+      "limitations": [
+        "Historical PDR Yemen trial; not current distribution or incidence.",
+        "The first-three-week period is a surveillance window, not a diagnosis threshold."
+      ],
+      "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf"
     }
   ]
 }
