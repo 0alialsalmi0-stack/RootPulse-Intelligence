@@ -174,3 +174,14 @@ def test_nasa_power_smap_daily_and_gpm_imerg_are_registered_with_access_limits()
     assert imerg["status"] == "implemented_backend_auth_required"
     assert "NASA Earthdata" in imerg["access"]
     assert any("multi-month" in item for item in imerg["limitations"])
+
+
+def test_copernicus_swi_connector_is_registered_as_index_not_rootzone_moisture():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "copernicus_swi_1km"
+    )
+    assert source["status"] == "implemented_backend_auth_required"
+    assert "Sentinel Hub" in source["access"]
+    assert any("not volumetric water content" in item for item in source["limitations"])
+    assert any("temporal response" in item for item in source["limitations"])
