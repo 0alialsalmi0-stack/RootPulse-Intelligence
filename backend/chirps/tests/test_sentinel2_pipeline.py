@@ -263,23 +263,24 @@ def test_cdse_partial_machine_credentials_fail_closed(monkeypatch):
 
 def test_cdse_client_credentials_are_used_for_machine_authentication(monkeypatch):
     observed = {}
-    class Response:
-        def raise_for_status(self):
-            pass
-        def json(self):
-            return {'access_token': 'machine-token', 'expires_in': 3600}
-    class Session:
-        def post(self, url, **kwargs):
-            observed['url'] = url
-            observed['data'] = kwargs['data']
-            return Response()
-    monkeypatch.setenv('ROOTPULSE_CDSE_CLIENT_ID', 'client-id')
-    monkeypatch.setenv('ROOTPULSE_CDSE_CLIENT_SECRET', 'client-secret')
-    monkeypatch.delenv('CDSE_USERNAME', raising=False)
-    monkeypatch.delenv('CDSE_PASSWORD', raising=False)
-    monkeypatch.setattr(pipeline, 'request_with_retries', lambda session, method, url, **kwargs: session.post(url, **kwargs))
-    assert pipeline._get_access_token(Session()) == 'machine-token'
-    assert observed['data'] == {'client_id': 'client-id', 'client_secret': 'client-secret', 'grant_type': 'client_credentials'}
+
+    def fake_token(session, client_id, client_secret):
+        observed.update(session=session, client_id=client_id, client_secret=client_secret)
+        return "machine-token"
+
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
+    monkeypatch.delenv("CDSE_USERNAME", raising=False)
+    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
+    monkeypatch.setattr(pipeline, "get_cdse_client_token", fake_token)
+
+    session = object()
+    assert pipeline._get_access_token(session) == "machine-token"
+    assert observed == {
+        "session": session,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+    }
 
 def test_asset_http_failure_reports_status_and_host_without_url(monkeypatch, tmp_path):
     class Response:
