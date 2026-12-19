@@ -957,7 +957,7 @@
       "temporal_resolution": "Seasonal reference for 2026; versioned by publication date",
       "access": "Public FAO GIEWS country brief archive",
       "license_or_terms": "FAO attribution and publication terms",
-      "status": "bundled_historical_reference_not_farm_validated",
+      "status": "reference_model",
       "role": "Broad crop-season context only; farmer planting date and region-specific observations take precedence",
       "limitations": [
         "Do not use as a farm-specific phenology schedule.",
@@ -980,7 +980,7 @@
       "temporal_resolution": "Published 2012 observational study",
       "access": "Public AGRIS bibliographic record",
       "license_or_terms": "Cite original authors and journal record; full-text reuse terms vary",
-      "status": "literature_context_only_no_calibrated_disease_model",
+      "status": "reference_model",
       "role": "Local pathogen/cultivar evidence for cautious environmental context screening",
       "limitations": [
         "Reported 32–38 C summer conditions are not a validated infection threshold.",
@@ -1003,7 +1003,7 @@
       "temporal_resolution": "Historical report published around 2010",
       "access": "Public FAO report PDF",
       "license_or_terms": "FAO citation and publication terms",
-      "status": "documented_local_names_not_genetically_verified",
+      "status": "reference_model",
       "role": "Local coffee naming reference only",
       "limitations": [
         "Names may refer to areas or plant/fruit morphology rather than genetically distinct cultivars.",
