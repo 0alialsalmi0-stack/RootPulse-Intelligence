@@ -1032,8 +1032,8 @@ def collect_farm_evidence(
     # rainfall context product. Its multi-month latency makes it historical
     # evidence only. Keep its daily mean rate separate from CHIRPS and from
     # effective rainfall.
-    imerg_target_date = min(assessment_date, now.date()) - timedelta(days=120)
-    if imerg_target_date < date(1998, 1, 1):
+    imerg_as_of = min(assessment_date, now.date())
+    if imerg_as_of < date(1998, 1, 1) + timedelta(days=120):
         sources["gpm_imerg_final_daily"] = {
             "provider": "NASA GES DISC / GPM",
             "status": "OUTSIDE_TEMPORAL_COVERAGE",
@@ -1043,18 +1043,24 @@ def collect_farm_evidence(
         try:
             imerg = cached_provider_call(
                 "gpm_imerg_final_daily_v07",
-                (round(latitude, 5), round(longitude, 5), imerg_target_date.isoformat()),
+                (round(latitude, 5), round(longitude, 5), imerg_as_of.isoformat(), 730, 120),
                 7 * 24 * 60 * 60,
                 lambda: gpm_imerg_fetcher(
-                    latitude, longitude, imerg_target_date
+                    latitude, longitude, None, as_of=imerg_as_of, lookback_days=730
                 ),
             )
             if not isinstance(imerg, dict) or imerg.get("source_id") != "gpm_imerg_final_daily_v07":
                 raise GpmImergError("IMERG source identity is unexpected.")
             if imerg.get("run_type") != "FINAL" or imerg.get("version") != "07":
                 raise GpmImergError("IMERG run/version is unexpected.")
-            if imerg.get("target_date") != imerg_target_date.isoformat():
-                raise GpmImergError("IMERG returned a different daily date.")
+            actual_imerg_date = imerg.get("target_date")
+            try:
+                actual_imerg_date_value = date.fromisoformat(actual_imerg_date)
+            except (TypeError, ValueError) as exc:
+                raise GpmImergError("IMERG returned an invalid daily date.") from exc
+            if actual_imerg_date_value > imerg_as_of - timedelta(days=120):
+                raise GpmImergError("IMERG Final daily granule is newer than the conservative publication cutoff.")
+            imerg_target_date = actual_imerg_date_value
             if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
                 raise GpmImergError("IMERG raw precipitation cannot be relabelled effective rainfall.")
             evidence = imerg.get("evidence")
