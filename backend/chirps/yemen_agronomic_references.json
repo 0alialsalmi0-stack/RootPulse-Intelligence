@@ -270,6 +270,180 @@
         "Suspected infestation should be referred to the competent plant-protection authority; the model does not prescribe pesticide use.",
         "This IPPC page establishes the national plant-protection authority contact, not the current distribution or incidence of red palm weevil in Yemen; do not infer national pest presence from this reference."
       ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RPW_WADI_HADHRAMOUT_FIELD_SURVEY_2017",
+      "crop_code": "DATE_PALM",
+      "pathogen_or_pest": "Rhynchophorus ferrugineus",
+      "region_code": "WADI_HADHRAMOUT_SEIYUN_SHIBAM_AL_QATEEN",
+      "model_type": "LOCAL_FIELD_SURVEY_REFERENCE_NOT_PREDICTIVE",
+      "reference_values": {
+        "surveyed_palms": 7544,
+        "reported_infested_palms": 322,
+        "observed_infestation_percent": 4.27,
+        "cultivar_sample_rates_percent": {
+          "Sabiahsafra": 16.67,
+          "Khalas": 11.67,
+          "Nabootsaif": 2.42,
+          "Mijraf": 1.32
+        },
+        "age_group_sample_rates_percent": {
+          "1-5_years": 5.77,
+          "6-10_years": 6.14,
+          "10-15_years": 4.46
+        },
+        "trunk_height_sample_rates_percent": {
+          "0-0.5_m": 73.9,
+          "0.6-1.0_m": 20.8,
+          "1.1-1.5_m": 4.65,
+          "1.6-2.0_m": 0.62
+        }
+      },
+      "source": {
+        "provider": "Hadhramout University Journal of Natural & Applied Sciences",
+        "title": "Survey on Red Palm Weevil on Date Palm in Some Infected Areas in Wadi Hadhramout",
+        "publication_year": 2018,
+        "study_year": 2017,
+        "url": "https://hu.edu.ye/hu-publications/wp-content/uploads/2021/01/%D8%B7-15-1-2018%D8%A7%D9%84%D8%B9%D9%85%D9%88%D8%AF%D9%8A-%D9%85%D9%86%D8%B3%D9%827.pdf"
+      },
+      "status": "HISTORICAL_LOCAL_SURVEY_REFERENCE",
+      "limitations": [
+        "Rates are from selected infected villages and farms in Wadi Hadhramout in 2017; they are not current prevalence, national prevalence or diagnostic thresholds.",
+        "Cultivar and age differences are descriptive associations from the surveyed sample, not causal susceptibility probabilities.",
+        "Use only as historical context when exact region and local cultivar are known; a verified inspection or trap record is still required."
+      ]
+    },
+    {
+      "model_id": "YEM_DATE_PALM_RPW_SEASONAL_TRAP_ACTIVITY_WADI_HADHRAMOUT_2025",
+      "crop_code": "DATE_PALM",
+      "pathogen_or_pest": "Rhynchophorus ferrugineus",
+      "region_code": "WADI_HADHRAMOUT_FOUR_DISTRICTS",
+      "model_type": "SEASONAL_TRAP_ACTIVITY_CONTEXT_NOT_FORECAST",
+      "reference_values": {
+        "reported_peak_activity_period": "MID_MARCH",
+        "reported_minimum_activity_period": "MID_JULY",
+        "trap_method": "PHEROMONE_TRAPS",
+        "observation": "All life stages were captured throughout the year in the study area."
+      },
+      "source": {
+        "provider": "Arab Journal of Plant Protection",
+        "title": "Seasonal Fluctuation of Red Palm Weevil, Rhynchophorus ferrugineus in Wadi Hadramout, Yemen",
+        "publication_year": 2025,
+        "url": "https://www.arabjournalpp.org/article/2025/02/4645/"
+      },
+      "status": "LOCAL_SEASONAL_REFERENCE_ONLY",
+      "limitations": [
+        "Peak/minimum periods describe trap captures in four Wadi Hadhramout districts in the study, not a universal activity forecast.",
+        "Lower trap capture in July does not mean pest absence or safe palms.",
+        "Do not use the seasonal pattern without current local trap records."
+      ]
+    },
+    {
+      "model_id": "YEM_MANGO_GUAVA_BACTROCERA_ZONATA_LAHEJ_2012",
+      "crop_code": [
+        "MANGO",
+        "GUAVA"
+      ],
+      "pathogen_or_pest": "Bactrocera zonata",
+      "region_code": "LAHIJ_GOVERNORATE",
+      "model_type": "LOCAL_SEASONAL_TRAP_AND_HOST_PHENOLOGY_REFERENCE",
+      "reference_values": {
+        "mango_ripening_months": [
+          6,
+          7,
+          8,
+          9
+        ],
+        "guava_ripening_months": [
+          5,
+          6,
+          7,
+          8
+        ],
+        "reported_high_capture_months": [
+          8,
+          9
+        ],
+        "reported_temperature_association_celsius": {
+          "june_september": [
+            39,
+            43
+          ],
+          "november_march": [
+            29,
+            32
+          ]
+        },
+        "temperature_correlation_coefficient": 0.85,
+        "chart_year_label_conflict": true
+      },
+      "source": {
+        "provider": "FAO Regional Symposium on Fruit Fly Management",
+        "title": "Ecological Studies on the Peach/Mango Fruit Fly Bactrocera zonata in Lahij Governorate, Yemen",
+        "publication_year": 2012,
+        "study_period": "2010/2011; chart caption also references 2006/2007",
+        "url": "https://www.fao.org/fileadmin/templates/agphome/documents/Pests_Pesticides/fruitflies/s2_3.pdf"
+      },
+      "status": "LOCAL_TRAP_CONTEXT_ONLY_NO_WEATHER_THRESHOLD",
+      "limitations": [
+        "The study includes an internal year-label inconsistency between the chart title and axis caption.",
+        "Temperature ranges are associated with trap captures in the study; they are not causal infection thresholds or validated weather alerts.",
+        "Use only for Bactrocera zonata surveillance in Lahij with species-confirmed traps and host fruit stage; do not generalize to all fruit flies or governorates."
+      ]
+    },
+    {
+      "model_id": "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+      "crop_code": "COFFEE",
+      "pathogen_or_pest": "Coffee Berry Moth (CBM; species identification as reported by the project)",
+      "region_code": "YEMEN_SANA_A_IBB_DHAMAR_PROJECT_AREAS",
+      "model_type": "LOCAL_DIAGNOSTIC_DIFFERENTIAL_NOT_WEATHER_PREDICTION",
+      "reference_values": {
+        "local_symptom_label": "KHARIZ",
+        "verified_cause": "COFFEE_BERRY_MOTH",
+        "alternative_differential": "DIEBACK_ASSOCIATED_WITH_NUTRIENT_DEFICIENCY_IN_ALKALINE_SOILS"
+      },
+      "source": {
+        "provider": "Qima Foundation / Prosperity Through Coffee Programme",
+        "title": "Coffee Tree Pest and Disease Management in Yemen",
+        "publication_year": 2021,
+        "url": "https://www.qimafoundation.org/coffee-tree-pest-and-disease-management-in-yemen"
+      },
+      "status": "LOCAL_DIAGNOSTIC_REFERENCE",
+      "limitations": [
+        "The local label Khariz is ambiguous and must not be treated as a pest species without examination.",
+        "The project reports Coffee Berry Moth confirmation after laboratory analysis, field visits and focus groups in project areas.",
+        "The same local complaint was also associated with non-pest dieback and nutrient deficiency in alkaline soils; no weather threshold or disease probability is provided."
+      ]
+    },
+    {
+      "model_id": "YEM_SORGHUM_SHOOTFLY_STEMBORER_EARLY_STAGE_1980S",
+      "crop_code": "SORGHUM",
+      "pathogen_or_pest": [
+        "Atherigona yorki",
+        "Chilo partellus",
+        "Sesamia cretica"
+      ],
+      "region_code": "FORMER_PDR_YEMEN_STUDY_SCOPE",
+      "model_type": "EARLY_CROP_STAGE_SURVEILLANCE_REFERENCE",
+      "reference_values": {
+        "surveillance_window_days_after_sowing": [
+          0,
+          21
+        ],
+        "observation": "The paper reports shootfly and stem borer attacks within the first three weeks after sowing."
+      },
+      "source": {
+        "provider": "BCPC / University of Aden authors",
+        "title": "Effect of Sowing Date and Sorghum Cultivars on Shootfly and Stem Borers",
+        "publication_year": 1980,
+        "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf"
+      },
+      "status": "HISTORICAL_EARLY_STAGE_SURVEILLANCE_REFERENCE",
+      "limitations": [
+        "The paper concerns former PDR Yemen and historical trials; it does not establish current distribution or incidence.",
+        "The 0–21 day interval is a surveillance window reported by the study, not a pest diagnosis or treatment threshold.",
+        "Do not transfer to unrelated regions, crops or cultivars without current local evidence."
+      ]
     }
   ]
 }
