@@ -204,6 +204,7 @@ class FarmEvidenceAssessmentRequest(BaseModel):
     wapor: dict[str, Any] | None = None
     calendar: dict[str, Any] | None = None
     soilgrids: dict[str, Any] | None = None
+    terrain: dict[str, Any] | None = None
     historical_weather: dict[str, Any] | None = None
 
 class WeatherHazardAssessmentRequest(BaseModel):
