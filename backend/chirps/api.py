@@ -7,9 +7,12 @@ Raw precipitation is never converted into effective rainfall here.
 from __future__ import annotations
 
 import hmac
+import hashlib
+import json
 import logging
 import math
 import os
+from pathlib import Path
 from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
@@ -73,6 +76,20 @@ from bounded_water_balance import (
 from weather_hazard_assessment import (
     WeatherHazardAssessmentError,
     assess_weather_hazards,
+)
+from hydrology_analysis import HydrologyAnalysisError
+from srtm_hydrology_pipeline import (
+    SrtmHydrologyPipelineError,
+    run_srtm_catchment_pipeline,
+)
+from flash_flood_screening import (
+    FlashFloodScreeningError,
+    assess_flash_flood_screen,
+)
+from crop_health_screening import (
+    CropHealthScreeningError,
+    assess_date_palm_graphiola_context,
+    assess_red_palm_weevil_surveillance,
 )
 from data_source_catalog import (
     DataSourceCatalogError,
@@ -217,6 +234,52 @@ class WeatherHazardAssessmentRequest(BaseModel):
     weather: dict[str, Any]
     threshold_rules: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
 
+
+class SrtmCatchmentRequest(BaseModel):
+    """Server-side NASA DEM processing request; no client filesystem paths."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    analysis_bbox_wgs84: list[float] = Field(min_length=4, max_length=4)
+    outlet_wgs84: list[float] = Field(min_length=2, max_length=2)
+    target_crs: str | None = Field(default=None, min_length=5, max_length=64)
+    channel_threshold_km2: float = Field(gt=0, le=100000)
+    max_snap_distance_m: float = Field(default=300, gt=0, le=5000)
+
+    @model_validator(mode="after")
+    def validate_geography(self):
+        west, south, east, north = self.analysis_bbox_wgs84
+        lon, lat = self.outlet_wgs84
+        if not all(math.isfinite(v) for v in self.analysis_bbox_wgs84 + self.outlet_wgs84):
+            raise ValueError("Coordinates must be finite.")
+        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError("analysis_bbox_wgs84 must be a non-empty WGS84 bbox.")
+        if (east - west) * (north - south) > 25:
+            raise ValueError("Catchment bbox is too large; split the request.")
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("outlet_wgs84 must be WGS84 longitude/latitude.")
+        return self
+
+
+class FlashFloodScreenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intervals: list[dict[str, Any]] = Field(min_length=1, max_length=20000)
+    rainfall_source: dict[str, Any]
+    catchment: dict[str, Any]
+    trigger_rule: dict[str, Any] | None = None
+
+
+class GraphiolaContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    records: list[dict[str, Any]] = Field(min_length=1, max_length=400)
+    region_code: str = Field(min_length=1, max_length=64)
+    cultivar_name: str | None = Field(default=None, max_length=100)
+    source: dict[str, Any]
+
+
+class RedPalmWeevilSurveillanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    observations: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
 
 
 def authenticate(
