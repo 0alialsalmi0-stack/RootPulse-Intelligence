@@ -42,6 +42,51 @@ START_DATE = date(2025, 11, 1)
 END_DATE = date(2025, 11, 3)
 REPORT_PATH = Path("real_data_report.json")
 
+
+def _json_safe(value):
+    """Convert provider/raster objects into strict JSON-safe report values.
+
+    Preserve standard containers and scalar values. For geospatial objects,
+    prefer their GeoJSON interface; for numeric array/scalar types, use
+    tolist()/item(). Unknown library objects are represented explicitly
+    rather than crashing the entire live validation report.
+    """
+    import math
+    from datetime import date, datetime
+    from pathlib import Path as FilePath
+
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, FilePath):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    geo_interface = getattr(value, "__geo_interface__", None)
+    if geo_interface is not None:
+        return _json_safe(geo_interface)
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        try:
+            return _json_safe(tolist())
+        except (TypeError, ValueError):
+            pass
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            return _json_safe(item())
+        except (TypeError, ValueError):
+            pass
+    return {
+        "__type__": f"{type(value).__module__}.{type(value).__qualname__}",
+        "representation": str(value)[:1000],
+    }
+
 GEOMETRY = {
     "type": "Point",
     "coordinates": [LONGITUDE, LATITUDE],
@@ -570,12 +615,36 @@ def main():
                 flush=True,
             )
 
-    report["overall_status"] = (
-        "passed" if primary_error is None
-        else "degraded_external_provider_unavailable"
-        if primary_error_is_external_outage
-        else "failed"
-    )
+    # Authenticated providers are required when their credentials are
+    # configured. Never let a successful unrelated source hide an auth/data
+    # failure in SMAP, IMERG, or Copernicus SWI.
+    configured_authenticated_sources = []
+    if earthdata_token:
+        configured_authenticated_sources.extend((
+            "nasa_smap_l4_harmony_live",
+            "gpm_imerg_final_daily_live",
+            "gpm_imerg_final_half_hourly_live",
+        ))
+    if cdse_client_id and cdse_client_secret:
+        configured_authenticated_sources.append("copernicus_swi_daily_live")
+    authenticated_source_failures = [
+        key for key in configured_authenticated_sources
+        if report["sources"].get(key, {}).get("status") != "passed"
+    ]
+    report["authenticated_source_checks"] = {
+        "configured_sources": configured_authenticated_sources,
+        "failed_sources": authenticated_source_failures,
+        "all_configured_sources_passed": not authenticated_source_failures,
+    }
+
+    if authenticated_source_failures:
+        report["overall_status"] = "failed_authenticated_sources"
+    elif primary_error is None:
+        report["overall_status"] = "passed"
+    elif primary_error_is_external_outage:
+        report["overall_status"] = "degraded_external_provider_unavailable"
+    else:
+        report["overall_status"] = "failed"
     if primary_error is not None:
         report["primary_error_class"] = (
             "external_transport_outage"
@@ -592,12 +661,12 @@ def main():
     )
 
     REPORT_PATH.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False),
+        json.dumps(_json_safe(report), ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
     print(f"Validation report written to {REPORT_PATH.resolve()}", flush=True)
 
-    if primary_error is not None and not primary_error_is_external_outage:
+    if report["overall_status"] in ("failed", "failed_authenticated_sources"):
         raise SystemExit(1)
 
 
