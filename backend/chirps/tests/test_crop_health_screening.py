@@ -119,7 +119,7 @@ def test_bactrocera_zonata_uses_lahij_host_and_season_context_only_when_species_
         source_reference="identified methyl-eugenol trap log",
     )
     assert result["status"] == "VERIFIED_TRAP_SURVEILLANCE_TRIGGER"
-    assert result["host_ripening_period_context"] is True
+    assert result["historical_host_ripening_month_context"] is True
     assert result["historical_peak_capture_month_context"] is True
     assert result["disease_or_pest_probability"] is None
     unconfirmed = assess_bactrocera_zonata_surveillance(
