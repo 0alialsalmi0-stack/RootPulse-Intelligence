@@ -86,6 +86,10 @@ from flash_flood_screening import (
     FlashFloodScreeningError,
     assess_flash_flood_screen,
 )
+from gpm_imerg_basin_aggregator import (
+    GpmImergBasinAggregationError,
+    fetch_gpm_imerg_basin_half_hourly,
+)
 from crop_health_screening import (
     CropHealthScreeningError,
     assess_date_palm_graphiola_context,
@@ -267,6 +271,15 @@ class FlashFloodScreenRequest(BaseModel):
     rainfall_source: dict[str, Any]
     catchment: dict[str, Any]
     trigger_rule: dict[str, Any] | None = None
+
+
+class ImergBasinAggregationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    basin_geometry: dict[str, Any]
+    catchment_id: str = Field(min_length=1, max_length=128)
+    target_start: datetime
+    run_type: str = Field(default="FINAL", pattern="^(EARLY|LATE|FINAL)$")
+    max_lag_hours: float = Field(default=0, ge=0, le=48)
 
 
 class GraphiolaContextRequest(BaseModel):
