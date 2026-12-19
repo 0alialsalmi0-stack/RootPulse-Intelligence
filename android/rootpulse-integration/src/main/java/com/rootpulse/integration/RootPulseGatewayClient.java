@@ -1,0 +1,390 @@
+package com.rootpulse.integration;
+
+import com.google.gson.JsonObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Android client for the host application's authenticated backend-for-frontend.
+ *
+ * The Android app must call its own/Jinoh backend. That backend proxies the
+ * protected RootPulse service-to-service API and keeps ROOTPULSE_API_TOKEN on
+ * the server. No RootPulse service secret is accepted or stored here.
+ *
+ * Call methods from a worker thread, never the Android main thread.
+ */
+public final class RootPulseGatewayClient {
+    public static final String API_PREFIX = "/api/rootpulse/v1";
+    private static final int CONNECT_TIMEOUT_MS = 8000;
+    private static final int READ_TIMEOUT_MS = 60000;
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_REQUEST_BYTES = 2 * 1024 * 1024;
+
+    private final String baseUrl;
+    private final AccessTokenProvider tokenProvider;
+    private final ConnectionFactory connectionFactory;
+
+    public RootPulseGatewayClient(String baseUrl, AccessTokenProvider tokenProvider) {
+        this(baseUrl, tokenProvider, url -> (HttpURLConnection) url.openConnection());
+    }
+
+    RootPulseGatewayClient(
+            String baseUrl, AccessTokenProvider tokenProvider,
+            ConnectionFactory connectionFactory) {
+        this.baseUrl = normalizeBaseUrl(baseUrl);
+        if (tokenProvider == null) {
+            throw new IllegalArgumentException("An authenticated session token provider is required.");
+        }
+        if (connectionFactory == null) {
+            throw new IllegalArgumentException("HTTP connection factory is required.");
+        }
+        this.tokenProvider = tokenProvider;
+        this.connectionFactory = connectionFactory;
+    }
+
+    interface ConnectionFactory {
+        HttpURLConnection open(URL url) throws IOException;
+    }
+
+    public GatewayResponse validatePlot(JsonObject request) throws IOException {
+        return post("plots/validate", request);
+    }
+
+    public GatewayResponse collectFarmEvidence(JsonObject request) throws IOException {
+        return post("agronomy/farm-evidence/collect", request);
+    }
+
+    public GatewayResponse evaluateFarmEvidence(JsonObject request) throws IOException {
+        return post("agronomy/farm-evidence/evaluate", request);
+    }
+
+    /**
+     * Builds the standard farm-evidence evaluation request from the host app's
+     * saved farm context and local operation history.
+     */
+    public GatewayResponse evaluateFarm(
+            JsonObject farm, String assessmentDate, int forecastDays,
+            com.google.gson.JsonArray operations, JsonObject waterBalance)
+            throws IOException {
+        if (farm == null || !farm.has("farm_id")
+                || !farm.get("farm_id").isJsonPrimitive()
+                || !farm.getAsJsonPrimitive("farm_id").isString()
+                || farm.get("farm_id").getAsString().trim().isEmpty()
+                || !isCoordinate(farm, "latitude", -90.0, 90.0)
+                || !isCoordinate(farm, "longitude", -180.0, 180.0)) {
+            throw new IllegalArgumentException(
+                    "Farm context must include a non-empty farm_id and valid numeric latitude/longitude.");
+        }
+        if (!isCanonicalIsoDate(assessmentDate)) {
+            throw new IllegalArgumentException(
+                    "Assessment date must be a real calendar date in canonical YYYY-MM-DD.");
+        }
+        if (forecastDays < 1 || forecastDays > 7) {
+            throw new IllegalArgumentException("Forecast days must be between 1 and 7.");
+        }
+        com.google.gson.JsonObject request = new com.google.gson.JsonObject();
+        request.add("farm", farm.deepCopy());
+        request.addProperty("assessment_date", assessmentDate);
+        request.addProperty("forecast_days", forecastDays);
+        request.add("operations", operations == null
+                ? new com.google.gson.JsonArray() : operations.deepCopy());
+        if (waterBalance != null) request.add("water_balance", waterBalance.deepCopy());
+        return evaluateFarmEvidence(request);
+    }
+
+    public GatewayResponse requestDailyIrrigationAssessment(JsonObject request)
+            throws IOException {
+        return post("agronomy/irrigation-advisory/daily", request);
+    }
+
+    public GatewayResponse getDataSources() throws IOException {
+        return execute("GET", "data-sources", null);
+    }
+
+    public GatewayResponse searchEarthObservation(JsonObject request) throws IOException {
+        return post("earth-observation/search", request);
+    }
+
+    public GatewayResponse processSentinel2Scene(JsonObject request) throws IOException {
+        return post("earth-observation/sentinel-2/process", request);
+    }
+
+    public GatewayResponse getWaporMapsets() throws IOException {
+        return execute("GET", "earth-observation/wapor/mapsets", null);
+    }
+
+    public GatewayResponse summarizeWaporForPlot(JsonObject request) throws IOException {
+        return post("earth-observation/wapor/summary", request);
+    }
+
+    public GatewayResponse assessWeatherHazards(JsonObject request) throws IOException {
+        return post("agronomy/weather-hazards/assess", request);
+    }
+
+    public GatewayResponse analyzeSrtmCatchment(JsonObject request) throws IOException {
+        return post("hydrology/srtm/catchment/analyze", request);
+    }
+
+    public GatewayResponse aggregateImergBasinRainfall(JsonObject request) throws IOException {
+        return post("hydrology/imerg/basin/aggregate", request);
+    }
+
+    public GatewayResponse screenFlashFloodRisk(JsonObject request) throws IOException {
+        return post("hydrology/flash-flood/screen", request);
+    }
+
+    public GatewayResponse resolveYemenCropReferences(JsonObject request) throws IOException {
+        return post("agronomy/references/yemen/resolve", request);
+    }
+
+    public GatewayResponse assessDatePalmGraphiolaContext(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/graphiola/context", request);
+    }
+
+    public GatewayResponse assessRedPalmWeevilSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/red-palm-weevil/surveillance", request);
+    }
+
+    public GatewayResponse assessBactroceraZonataSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/bactrocera-zonata/surveillance", request);
+    }
+
+    public GatewayResponse assessCoffeeBerryMothDifferential(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/coffee-berry-moth/differential", request);
+    }
+
+    public GatewayResponse assessSorghumEarlyPestSurveillance(JsonObject request) throws IOException {
+        return post("agronomy/crop-health/sorghum/early-pest-surveillance", request);
+    }
+
+    private GatewayResponse post(String route, JsonObject request) throws IOException {
+        return postIdempotent(route, request, UUID.randomUUID().toString());
+    }
+
+    /**
+     * Executes a POST with a caller-owned idempotency key. Reuse the same key
+     * when retrying the same logical operation after a timeout or lost response.
+     */
+    public GatewayResponse postIdempotent(
+            String route, JsonObject request, String idempotencyKey) throws IOException {
+        if (request == null) throw new IllegalArgumentException("Request JSON is required.");
+        String key = validateIdempotencyKey(idempotencyKey);
+        return execute("POST", route, request.toString(), key);
+    }
+
+    private GatewayResponse execute(String method, String route, String body)
+            throws IOException {
+        return execute(method, route, body, null);
+    }
+
+    private GatewayResponse execute(
+            String method, String route, String body, String idempotencyKey)
+            throws IOException {
+        if (("GET".equals(method) && !isSupportedGetRoute(route))
+                || ("POST".equals(method) && !isSupportedPostRoute(route))
+                || (!"GET".equals(method) && !"POST".equals(method))) {
+            throw new IllegalArgumentException("Unsupported gateway method/route combination.");
+        }
+        String token = validateBearerToken(tokenProvider.getAccessToken());
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(baseUrl + routePath(route));
+            connection = connectionFactory.open(url);
+            if (!(connection instanceof javax.net.ssl.HttpsURLConnection)) {
+                throw new IOException("Gateway transport must use HTTPS.");
+            }
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("X-Request-ID", UUID.randomUUID().toString());
+            if ("POST".equals(method)) {
+                connection.setRequestProperty("Idempotency-Key",
+                        idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey);
+            }
+            if (body != null) {
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                if (bytes.length > MAX_REQUEST_BYTES) {
+                    throw new IllegalArgumentException("Request JSON exceeds the 2 MiB limit.");
+                }
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(bytes);
+                }
+            }
+
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            String response = readLimited(stream, MAX_RESPONSE_BYTES);
+            if (status < 200 || status >= 300) {
+                throw new RootPulseGatewayException(status,
+                        "RootPulse gateway returned HTTP " + status + ".");
+            }
+            return new GatewayResponse(status, response);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static boolean isCoordinate(
+            JsonObject object, String key, double minimum, double maximum) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()
+                || !object.get(key).isJsonPrimitive()
+                || !object.getAsJsonPrimitive(key).isNumber()) return false;
+        try {
+            double value = object.get(key).getAsDouble();
+            return Double.isFinite(value) && value >= minimum && value <= maximum;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isCanonicalIsoDate(String value) {
+        if (value == null || !value.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setLenient(false);
+        ParsePosition position = new ParsePosition(0);
+        Date parsed = format.parse(value, position);
+        return parsed != null && position.getIndex() == value.length()
+                && value.equals(format.format(parsed));
+    }
+
+    static String normalizeBaseUrl(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException("Gateway base URL is required.");
+        }
+        final URI uri;
+        try {
+            uri = URI.create(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Gateway base URL is invalid.", exception);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getQuery() != null
+                || uri.getFragment() != null) {
+            throw new IllegalArgumentException(
+                    "Gateway URL must be HTTPS and cannot contain credentials, query, or fragment.");
+        }
+        String normalized = value.trim();
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    static String validateIdempotencyKey(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9._:-]{16,128}")) {
+            throw new IllegalArgumentException(
+                    "Idempotency key must contain 16 to 128 safe ASCII characters.");
+        }
+        return key;
+    }
+
+    static String validateBearerToken(String token) throws IOException {
+        if (token == null || token.trim().isEmpty()
+                || token.length() > 8192
+                || token.indexOf('\n') >= 0 || token.indexOf('\r') >= 0
+                || token.indexOf(' ') >= 0 || token.indexOf('\t') >= 0) {
+            throw new IOException("Authenticated session token is missing or invalid.");
+        }
+        return token.trim();
+    }
+
+    static String routePath(String route) {
+        // postIdempotent() is public for host-owned retry workflows. Never let
+        // callers turn it into an arbitrary authenticated URL/path primitive.
+        if (!isSupportedRoute(route)) {
+            throw new IllegalArgumentException("Unsupported RootPulse gateway route.");
+        }
+        return API_PREFIX + "/" + route;
+    }
+
+    private static boolean isSupportedRoute(String route) {
+        if (route == null) return false;
+        switch (route) {
+            case "data-sources":
+            case "plots/validate":
+            case "agronomy/farm-evidence/collect":
+            case "agronomy/farm-evidence/evaluate":
+            case "agronomy/irrigation-advisory/daily":
+            case "earth-observation/search":
+            case "earth-observation/sentinel-2/process":
+            case "earth-observation/wapor/mapsets":
+            case "earth-observation/wapor/summary":
+            case "agronomy/weather-hazards/assess":
+            case "hydrology/srtm/catchment/analyze":
+            case "hydrology/imerg/basin/aggregate":
+            case "hydrology/flash-flood/screen":
+            case "agronomy/references/yemen/resolve":
+            case "agronomy/crop-health/graphiola/context":
+            case "agronomy/crop-health/red-palm-weevil/surveillance":
+            case "agronomy/crop-health/bactrocera-zonata/surveillance":
+            case "agronomy/crop-health/coffee-berry-moth/differential":
+            case "agronomy/crop-health/sorghum/early-pest-surveillance":
+                return true;
+            default:
+                return false;
+        }
+    }
+    private static boolean isSupportedGetRoute(String route) {
+        return "data-sources".equals(route)
+                || "earth-observation/wapor/mapsets".equals(route);
+    }
+
+    private static boolean isSupportedPostRoute(String route) {
+        return isSupportedRoute(route) && !isSupportedGetRoute(route);
+    }
+
+
+    private static String readLimited(InputStream stream, int maximumBytes)
+            throws IOException {
+        if (stream == null) return "";
+        try (InputStream input = stream;
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            int total = 0;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > maximumBytes) {
+                    throw new IOException("Gateway response exceeds the 2 MiB limit.");
+                }
+                output.write(buffer, 0, count);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    public static final class GatewayResponse {
+        private final int statusCode;
+        private final String body;
+
+        GatewayResponse(int statusCode, String body) {
+            this.statusCode = statusCode;
+            this.body = body == null ? "" : body;
+        }
+
+        public int getStatusCode() { return statusCode; }
+        public String getBody() { return body; }
+    }
+}

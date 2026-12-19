@@ -1,0 +1,1011 @@
+openapi: 3.1.0
+info:
+  title: Janwah Host BFF - RootPulse Integration Contract
+  version: 0.1.0-proposed
+  description: >-
+    Proposed host-backend contract for review by Befarm. This is NOT an official
+    Janwah API specification and is NOT deployed by RootPulse. The host backend
+    must authenticate the signed-in Janwah user, authorize farm/plot ownership,
+    and proxy to the protected RootPulse API using a server-side service secret.
+servers:
+  - url: https://{hostApi}
+    description: Replace with the Befarm-approved HTTPS BFF origin; no default production host is assumed.
+    variables:
+      hostApi:
+        default: api.example.invalid
+security:
+  - HostUserBearer: []
+tags:
+  - name: RootPulse
+    description: Server-side proxy operations for the RootPulse agronomy engine.
+paths:
+  /api/sync/v1/events:
+    post:
+      tags: [RootPulse]
+      operationId: post_sync_v1_events
+      summary: استقبال حدث مزامنة من جهاز المستخدم
+      description: >-
+        Host-owned endpoint; DO NOT forward this path to RootPulse. Derive the
+        owner subject from the validated session, verify farm/plot ownership,
+        persist the event and idempotency result atomically, and return success
+        only after durable commit. Reject stale base_version with 409 and never
+        trust owner_scope supplied in the event body.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable event key from the local outbox, unique within the authenticated owner scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncEvent'
+      responses:
+        '200':
+          description: Event already committed; return the original acknowledgement for this owner and idempotency key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncAcknowledgement' }
+        '201':
+          description: Event durably committed by the host backend.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncAcknowledgement' }
+        '401':
+          description: Missing or invalid host user session.
+        '403':
+          description: The authenticated user does not own or have access to the referenced farm/plot.
+        '409':
+          description: Idempotency key reused with different content or entity base_version is stale.
+        '422':
+          description: Invalid event envelope or unsupported schema version.
+        '503':
+          description: Host identity, ownership store or persistence service unavailable; event is not acknowledged.
+  /api/rootpulse/v1/data-sources:
+    get:
+      tags: [RootPulse]
+      operationId: get_data_sources
+      summary: قراءة كتالوج مصادر البيانات
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/data-sources. Never expose the RootPulse service token to Android.
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/plots/validate:
+    post:
+      tags: [RootPulse]
+      operationId: post_plots_validate
+      summary: التحقق من حدود القطعة الزراعية
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/plots/validate. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/farm-evidence/collect:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_farm_evidence_collect
+      summary: جمع أدلة المزرعة متعددة المصادر
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/farm-evidence/collect. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/farm-evidence/evaluate:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_farm_evidence_evaluate
+      summary: تقييم أدلة المزرعة
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/farm-evidence/evaluate. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/irrigation-advisory/daily:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_irrigation_advisory_daily
+      summary: تقييم الري الزراعي اليومي
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/irrigation-advisory/daily. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/earth-observation/search:
+    post:
+      tags: [RootPulse]
+      operationId: post_earth_observation_search
+      summary: البحث عن مشاهد رصد الأرض
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/earth-observation/search. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/earth-observation/sentinel-2/process:
+    post:
+      tags: [RootPulse]
+      operationId: post_earth_observation_sentinel_2_process
+      summary: معالجة مشهد Sentinel-2
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/earth-observation/sentinel-2/process. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/earth-observation/wapor/mapsets:
+    get:
+      tags: [RootPulse]
+      operationId: get_earth_observation_wapor_mapsets
+      summary: قراءة مجموعات خرائط WaPOR
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/earth-observation/wapor/mapsets. Never expose the RootPulse service token to Android.
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/earth-observation/wapor/summary:
+    post:
+      tags: [RootPulse]
+      operationId: post_earth_observation_wapor_summary
+      summary: تلخيص منتج WaPOR لمنطقة
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/earth-observation/wapor/summary. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/weather-hazards/assess:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_weather_hazards_assess
+      summary: فحص أخطار الطقس الزراعية
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/weather-hazards/assess. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/hydrology/srtm/catchment/analyze:
+    post:
+      tags: [RootPulse]
+      operationId: post_hydrology_srtm_catchment_analyze
+      summary: تحليل الحوض من SRTM/DEM
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/hydrology/srtm/catchment/analyze. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/hydrology/imerg/basin/aggregate:
+    post:
+      tags: [RootPulse]
+      operationId: post_hydrology_imerg_basin_aggregate
+      summary: تجميع مطر IMERG على الحوض
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/hydrology/imerg/basin/aggregate. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/hydrology/flash-flood/screen:
+    post:
+      tags: [RootPulse]
+      operationId: post_hydrology_flash_flood_screen
+      summary: فحص محفزات السيول الوميضية
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/hydrology/flash-flood/screen. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/references/yemen/resolve:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_references_yemen_resolve
+      summary: حل المراجع الزراعية اليمنية
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/references/yemen/resolve. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/crop-health/graphiola/context:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_crop_health_graphiola_context
+      summary: سياق مراقبة Graphiola
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/crop-health/graphiola/context. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/crop-health/red-palm-weevil/surveillance:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_crop_health_red_palm_weevil_surveillance
+      summary: مراقبة سوسة النخيل الحمراء
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/crop-health/red-palm-weevil/surveillance. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/crop-health/bactrocera-zonata/surveillance:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_crop_health_bactrocera_zonata_surveillance
+      summary: مراقبة ذبابة الفاكهة
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/crop-health/bactrocera-zonata/surveillance. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/crop-health/coffee-berry-moth/differential:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_crop_health_coffee_berry_moth_differential
+      summary: المقارنة المرجعية لآفات ثمار البن
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/crop-health/coffee-berry-moth/differential. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/agronomy/crop-health/sorghum/early-pest-surveillance:
+    post:
+      tags: [RootPulse]
+      operationId: post_agronomy_crop_health_sorghum_early_pest_surveillance
+      summary: مراقبة آفات الذرة الرفيعة المبكرة
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership/access to every farm_id, plot_id and geometry in the request
+        before forwarding. Forward only to the matching RootPulse upstream route
+        /v1/agronomy/crop-health/sorghum/early-pest-surveillance. Never expose the RootPulse service token to Android.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable UUID generated once per logical request; the host BFF stores and replays the original result for the same user and key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RootPulseRequest'
+      responses:
+        '200':
+          description: Successful upstream response; preserve source provenance and status fields without reinterpretation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootPulseResponse'
+        '400':
+          description: Invalid request rejected by the host or RootPulse validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: User is not authorized to access the referenced farm or plot.
+        '409':
+          description: Idempotency conflict or stale entity version.
+        '422':
+          description: Request does not satisfy the RootPulse endpoint schema.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+components:
+  securitySchemes:
+    HostUserBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Host-app user session only. The BFF validates issuer, audience,
+        signature, expiry, revocation and required scopes using Befarm's
+        configured identity provider. This is NOT the RootPulse service token.
+  schemas:
+    SyncEvent:
+      type: object
+      required: [event_id, schema_version, entity_type, entity_id, event_type, occurred_at, payload]
+      properties:
+        event_id: { type: string, minLength: 16, maxLength: 128 }
+        schema_version: { type: integer, minimum: 1 }
+        entity_type: { type: string, enum: [FARM, PLOT, FARM_OPERATION, WATER_BALANCE_STATE] }
+        entity_id: { type: string, minLength: 1, maxLength: 128 }
+        event_type: { type: string, enum: [CREATED, UPDATED, DELETED] }
+        base_version: { type: [string, "null"], maxLength: 128 }
+        occurred_at: { type: string, format: date-time }
+        payload:
+          type: object
+          description: Domain payload for the event; server validates it against the current entity schema.
+          additionalProperties: true
+      additionalProperties: false
+    SyncAcknowledgement:
+      type: object
+      required: [event_id, status, server_version, accepted_at]
+      properties:
+        event_id: { type: string }
+        status: { type: string, enum: [ACCEPTED, ALREADY_APPLIED] }
+        server_version: { type: string }
+        accepted_at: { type: string, format: date-time }
+      additionalProperties: false
+    RootPulseRequest:
+      type: object
+      description: >-
+        Route-specific request body. The host BFF must validate it against the
+        matching RootPulse Pydantic schema and reject unknown or invalid fields.
+        This generic envelope does not replace the per-endpoint schema.
+      additionalProperties: true
+    RootPulseResponse:
+      type: object
+      description: Preserve the upstream JSON structure, including provenance, quality, coverage, freshness, limitations and blocked states.
+      additionalProperties: true
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+        retryable: { type: boolean }
+        details:
+          type: object
+          additionalProperties: true

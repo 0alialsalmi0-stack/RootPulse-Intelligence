@@ -19,3 +19,5 @@ dependencyResolutionManagement {
 rootProject.name = "RootPulse-Intelligence"
 
 include(":android:rootpulse")
+include(":android:rootpulse-integration")
+include(":android:genoua-sandbox")

@@ -12,6 +12,7 @@ on:
       - feat/sentinel2-processing-pipeline
       - feat/background-weather-refresh
       - "phase-03/**"
+      - "phase-04/**"
 
   pull_request:
     branches:
@@ -32,7 +33,7 @@ jobs:
   android-build:
     name: Android Unit Tests and APK Build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -73,7 +74,7 @@ jobs:
         run: |
           for attempt in 1 2 3 4; do
             set +e
-            bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
+            bash ./gradlew :android:rootpulse:testDebugUnitTest :android:rootpulse-integration:testDebugUnitTest :android:genoua-sandbox:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
             result=${PIPESTATUS[0]}
             set -e
             if [ "$result" -eq 0 ]; then
@@ -92,13 +93,13 @@ jobs:
             sleep "$delay"
           done
 
-      - name: Build installable Android APK
-        run: bash ./gradlew :android:rootpulse:assembleDebug --stacktrace
+      - name: Build installable Android APKs and integration AAR
+        run: bash ./gradlew :android:rootpulse:assembleDebug :android:rootpulse-integration:assembleRelease :android:genoua-sandbox:assembleDebug --stacktrace
 
       - name: Run Gradle verification
-        run: bash ./gradlew :android:rootpulse:check --stacktrace
+        run: bash ./gradlew :android:rootpulse:check :android:rootpulse-integration:check :android:genoua-sandbox:check --stacktrace
 
-      - name: Upload debug APK
+      - name: Upload RootPulse debug APK
         uses: actions/upload-artifact@v4
         with:
           name: rootpulse-debug-apk
@@ -106,10 +107,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload Genoua host sandbox APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: genoua-integration-sandbox-apk
+          path: android/genoua-sandbox/build/outputs/apk/debug/genoua-sandbox-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload RootPulse integration AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-integration-aar
+          path: android/rootpulse-integration/build/outputs/aar/rootpulse-integration-release.aar
+          if-no-files-found: error
+          retention-days: 14
+
   android-instrumented-tests:
-    name: Android SQLite and UI Instrumentation Tests
+    name: Android SQLite, AAR and Host Sandbox Instrumentation Tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
 
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -181,5 +198,9 @@ jobs:
           path: |
             android/rootpulse/build/reports/androidTests/
             android/rootpulse/build/outputs/androidTest-results/
+            android/rootpulse-integration/build/reports/androidTests/
+            android/rootpulse-integration/build/outputs/androidTest-results/
+            android/genoua-sandbox/build/reports/androidTests/
+            android/genoua-sandbox/build/outputs/androidTest-results/
           if-no-files-found: warn
           retention-days: 14

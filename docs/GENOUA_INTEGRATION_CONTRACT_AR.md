@@ -1,6 +1,6 @@
 # عقد تكامل RootPulse مع تطبيق جنوة الزراعي
 
-**الإصدار:** 0.1.0  
+**الإصدار:** 0.2.0  
 **الحالة:** عقد تكامل تجريبي للمراجعة، وليس تصريح إطلاق إنتاجي.  
 **المستودع:** https://github.com/0alialsalmi0-stack/RootPulse-Intelligence
 
@@ -170,3 +170,51 @@ POST /v1/agronomy/effective-rainfall/monthly
 - \`BLOCKED_BY_EVIDENCE\`: تكون \`instruction=null\` وتظهر أسباب الحجب بالعربية. يجب ألا تعرض واجهة جنوة أي كمية أو مدة تنفيذية.
 
 النسخة الحالية يومية وبمعامل Kc واحد؛ ليست جدول ري متعدد الأيام، ولا تحسب متطلبات غسل الأملاح أو الرفع الشعري أو الجريان والتسرب العميق تفصيليًا.
+
+## 10. عميل Android Integration AAR — الإصدار الأولي
+
+أضيفت وحدة قابلة للدمج في تطبيق Java المضيف:
+`android/rootpulse-integration`
+
+- `RootPulseGatewayClient` يتصل بخادم جنوة الوسيط فقط عبر HTTPS.
+- `AccessTokenProvider` يطلب رمز جلسة مستخدم قصير العمر من نظام هوية جنوة عند كل استدعاء.
+- لا يقبل العميل سر RootPulse المشترك ولا يخزنه.
+- مسارات BFF الثابتة:
+  - `GET /api/rootpulse/v1/data-sources`
+  - `POST /api/rootpulse/v1/plots/validate`
+  - `POST /api/rootpulse/v1/agronomy/farm-evidence/collect`
+  - `POST /api/rootpulse/v1/agronomy/farm-evidence/evaluate`
+  - `POST /api/rootpulse/v1/agronomy/irrigation-advisory/daily`
+- `POST /api/rootpulse/v1/earth-observation/search` و`/earth-observation/sentinel-2/process`
+- `GET /api/rootpulse/v1/earth-observation/wapor/mapsets` و`POST /api/rootpulse/v1/earth-observation/wapor/summary`
+- `POST /api/rootpulse/v1/agronomy/weather-hazards/assess`
+- `POST /api/rootpulse/v1/hydrology/srtm/catchment/analyze` و`/hydrology/imerg/basin/aggregate` و`/hydrology/flash-flood/screen`
+- `POST /api/rootpulse/v1/agronomy/references/yemen/resolve`
+- واجهات مراقبة صحة المحصول الخاصة بـ Graphiola وسوسة النخيل الحمراء وذبابة الفاكهة ومرض/حشرة ثمار البن وآفات الذرة الرفيعة.
+- خادم جنوة يتحقق من جلسة المستخدم وملكية المزرعة والقطعة، ثم يستدعي مسارات RootPulse الأصلية من الخادم إلى الخادم باستخدام رمز الخدمة المحفوظ لديه.
+
+هذه المسارات هي عقد BFF مقترح، وليست endpoints منشورة على RootPulse نفسه. لا يعمل AAR وحده حتى ينفذ مالك جنوة هذا الوسيط ويضبط عنوانه ورمز الجلسة.
+
+### حماية عرض الري والأخطار
+
+تحتوي الوحدة `IrrigationAdvisoryPresentation` على قاعدة عرض fail-closed:
+- لا تعرض قيم العمق أو الحجم أو المدة إلا عندما تكون الحالة `IRRIGATION_REQUIRED` ويكون `operational_recommendation_allowed=true` و`quantitative_irrigation_outputs_released=true`.
+- تتطلب قيم عمق وحجم صالحة؛ وإذا كانت المدة متاحة فيجب أن تكون قيمة runtime صالحة.
+- `BLOCKED_BY_EVIDENCE` و`NOT_ASSESSED` و`INVALID_RESPONSE` لا تعرض كميات تشغيلية.
+
+### سجل المزرعة المحلي
+
+أضيفت شاشة `FarmHistoryActivity` إلى التطبيق المرجعي لعرض السجلات المحلية حسب المزرعة أو القطعة. وهي لا تعني وجود مزامنة سحابية. تظل مزامنة البيانات مع جنوة بوابة مفتوحة حتى توفير BFF ومخطط الأحداث وملكية البيانات وحل التعارضات.
+
+**وثيقة المرحلة الرابعة المعتمدة:** `docs/PHASE_04_ANDROID_GENOUA_FULL_INTEGRATION_AR.md`.
+
+وتحتوي الوحدة `RiskScreeningPresentation` على قواعد عرض أخطار الطقس والسيول:
+- غياب قواعد العتبات أو عدم كفاية البيانات يعرض `NOT_ASSESSED`، ولا يعرض «لا يوجد خطر».
+- `NO_CONFIGURED_THRESHOLD_TRIGGERED` يعني فقط أن العتبات المهيأة لم تتجاوزها البيانات التي أمكن تقييمها.
+- تجاوز محفز مطري محلي يعرض كفحص محفز، وليس إنذارًا رسميًا أو احتمال فيضان أو عمق غمر.
+
+وتحتوي الوحدة `CropHealthPresentation` على قواعد عرض مراقبة صحة المحصول:
+- إشارات المصائد/المراقبة تستدعي إحالة مختص ولا تثبت الإصابة.
+- عدم وجود محفز مراقبة لا يعني غياب الآفة.
+- النتائج خارج نطاق الدراسة أو غير المقيمة لا تعمم على المزرعة.
+- لا تعرض هذه الواجهة تشخيصًا نهائيًا أو توصية مبيد.
