@@ -27,6 +27,30 @@ public final class FarmEvidencePresentationTest {
     }
 
     @Test
+    public void sourceSummaryPreservesAvailableProvenanceWithoutInventingMissingFields() {
+        JsonObject response = JsonParser.parseString(
+                "{\"assessment_status\":\"COMPLETED\","
+                + "\"assessment_mapping\":{\"status\":\"MAPPED\","
+                + "\"mapped_sources\":[\"weather\"],"
+                + "\"retained_but_not_normalized\":[]},"
+                + "\"collection\":{\"sources\":{"
+                + "\"weather\":{\"provider\":\"Open-Meteo\","
+                + "\"status\":\"AVAILABLE\","
+                + "\"source_id\":\"open_meteo_forecast\","
+                + "\"dataset\":\"forecast\","
+                + "\"evidence_class\":\"MODEL_ESTIMATE\","
+                + "\"spatial_resolution\":\"grid cell\","
+                + "\"units\":{\"precipitation\":\"mm\"}}}}}").getAsJsonObject();
+        FarmEvidencePresentation view = FarmEvidencePresentation.fromJson(response);
+        String summary = view.getSourceSummariesArabic().get(0);
+        assertTrue(summary.contains("open_meteo_forecast"));
+        assertTrue(summary.contains("MODEL_ESTIMATE"));
+        assertTrue(summary.contains("spatial_resolution"));
+        assertTrue(summary.contains("\"precipitation\":\"mm\""));
+        assertFalse(summary.contains("acquired_at"));
+    }
+
+    @Test
     public void completedAssessmentWithUnavailableSourceIsPartial() {
         JsonObject response = JsonParser.parseString(
                 "{\"assessment_status\":\"COMPLETED\","
