@@ -112,3 +112,19 @@ def test_imerg_rejects_wrong_granule_date_and_invalid_coordinates():
         fetch_gpm_imerg_final_daily(
             91, 48.2, target, earthdata_token="x" * 32, session=session
         )
+
+
+def test_imerg_latest_mode_selects_newest_available_granule_in_bounded_window():
+    from datetime import datetime, timezone
+    target = date(2026, 8, 1)
+    session = Session(target)
+    result = fetch_gpm_imerg_final_daily(
+        15.45, 48.15, None,
+        as_of=datetime(2026, 12, 19, tzinfo=timezone.utc).date(),
+        lookback_days=730,
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert result["target_date"] == "2026-08-01"
+    assert result["run_type"] == "FINAL"
+    assert session.calls[0][1]["params"]["temporal"].startswith("2024-12-19")
