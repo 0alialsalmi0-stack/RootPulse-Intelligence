@@ -124,6 +124,13 @@ def extract_half_hourly(content: bytes, latitude: float, longitude: float) -> di
             precip_ds = grid["precipitation"]
             error_ds = grid["randomError"]
             quality_ds = grid["precipitationQualityIndex"]
+            # The interval conversion is valid only for the native rate units.
+            for dataset in (precip_ds, error_ds):
+                units = _decode(dataset.attrs.get("units", "")).strip().lower().replace(" ", "")
+                if units not in {"mm/hr", "mm/hour", "mmh-1", "mmhr-1"}:
+                    raise GpmImergHalfHourlyError(
+                        f"{dataset.name} must declare precipitation-rate units in mm/hr; got {units or 'missing'}."
+                    )
             rate = _read_value(precip_ds, _grid_index(precip_ds, lat_index, lon_index))
             error = _read_value(error_ds, _grid_index(error_ds, lat_index, lon_index))
             quality = _read_value(quality_ds, _grid_index(quality_ds, lat_index, lon_index))
