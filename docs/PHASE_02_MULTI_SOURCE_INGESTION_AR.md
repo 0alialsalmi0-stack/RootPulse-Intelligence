@@ -32,9 +32,11 @@
 - يحفظ معدل الهطول اليومي، وعدد عينات نصف الساعة، وخطأ التقدير.
 - المنتج Final ذو تأخر نشر متعدد الأشهر؛ سياق تاريخي وليس إنذاراً آنياً.
 
-**Final Half-Hourly V07B**
-- موصل مستقل جديد لـ GPM_3IMERGHH، متوافق مع ملفات HDF5 التي تحمل اسم 3B-HHR.
-- يقرأ Grid/precipitation (المتغير المعاير في V07، وكان اسمه سابقاً precipitationCal) بوحدة mm/hr.
+**Early / Late / Final Half-Hourly V07**
+- موصل موحد مستقل يدعم مجموعات CMR الثلاث: GPM_3IMERGHHE (Early)، وGPM_3IMERGHHL (Late)، وGPM_3IMERGHH (Final)، مع DOI وهوية تشغيل منفصلة لكل منتج.
+- يقرأ Grid/precipitation (المتغير المعاير في V07، وكان اسمه سابقاً precipitationCal) بوحدة mm/hr، ويحافظ على randomError وPrecipitationQualityIndex كما وردا.
+- يتحقق من بادئة Granule حتى لا تُقبل بيانات Early على أنها Late أو Final، أو العكس.
+- تجميع أدلة المزرعة يطلب Early وLate بفواصل أمان زمنية محافظة (5.5 و15.5 ساعة) وFinal بتاريخ تاريخي يراعي تأخره. كل نتيجة تحفظ مستقلة ولا يحدث دمج أو استبدال صامت.
 - يثبت الفترة من Grid/time_bnds، ويقرأ ترتيب الأبعاد من DimensionNames بدلاً من افتراض ترتيب ثابت.
 - يحفظ معدل الهطول، ويحسب تراكم الفترة نصف الساعية = المعدل × 0.5 ساعة.
 - يحفظ randomError وprecipitationQualityIndex كما وردا؛ لا يخترع حد قبول أو ثقة.
