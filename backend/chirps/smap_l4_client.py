@@ -312,7 +312,7 @@ def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval
     """Resolve a synchronous Harmony response or a bounded asynchronous job."""
     import time
     import zipfile
-    from urllib.parse import urlparse
+    from urllib.parse import urljoin, urlparse
 
     content_type = str(getattr(response, "headers", {}).get("Content-Type", "")).lower()
     content = getattr(response, "content", b"") or b""
@@ -336,7 +336,7 @@ def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval
         raise SmapL4Error(
             f"NASA Harmony did not return a NetCDF subset or a trackable job (HTTP {response.status_code})."
         )
-    status_url = location
+    status_url = urljoin(HARMONY_BASE_URL + "/", location)
     pause = sleep or time.sleep
     for _ in range(max_polls):
         status_response = request_with_retries(
@@ -369,7 +369,7 @@ def _harmony_job_result(session, response, token, *, max_polls=30, poll_interval
             if not result_links:
                 raise SmapL4Error("NASA Harmony job completed but returned no data link.")
             for item in result_links:
-                result_url = item["href"]
+                result_url = urljoin(HARMONY_BASE_URL + "/", item["href"])
                 host = urlparse(result_url).hostname or ""
                 result_headers = (
                     {"Authorization": f"Bearer {token}", "Accept": "application/netcdf"}
