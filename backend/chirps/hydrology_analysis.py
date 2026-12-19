@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import rasterio
 from rasterio.features import shapes
-from rasterio.warp import transform
+from rasterio.warp import transform, transform_geom
 from shapely.geometry import shape, mapping
 
 
@@ -320,11 +320,13 @@ def analyze_hydrology_dem(
                 raise HydrologyAnalysisError("The selected outlet has no delineable upstream catchment.")
             from shapely.ops import unary_union
             polygon = unary_union(geometries)
-            basin_geojson = mapping(polygon)
+            basin_geojson = transform_geom(ds.crs, "EPSG:4326", mapping(polygon), precision=7)
             rr, cc = divmod(outlet, ds.width)
+            snapped_x, snapped_y = ds.xy(rr, cc)
+            snapped_lon, snapped_lat = transform(ds.crs, "EPSG:4326", [snapped_x], [snapped_y])
             outlet_result = {
                 "requested_wgs84": [float(outlet_wgs84[0]), float(outlet_wgs84[1])],
-                "snapped_cell_center": list(ds.xy(rr, cc)),
+                "snapped_cell_center_wgs84": [float(snapped_lon[0]), float(snapped_lat[0])],
                 "snap_distance_m": snap_distance,
                 "contributing_cell_count": int(basin.sum()),
                 "contributing_area_km2": float(basin.sum() * pixel_area / 1_000_000.0),
@@ -361,7 +363,18 @@ def analyze_hydrology_dem(
                 "channel_threshold_km2": float(channel_threshold_km2),
                 "channel_cell_count": int(channel.sum()),
             },
-            "stream_network_geojson": stream_network,
+            "stream_network_geojson": {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": feature["properties"],
+                        "geometry": transform_geom(ds.crs, "EPSG:4326", feature["geometry"], precision=7),
+                    }
+                    for feature in stream_network["features"]
+                ],
+            },
+            "vector_crs": "EPSG:4326",
             "stream_segment_count": len(stream_network["features"]),
             "outlet": outlet_result,
             "catchment_geojson": basin_geojson,
