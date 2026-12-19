@@ -108,3 +108,25 @@ def test_flow_accumulation_conserves_all_valid_cells_at_outlets(tmp_path):
         accumulation = _accumulate(valid, receiver, rank, filled)
     outlets = valid & (receiver < 0)
     assert accumulation[outlets].sum() == pytest.approx(valid.sum())
+
+def test_outlet_snap_honors_metric_radius_beyond_twenty_cells_and_uses_cell_center(tmp_path):
+    path = tmp_path / "sparse_hydrology_dem.tif"
+    values = np.full((80, 80), -9999.0, dtype="float32")
+    values[40, 40] = 100.0
+    with rasterio.open(
+        path, "w", driver="GTiff", height=80, width=80, count=1,
+        dtype="float32", crs="EPSG:32638",
+        transform=from_origin(500000, 1700000, 30, 30), nodata=-9999,
+    ) as ds:
+        ds.write(values, 1)
+        ds.set_band_unit(1, "m")
+    # Requested point is 885 m from the center of the only valid cell.
+    lon, lat = transform("EPSG:32638", "EPSG:4326", [500330], [1700000 - 40 * 30 - 15])
+    from hydrology_analysis import _outlet_index
+    with rasterio.open(path) as dataset:
+        source = dataset.read(1, masked=True)
+        valid = ~np.ma.getmaskarray(source) & np.isfinite(np.asarray(source.filled(np.nan)))
+        index, distance = _outlet_index(dataset, (lon[0], lat[0]), valid, 900.0)
+    assert index == 40 * 80 + 40
+    assert distance == pytest.approx(885.0, abs=0.05)
+
