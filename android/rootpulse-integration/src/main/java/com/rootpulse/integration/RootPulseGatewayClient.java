@@ -192,6 +192,11 @@ public final class RootPulseGatewayClient {
     private GatewayResponse execute(
             String method, String route, String body, String idempotencyKey)
             throws IOException {
+        if (("GET".equals(method) && !isSupportedGetRoute(route))
+                || ("POST".equals(method) && !isSupportedPostRoute(route))
+                || (!"GET".equals(method) && !"POST".equals(method))) {
+            throw new IllegalArgumentException("Unsupported gateway method/route combination.");
+        }
         String token = validateBearerToken(tokenProvider.getAccessToken());
         HttpURLConnection connection = null;
         try {
@@ -341,6 +346,15 @@ public final class RootPulseGatewayClient {
                 return false;
         }
     }
+    private static boolean isSupportedGetRoute(String route) {
+        return "data-sources".equals(route)
+                || "earth-observation/wapor/mapsets".equals(route);
+    }
+
+    private static boolean isSupportedPostRoute(String route) {
+        return isSupportedRoute(route) && !isSupportedGetRoute(route);
+    }
+
 
     private static String readLimited(InputStream stream, int maximumBytes)
             throws IOException {
