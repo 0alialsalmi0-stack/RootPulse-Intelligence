@@ -221,5 +221,11 @@ public final class RootPulseGatewayClientTest {
                 () -> RootPulseGatewayClient.routePath("/admin"));
         assertThrows(IllegalArgumentException.class,
                 () -> RootPulseGatewayClient.routePath("plots/validate?token=x"));
+        assertThrows(IllegalArgumentException.class,
+                () -> RootPulseGatewayClient.routePath("admin"));
+        assertThrows(IllegalArgumentException.class,
+                () -> RootPulseGatewayClient.routePath("plots/%2e%2e/admin"));
+        assertThrows(IllegalArgumentException.class,
+                () -> RootPulseGatewayClient.routePath("plots/validate/extra"));
     }
 }
