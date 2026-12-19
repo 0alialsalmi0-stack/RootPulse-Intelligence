@@ -1385,12 +1385,38 @@ def collect_farm_evidence(
         }
         try:
             primary_error = None
-            try:
-                rainfall = chirps_fetcher(
+
+            def _fetch_validated_chirps_product(product):
+                # Include full geometry and the exact CHIRPS v3 daily lineage
+                # in the key. Cache only payloads that pass the date, product,
+                # pixel-support and value validation below.
+                payload = chirps_fetcher(
                     rainfall_geometry,
                     chirps_start_date,
                     chirps_end_date,
-                    "rnl",
+                    product,
+                )
+                _validate_chirps_daily_payload(
+                    payload,
+                    chirps_start_date,
+                    chirps_end_date,
+                    expected_product=product,
+                )
+                return payload
+
+            chirps_cache_key = (
+                "CHIRPS_V3_DAILY_FINAL",
+                product,
+                rainfall_geometry,
+                chirps_start_date.isoformat(),
+                chirps_end_date.isoformat(),
+            )
+            try:
+                rainfall = cached_provider_call(
+                    "climate_hazards_chirps_v3_daily_final",
+                    chirps_cache_key[:1] + chirps_cache_key[1:],
+                    30 * 24 * 60 * 60,
+                    lambda: _fetch_validated_chirps_product("rnl"),
                 )
                 records, valid_records = _validate_chirps_daily_payload(
                     rainfall, chirps_start_date, chirps_end_date, expected_product="rnl"
@@ -1401,14 +1427,20 @@ def collect_farm_evidence(
                 # CHIRPS v3 SAT daily allocation is available from 1998.
                 # It shares CHIRPS v3 pentadal totals with RNL but allocates
                 # daily rainfall using IMERG Late rather than ERA5. Keep the
-                # alternate lineage explicit; never blend the two products.
+                # alternate lineage explicit and cache it under a distinct key.
                 if chirps_start_date < date(1998, 1, 1):
                     raise
-                rainfall = chirps_fetcher(
-                    rainfall_geometry,
-                    chirps_start_date,
-                    chirps_end_date,
-                    "sat",
+                rainfall = cached_provider_call(
+                    "climate_hazards_chirps_v3_daily_final",
+                    (
+                        "CHIRPS_V3_DAILY_FINAL",
+                        "sat",
+                        rainfall_geometry,
+                        chirps_start_date.isoformat(),
+                        chirps_end_date.isoformat(),
+                    ),
+                    30 * 24 * 60 * 60,
+                    lambda: _fetch_validated_chirps_product("sat"),
                 )
                 records, valid_records = _validate_chirps_daily_payload(
                     rainfall, chirps_start_date, chirps_end_date, expected_product="sat"
