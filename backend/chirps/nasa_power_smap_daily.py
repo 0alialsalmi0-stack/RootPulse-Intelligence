@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+from provider_resilience import request_with_retries
 NASA_POWER_DAILY_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
 PARAMETERS = ("SFMC", "RZMC", "PRMC", "SFMC_PRCNTL", "RZMC_PRCNTL")
 EXPECTED_UNITS = {
@@ -74,8 +75,8 @@ def fetch_nasa_power_smap_daily(
     }
     http = session or requests.Session()
     try:
-        response = http.get(
-            NASA_POWER_DAILY_URL,
+        response = request_with_retries(
+            http, "GET", NASA_POWER_DAILY_URL,
             params=params,
             timeout=(15, 60),
             headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
