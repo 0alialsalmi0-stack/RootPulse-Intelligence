@@ -170,7 +170,8 @@ def test_small_polygon_uses_explicit_centroid_pixel_proxy_when_no_pixel_centers(
         "Polygon",
     )
 
-    assert result["status"] == "AVAILABLE"
+    assert result["status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["reason"] == "CENTROID_PIXEL_IS_CONTEXT_ONLY_NOT_A_POLYGON_SUMMARY"
     assert result["pixel_count"] == 0
     assert result["valid_pixel_count"] == 1
     assert result["sampling_method"] == "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS"
