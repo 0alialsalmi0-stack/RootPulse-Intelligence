@@ -45,6 +45,7 @@ public final class CropHealthPresentation {
         List<String> limitations = strings(data.get("limitations"));
 
         if (bool(data, "referral_required")
+                || "REFERRAL_REQUIRED".equals(status)
                 || "CONFIRMED_CAUSE_REQUIRES_PLANT_PROTECTION_FOLLOWUP".equals(status)
                 || "VERIFIED_PEST_OBSERVATION_REQUIRES_REFERRAL".equals(status)) {
             return new CropHealthPresentation(
