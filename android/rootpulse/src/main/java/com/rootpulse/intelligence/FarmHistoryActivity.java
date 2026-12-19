@@ -40,6 +40,7 @@ public final class FarmHistoryActivity extends Activity {
     private volatile boolean destroyed;
     private LinearLayout entries;
     private TextView status;
+    private TextView plotDetails;
     private Spinner filter;
     private List<FarmOperation> operations = new ArrayList<>();
     private List<PlotProfile> plots = new ArrayList<>();
@@ -77,6 +78,9 @@ public final class FarmHistoryActivity extends Activity {
 
         filter = new Spinner(this);
         page.addView(filter);
+        plotDetails = text("اختر قطعة لعرض بياناتها الأساسية.", 13, Color.DKGRAY, false);
+        plotDetails.setPadding(0, 12, 0, 12);
+        page.addView(plotDetails);
         status = text("جارٍ تحميل السجل المحلي...", 14, Color.DKGRAY, false);
         status.setPadding(0, 16, 0, 12);
         page.addView(status);
@@ -145,6 +149,25 @@ public final class FarmHistoryActivity extends Activity {
     private void renderHistory(int selection) {
         if (entries == null) return;
         entries.removeAllViews();
+        if (selection >= 2 && selection - 2 < plots.size()) {
+            PlotProfile selected = plots.get(selection - 2);
+            String cultivar = selected.getCultivar().isEmpty()
+                    ? "غير محدد" : selected.getCultivar();
+            String planting = selected.getPlantingDateIso().isEmpty()
+                    ? "غير مسجل" : selected.getPlantingDateIso();
+            String soilQuality = "USER_ENTERED_UNVERIFIED".equals(
+                    selected.getSoilParameterQuality())
+                    ? "مدخل يدويًا وغير متحقق" : selected.getSoilParameterQuality();
+            plotDetails.setText("بيانات القطعة: " + selected.getName()
+                    + "\\nالمحصول: " + selected.getCropCode()
+                    + "\\nالصنف: " + cultivar
+                    + "\\nتاريخ الزراعة: " + planting
+                    + String.format(Locale.ROOT, "\\nالمساحة المسجلة: %.3f هكتار", selected.getAreaHectares())
+                    + "\\nحالة بيانات التربة: " + soilQuality
+                    + "\\nالحدود: مضلع GeoJSON محفوظ محليًا");
+        } else {
+            plotDetails.setText("عرض السجل حسب المزرعة أو القطعة المحددة.");
+        }
         int shown = 0;
         for (FarmOperation operation : operations) {
             boolean include;
