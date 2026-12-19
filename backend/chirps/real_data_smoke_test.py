@@ -32,6 +32,7 @@ from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
+from gpm_imerg_half_hourly import GpmImergHalfHourlyError, fetch_gpm_imerg_final_half_hourly
 from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 
@@ -320,8 +321,27 @@ def main():
                 "result": imerg,
                 "note": "Final daily historical rainfall-rate context; not near-real-time and not effective rainfall.",
             }
+            half_hourly = fetch_gpm_imerg_final_half_hourly(
+                LATITUDE,
+                LONGITUDE,
+                datetime(2025, 11, 1, 0, 0, tzinfo=timezone.utc),
+                earthdata_token=earthdata_token,
+            )
+            if half_hourly.get("source_id") != "gpm_imerg_final_half_hourly_v07":
+                raise AssertionError("IMERG half-hourly source identity was not preserved.")
+            if half_hourly.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise AssertionError("IMERG half-hourly precipitation was mislabelled as effective rainfall.")
+            report["sources"]["gpm_imerg_final_half_hourly_live"] = {
+                "status": "passed",
+                "result": half_hourly,
+                "note": "Final half-hourly V07B rainfall-rate and interval accumulation; not effective rainfall.",
+            }
         except (GpmImergError, AssertionError, ValueError) as exc:
             report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+            report["sources"]["gpm_imerg_final_half_hourly_live"] = {
                 "status": "unavailable",
                 "error": str(exc),
             }
@@ -331,6 +351,10 @@ def main():
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
         }
         report["sources"]["gpm_imerg_final_daily_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_final_half_hourly_live"] = {
             "status": "auth_required",
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
         }
