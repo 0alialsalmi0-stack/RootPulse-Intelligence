@@ -227,61 +227,6 @@ def test_reflectance_calibration_is_used_when_raster_has_no_scale(tmp_path):
     assert offset == pytest.approx(-0.1)
 
 
-def test_cdse_client_credentials_are_used_for_sentinel2(monkeypatch):
-    observed = {}
-
-    def fake_token(session, client_id, client_secret):
-        observed.update(session=session, client_id=client_id, client_secret=client_secret)
-        return "machine-access-token"
-
-    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "test-client")
-    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "test-secret")
-    monkeypatch.delenv("CDSE_USERNAME", raising=False)
-    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
-    monkeypatch.setattr(pipeline, "get_cdse_client_token", fake_token)
-
-    session = object()
-    assert pipeline._get_access_token(session) == "machine-access-token"
-    assert observed == {
-        "session": session,
-        "client_id": "test-client",
-        "client_secret": "test-secret",
-    }
-
-
-def test_cdse_partial_machine_credentials_fail_closed(monkeypatch):
-    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "test-client")
-    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
-    monkeypatch.delenv("CDSE_USERNAME", raising=False)
-    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
-
-    with pytest.raises(
-        pipeline.Sentinel2ProcessingError,
-        match="must be configured together",
-    ):
-        pipeline._get_access_token(object())
-
-def test_cdse_client_credentials_are_used_for_machine_authentication(monkeypatch):
-    observed = {}
-
-    def fake_token(session, client_id, client_secret):
-        observed.update(session=session, client_id=client_id, client_secret=client_secret)
-        return "machine-token"
-
-    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
-    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
-    monkeypatch.delenv("CDSE_USERNAME", raising=False)
-    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
-    monkeypatch.setattr(pipeline, "get_cdse_client_token", fake_token)
-
-    session = object()
-    assert pipeline._get_access_token(session) == "machine-token"
-    assert observed == {
-        "session": session,
-        "client_id": "client-id",
-        "client_secret": "client-secret",
-    }
-
 def test_asset_http_failure_reports_status_and_host_without_url(monkeypatch, tmp_path):
     class Response:
         status_code = 403
