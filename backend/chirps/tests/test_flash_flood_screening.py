@@ -7,6 +7,8 @@ SOURCE = {
     "source_id": "nasa_gpm_imerg_half_hourly",
     "product_id": "GPM_3IMERGHH_V07_FINAL",
     "evidence_class": "REMOTE_SENSING_ESTIMATE",
+    "spatial_support": "CATCHMENT_AREAL_MEAN",
+    "catchment_id": "WADI_TEST_01",
 }
 CATCHMENT = {"catchment_id": "WADI_TEST_01", "area_km2": 12.5,
              "region_code": "YE-HU", "season_code": "KHARIF_2026"}
@@ -23,6 +25,9 @@ def records(amounts):
             "interval_start_utc": current.isoformat(),
             "interval_end_utc": end.isoformat(),
             "precipitation_mm_30min": amount,
+            "valid_area_fraction": 1.0,
+            "spatial_support": "CATCHMENT_AREAL_MEAN",
+            "catchment_id": "WADI_TEST_01",
         })
         current = end
     return result
@@ -98,3 +103,26 @@ def test_rejects_missing_product_lineage():
     source.pop("product_id")
     with pytest.raises(FlashFloodScreeningError):
         assess_flash_flood_screen(records([1.0]), rainfall_source=source, catchment=CATCHMENT)
+
+
+
+def test_partial_areal_coverage_suppresses_trigger_assessment():
+    items = records([5.0, 5.0])
+    items[1]["valid_area_fraction"] = 0.75
+    result = assess_flash_flood_screen(
+        items,
+        rainfall_source=SOURCE,
+        catchment=CATCHMENT,
+        trigger_rule={
+            "rule_id": "WADI_TEST_30MIN_RULE",
+            "source_id": "local_hydrology_bulletin",
+            "citation": "Local authority bulletin, hypothetical fixture reference",
+            "region_code": "YE-HU",
+            "season_code": "KHARIF_2026",
+            "catchment_scope": ["WADI_TEST_01"],
+            "variable": "maximum_30min_intensity_mm_h",
+            "threshold": 7.0,
+        },
+    )
+    assert result["status"] == "NOT_ASSESSED_INSUFFICIENT_AREAL_COVERAGE"
+    assert result["trigger"] is None
