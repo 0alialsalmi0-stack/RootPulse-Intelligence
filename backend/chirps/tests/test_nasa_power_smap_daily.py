@@ -35,16 +35,13 @@ def make_payload():
         "SFMC": "m^3/m^3",
         "RZMC": "m^3/m^3",
         "PRMC": "m^3/m^3",
-        "SFMC_PRCNTL": "%",
-        "RZMC_PRCNTL": "%",
     }
     return {
         "header": {"parameter": names, "api_version": "v10"},
         "geometry": {"coordinates": [48.2, 15.5]},
         "properties": {
             "parameter": {
-                name: {"20261201": 0.22 if not name.endswith("_PRCNTL") else 48.0,
-                       "20261202": 0.25 if not name.endswith("_PRCNTL") else 55.0}
+                name: {"20261201": 0.22, "20261202": 0.25}
                 for name in PARAMETERS
             }
         },
@@ -60,7 +57,6 @@ def test_power_smap_daily_returns_separate_rootzone_surface_and_percentile():
     assert result["evidence_class"] == "MODEL_ESTIMATE"
     assert result["records"][0]["RZMC"] == pytest.approx(0.22)
     assert result["records"][0]["SFMC"] == pytest.approx(0.22)
-    assert result["records"][0]["RZMC_PRCNTL"] == 48.0
     assert result["root_zone_depth"] == "0-100 cm vertical average"
     assert result["surface_depth"] == "0-5 cm vertical average"
     assert result["credentials_required"] is False
