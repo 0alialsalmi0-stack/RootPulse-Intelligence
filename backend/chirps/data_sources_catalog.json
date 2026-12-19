@@ -281,9 +281,9 @@
       "domain": "soil_moisture",
       "variables": [
         "soil_water_index",
-        "quality_flags",
         "t_value"
       ],
+      "quality_fields_status": "not_exposed_by_live_byoc_collection",
       "coverage": "Global",
       "spatial_resolution": "Approximately 1 km",
       "temporal_resolution": "Daily; 2015 to present as documented",
@@ -294,7 +294,7 @@
       "limitations": [
         "SWI T-values (2, 5, 10, 15, 20, 40, 60, 100) represent temporal response/integration periods, not physical soil depths.",
         "SWI is an index in percent, not volumetric water content and not a direct root-zone measurement.",
-        "QFLAG values and the Surface State Flag are preserved; the adapter does not invent a confidence threshold or undocumented interpretation.",
+        "The live BYOC collection exposes only the eight SWI bands; QFLAG and SSF are not configured and are returned as unavailable, never as fabricated zero values.",
         "Approximately 1 km pixels are not farm-boundary averages.",
         "API access requires a free Copernicus Data Space account and OAuth client ID/secret; secrets must remain in backend environment variables.",
         "No operational irrigation recommendation is authorized from SWI alone."
