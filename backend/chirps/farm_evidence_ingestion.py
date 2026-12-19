@@ -1685,9 +1685,9 @@ def collect_farm_evidence(
             }
         else:
             summary = cached_provider_call(
-                "fao_wapor_v3_polygon_summary",
+                "fao_wapor_v3_polygon_summary_v2",
                 (
-                    "WAPOR_V3_POLYGON_SUMMARY",
+                    "WAPOR_V3_POLYGON_SUMMARY_SCHEMA_2",
                     configured_mapset,
                     configured_raster,
                     json.dumps(geometry, sort_keys=True, separators=(",", ":")),
