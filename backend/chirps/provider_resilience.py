@@ -10,8 +10,6 @@ import copy
 import threading
 import time
 from collections import OrderedDict
-from datetime import datetime, timezone
-
 import requests
 
 RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
@@ -114,15 +112,26 @@ class ProviderPayloadCache:
         if cached is not None:
             return cached
         with self._lock:
-            key_lock = self._key_locks.setdefault(key, threading.Lock())
-        with key_lock:
-            cached = self.get(key)
-            if cached is not None:
-                return cached
-            value = fetcher()
-            # Cache only successful returned payloads; exceptions never enter cache.
-            self.set(key, value, ttl_seconds)
-            return copy.deepcopy(value)
+            slot = self._key_locks.get(key)
+            if slot is None:
+                slot = [threading.Lock(), 0]
+                self._key_locks[key] = slot
+            slot[1] += 1
+            key_lock = slot[0]
+        try:
+            with key_lock:
+                cached = self.get(key)
+                if cached is not None:
+                    return cached
+                value = fetcher()
+                # Cache only successful returned payloads; exceptions never enter cache.
+                self.set(key, value, ttl_seconds)
+                return copy.deepcopy(value)
+        finally:
+            with self._lock:
+                slot[1] -= 1
+                if slot[1] == 0 and self._key_locks.get(key) is slot:
+                    self._key_locks.pop(key, None)
 
 
 _PROVIDER_CACHE = ProviderPayloadCache()
