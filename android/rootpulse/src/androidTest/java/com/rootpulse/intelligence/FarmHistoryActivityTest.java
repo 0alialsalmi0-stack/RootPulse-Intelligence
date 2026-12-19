@@ -143,7 +143,15 @@ public final class FarmHistoryActivityTest {
             scenario.onActivity(activity -> {
                 Spinner spinner = findSpinner(activity.getWindow().getDecorView());
                 assertNotNull(spinner);
-                spinner.setSelection(2);
+                int northPosition = -1;
+                for (int i = 2; i < spinner.getCount(); i++) {
+                    if ("شمالية".contentEquals(spinner.getItemAtPosition(i).toString())) {
+                        northPosition = i;
+                        break;
+                    }
+                }
+                assertTrue("North plot must be present in the filter", northPosition >= 2);
+                spinner.setSelection(northPosition);
             });
             AtomicBoolean filtered = new AtomicBoolean(false);
             deadline = System.currentTimeMillis() + 3000L;
