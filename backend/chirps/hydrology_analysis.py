@@ -170,21 +170,41 @@ def _outlet_index(dataset, outlet_wgs84: tuple[float, float], valid: np.ndarray,
     lon, lat = map(float, outlet_wgs84)
     if not -180 <= lon <= 180 or not -90 <= lat <= 90:
         raise HydrologyAnalysisError("Outlet longitude/latitude is outside WGS84 bounds.")
+    if (isinstance(max_snap_distance_m, bool)
+            or not math.isfinite(float(max_snap_distance_m))
+            or float(max_snap_distance_m) <= 0):
+        raise HydrologyAnalysisError("max_snap_distance_m must be positive and finite.")
     xs, ys = transform("EPSG:4326", dataset.crs, [lon], [lat])
-    row, col = dataset.index(xs[0], ys[0])
+    outlet_x, outlet_y = float(xs[0]), float(ys[0])
+    row, col = dataset.index(outlet_x, outlet_y)
     rows, cols = valid.shape
     candidates = []
     x_size, y_size = _metric_pixel_size(dataset)
-    for r in range(max(0, row - 20), min(rows, row + 21)):
-        for c in range(max(0, col - 20), min(cols, col + 21)):
+    # Search far enough to honor the caller's metric snap limit at any
+    # supported projected pixel size; the former fixed 20-cell window
+    # silently truncated larger, otherwise-valid snap distances.
+    row_radius = int(math.ceil(float(max_snap_distance_m) / y_size)) + 1
+    col_radius = int(math.ceil(float(max_snap_distance_m) / x_size)) + 1
+    row_start, row_stop = max(0, row - row_radius), min(rows, row + row_radius + 1)
+    col_start, col_stop = max(0, col - col_radius), min(cols, col + col_radius + 1)
+    try:
+        _, unit_to_m = dataset.crs.linear_units_factor
+        unit_to_m = float(unit_to_m)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise HydrologyAnalysisError("DEM CRS units cannot be converted to metres.") from exc
+    for r in range(row_start, row_stop):
+        for c in range(col_start, col_stop):
             if valid[r, c]:
-                distance = math.hypot((c - col) * x_size, (r - row) * y_size)
-                candidates.append((distance, r * cols + c))
+                cell_x, cell_y = dataset.xy(r, c, offset="center")
+                distance = math.hypot(
+                    (float(cell_x) - outlet_x) * unit_to_m,
+                    (float(cell_y) - outlet_y) * unit_to_m,
+                )
+                if distance <= float(max_snap_distance_m):
+                    candidates.append((distance, r * cols + c))
     if not candidates:
-        raise HydrologyAnalysisError("No valid DEM cell is available near the requested outlet.")
+        raise HydrologyAnalysisError("No valid DEM cell is available within max_snap_distance_m of the requested outlet.")
     distance, index = min(candidates)
-    if distance > max_snap_distance_m:
-        raise HydrologyAnalysisError("Outlet is farther than max_snap_distance_m from valid DEM.")
     return index, distance
 
 
