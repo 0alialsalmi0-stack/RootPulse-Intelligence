@@ -159,13 +159,14 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_nasa_power_smap_daily", fake_smap_daily)
 
-    def fake_imerg(lat, lon, target_date):
+    def fake_imerg(lat, lon, target_date=None, *, as_of=None, lookback_days=730):
+        actual_date = as_of - timedelta(days=140)
         return {
             "source_id": "gpm_imerg_final_daily_v07",
             "dataset": "GPM IMERG Final Daily V07",
             "version": "07",
             "run_type": "FINAL",
-            "target_date": target_date.isoformat(),
+            "target_date": actual_date.isoformat(),
             "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
             "evidence": {
                 "precipitation_rate_mm_day": 1.7,
