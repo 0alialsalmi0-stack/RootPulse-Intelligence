@@ -96,7 +96,7 @@ RootPulseGatewayClient.GatewayResponse response =
 SQLiteDatabase db = hostDatabase.getWritableDatabase();
 db.beginTransaction();
 try {
-    farmRepository.updateWithinTransaction(db, updatedFarm);
+    // نفّذ تعديل المزرعة باستخدام db نفسها هنا (لا تفتح اتصال SQLite ثانيًا).
     GatewaySyncOutbox.installSchema(db); // نفّذها ضمن migration مرة واحدة، لا في كل تعديل
     String eventId = GatewaySyncOutbox.enqueue(
         db, opaqueAccountSubject, "FARM", updatedFarm.getId(),
@@ -108,7 +108,7 @@ try {
 }
 ```
 
-المثال يوضح ترتيب المعاملة؛ يجب أن يوفر التطبيق المضيف دالة repository تقبل نفس `SQLiteDatabase` حتى يكون التعديل والحدث ذريين فعلًا. لا تستدعِ `enqueue` بعد إغلاق المعاملة.
+المثال توضيحي؛ استبدل السطر التعليقي بتعديل Repository حقيقي يقبل نفس `SQLiteDatabase`. لا توجد في هذا المستودع دالة `updateWithinTransaction` جاهزة. يجب أن يكون تعديل المجال وإضافة الحدث في اتصال SQLite والمعاملة نفسيهما حتى يكونا ذريين فعلًا. لا تستدعِ `enqueue` بعد إغلاق المعاملة.
 
 ### دورة المزامنة المطلوبة في التطبيق المضيف
 
