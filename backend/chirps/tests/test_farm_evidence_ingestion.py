@@ -126,7 +126,7 @@ def fake_default_chirps_fetcher(monkeypatch):
             "operational_recommendation_allowed": False,
         }
 
-    monkeypatch.setattr(ingestion, "fetch_smap_l4_soil_moisture", fake_smap)
+    monkeypatch.setattr(ingestion, "fetch_smap_l4_harmony_subset", fake_smap)
 
     def fake_smap_daily(lat, lon, start, end):
         count = (end - start).days + 1
@@ -1244,7 +1244,7 @@ def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeyp
 def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
     monkeypatch.setattr(
         ingestion,
-        "fetch_smap_l4_soil_moisture",
+        "fetch_smap_l4_harmony_subset",
         lambda *args, **kwargs: (_ for _ in ()).throw(
             ingestion.SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
         ),
