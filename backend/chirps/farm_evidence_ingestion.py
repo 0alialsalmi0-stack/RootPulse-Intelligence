@@ -712,12 +712,35 @@ def collect_farm_evidence(
                 selected_stage_windows = {}
         historical_requested_days = (historical_end_date - historical_start_date).days + 1
         try:
-            historical = historical_weather_fetcher(
-                latitude,
-                longitude,
-                historical_start_date,
-                historical_end_date,
-                now=now,
+            def _fetch_validated_era5_payload():
+                payload = historical_weather_fetcher(
+                    latitude,
+                    longitude,
+                    historical_start_date,
+                    historical_end_date,
+                    now=now,
+                )
+                _validate_historical_weather_payload(
+                    payload,
+                    historical_start_date,
+                    historical_end_date,
+                    latitude,
+                    longitude,
+                )
+                return payload
+
+            historical = cached_provider_call(
+                "open_meteo_era5_seamless_historical",
+                (
+                    "ERA5_SEAMLESS_HISTORICAL_SCHEMA_1",
+                    round(latitude, 5),
+                    round(longitude, 5),
+                    resolved_timezone,
+                    historical_start_date.isoformat(),
+                    historical_end_date.isoformat(),
+                ),
+                3 * 60 * 60,
+                _fetch_validated_era5_payload,
             )
             records, usable_days, complete_days = _validate_historical_weather_payload(
                 historical,
@@ -787,12 +810,35 @@ def collect_farm_evidence(
             }
         else:
             try:
-                historical_forecast = historical_forecast_fetcher(
-                    latitude,
-                    longitude,
-                    forecast_archive_start,
-                    forecast_archive_end,
-                    now=now,
+                def _fetch_validated_ifs_archive_payload():
+                    payload = historical_forecast_fetcher(
+                        latitude,
+                        longitude,
+                        forecast_archive_start,
+                        forecast_archive_end,
+                        now=now,
+                    )
+                    _validate_historical_forecast_payload(
+                        payload,
+                        forecast_archive_start,
+                        forecast_archive_end,
+                        latitude,
+                        longitude,
+                    )
+                    return payload
+
+                historical_forecast = cached_provider_call(
+                    "open_meteo_ecmwf_ifs_historical_forecast",
+                    (
+                        "ECMWF_IFS_HISTORICAL_ARCHIVE_SCHEMA_1",
+                        round(latitude, 5),
+                        round(longitude, 5),
+                        resolved_timezone,
+                        forecast_archive_start.isoformat(),
+                        forecast_archive_end.isoformat(),
+                    ),
+                    3 * 60 * 60,
+                    _fetch_validated_ifs_archive_payload,
                 )
                 forecast_records, forecast_usable_days, forecast_complete_days = (
                     _validate_historical_forecast_payload(
