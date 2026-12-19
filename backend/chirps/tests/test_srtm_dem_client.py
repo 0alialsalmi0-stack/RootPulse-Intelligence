@@ -43,10 +43,13 @@ def test_cmr_discovery_accepts_only_official_srtm_tile_urls():
                 {"rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
                  "href": "https://evil.example/N15E049.SRTMGL1.hgt.zip"}
             ]},
+            {"id": "G3", "OnlineAccessURLs": [
+                {"URL": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/SRTMGL1.003/N15E049.SRTMGL1.hgt/N15E049.SRTMGL1.hgt.zip"}
+            ]},
         ]}
     })
     tiles = discover_srtm_tiles((48, 14, 49, 15), session=session)
-    assert len(tiles) == 1
+    assert len(tiles) == 2
     assert tiles[0]["filename"] == "N15E048.SRTMGL1.hgt.zip"
     assert tiles[0]["product"] == "SRTMGL1.003"
     assert session.requested[1]["params"]["short_name"] == "SRTMGL1"
