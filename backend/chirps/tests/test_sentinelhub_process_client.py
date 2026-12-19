@@ -1,3 +1,4 @@
+import json
 import math
 
 import numpy as np
@@ -104,6 +105,7 @@ def test_sentinel2_process_api_returns_masked_ndvi_and_ndmi(monkeypatch):
     assert observed["authorization"] == "Bearer test-token"
     assert observed["request"]["input"]["data"][0]["type"] == "sentinel-2-l2a"
     assert observed["request"]["input"]["data"][0]["dataFilter"]["maxCloudCoverage"] == 80
+    json.dumps(result, allow_nan=False)
 
 
 def test_sentinel1_process_api_requests_terrain_corrected_gamma0(monkeypatch):
@@ -147,6 +149,7 @@ def test_sentinel1_process_api_requests_terrain_corrected_gamma0(monkeypatch):
     assert data["processing"]["orthorectify"] == "true"
     assert data["processing"]["demInstance"] == "COPERNICUS_30"
     assert data["processing"]["speckleFilter"]["type"] == "LEE"
+    json.dumps(result, allow_nan=False)
 
 
 def test_cdse_process_client_auth_requires_both_credentials(monkeypatch):
