@@ -7,6 +7,7 @@ import rasterio
 from rasterio.transform import from_origin
 
 from copernicus_swi_client import (
+    EVALSCRIPT,
     PROCESS_URL,
     TOKEN_URL,
     CopernicusSwiError,
@@ -93,6 +94,9 @@ def test_copernicus_swi_returns_scaled_indices_and_marks_unavailable_quality_fie
         assert band in evalscript
     assert "QFLAG" not in evalscript
     assert "SSF" not in evalscript
+    assert "function evaluatePixel(sample)" in evalscript
+    assert "const s = sample || {};" in evalscript
+    assert "samples[0]" not in evalscript
 
 
 def test_copernicus_swi_token_is_reused_and_missing_bands_are_null():

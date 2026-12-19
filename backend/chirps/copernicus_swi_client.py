@@ -38,10 +38,14 @@ function setup() {
     output: { bands: 8, sampleType: "FLOAT32" }
   };
 }
-function evaluatePixel(samples) {
-  const s = samples[0];
+// Sentinel Hub SIMPLE mosaicking passes one sample object, not an array.
+function evaluatePixel(sample) {
+  const s = sample || {};
   const names = ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100"];
-  return names.map(name => Number.isFinite(s[name]) ? s[name] * 0.5 : -9999);
+  return names.map(name => {
+    const value = s[name];
+    return Number.isFinite(value) ? value * 0.5 : -9999;
+  });
 }
 """
 
