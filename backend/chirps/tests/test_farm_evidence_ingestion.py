@@ -202,6 +202,26 @@ def fake_default_chirps_fetcher(monkeypatch):
         ingestion, "fetch_gpm_imerg_final_half_hourly", fake_imerg_half_hourly
     )
 
+    def fake_imerg_run(lat, lon, target_start, *, run_type):
+        prefix = run_type.lower()
+        return {
+            "source_id": f"gpm_imerg_{prefix}_half_hourly_v07",
+            "dataset": f"GPM IMERG {run_type.title()} Half-Hourly V07",
+            "version": "07B",
+            "run_type": run_type,
+            "evidence_class": "SATELLITE_MULTI_SENSOR_ESTIMATE",
+            "raw_precipitation_is_effective_rainfall": False,
+            "evidence": {
+                "time_start_utc": target_start.isoformat().replace("+00:00", "Z"),
+                "time_end_utc": (target_start + timedelta(minutes=30)).isoformat().replace("+00:00", "Z"),
+                "precipitation_rate_mm_hr": 0.6,
+                "precipitation_accumulation_mm_30min": 0.3,
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_gpm_imerg_half_hourly_run", fake_imerg_run)
+
     def fake_swi(lat, lon, target_date):
         return {
             "source_id": "copernicus_clms_swi_global_1km_daily_v3",
@@ -1311,6 +1331,17 @@ def test_power_smap_daily_and_imerg_are_collected_as_separate_sources():
     assert imerg["evidence"]["run_type"] == "FINAL"
     assert imerg["raw_precipitation_is_effective_rainfall"] is False
     assert imerg["provider_values_averaged"] is False
+
+    early = result["sources"]["gpm_imerg_early_half_hourly"]
+    late = result["sources"]["gpm_imerg_late_half_hourly"]
+    assert early["status"] == "AVAILABLE"
+    assert late["status"] == "AVAILABLE"
+    assert early["evidence"]["run_type"] == "EARLY"
+    assert late["evidence"]["run_type"] == "LATE"
+    assert early["latency_class"] == "NEAR_REAL_TIME_EARLY"
+    assert late["latency_class"] == "NEAR_REAL_TIME_LATE"
+    assert early["provider_values_averaged"] is False
+    assert late["cross_provider_substitution_performed"] is False
 
     imerg_half_hourly = result["sources"]["gpm_imerg_final_half_hourly"]
     assert imerg_half_hourly["status"] == "AVAILABLE"
