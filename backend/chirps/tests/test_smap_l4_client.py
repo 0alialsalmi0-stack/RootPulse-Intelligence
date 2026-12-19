@@ -257,6 +257,6 @@ def test_smap_harmony_subset_extractor_supports_1d_coordinates_and_singleton_tim
         )
         surface.attrs["units"] = "m3 m-3"
         surface.attrs["_FillValue"] = -9999.0
-    evidence = _extract_hdf5(buffer.getvalue(), 15.50, 48.20, "subset.nc4")
+    evidence = _extract_hdf5(buffer.getvalue(), 15.45, 48.25, "subset.nc4")
     assert evidence["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
     assert evidence["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
