@@ -66,6 +66,20 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void rejectsWrongHttpMethodForKnownRouteBeforeNetworkCall() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
+        assertThrows(IllegalArgumentException.class,
+                () -> client.postIdempotent("data-sources", payload,
+                        "farm-sync-event-000099"));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.postIdempotent("earth-observation/wapor/mapsets", payload,
+                        "farm-sync-event-000098"));
+    }
+
+    @Test
     public void buildsFarmEvaluationRequestFromSavedFarmContext() throws Exception {
         FakeHttpsConnection fake = new FakeHttpsConnection(
                 new URL("https://gateway.example/api/rootpulse/v1/agronomy/farm-evidence/evaluate"),
