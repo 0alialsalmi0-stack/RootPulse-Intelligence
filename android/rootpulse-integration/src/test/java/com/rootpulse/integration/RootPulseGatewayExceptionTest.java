@@ -12,7 +12,9 @@ public final class RootPulseGatewayExceptionTest {
         RootPulseGatewayException forbidden =
                 new RootPulseGatewayException(403, "forbidden");
         assertTrue(unauthorized.isAuthenticationFailure());
-        assertFalse(forbidden.isAuthenticationFailure());\n        assertTrue(forbidden.isAuthorizationFailure());\n        assertTrue(forbidden.isPermanentFailure());
+        assertFalse(forbidden.isAuthenticationFailure());
+        assertTrue(forbidden.isAuthorizationFailure());
+        assertTrue(forbidden.isPermanentFailure());
         assertFalse(unauthorized.isRetryable());
         assertFalse(forbidden.isRetryable());
     }
@@ -26,8 +28,10 @@ public final class RootPulseGatewayExceptionTest {
     }
 
     @Test
-    public void validationErrorsAreNotMarkedRetryable() {
+    public void validationAndConflictErrorsArePermanent() {
         assertFalse(new RootPulseGatewayException(400, "bad request").isRetryable());
-        assertFalse(new RootPulseGatewayException(422, "invalid geometry").isRetryable());\n        assertTrue(new RootPulseGatewayException(409, "version conflict").isPermanentFailure());\n        assertFalse(new RootPulseGatewayException(503, "upstream").isPermanentFailure());
+        assertFalse(new RootPulseGatewayException(422, "invalid geometry").isRetryable());
+        assertTrue(new RootPulseGatewayException(409, "version conflict").isPermanentFailure());
+        assertFalse(new RootPulseGatewayException(503, "upstream").isPermanentFailure());
     }
 }
