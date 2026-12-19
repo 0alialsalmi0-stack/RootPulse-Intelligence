@@ -394,14 +394,14 @@ def main():
             basin_geometry = {
                 "type": "Polygon",
                 "coordinates": [[
-                    [49.05, 14.50], [49.20, 14.50], [49.20, 14.65],
-                    [49.05, 14.65], [49.05, 14.50],
+                    [49.074, 14.493], [49.174, 14.493], [49.174, 14.593],
+                    [49.074, 14.593], [49.074, 14.493],
                 ]],
             }
             basin_rainfall = fetch_gpm_imerg_basin_half_hourly(
                 basin_geometry,
                 catchment_id="ROOTPULSE_LIVE_SMOKE_YEMEN",
-                target_start=datetime(2025, 11, 1, 0, 0, tzinfo=timezone.utc),
+                target_start=datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
                 run_type="FINAL",
                 max_lag_hours=0,
                 earthdata_token=earthdata_token,
