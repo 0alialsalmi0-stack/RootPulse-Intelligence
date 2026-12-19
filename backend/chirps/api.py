@@ -95,6 +95,10 @@ from crop_health_screening import (
     assess_date_palm_graphiola_context,
     assess_red_palm_weevil_surveillance,
 )
+from agronomic_reference_resolver import (
+    AgronomicReferenceResolutionError,
+    resolve_yemen_crop_references,
+)
 from data_source_catalog import (
     DataSourceCatalogError,
     list_data_sources,
@@ -293,6 +297,14 @@ class GraphiolaContextRequest(BaseModel):
 class RedPalmWeevilSurveillanceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     observations: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
+class YemenAgronomicReferenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop_code: str = Field(min_length=1, max_length=64)
+    region_code: str = Field(min_length=1, max_length=128)
+    season_code: str = Field(min_length=1, max_length=128)
+    cultivar_scope: str | None = Field(default=None, max_length=128)
 
 
 def authenticate(
