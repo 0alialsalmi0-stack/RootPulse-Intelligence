@@ -51,7 +51,10 @@
 - `AccessTokenProvider`: عقد للحصول على رمز جلسة مستخدم قصير العمر من نظام هوية التطبيق المضيف. لا يخزن أي سر.
 - `RootPulseGatewayClient`: عميل HTTPS للاتصال بخادم التطبيق المضيف (BFF) عبر مسارات ثابتة ذات إصدار.
 - `RootPulseGatewayException`: يميز أخطاء المصادقة عن الأخطاء القابلة لإعادة المحاولة.
-- اختبارات لعناوين HTTPS، ومنع إدخال credentials/query/fragment، والتحقق من Bearer token، وثبات مسارات API.
+- `IrrigationAdvisoryPresentation`: يحول استجابة محرك الري إلى حالة عرض fail-closed، ويحجب العمق والحجم وزمن التشغيل إذا كانت الأدلة محجوبة أو الاستجابة متناقضة.
+- `FarmHistoryActivity`: شاشة عربية لعرض سجل العمليات محليًا، وتصفية السجلات حسب المزرعة أو القطعة، مع إظهار المحصول والصنف وتاريخ الزراعة والمساحة المسجلة وحالة بيانات التربة.
+- اختبار Android Instrumentation يتحقق من تحميل سجل قطعة محددة من SQLite دون اتصال.
+- اختبارات لعناوين HTTPS، ومنع إدخال credentials/query/fragment، والتحقق من Bearer token، وثبات مسارات API وحالات حجب التوصية.
 
 الواجهات التي يدعمها العميل:
 - `GET /api/rootpulse/v1/data-sources`
