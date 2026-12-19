@@ -203,6 +203,59 @@ def _catchment_mask(outlet: int, receiver: np.ndarray, valid: np.ndarray) -> np.
     return selected.reshape(valid.shape)
 
 
+def _stream_network_geojson(channel: np.ndarray, receiver: np.ndarray, transform_affine) -> dict:
+    """Vectorize D8 channel paths into directed LineString segments."""
+    from shapely.geometry import LineString, mapping
+
+    rows, cols = channel.shape
+    upstream_channel_count = np.zeros(channel.shape, dtype=np.uint8)
+    for idx in np.flatnonzero(channel.ravel()):
+        target = int(receiver.ravel()[idx])
+        if target >= 0:
+            tr, tc = divmod(target, cols)
+            if channel[tr, tc]:
+                upstream_channel_count[tr, tc] += 1
+
+    starts = [
+        int(idx) for idx in np.flatnonzero(channel.ravel())
+        if upstream_channel_count.ravel()[idx] != 1
+    ]
+    visited_edges: set[tuple[int, int]] = set()
+    features = []
+    for start in starts:
+        current = start
+        path = []
+        while True:
+            r, col = divmod(current, cols)
+            x, y = transform_affine * (col + 0.5, r + 0.5)
+            path.append((x, y))
+            target = int(receiver.ravel()[current])
+            if target < 0:
+                break
+            tr, tc = divmod(target, cols)
+            if not channel[tr, tc]:
+                break
+            edge = (current, target)
+            if edge in visited_edges:
+                break
+            visited_edges.add(edge)
+            if upstream_channel_count[tr, tc] != 1:
+                # The junction starts the next segment; include it in this one.
+                x2, y2 = transform_affine * (tc + 0.5, tr + 0.5)
+                path.append((x2, y2))
+                break
+            current = target
+        if len(path) >= 2:
+            line = LineString(path)
+            if line.is_valid and line.length > 0:
+                features.append({
+                    "type": "Feature",
+                    "properties": {"segment_id": len(features) + 1},
+                    "geometry": mapping(line),
+                })
+    return {"type": "FeatureCollection", "features": features}
+
+
 def analyze_hydrology_dem(
     dem_path: str | Path,
     *,
@@ -241,6 +294,7 @@ def analyze_hydrology_dem(
         pixel_area = x_size * y_size
         contributing_area_km2 = accumulation * pixel_area / 1_000_000.0
         channel = valid & (contributing_area_km2 >= float(channel_threshold_km2))
+        stream_network = _stream_network_geojson(channel, receiver, ds.transform)
         basin_geojson = None
         outlet_result = None
         if outlet_wgs84 is not None:
@@ -296,6 +350,8 @@ def analyze_hydrology_dem(
                 "channel_threshold_km2": float(channel_threshold_km2),
                 "channel_cell_count": int(channel.sum()),
             },
+            "stream_network_geojson": stream_network,
+            "stream_segment_count": len(stream_network["features"]),
             "outlet": outlet_result,
             "catchment_geojson": basin_geojson,
             "evidence_class": "REMOTE_SENSING_ESTIMATE",
