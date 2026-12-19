@@ -1483,6 +1483,7 @@ async def analyze_srtm_catchment_endpoint(
             target_crs=target_crs,
             channel_threshold_km2=payload.channel_threshold_km2,
             output_dir=output_dir,
+            max_snap_distance_m=payload.max_snap_distance_m,
         )
     except (SrtmHydrologyPipelineError, HydrologyAnalysisError) as exc:
         logger.warning("SRTM catchment analysis unavailable: %s", exc)
