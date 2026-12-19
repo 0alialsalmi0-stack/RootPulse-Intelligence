@@ -46,3 +46,21 @@ def test_red_palm_weevil_yemen_presence_is_not_inferred_from_ipcc_contact_page()
                  if x["model_id"] == "YEM_DATE_PALM_RED_PALM_WEEVIL_SURVEILLANCE")
     assert model["region_code"] == "YEMEN_STATUS_NOT_ESTABLISHED_BY_THIS_REFERENCE"
     assert "not the current distribution" in " ".join(model["limitations"])
+
+
+
+def test_yemen_crop_health_models_are_pathogen_specific_and_cited():
+    catalog = load_catalog()
+    expected = {
+        "YEM_DATE_PALM_GRAPHIOLA_ENVIRONMENTAL_CONTEXT_2012",
+        "YEM_DATE_PALM_RPW_WADI_HADHRAMOUT_FIELD_SURVEY_2017",
+        "YEM_DATE_PALM_RPW_SEASONAL_TRAP_ACTIVITY_WADI_HADHRAMOUT_2025",
+        "YEM_MANGO_GUAVA_BACTROCERA_ZONATA_LAHEJ_2012",
+        "YEM_COFFEE_BERRY_MOTH_SANA_A_IBB_DHAMAR_2021",
+        "YEM_SORGHUM_SHOOTFLY_STEMBORER_EARLY_STAGE_1980S",
+    }
+    models = {item["model_id"]: item for item in catalog["crop_health_models"]}
+    assert expected.issubset(models)
+    for model_id in expected:
+        assert models[model_id]["source"]["url"].startswith("https://")
+        assert models[model_id]["limitations"]
