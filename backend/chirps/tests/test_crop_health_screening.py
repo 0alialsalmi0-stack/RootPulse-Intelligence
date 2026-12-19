@@ -104,7 +104,7 @@ def test_red_palm_weevil_returns_hadhramout_historical_context_only_after_verifi
     assert result["status"] == "REFERRAL_REQUIRED"
     context = result["referrals"][0]["local_reference_context"]
     assert context["historical_cultivar_sample_infestation_percent"] == 11.67
-    assert context["seasonal_activity_context"] == "PEAK_ACTIVITY_REPORTED_MID_MARCH"
+    assert context["seasonal_activity_context"] == "MARCH_MONTH_CONTAINS_REPORTED_MID_MONTH_PEAK_NOT_A_DAILY_FORECAST"
     assert context["cultivar_rate_is_current_farm_risk"] is False
 
 
