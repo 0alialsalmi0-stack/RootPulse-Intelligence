@@ -1562,7 +1562,16 @@ def collect_farm_evidence(
                 }
             else:
                 try:
-                    processed = sentinel_processor(suitable[0], geometry)
+                    processed = cached_provider_call(
+                        "copernicus_sentinel2_l2a_polygon_processing",
+                        (
+                            suitable[0].get("item_id"),
+                            suitable[0].get("acquired_at"),
+                            json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                        ),
+                        12 * 60 * 60,
+                        lambda: sentinel_processor(suitable[0], geometry),
+                    )
                     sources["sentinel2"] = {
                         "provider": "Copernicus Data Space Ecosystem",
                         "status": processed.get("status", "PROCESSING_COMPLETED"),
