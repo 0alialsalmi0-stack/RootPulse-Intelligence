@@ -1738,12 +1738,23 @@ def collect_farm_evidence(
             s1_start_text = s1_start.isoformat().replace("+00:00", "Z")
             s1_end_text = s1_end.isoformat().replace("+00:00", "Z")
             try:
-                catalogue = sentinel1_searcher(
-                    geometry,
-                    s1_start_text,
-                    s1_end_text,
-                    collection="sentinel-1-grd",
-                    limit=20,
+                catalogue = cached_provider_call(
+                    "copernicus_stac_sentinel1_grd",
+                    (
+                        json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                        s1_start_text,
+                        s1_end_text,
+                        "sentinel-1-grd",
+                        20,
+                    ),
+                    6 * 60 * 60,
+                    lambda: sentinel1_searcher(
+                        geometry,
+                        s1_start_text,
+                        s1_end_text,
+                        collection="sentinel-1-grd",
+                        limit=20,
+                    ),
                 )
                 s1_items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
                 s1_suitable = [
