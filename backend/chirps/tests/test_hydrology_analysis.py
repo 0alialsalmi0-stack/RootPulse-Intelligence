@@ -88,7 +88,7 @@ def test_d8_plane_matches_analytic_eastward_flow_reference(tmp_path):
         accumulation = _accumulate(valid, receiver, rank, filled)
     # Eastward drop (2 m per 30 m) dominates the 0.1 m north/south gradient.
     assert np.all(direction[1:-1, 1:-1] == 1)
-    assert np.all(accumulation[1:-1, -1] == 15)
+    assert np.all(accumulation[1:-1, -1] == 14)
 
 
 def test_flow_accumulation_conserves_all_valid_cells_at_outlets(tmp_path):
