@@ -111,3 +111,14 @@ def test_request_window_is_bounded_and_coordinates_validated():
             91, 48.2, date(2026, 12, 1), date(2026, 12, 2),
             session=Session(payload()),
         )
+
+def test_power_weather_uses_published_units_when_response_header_omits_them():
+    data = payload()
+    data["header"].pop("parameter")
+    result = fetch_nasa_power_daily(
+        15.5, 48.2, date(2026, 12, 1), date(2026, 12, 2),
+        session=Session(data),
+    )
+    assert result["units"]["PRECTOTCORR"] == "mm/day"
+    assert result["units"]["T2M"] == "C"
+    assert result["units_returned_by_api"] is False
