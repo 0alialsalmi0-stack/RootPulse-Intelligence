@@ -52,6 +52,12 @@ RootPulseGatewayClient.GatewayResponse response =
 - `POST /api/rootpulse/v1/agronomy/farm-evidence/collect`
 - `POST /api/rootpulse/v1/agronomy/farm-evidence/evaluate`
 - `POST /api/rootpulse/v1/agronomy/irrigation-advisory/daily`
+- `POST /api/rootpulse/v1/earth-observation/search` و`/earth-observation/sentinel-2/process`
+- `GET /api/rootpulse/v1/earth-observation/wapor/mapsets` و`POST /api/rootpulse/v1/earth-observation/wapor/summary`
+- `POST /api/rootpulse/v1/agronomy/weather-hazards/assess`
+- `POST /api/rootpulse/v1/hydrology/srtm/catchment/analyze` و`/hydrology/imerg/basin/aggregate` و`/hydrology/flash-flood/screen`
+- `POST /api/rootpulse/v1/agronomy/references/yemen/resolve`
+- واجهات مراقبة صحة المحصول الخمس الخاصة بالنخيل والمانجو/الجوافة والقهوة والذرة الرفيعة.
 
 على BFF التحقق من المستخدم وملكية `farm_id` و`plot_id`، ثم تمرير الطلب إلى RootPulse من الخادم إلى الخادم باستخدام `ROOTPULSE_API_TOKEN` المحفوظ على الخادم فقط. لا تمرر رمز المستخدم إلى RootPulse بوصفه رمز خدمة، ولا ترسل سر RootPulse إلى التطبيق.
 
