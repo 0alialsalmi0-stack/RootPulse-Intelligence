@@ -138,3 +138,42 @@ def test_new_scientific_endpoints_remain_protected(monkeypatch):
         json={"intervals": [], "rainfall_source": {}, "catchment": {}},
     )
     assert response.status_code == 503
+
+
+
+def test_imerg_basin_aggregation_api_returns_catchment_area_mean(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    captured = {}
+
+    def fake_fetch(geometry, **kwargs):
+        captured.update(kwargs)
+        return {
+            "source_id": "gpm_imerg_final_half_hourly_v07",
+            "product_id": "GPM_3IMERGHH",
+            "spatial_support": "CATCHMENT_AREAL_MEAN",
+            "catchment_id": "WADI_01",
+            "evidence": {
+                "status": "AVAILABLE",
+                "precipitation_mm_30min": 2.5,
+                "valid_area_fraction": 1.0,
+            },
+        }
+
+    monkeypatch.setattr(api, "fetch_gpm_imerg_basin_half_hourly", fake_fetch)
+    response = TestClient(api.app).post(
+        "/v1/hydrology/imerg/basin/aggregate",
+        json={
+            "basin_geometry": {
+                "type": "Polygon",
+                "coordinates": [[[49, 14], [49.1, 14], [49.1, 14.1], [49, 14.1], [49, 14]]],
+            },
+            "catchment_id": "WADI_01",
+            "target_start": "2026-09-01T00:00:00Z",
+            "run_type": "FINAL",
+            "max_lag_hours": 0,
+        },
+    )
+    assert response.status_code == 200
+    assert captured["catchment_id"] == "WADI_01"
+    assert response.json()["data"]["spatial_support"] == "CATCHMENT_AREAL_MEAN"
+    assert response.json()["raw_precipitation_is_effective_rainfall"] is False
