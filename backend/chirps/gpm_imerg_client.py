@@ -125,29 +125,45 @@ def _extract(content, latitude, longitude):
 def fetch_gpm_imerg_final_daily(
     latitude,
     longitude,
-    target_date: date,
+    target_date: date | None,
     *,
+    as_of: date | None = None,
+    lookback_days: int = 730,
     earthdata_token: str | None = None,
     session=None,
 ):
     """Fetch one V07 Final Daily IMERG grid cell for a historical date."""
     latitude = _coordinate(latitude, "latitude", -90, 90)
     longitude = _coordinate(longitude, "longitude", -180, 180)
-    target_date = _utc_date(target_date)
-    if target_date < date(1998, 1, 1):
-        raise GpmImergError("IMERG V07 daily record begins on 1998-01-01.")
-    latest_allowed = datetime.now(timezone.utc).date() - timedelta(
+    reference_date = _utc_date(as_of or datetime.now(timezone.utc).date())
+    latest_allowed = reference_date - timedelta(
         days=FINAL_PRODUCT_CONSERVATIVE_LAG_DAYS
     )
-    if target_date > latest_allowed:
-        raise GpmImergError(
-            "IMERG_FINAL_OUTSIDE_CONSERVATIVE_PUBLICATION_WINDOW"
-        )
+    if isinstance(lookback_days, bool) or not isinstance(lookback_days, int) or not 120 <= lookback_days <= 3650:
+        raise GpmImergError("lookback_days must be an integer from 120 to 3650.")
+    if target_date is not None:
+        target_date = _utc_date(target_date)
+        if target_date < date(1998, 1, 1):
+            raise GpmImergError("IMERG V07 daily record begins on 1998-01-01.")
+        if target_date > latest_allowed:
+            raise GpmImergError(
+                "IMERG_FINAL_OUTSIDE_CONSERVATIVE_PUBLICATION_WINDOW"
+            )
+        search_start = target_date
+        search_end = target_date
+    else:
+        # Ask CMR for the newest actually published Final granule in a bounded
+        # historical window. This avoids assuming that the archive is current
+        # exactly 120 days behind today.
+        search_start = max(date(1998, 1, 1), reference_date - timedelta(days=lookback_days))
+        search_end = latest_allowed
+        if search_end < search_start:
+            raise GpmImergError("IMERG latest-available search window is empty.")
     token = earthdata_token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise GpmImergError("NASA_EARTHDATA_TOKEN_REQUIRED")
-    start = datetime.combine(target_date, datetime.min.time(), timezone.utc)
-    end = start + timedelta(days=1)
+    start = datetime.combine(search_start, datetime.min.time(), timezone.utc)
+    end = datetime.combine(search_end + timedelta(days=1), datetime.min.time(), timezone.utc)
     params = {
         "short_name": SHORT_NAME,
         "version": VERSION,
@@ -200,8 +216,11 @@ def fetch_gpm_imerg_final_daily(
         granule_date = datetime.fromisoformat(time_start.replace("Z", "+00:00")).date()
     except (AttributeError, ValueError) as exc:
         raise GpmImergError("IMERG granule acquisition date is invalid.") from exc
-    if granule_date != target_date:
+    if target_date is not None and granule_date != target_date:
         raise GpmImergError("IMERG returned a granule for a different date.")
+    if not search_start <= granule_date <= search_end:
+        raise GpmImergError("IMERG returned a granule outside the requested publication window.")
+    target_date = granule_date
     try:
         download = request_with_retries(
             http, "GET", data_url,
