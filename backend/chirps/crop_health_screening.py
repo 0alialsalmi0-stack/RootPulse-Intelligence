@@ -43,6 +43,7 @@ def assess_date_palm_graphiola_context(
     region_code: str,
     cultivar_name: str | None,
     source: dict,
+    tree_age_years: float | None = None,
 ) -> dict:
     """Compare weather observations with the published Yemen study context."""
     region = _text(region_code, "region_code").upper()
@@ -86,6 +87,10 @@ def assess_date_palm_graphiola_context(
     evaluable = [x for x in parsed if x[2] is not None]
     matches = [x for x in evaluable if 32.0 <= x[1] <= 38.0 and x[2] is True]
     cultivar = cultivar_name.strip() if isinstance(cultivar_name, str) and cultivar_name.strip() else None
+    if tree_age_years is not None:
+        if isinstance(tree_age_years, bool) or not isinstance(tree_age_years, (int, float)) or not math.isfinite(float(tree_age_years)) or not 0 <= tree_age_years <= 200:
+            raise CropHealthScreeningError("tree_age_years must be between 0 and 200 when supplied.")
+        tree_age_years = float(tree_age_years)
     cultivar_context = "NOT_MATCHED"
     if cultivar:
         normalized = cultivar.casefold()
@@ -115,6 +120,11 @@ def assess_date_palm_graphiola_context(
         "matching_dates": [x[0].isoformat() for x in matches],
         "cultivar_name_as_entered": cultivar,
         "cultivar_response_context": cultivar_context,
+        "tree_age_years": tree_age_years,
+        "tree_age_context": (
+            "AGE_ASSOCIATION_REPORTED_IN_ONE_LOCAL_STUDY_NO_AGE_THRESHOLD_VALIDATED"
+            if tree_age_years is not None else "NOT_PROVIDED"
+        ),
         "disease_probability": None,
         "diagnosis": False,
         "field_confirmation_required": True,
