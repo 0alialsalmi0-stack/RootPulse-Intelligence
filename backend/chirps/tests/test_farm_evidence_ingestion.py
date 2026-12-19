@@ -1286,6 +1286,53 @@ def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeyp
     assert source["operational_recommendation_allowed"] is False
 
 
+def test_smap_polygon_evidence_is_requested_and_preserved_separately(monkeypatch):
+    geometry = polygon()
+    observed = {}
+    def fake_smap(lat, lon, *, as_of, lookback_hours, geometry=None):
+        observed["geometry"] = geometry
+        return {
+            "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
+            "dataset": "SMAP L4 test subset",
+            "dataset_short_name": "SPL4SMGP",
+            "dataset_version": "8",
+            "evidence_class": "MODEL_ESTIMATE",
+            "data_kind": "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION",
+            "nominal_spatial_resolution_m": 9000,
+            "temporal_resolution_hours": 3,
+            "operational_recommendation_allowed": False,
+            "requested_latitude": lat,
+            "requested_longitude": lon,
+            "evidence": {
+                "root_zone_soil_moisture_m3_m3": 0.24,
+                "surface_soil_moisture_m3_m3": 0.20,
+            },
+            "polygon_evidence": {
+                "spatial_method": "CELL_CENTRE_IN_POLYGON_UNWEIGHTED",
+                "spatial_support_status": "PARTIAL_SPATIAL_SUPPORT",
+                "operational_recommendation_allowed": False,
+                "root_zone_mean_m3_m3": None,
+                "surface_mean_m3_m3": None,
+                "expected_cell_centres_in_polygon": 0,
+            },
+        }
+    monkeypatch.setattr(ingestion, "fetch_smap_l4_harmony_subset", fake_smap)
+    result = ingestion.collect_farm_evidence(
+        farm(geometry),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    source = result["sources"]["smap_l4_native_3hourly"]
+    assert observed["geometry"] == geometry
+    assert source["polygon_spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert source["polygon_evidence"]["root_zone_mean_m3_m3"] is None
+    assert source["farm_pixel_is_parcel_average"] is False
+    assert source["operational_recommendation_allowed"] is False
+
+
 def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
     monkeypatch.setattr(
         ingestion,
