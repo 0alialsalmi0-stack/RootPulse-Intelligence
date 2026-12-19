@@ -80,6 +80,60 @@ def _first_metadata_value(metadata: dict[str, Any], keys: tuple[str, ...]):
     return None
 
 
+def _normalise_scaled_values(
+    values: np.ndarray,
+    mapset_code: str,
+    metadata: dict[str, Any],
+    source_unit: str,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Convert WaPOR RSM's scaled 0..1 fraction to the advertised percent unit.
+
+    WaPOR's RSM COG metadata advertises '%' with a 0.001 scale, but the
+    resulting physical values are fractions from 0 to 1 (wilting point to
+    field capacity). Convert those fractions to 0..100 percent explicitly.
+    Never apply this conversion to other WaPOR variables.
+    """
+    values = np.asarray(values, dtype="float64")
+    if mapset_code not in {"L1-RSM-D", "L2-RSM-D"}:
+        return values, {
+            "unit": source_unit.strip(),
+            "source_metadata_unit": source_unit.strip(),
+            "post_scale_multiplier": 1.0,
+            "unit_conversion": "NONE",
+            "relative_root_zone_moisture_estimate": False,
+            "not_volumetric_soil_moisture": False,
+        }
+
+    caption = metadata.get("measureCaption")
+    if not isinstance(caption, str) or "relative soil moisture" not in caption.lower():
+        raise WaPORMetadataError(
+            "WaPOR RSM mapset does not identify Relative Soil Moisture in metadata."
+        )
+    if source_unit.strip().lower() not in {"%", "percent", "percentage"}:
+        raise WaPORMetadataError(
+            "WaPOR RSM catalogue unit is not a recognized percent label."
+        )
+    if (
+        not np.all(np.isfinite(values))
+        or np.any(values < -1e-6)
+        or np.any(values > 1.0 + 1e-6)
+    ):
+        raise WaPORMetadataError(
+            "Scaled WaPOR RSM values must be fractions within [0, 1] before percent conversion."
+        )
+    return values * 100.0, {
+        "unit": "%",
+        "source_metadata_unit": source_unit.strip(),
+        "post_scale_multiplier": 100.0,
+        "unit_conversion": "SCALED_FRACTION_0_1_TO_PERCENT_X100",
+        "relative_root_zone_moisture_estimate": True,
+        "not_volumetric_soil_moisture": True,
+        "relative_moisture_semantics": (
+            "0% = wilting point; 100% = field capacity"
+        ),
+    }
+
+
 class WaPORV3Client:
     """Small, bounded client for public WaPOR v3 mapsets and COG rasters."""
 
@@ -339,6 +393,13 @@ class WaPORV3Client:
                         raise WaPORMetadataError(
                             "Scaled WaPOR point value is not finite."
                         )
+                    normalised, value_semantics = _normalise_scaled_values(
+                        np.asarray([value], dtype="float64"),
+                        raster.mapset_code,
+                        metadata,
+                        unit_value,
+                    )
+                    value = float(normalised[0])
 
                     dimensions = metadata.get("dimensions")
                     time_dimension = None
@@ -376,11 +437,18 @@ class WaPORV3Client:
                             else "fao_wapor_v3_l2"
                         ),
                         "variable": raster.mapset_code.split("-")[1],
-                        "unit": unit_value.strip(),
+                        "unit": value_semantics["unit"],
+                        "source_metadata_unit": value_semantics["source_metadata_unit"],
                         "measure_caption": metadata.get("measureCaption"),
                         "value": value,
                         "scale_factor": scale,
                         "scale_offset": offset,
+                        "post_scale_multiplier": value_semantics["post_scale_multiplier"],
+                        "effective_scale_factor": scale * value_semantics["post_scale_multiplier"],
+                        "unit_conversion": value_semantics["unit_conversion"],
+                        "relative_root_zone_moisture_estimate": value_semantics["relative_root_zone_moisture_estimate"],
+                        "not_volumetric_soil_moisture": value_semantics["not_volumetric_soil_moisture"],
+                        "relative_moisture_semantics": value_semantics.get("relative_moisture_semantics"),
                         "scale_provenance": scale_provenance,
                         "temporal_support": temporal_support,
                         "sampled_coordinate_wgs84": {
@@ -528,6 +596,9 @@ class WaPORV3Client:
                     values = raw_values * scale + offset
                     valid = np.asarray(values.compressed(), dtype="float64")
                     valid = valid[np.isfinite(valid)]
+                    valid, value_semantics = _normalise_scaled_values(
+                        valid, raster.mapset_code, metadata, unit_value
+                    )
                     inside_polygon = geometry_mask(
                         [transformed],
                         out_shape=values.shape,
@@ -587,10 +658,17 @@ class WaPORV3Client:
                         "period_code": raster.raster_code.rsplit(".", 1)[-1],
                         "temporal_support": temporal_support,
                         "variable": raster.mapset_code.split("-")[1],
-                        "unit": unit_value.strip(),
+                        "unit": value_semantics["unit"],
+                        "source_metadata_unit": value_semantics["source_metadata_unit"],
                         "measure_caption": metadata.get("measureCaption"),
                         "scale_factor": scale,
                         "scale_offset": offset,
+                        "post_scale_multiplier": value_semantics["post_scale_multiplier"],
+                        "effective_scale_factor": scale * value_semantics["post_scale_multiplier"],
+                        "unit_conversion": value_semantics["unit_conversion"],
+                        "relative_root_zone_moisture_estimate": value_semantics["relative_root_zone_moisture_estimate"],
+                        "not_volumetric_soil_moisture": value_semantics["not_volumetric_soil_moisture"],
+                        "relative_moisture_semantics": value_semantics.get("relative_moisture_semantics"),
                         "scale_provenance": scale_provenance,
                         "statistics": {
                             "mean": float(np.mean(valid)),
