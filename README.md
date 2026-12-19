@@ -188,18 +188,18 @@ The daily advisory response includes Arabic farmer-facing status, blocking expla
 
 ## المرحلة الثالثة — المحرك العلمي الزراعي (قيد التنفيذ)
 
-المكونات العلمية الحالية تربط جمع أدلة المزرعة وتقييمها، مراجع مراحل المحصول وKc، سعة التربة، تحليل نطاقات ميزان الجذور، ومحرك الري اليومي ذي بوابة الأدلة. أضيف في فرع المرحلة الثالثة فحص طقس زراعي قائم على عتبات مصدرية موثقة، مع واجهة API واختبارات.
+تضم المرحلة الثالثة تقييم أدلة المزرعة ومحرك ET0/ETc وميزان الجذور وبوابات الري، وفحص أخطار الطقس، كما توسعت في PR #87 المفتوح إلى تحليل SRTM/DEM وD8 والأحواض وتجميع IMERG نصف الساعي وفحص السيول الوميضية، وسياقات أمراض/آفات يمنية محددة، ومراجع المحاصيل والتقاويم والمقارنات المرجعية.
 
-المرحلة الثالثة لم تُغلق بعد: ما زال يلزم إعداد عتبات محلية موثقة للمحاصيل والمناطق، ونموذج مستقل للسيول الوميضية، ونماذج مرض/آفة خاصة بالمحصول والمسبب، ومراجعة التقاويم والأصناف المحلية. لا تُستنتج السيول من المطر اليومي ولا يصدر تشخيص مرضي عام. انظر `docs/PHASE_03_SCIENTIFIC_AGRONOMIC_ENGINE_AR.md`.
+لا تزال المرحلة الثالثة غير مغلقة رسميًا حتى اجتياز CI على آخر SHA ومراجعة التغييرات. العتبات اليومية المحلية غير المتاحة تبقى NOT_ASSESSED؛ لا يصدر النظام إنذار فيضان هيدروليكيًا أو تشخيصًا مرضيًا. راجع `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` و`docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md`.
 
 
 ### التضاريس وDEM — المرحلة الثالثة
 
-أضيفت وحدة معالجة GeoTIFF لحساب الارتفاع والانحدار داخل مضلع المزرعة مع فحص CRS والوحدات الرأسية والداتم والدقة وعدد البكسلات الصالحة، ودمج ملخصها الاختياري في تقييم أدلة المزرعة. سُجل NASA SRTM GL1 V003 كمصدر مجاني مرشح؛ تنزيل بياناته آليًا واتجاه/تراكم الجريان وحدود الأحواض ما زالت غير منفذة. لا يستخدم DEM وحده للتنبؤ بالسيول أو إصدار توصية ري.
+أضيفت وحدة SRTM/DEM تنفذ اكتشاف البلاطات وتنزيل HGT والتحقق والفسيفساء وإعادة الإسقاط، وتحليل D8 وتراكم المساحة وشبكة المجاري وحدود حوض المصب في PR #87. يلزم أن يغطي DEM كامل الحوض، وتظل المقارنة المستقلة مع GIS مرجعي والتحقق الحقلي خارج ما تثبته الاختبارات الحالية. لا يستخدم DEM وحده للتنبؤ بالسيول أو إصدار توصية ري.
 
 ## Phase 3 development — scientific agronomy and hydrology
 
-The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/87) and remains a draft pending CI review.
+The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/87), which is open and marked ready for review (not draft). The current head must pass all required CI workflows before merge.
 
 - NASA SRTMGL1 V003 tile discovery/download, projected DEM preparation, D8 flow direction/accumulation, stream-network extraction and pour-point catchment delineation are implemented as protected backend services.
 - IMERG half-hourly granules are aggregated to catchment-area mean rainfall using cell-intersection area weights and explicit coverage checks; the flash-flood screen is catchment-, region- and season-scoped. It does not claim discharge, flood depth, probability or an official warning.
@@ -207,6 +207,6 @@ The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0
 - Yemen crop-calendar, local cultivar, seasonal suitability and phenology references are versioned and cited. The strict resolver requires crop/region/season/cultivar-scope matching and never promotes reference ranges to operational thresholds. The Hadhramaut 2018 calendars remain historical monthly references; FAO GIEWS 2026 is a broad national seasonal reference.
 - Numeric crop/disease/pest thresholds remain disabled unless a source is explicit and applicable to the crop, cultivar, region and season. Missing local evidence returns NOT_ASSESSED.
 - The backend terrain cache is ephemeral unless `ROOTPULSE_TERRAIN_CACHE_DIR` is configured to a persistent deployment volume.
-- No field calibration, field acceptance, hydraulic flood simulation or Jinoh integration is claimed. Field testing remains after completion of the five development phases and handoff to the Jinoh owner.
+- No field calibration, field acceptance, hydraulic flood simulation or direct Jinoh-app merge is claimed. Phase 4 is integration preparation and API/app contract work in this repository; actual merge and field acceptance remain with the Jinoh owner after the five development phases and handoff.
 
 See `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` for methods, references, limitations and the phase closure gate, and `docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md` for published and analytic reference comparisons.
