@@ -31,6 +31,7 @@ from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_soil_moisture
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
+from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
 
@@ -416,6 +417,7 @@ def collect_farm_evidence(
     smap_fetcher: Callable | None = None,
     smap_daily_fetcher: Callable | None = None,
     gpm_imerg_fetcher: Callable | None = None,
+    copernicus_swi_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
@@ -477,6 +479,7 @@ def collect_farm_evidence(
     smap_fetcher = smap_fetcher or fetch_smap_l4_soil_moisture
     smap_daily_fetcher = smap_daily_fetcher or fetch_nasa_power_smap_daily
     gpm_imerg_fetcher = gpm_imerg_fetcher or fetch_gpm_imerg_final_daily
+    copernicus_swi_fetcher = copernicus_swi_fetcher or fetch_copernicus_swi_daily
 
     now = now or datetime.now(timezone.utc)
     if (
@@ -1069,6 +1072,85 @@ def collect_farm_evidence(
             elif isinstance(exc, GpmImergError) and "TOKEN_REJECTED" in str(exc):
                 failure["status"] = "AUTH_FAILED"
             sources["gpm_imerg_final_daily"] = failure
+
+    # Copernicus CLMS SWI Global 1 km Daily V3 is a distinct soil-water
+    # index with T-values describing temporal response, not soil depths.
+    # Preserve all T-specific QFLAG bands and surface-state flag; never label
+    # SWI as volumetric moisture or a direct root-zone measurement.
+    swi_target_date = min(assessment_date, now.date()) - timedelta(days=2)
+    if swi_target_date < date(2015, 1, 1):
+        sources["copernicus_swi"] = {
+            "provider": "Copernicus CLMS / JRC / EEA",
+            "status": "OUTSIDE_TEMPORAL_COVERAGE",
+            "available_from": "2015-01-01",
+        }
+    else:
+        try:
+            swi = copernicus_swi_fetcher(
+                latitude, longitude, swi_target_date
+            )
+            if not isinstance(swi, dict) or swi.get("source_id") != "copernicus_clms_swi_global_1km_daily_v3":
+                raise CopernicusSwiError("Copernicus SWI source identity is unexpected.")
+            if swi.get("target_date") != swi_target_date.isoformat():
+                raise CopernicusSwiError("Copernicus SWI returned a different date.")
+            if swi.get("evidence_class") != "MODEL_DERIVED_SOIL_WATER_INDEX":
+                raise CopernicusSwiError("Copernicus SWI evidence class is unexpected.")
+            if swi.get("is_volumetric_soil_moisture") is not False:
+                raise CopernicusSwiError("Copernicus SWI cannot be represented as volumetric moisture.")
+            if swi.get("is_direct_root_zone_depth_measurement") is not False:
+                raise CopernicusSwiError("Copernicus SWI cannot be represented as a direct root-zone measurement.")
+            if swi.get("t_values_are_temporal_response_days_not_physical_depths") is not True:
+                raise CopernicusSwiError("Copernicus SWI T-values must remain temporal response periods.")
+            if swi.get("operational_recommendation_allowed") is not False:
+                raise CopernicusSwiError("Copernicus SWI cannot directly authorize operational recommendations.")
+            swi_values = swi.get("soil_water_index_percent_by_t_days")
+            qflags = swi.get("quality_flag_percent_by_t_days_raw")
+            if not isinstance(swi_values, dict) or not isinstance(qflags, dict):
+                raise CopernicusSwiError("Copernicus SWI index or quality flags are missing.")
+            if set(swi_values) != {"2", "5", "10", "15", "20", "40", "60", "100"}:
+                raise CopernicusSwiError("Copernicus SWI T-value set is incomplete.")
+            if set(qflags) != set(swi_values):
+                raise CopernicusSwiError("Copernicus SWI quality flag T-value set does not match.")
+            for key, value in swi_values.items():
+                if value is not None and (
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(float(value)) or not 0 <= float(value) <= 100
+                ):
+                    raise CopernicusSwiError(f"Copernicus SWI T={key} value is invalid.")
+            for key, value in qflags.items():
+                if value is not None and (
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(float(value)) or not 0 <= float(value) <= 100
+                ):
+                    raise CopernicusSwiError(f"Copernicus SWI QFLAG T={key} value is invalid.")
+            if not any(value is not None for value in swi_values.values()):
+                raise CopernicusSwiError("Copernicus SWI has no valid index values.")
+            sources["copernicus_swi"] = {
+                "provider": "Copernicus CLMS / JRC / EEA",
+                "dataset": swi["dataset"],
+                "status": "AVAILABLE_WITH_INDEX_SEMANTIC_LIMITATIONS",
+                "evidence_class": "MODEL_DERIVED_SOIL_WATER_INDEX",
+                "target_date": swi_target_date.isoformat(),
+                "nominal_spatial_resolution_m": 1000,
+                "evidence": swi,
+                "is_volumetric_soil_moisture": False,
+                "is_direct_root_zone_measurement": False,
+                "cross_provider_substitution_performed": False,
+                "provider_values_averaged": False,
+                "operational_recommendation_allowed": False,
+            }
+        except Exception as exc:
+            failure = _source_failure("Copernicus CLMS SWI", exc)
+            if isinstance(exc, CopernicusSwiError) and "COPERNICUS_CDSE_OAUTH_CREDENTIALS_REQUIRED" in str(exc):
+                failure["status"] = "AUTH_REQUIRED"
+                failure["required_environment_variables"] = [
+                    "ROOTPULSE_CDSE_CLIENT_ID",
+                    "ROOTPULSE_CDSE_CLIENT_SECRET",
+                ]
+                failure["setup"] = "Create a free Copernicus Data Space account and OAuth Client; store its client ID and secret as backend secrets. Never put them in Android or source control."
+            elif isinstance(exc, CopernicusSwiError) and "CREDENTIALS_REJECTED" in str(exc):
+                failure["status"] = "AUTH_FAILED"
+            sources["copernicus_swi"] = failure
 
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
