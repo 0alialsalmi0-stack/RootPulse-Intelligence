@@ -28,6 +28,7 @@ from sentinel2_pipeline import (
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
+from smap_l4_client import SmapL4Error, fetch_smap_l4_soil_moisture
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
 
@@ -410,6 +411,7 @@ def collect_farm_evidence(
     historical_weather_fetcher: Callable | None = None,
     historical_forecast_fetcher: Callable | None = None,
     nasa_power_fetcher: Callable | None = None,
+    smap_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
@@ -468,6 +470,7 @@ def collect_farm_evidence(
     historical_weather_fetcher = historical_weather_fetcher or fetch_historical_weather
     historical_forecast_fetcher = historical_forecast_fetcher or fetch_historical_forecast
     nasa_power_fetcher = nasa_power_fetcher or fetch_nasa_power_daily
+    smap_fetcher = smap_fetcher or fetch_smap_l4_soil_moisture
 
     now = now or datetime.now(timezone.utc)
     if (
@@ -861,6 +864,72 @@ def collect_farm_evidence(
         }
     except Exception as exc:
         sources["nasa_power"] = _source_failure("NASA POWER Daily API", exc)
+
+    # NASA SMAP L4 SPL4SMGP V8 provides 3-hourly model-assimilated surface
+    # (0-5 cm) and root-zone (0-100 cm) volumetric soil moisture at 9 km.
+    # It is collected independently and never treated as a field sensor or
+    # parcel-scale average. Earthdata credentials are runtime-only.
+    try:
+        smap = smap_fetcher(
+            latitude,
+            longitude,
+            as_of=now,
+            lookback_hours=72,
+        )
+        if not isinstance(smap, dict) or smap.get("source_id") != "nasa_smap_l4_smgp_v8":
+            raise SmapL4Error("NASA SMAP source identity is unexpected.")
+        if smap.get("dataset_short_name") != "SPL4SMGP" or smap.get("dataset_version") != "8":
+            raise SmapL4Error("NASA SMAP product/version is unexpected.")
+        if smap.get("evidence_class") != "MODEL_ESTIMATE":
+            raise SmapL4Error("NASA SMAP must remain classified as MODEL_ESTIMATE.")
+        if smap.get("data_kind") != "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION":
+            raise SmapL4Error("NASA SMAP data kind is not correctly classified.")
+        if smap.get("nominal_spatial_resolution_m") != 9000 or smap.get("temporal_resolution_hours") != 3:
+            raise SmapL4Error("NASA SMAP native resolution metadata is unexpected.")
+        if smap.get("operational_recommendation_allowed") is not False:
+            raise SmapL4Error("NASA SMAP evidence cannot directly authorize operational recommendations.")
+        evidence = smap.get("evidence")
+        if not isinstance(evidence, dict):
+            raise SmapL4Error("NASA SMAP geophysical evidence is missing.")
+        for key in ("root_zone_soil_moisture_m3_m3", "surface_soil_moisture_m3_m3"):
+            value = evidence.get(key)
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(float(value)) or not 0 <= float(value) <= 1
+            ):
+                raise SmapL4Error(f"NASA SMAP {key} is missing or outside 0–1 m³/m³.")
+        try:
+            smap_lat = float(smap.get("requested_latitude"))
+            smap_lon = float(smap.get("requested_longitude"))
+        except (TypeError, ValueError) as exc:
+            raise SmapL4Error("NASA SMAP requested coordinates are invalid.") from exc
+        if abs(smap_lat - latitude) > 1e-6 or abs(smap_lon - longitude) > 1e-6:
+            raise SmapL4Error("NASA SMAP requested coordinates do not match the farm.")
+        sources["smap_l4"] = {
+            "provider": "NASA NSIDC DAAC",
+            "dataset": smap["dataset"],
+            "status": "AVAILABLE_WITH_SPATIAL_AND_MODEL_LIMITATIONS",
+            "evidence_class": "MODEL_ESTIMATE",
+            "nominal_spatial_resolution_m": 9000,
+            "temporal_resolution_hours": 3,
+            "evidence": smap,
+            "is_direct_root_zone_product": True,
+            "root_zone_depth": "0-100 cm vertical average",
+            "surface_depth": "0-5 cm vertical average",
+            "farm_pixel_is_parcel_average": False,
+            "cross_provider_substitution_performed": False,
+            "provider_values_averaged": False,
+            "operational_recommendation_allowed": False,
+        }
+    except Exception as exc:
+        failure = _source_failure("NASA NSIDC SMAP L4", exc)
+        if isinstance(exc, SmapL4Error) and "NASA_EARTHDATA_TOKEN_REQUIRED" in str(exc):
+            failure["status"] = "AUTH_REQUIRED"
+            failure["required_environment_variable"] = "ROOTPULSE_EARTHDATA_TOKEN"
+            failure["setup"] = "Create a free NASA Earthdata Login account and create an access token; store it as a backend secret. Never put it in Android or source control."
+        elif isinstance(exc, SmapL4Error) and "TOKEN_REJECTED" in str(exc):
+            failure["status"] = "AUTH_FAILED"
+        sources["smap_l4"] = failure
 
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
