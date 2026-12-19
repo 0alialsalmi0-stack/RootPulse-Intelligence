@@ -29,7 +29,7 @@ def sample_hdf5():
             ds.attrs["_FillValue"] = -9999.9
             if units:
                 ds.attrs["units"] = units
-        bounds = g.create_dataset("time_bnds", data=np.array([[1443655800, 1443657600]], dtype="int32"))
+        bounds = g.create_dataset("time_bnds", data=np.array([[1443310200, 1443312000]], dtype="int32"))
         bounds.attrs["units"] = "seconds since 1980-01-06 00:00:00 UTC"
     return stream.getvalue()
 
