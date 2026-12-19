@@ -17,6 +17,7 @@ import h5py
 import numpy as np
 import requests
 
+from provider_resilience import request_with_retries
 CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 DATASET_SHORT_NAME = "SPL4SMGP"
 DATASET_VERSION = "8"
@@ -202,8 +203,8 @@ def fetch_smap_l4_soil_moisture(
         "sort_key": "-start_date",
     }
     try:
-        response = http.get(
-            CMR_GRANULES_URL,
+        response = request_with_retries(
+            http, "GET", CMR_GRANULES_URL, 
             params=params,
             timeout=(15, 45),
             headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
@@ -245,8 +246,8 @@ def fetch_smap_l4_soil_moisture(
     if acquired_dt > end or acquired_dt < start:
         raise SmapL4Error("NASA CMR returned a granule outside the requested time window.")
     try:
-        download = http.get(
-            data_url,
+        download = request_with_retries(
+            http, "GET", data_url,
             timeout=(20, 180),
             headers={"Authorization": f"Bearer {token.strip()}", "Accept": "application/x-hdf5"},
             stream=True,
