@@ -8,7 +8,8 @@ SOURCE = {
     "product_id": "GPM_3IMERGHH_V07_FINAL",
     "evidence_class": "REMOTE_SENSING_ESTIMATE",
 }
-CATCHMENT = {"catchment_id": "WADI_TEST_01", "area_km2": 12.5}
+CATCHMENT = {"catchment_id": "WADI_TEST_01", "area_km2": 12.5,
+             "region_code": "YE-HU", "season_code": "KHARIF_2026"}
 
 
 def records(amounts):
@@ -34,7 +35,7 @@ def test_rainfall_metrics_are_computed_without_inventing_flood_probability():
         catchment=CATCHMENT,
     )
     assert result["status"] == "NOT_ASSESSED_NO_LOCAL_TRIGGER_RULE"
-    assert result["rainfall_metrics"]["event_total_mm"] == 7.5
+    assert result["rainfall_metrics"]["period_total_mm"] == 7.5
     assert result["rainfall_metrics"]["maximum_30min_intensity_mm_h"] == 6.0
     assert result["rainfall_metrics"]["maximum_1h_total_mm"] == 5.0
     assert result["rainfall_metrics"]["maximum_3h_total_mm"] == 7.5
@@ -50,7 +51,10 @@ def test_local_cited_rule_can_trigger_only_a_rainfall_screen():
         catchment=CATCHMENT,
         trigger_rule={
             "rule_id": "WADI_TEST_30MIN_RULE",
+            "source_id": "local_hydrology_bulletin",
             "citation": "Local authority bulletin, hypothetical fixture reference",
+            "region_code": "YE-HU",
+            "season_code": "KHARIF_2026",
             "catchment_scope": ["WADI_TEST_01"],
             "variable": "maximum_30min_intensity_mm_h",
             "threshold": 7.0,
@@ -69,9 +73,12 @@ def test_rule_scope_mismatch_is_not_assessed():
         catchment=CATCHMENT,
         trigger_rule={
             "rule_id": "OTHER_BASIN",
+            "source_id": "local_hydrology_bulletin",
             "citation": "Published reference",
+            "region_code": "YE-HU",
+            "season_code": "KHARIF_2026",
             "catchment_scope": ["OTHER_WADI"],
-            "variable": "event_total_mm",
+            "variable": "period_total_mm",
             "threshold": 1.0,
         },
     )
