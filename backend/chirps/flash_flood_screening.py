@@ -59,6 +59,9 @@ def assess_flash_flood_screen(
     evidence_class = _text(rainfall_source.get("evidence_class"), "rainfall_source.evidence_class")
     spatial_support = _text(rainfall_source.get("spatial_support"), "rainfall_source.spatial_support")
     source_catchment_id = _text(rainfall_source.get("catchment_id"), "rainfall_source.catchment_id")
+    source_run_type = _text(rainfall_source.get("run_type"), "rainfall_source.run_type").upper()
+    if source_run_type not in {"EARLY", "LATE", "FINAL"}:
+        raise FlashFloodScreeningError("rainfall_source.run_type must be EARLY, LATE or FINAL.")
     if spatial_support != "CATCHMENT_AREAL_MEAN":
         raise FlashFloodScreeningError("Flash-flood screening requires catchment-area mean rainfall, not point sampling.")
     if evidence_class not in {"MEASURED", "MODEL_ESTIMATE", "FORECAST", "REMOTE_SENSING_ESTIMATE"}:
@@ -86,6 +89,9 @@ def assess_flash_flood_screen(
         previous = end
         if record.get("catchment_id") != catchment_id or record.get("spatial_support") != "CATCHMENT_AREAL_MEAN":
             raise FlashFloodScreeningError("Every rainfall interval must match the catchment and declare areal-mean support.")
+        if (record.get("source_id") != source_id or record.get("product_id") != product_id
+                or str(record.get("run_type", "")).upper() != source_run_type):
+            raise FlashFloodScreeningError("IMERG source/product/run type must remain identical across all intervals.")
         coverage = record.get("valid_area_fraction")
         if isinstance(coverage, bool) or not isinstance(coverage, (int, float)) or not math.isfinite(float(coverage)) or not 0 <= coverage <= 1:
             raise FlashFloodScreeningError("valid_area_fraction must be between 0 and 1.")
@@ -115,6 +121,7 @@ def assess_flash_flood_screen(
             "evidence_class": evidence_class,
             "spatial_support": spatial_support,
             "catchment_id": source_catchment_id,
+            "run_type": source_run_type,
         },
         "catchment": {"catchment_id": catchment_id, "area_km2": area},
         "period": {
