@@ -29,6 +29,7 @@ from soilgrids_wcs import (
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
+from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -176,6 +177,42 @@ def main():
             "note": "Optional independent provider check; does not replace primary sources.",
         }
         print(f"NASA POWER daily integration unavailable: {exc}", flush=True)
+
+    # NASA POWER's public HY daily aliases provide SMAP L4 surface and
+    # root-zone volumetric moisture without an Earthdata account. This is a
+    # separate daily/regridded pathway, not the native 3-hourly NSIDC stream.
+    try:
+        smap_power = fetch_nasa_power_smap_daily(
+            LATITUDE, LONGITUDE, date(2024, 6, 1), date(2024, 6, 3)
+        )
+        if smap_power.get("source_id") != "nasa_power_smap_l4_daily":
+            raise AssertionError("NASA POWER SMAP source identity was not preserved.")
+        if len(smap_power.get("records", [])) != 3:
+            raise AssertionError("NASA POWER SMAP did not return three daily records.")
+        if smap_power.get("credentials_required") is not False:
+            raise AssertionError("NASA POWER SMAP public access was misclassified.")
+        if not any(
+            record.get("RZMC") is not None and record.get("SFMC") is not None
+            for record in smap_power["records"]
+        ):
+            raise AssertionError("NASA POWER SMAP returned no valid surface/root-zone moisture values.")
+        report["sources"]["nasa_power_smap_daily_live"] = {
+            "status": "passed",
+            "result": smap_power,
+            "note": (
+                "SMAP L4-derived daily volumetric surface/root-zone moisture. "
+                "Daily regridded evidence, not a direct 3-hourly NSIDC granule "
+                "or a field measurement."
+            ),
+        }
+        print("NASA POWER daily SMAP live integration passed.", flush=True)
+    except (NasaPowerSmapError, AssertionError, ValueError) as exc:
+        report["sources"]["nasa_power_smap_daily_live"] = {
+            "status": "unavailable",
+            "error": str(exc),
+            "note": "Optional independent SMAP access-path check; direct native NSIDC connector remains separate.",
+        }
+        print(f"NASA POWER SMAP daily integration unavailable: {exc}", flush=True)
 
     # Probe one real SoilGrids WCS coverage without issuing 36 requests.
     # This validates transport and raster decoding while preserving the full
@@ -360,8 +397,9 @@ def main():
         "NASA POWER are separate source records. No cross-provider substitution "
         "or cross-labeling occurs. CHIRPS v3 daily values are pentad-constrained "
         "disaggregations, not independent daily gauge-blended observations. "
-        "NASA POWER is gridded meteorological evidence, not a field station or "
-        "ET0 product. Raw precipitation is not effective rainfall."
+        "NASA POWER meteorology and NASA POWER SMAP aliases are gridded model-derived "
+        "evidence, not field observations. Native 3-hourly SMAP and daily POWER "
+        "SMAP are separate products. Raw precipitation is not effective rainfall."
     )
 
     REPORT_PATH.write_text(
