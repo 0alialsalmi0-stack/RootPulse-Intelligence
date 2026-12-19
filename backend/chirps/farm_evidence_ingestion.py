@@ -29,6 +29,8 @@ from sentinel2_pipeline import (
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from smap_l4_client import SmapL4Error, fetch_smap_l4_soil_moisture
+from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
+from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
 
@@ -412,6 +414,8 @@ def collect_farm_evidence(
     historical_forecast_fetcher: Callable | None = None,
     nasa_power_fetcher: Callable | None = None,
     smap_fetcher: Callable | None = None,
+    smap_daily_fetcher: Callable | None = None,
+    gpm_imerg_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
     """Fetch weather and satellite evidence independently for one saved farm.
@@ -471,6 +475,8 @@ def collect_farm_evidence(
     historical_forecast_fetcher = historical_forecast_fetcher or fetch_historical_forecast
     nasa_power_fetcher = nasa_power_fetcher or fetch_nasa_power_daily
     smap_fetcher = smap_fetcher or fetch_smap_l4_soil_moisture
+    smap_daily_fetcher = smap_daily_fetcher or fetch_nasa_power_smap_daily
+    gpm_imerg_fetcher = gpm_imerg_fetcher or fetch_gpm_imerg_final_daily
 
     now = now or datetime.now(timezone.utc)
     if (
@@ -930,6 +936,128 @@ def collect_farm_evidence(
         elif isinstance(exc, SmapL4Error) and "TOKEN_REJECTED" in str(exc):
             failure["status"] = "AUTH_FAILED"
         sources["smap_l4"] = failure
+
+    # Public NASA POWER SMAP aliases expose daily UTC surface/root-zone
+    # volumetric moisture derived from native SMAP L4 (~9 km) and regridded
+    # to ~0.09 degrees. This route does not require Earthdata credentials.
+    smap_daily_end = min(assessment_date, now.date() - timedelta(days=2))
+    smap_daily_start = max(date(2015, 3, 31), smap_daily_end - timedelta(days=13))
+    if smap_daily_end < date(2015, 3, 31):
+        sources["smap_l4_daily"] = {
+            "provider": "NASA POWER / SMAP L4",
+            "status": "OUTSIDE_TEMPORAL_COVERAGE",
+            "available_from": "2015-03-31",
+        }
+    else:
+        try:
+            smap_daily = smap_daily_fetcher(
+                latitude, longitude, smap_daily_start, smap_daily_end
+            )
+            if not isinstance(smap_daily, dict) or smap_daily.get("source_id") != "nasa_power_smap_l4_daily":
+                raise NasaPowerSmapError("NASA POWER SMAP source identity is unexpected.")
+            if smap_daily.get("evidence_class") != "MODEL_ESTIMATE":
+                raise NasaPowerSmapError("NASA POWER SMAP must remain MODEL_ESTIMATE.")
+            if smap_daily.get("time_standard") != "UTC":
+                raise NasaPowerSmapError("NASA POWER SMAP daily time standard must be UTC.")
+            if smap_daily.get("credentials_required") is not False:
+                raise NasaPowerSmapError("NASA POWER SMAP credential policy is unexpected.")
+            if (
+                smap_daily.get("start_date") != smap_daily_start.isoformat()
+                or smap_daily.get("end_date") != smap_daily_end.isoformat()
+            ):
+                raise NasaPowerSmapError("NASA POWER SMAP returned a different date window.")
+            records = smap_daily.get("records")
+            expected_count = (smap_daily_end - smap_daily_start).days + 1
+            expected_dates = [
+                (smap_daily_start + timedelta(days=index)).isoformat()
+                for index in range(expected_count)
+            ]
+            if not isinstance(records, list) or len(records) != expected_count:
+                raise NasaPowerSmapError("NASA POWER SMAP daily coverage is incomplete.")
+            if [item.get("date") if isinstance(item, dict) else None for item in records] != expected_dates:
+                raise NasaPowerSmapError("NASA POWER SMAP daily dates are missing, duplicated or unordered.")
+            complete_days = sum(
+                item.get("RZMC") is not None and item.get("SFMC") is not None
+                for item in records
+            )
+            sources["smap_l4_daily"] = {
+                "provider": "NASA POWER / SMAP L4",
+                "dataset": smap_daily["dataset"],
+                "status": "AVAILABLE" if complete_days == expected_count else "PARTIAL",
+                "evidence_class": "MODEL_ESTIMATE",
+                "complete_day_count": complete_days,
+                "daily_record_count": expected_count,
+                "native_source_grid": smap_daily["native_source_grid"],
+                "delivery_grid": smap_daily["delivery_grid"],
+                "root_zone_depth": smap_daily["root_zone_depth"],
+                "surface_depth": smap_daily["surface_depth"],
+                "evidence": smap_daily,
+                "credentials_required": False,
+                "cross_provider_substitution_performed": False,
+                "provider_values_averaged": False,
+                "do_not_merge_with_direct_nsidc_series": True,
+                "operational_recommendation_allowed": False,
+            }
+        except Exception as exc:
+            sources["smap_l4_daily"] = _source_failure("NASA POWER SMAP L4 Daily", exc)
+
+    # NASA GPM IMERG Final Daily is an independent satellite/gauge merged
+    # rainfall context product. Its multi-month latency makes it historical
+    # evidence only. Keep its daily mean rate separate from CHIRPS and from
+    # effective rainfall.
+    imerg_target_date = min(assessment_date, now.date()) - timedelta(days=120)
+    if imerg_target_date < date(1998, 1, 1):
+        sources["gpm_imerg_final_daily"] = {
+            "provider": "NASA GES DISC / GPM",
+            "status": "OUTSIDE_TEMPORAL_COVERAGE",
+            "available_from": "1998-01-01",
+        }
+    else:
+        try:
+            imerg = gpm_imerg_fetcher(
+                latitude, longitude, imerg_target_date
+            )
+            if not isinstance(imerg, dict) or imerg.get("source_id") != "gpm_imerg_final_daily_v07":
+                raise GpmImergError("IMERG source identity is unexpected.")
+            if imerg.get("run_type") != "FINAL" or imerg.get("version") != "07":
+                raise GpmImergError("IMERG run/version is unexpected.")
+            if imerg.get("target_date") != imerg_target_date.isoformat():
+                raise GpmImergError("IMERG returned a different daily date.")
+            if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise GpmImergError("IMERG raw precipitation cannot be relabelled effective rainfall.")
+            evidence = imerg.get("evidence")
+            if not isinstance(evidence, dict):
+                raise GpmImergError("IMERG daily evidence is missing.")
+            rate = evidence.get("precipitation_rate_mm_day")
+            count = evidence.get("valid_half_hourly_sample_count")
+            if (
+                isinstance(rate, bool) or not isinstance(rate, (int, float))
+                or not math.isfinite(float(rate)) or not 0 <= float(rate) <= 1000
+                or isinstance(count, bool) or not isinstance(count, int)
+                or not 0 <= count <= 48
+            ):
+                raise GpmImergError("IMERG daily precipitation rate or sample count is invalid.")
+            sources["gpm_imerg_final_daily"] = {
+                "provider": "NASA GES DISC / GPM",
+                "dataset": imerg["dataset"],
+                "status": "AVAILABLE",
+                "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
+                "target_date": imerg_target_date.isoformat(),
+                "evidence": imerg,
+                "cross_provider_substitution_performed": False,
+                "provider_values_averaged": False,
+                "raw_precipitation_is_effective_rainfall": False,
+                "operational_recommendation_allowed": False,
+            }
+        except Exception as exc:
+            failure = _source_failure("NASA GPM IMERG Final Daily", exc)
+            if isinstance(exc, GpmImergError) and "NASA_EARTHDATA_TOKEN_REQUIRED" in str(exc):
+                failure["status"] = "AUTH_REQUIRED"
+                failure["required_environment_variable"] = "ROOTPULSE_EARTHDATA_TOKEN"
+                failure["setup"] = "Create a free NASA Earthdata Login account and token; store it as a backend secret. Never put it in Android or source control."
+            elif isinstance(exc, GpmImergError) and "TOKEN_REJECTED" in str(exc):
+                failure["status"] = "AUTH_FAILED"
+            sources["gpm_imerg_final_daily"] = failure
 
     # CHIRPS v3 final daily files are published monthly (not near-real-time).
     # A conservative 60-day lag avoids repeatedly requesting unpublished final
