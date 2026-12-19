@@ -32,6 +32,7 @@ from smap_l4_client import SmapL4Error, fetch_smap_l4_soil_moisture
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
 from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
+from provider_resilience import cached_provider_call
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
 
@@ -814,8 +815,13 @@ def collect_farm_evidence(
     nasa_power_end = min(assessment_date, now.date() - timedelta(days=2))
     nasa_power_start = nasa_power_end - timedelta(days=89)
     try:
-        nasa_power = nasa_power_fetcher(
-            latitude, longitude, nasa_power_start, nasa_power_end
+        nasa_power = cached_provider_call(
+            "nasa_power_daily",
+            (round(latitude, 5), round(longitude, 5), nasa_power_start.isoformat(), nasa_power_end.isoformat()),
+            6 * 60 * 60,
+            lambda: nasa_power_fetcher(
+                latitude, longitude, nasa_power_start, nasa_power_end
+            ),
         )
         if not isinstance(nasa_power, dict):
             raise NasaPowerError("NASA POWER adapter returned a malformed payload.")
@@ -883,11 +889,13 @@ def collect_farm_evidence(
     ).strip().lower() in {"1", "true", "yes"}
     if direct_smap_enabled:
         try:
-            smap = smap_fetcher(
-                latitude,
-                longitude,
-                as_of=now,
-                lookback_hours=72,
+            smap = cached_provider_call(
+                "nasa_smap_l4_native_3hourly",
+                (round(latitude, 5), round(longitude, 5), now.date().isoformat(), 72),
+                3 * 60 * 60,
+                lambda: smap_fetcher(
+                    latitude, longitude, as_of=now, lookback_hours=72
+                ),
             )
             if not isinstance(smap, dict) or smap.get("source_id") != "nasa_smap_l4_smgp_v8":
                 raise SmapL4Error("NASA SMAP source identity is unexpected.")
@@ -964,8 +972,13 @@ def collect_farm_evidence(
         }
     else:
         try:
-            smap_daily = smap_daily_fetcher(
-                latitude, longitude, smap_daily_start, smap_daily_end
+            smap_daily = cached_provider_call(
+                "nasa_power_smap_l4_daily",
+                (round(latitude, 5), round(longitude, 5), smap_daily_start.isoformat(), smap_daily_end.isoformat()),
+                3 * 60 * 60,
+                lambda: smap_daily_fetcher(
+                    latitude, longitude, smap_daily_start, smap_daily_end
+                ),
             )
             if not isinstance(smap_daily, dict) or smap_daily.get("source_id") != "nasa_power_smap_l4_daily":
                 raise NasaPowerSmapError("NASA POWER SMAP source identity is unexpected.")
@@ -1028,8 +1041,13 @@ def collect_farm_evidence(
         }
     else:
         try:
-            imerg = gpm_imerg_fetcher(
-                latitude, longitude, imerg_target_date
+            imerg = cached_provider_call(
+                "gpm_imerg_final_daily_v07",
+                (round(latitude, 5), round(longitude, 5), imerg_target_date.isoformat()),
+                7 * 24 * 60 * 60,
+                lambda: gpm_imerg_fetcher(
+                    latitude, longitude, imerg_target_date
+                ),
             )
             if not isinstance(imerg, dict) or imerg.get("source_id") != "gpm_imerg_final_daily_v07":
                 raise GpmImergError("IMERG source identity is unexpected.")
@@ -1086,8 +1104,13 @@ def collect_farm_evidence(
         }
     else:
         try:
-            swi = copernicus_swi_fetcher(
-                latitude, longitude, swi_target_date
+            swi = cached_provider_call(
+                "copernicus_clms_swi_global_1km_daily_v3",
+                (round(latitude, 5), round(longitude, 5), swi_target_date.isoformat()),
+                24 * 60 * 60,
+                lambda: copernicus_swi_fetcher(
+                    latitude, longitude, swi_target_date
+                ),
             )
             if not isinstance(swi, dict) or swi.get("source_id") != "copernicus_clms_swi_global_1km_daily_v3":
                 raise CopernicusSwiError("Copernicus SWI source identity is unexpected.")
