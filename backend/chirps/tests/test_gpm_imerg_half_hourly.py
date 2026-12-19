@@ -44,6 +44,14 @@ def test_half_hourly_extraction_uses_dimension_names_and_converts_rate_to_interv
     assert result["temporal_resolution_seconds"] == 1800
 
 
+def test_half_hourly_rejects_missing_or_incompatible_rate_units():
+    buffer = io.BytesIO(sample_hdf5())
+    with h5py.File(buffer, "r+") as handle:
+        del handle["Grid/precipitation"].attrs["units"]
+    with pytest.raises(GpmImergHalfHourlyError, match="must declare precipitation-rate units"):
+        extract_half_hourly(buffer.getvalue(), 15.05, 49.95)
+
+
 def test_half_hourly_rejects_invalid_time_bounds_and_missing_fields():
     bad_buffer = io.BytesIO(sample_hdf5())
     with h5py.File(bad_buffer, "r+") as f:
