@@ -34,6 +34,7 @@ from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
 from gpm_imerg_half_hourly import (
     GpmImergHalfHourlyError,
     fetch_gpm_imerg_final_half_hourly,
+    fetch_gpm_imerg_half_hourly_run,
 )
 from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
 from provider_resilience import cached_provider_call
@@ -423,6 +424,8 @@ def collect_farm_evidence(
     smap_daily_fetcher: Callable | None = None,
     gpm_imerg_fetcher: Callable | None = None,
     gpm_imerg_half_hourly_fetcher: Callable | None = None,
+    gpm_imerg_early_fetcher: Callable | None = None,
+    gpm_imerg_late_fetcher: Callable | None = None,
     copernicus_swi_fetcher: Callable | None = None,
     now: datetime | None = None,
 ) -> dict:
@@ -487,6 +490,16 @@ def collect_farm_evidence(
     gpm_imerg_fetcher = gpm_imerg_fetcher or fetch_gpm_imerg_final_daily
     gpm_imerg_half_hourly_fetcher = (
         gpm_imerg_half_hourly_fetcher or fetch_gpm_imerg_final_half_hourly
+    )
+    gpm_imerg_early_fetcher = gpm_imerg_early_fetcher or (
+        lambda lat, lon, target: fetch_gpm_imerg_half_hourly_run(
+            lat, lon, target, run_type="EARLY"
+        )
+    )
+    gpm_imerg_late_fetcher = gpm_imerg_late_fetcher or (
+        lambda lat, lon, target: fetch_gpm_imerg_half_hourly_run(
+            lat, lon, target, run_type="LATE"
+        )
     )
     copernicus_swi_fetcher = copernicus_swi_fetcher or fetch_copernicus_swi_daily
 
@@ -1026,6 +1039,85 @@ def collect_farm_evidence(
             }
         except Exception as exc:
             sources["smap_l4_daily"] = _source_failure("NASA POWER SMAP L4 Daily", exc)
+
+    # Low-latency IMERG runs are independent estimates with different
+    # processing cutoffs. Collect each separately; never blend or silently
+    # replace Early with Late or Final.
+    def _latest_utc_half_hour(cutoff):
+        minute = 30 if cutoff.minute >= 30 else 0
+        return cutoff.replace(minute=minute, second=0, microsecond=0)
+
+    for run_name, run_fetcher, lag_hours, cache_ttl in (
+        ("EARLY", gpm_imerg_early_fetcher, 5.5, 15 * 60),
+        ("LATE", gpm_imerg_late_fetcher, 15.5, 60 * 60),
+    ):
+        source_key = f"gpm_imerg_{run_name.lower()}_half_hourly"
+        target_start = _latest_utc_half_hour(now - timedelta(hours=lag_hours))
+        expected_source_id = f"gpm_imerg_{run_name.lower()}_half_hourly_v07"
+        try:
+            run_payload = cached_provider_call(
+                expected_source_id,
+                (round(latitude, 5), round(longitude, 5), target_start.isoformat()),
+                cache_ttl,
+                lambda fetcher=run_fetcher, target=target_start: fetcher(
+                    latitude, longitude, target
+                ),
+            )
+            if (
+                not isinstance(run_payload, dict)
+                or run_payload.get("source_id") != expected_source_id
+                or run_payload.get("run_type") != run_name
+                or run_payload.get("version") != "07B"
+            ):
+                raise GpmImergHalfHourlyError(
+                    f"IMERG {run_name} source identity, run or version is unexpected."
+                )
+            if run_payload.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise GpmImergHalfHourlyError("IMERG raw precipitation cannot be relabelled effective rainfall.")
+            run_evidence = run_payload.get("evidence")
+            if not isinstance(run_evidence, dict):
+                raise GpmImergHalfHourlyError(f"IMERG {run_name} evidence is missing.")
+            actual_start = run_evidence.get("time_start_utc")
+            try:
+                actual_start_dt = datetime.fromisoformat(actual_start.replace("Z", "+00:00"))
+            except (AttributeError, ValueError) as exc:
+                raise GpmImergHalfHourlyError(f"IMERG {run_name} interval timestamp is invalid.") from exc
+            if actual_start_dt.astimezone(timezone.utc) != target_start:
+                raise GpmImergHalfHourlyError(f"IMERG {run_name} returned a different UTC interval.")
+            rate = run_evidence.get("precipitation_rate_mm_hr")
+            accumulation = run_evidence.get("precipitation_accumulation_mm_30min")
+            if (
+                isinstance(rate, bool) or not isinstance(rate, (int, float))
+                or not math.isfinite(float(rate)) or not 0 <= float(rate) <= 1000
+                or isinstance(accumulation, bool) or not isinstance(accumulation, (int, float))
+                or not math.isfinite(float(accumulation))
+                or abs(float(accumulation) - float(rate) * 0.5) > 1e-6
+            ):
+                raise GpmImergHalfHourlyError(f"IMERG {run_name} rate/accumulation is invalid or inconsistent.")
+            sources[source_key] = {
+                "provider": "NASA GES DISC / GPM",
+                "dataset": run_payload["dataset"],
+                "status": "AVAILABLE",
+                "evidence_class": "SATELLITE_MULTI_SENSOR_ESTIMATE",
+                "target_interval_start_utc": actual_start,
+                "evidence": run_payload,
+                "latency_class": f"NEAR_REAL_TIME_{run_name}",
+                "nominal_publication_latency_hours": 4 if run_name == "EARLY" else 14,
+                "raw_precipitation_is_effective_rainfall": False,
+                "cross_provider_substitution_performed": False,
+                "provider_values_averaged": False,
+                "operational_recommendation_allowed": False,
+            }
+        except Exception as exc:
+            failure = _source_failure(f"NASA GPM IMERG {run_name}", exc)
+            if isinstance(exc, GpmImergHalfHourlyError) and "NASA_EARTHDATA_TOKEN_REQUIRED" in str(exc):
+                failure["status"] = "AUTH_REQUIRED"
+                failure["required_environment_variable"] = "ROOTPULSE_EARTHDATA_TOKEN"
+            elif isinstance(exc, GpmImergHalfHourlyError) and "TOKEN_REJECTED" in str(exc):
+                failure["status"] = "AUTH_FAILED"
+            elif isinstance(exc, GpmImergHalfHourlyError) and "No accessible GPM_3IMERGHH" in str(exc):
+                failure["status"] = "NO_VALID_DATA"
+            sources[source_key] = failure
 
     # NASA GPM IMERG Final Daily is an independent satellite/gauge merged
     # rainfall context product. Its multi-month latency makes it historical
