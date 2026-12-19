@@ -277,6 +277,16 @@ def fetch_gpm_imerg_half_hourly_run(
     if not selected:
         raise GpmImergHalfHourlyError("No accessible GPM_3IMERGHH V07 granule found for the exact UTC interval.")
     entry, data_url = selected
+    granule_id = str(entry.get("producer_granule_id") or entry.get("title") or "")
+    expected_prefix = {
+        "EARLY": "3B-HHR-E.",
+        "LATE": "3B-HHR-L.",
+        "FINAL": "3B-HHR.",
+    }[normalized_run]
+    if not granule_id.startswith(expected_prefix):
+        raise GpmImergHalfHourlyError(
+            f"CMR returned a granule inconsistent with the requested {normalized_run} run."
+        )
     try:
         response = request_with_retries(
             http, "GET", data_url, timeout=(20, 180),
