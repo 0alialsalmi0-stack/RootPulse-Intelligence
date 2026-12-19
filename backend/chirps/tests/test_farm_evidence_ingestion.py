@@ -1644,3 +1644,72 @@ def test_default_sentinel1_processor_requires_complete_machine_credentials(monke
             },
             polygon(),
         )
+
+
+def test_soilgrids_static_cache_is_scoped_to_exact_geometry():
+    calls = []
+
+    def fetcher(request_geometry):
+        calls.append(request_geometry)
+        return fake_soilgrids_evidence(request_geometry)
+
+    common = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        "soilgrids_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+    first_geometry = polygon()
+    second_geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [48.21, 15.50], [48.211, 15.50], [48.211, 15.501],
+            [48.21, 15.501], [48.21, 15.50],
+        ]],
+    }
+
+    first = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    repeated = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    different_plot = ingestion.collect_farm_evidence(farm(second_geometry), **common)
+
+    assert first["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert different_plot["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert calls == [first_geometry, second_geometry]
+
+
+def test_soilgrids_malformed_payload_is_not_cached():
+    calls = []
+
+    def fetcher(request_geometry):
+        calls.append(request_geometry)
+        evidence = fake_soilgrids_evidence(request_geometry)
+        if len(calls) == 1:
+            evidence["source_id"] = "unexpected_source"
+        return evidence
+
+    kwargs = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": lambda geometry, start, end, product: make_chirps_payload(
+            start, end, product
+        ),
+        "soilgrids_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+    second = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+
+    assert first["sources"]["soilgrids"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["soilgrids"]["status"] == "AVAILABLE"
+    assert len(calls) == 2
