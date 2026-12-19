@@ -23,7 +23,7 @@ PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
 COLLECTION_ID = "988e0dd4-1079-44af-9d56-f128ff9c2f23"
 COLLECTION_TYPE = f"byoc-{COLLECTION_ID}"
 SWI_BANDS = ("SWI002", "SWI005", "SWI010", "SWI015", "SWI020", "SWI040", "SWI060", "SWI100")
-QFLAG_BANDS = ("QFLAG002", "QFLAG005", "QFLAG010", "QFLAG015", "QFLAG020", "QFLAG040", "QFLAG060", "QFLAG100")
+QFLAG_BANDS = ("QFLAG_002", "QFLAG_005", "QFLAG_010", "QFLAG_015", "QFLAG_020", "QFLAG_040", "QFLAG_060", "QFLAG_100")
 INPUT_BANDS = SWI_BANDS + QFLAG_BANDS + ("SSF",)
 T_VALUES = (2, 5, 10, 15, 20, 40, 60, 100)
 _TOKEN_CACHE = {}
@@ -33,14 +33,14 @@ EVALSCRIPT = """//VERSION=3
 function setup() {
   return {
     input: [{ bands: ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100",
-                      "QFLAG002","QFLAG005","QFLAG010","QFLAG015","QFLAG020","QFLAG040","QFLAG060","QFLAG100","SSF"] }],
+                      "QFLAG_002","QFLAG_005","QFLAG_010","QFLAG_015","QFLAG_020","QFLAG_040","QFLAG_060","QFLAG_100","SSF"] }],
     output: { bands: 17, sampleType: "FLOAT32" }
   };
 }
 function evaluatePixel(samples) {
   const s = samples[0];
   const names = ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100",
-                 "QFLAG002","QFLAG005","QFLAG010","QFLAG015","QFLAG020","QFLAG040","QFLAG060","QFLAG100"];
+                 "QFLAG_002","QFLAG_005","QFLAG_010","QFLAG_015","QFLAG_020","QFLAG_040","QFLAG_060","QFLAG_100"];
   const out = names.map(name => Number.isFinite(s[name]) ? s[name] * 0.5 : -9999);
   out.push(Number.isFinite(s.SSF) ? s.SSF : -9999);
   return out;
