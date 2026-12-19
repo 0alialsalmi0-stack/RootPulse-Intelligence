@@ -848,6 +848,7 @@ def _assess_terrain(terrain: dict | None) -> dict:
     dataset = _text(source.get("dataset"), "terrain.source.dataset")
     version = _text(source.get("version"), "terrain.source.version")
     citation = _text(source.get("citation"), "terrain.source.citation")
+    license_or_terms = _text(source.get("license_or_terms"), "terrain.source.license_or_terms")
     vertical_datum = _text(source.get("vertical_datum"), "terrain.source.vertical_datum")
     status = _text(terrain.get("status"), "terrain.status")
     if status not in {"AVAILABLE", "PARTIAL", "INSUFFICIENT_SPATIAL_SUPPORT"}:
@@ -870,8 +871,16 @@ def _assess_terrain(terrain: dict | None) -> dict:
         0.1,
         10000,
     )
-    valid_count = int(_number(terrain.get("valid_pixel_count"), "terrain.valid_pixel_count", 0))
-    inside_count = int(_number(terrain.get("inside_pixel_count"), "terrain.inside_pixel_count", 0))
+    valid_count_raw = terrain.get("valid_pixel_count")
+    inside_count_raw = terrain.get("inside_pixel_count")
+    if (
+        isinstance(valid_count_raw, bool) or not isinstance(valid_count_raw, int)
+        or isinstance(inside_count_raw, bool) or not isinstance(inside_count_raw, int)
+        or valid_count_raw < 0 or inside_count_raw < 0
+    ):
+        raise FarmEvidenceAssessmentError("Terrain pixel counts must be non-negative integers.")
+    valid_count = valid_count_raw
+    inside_count = inside_count_raw
     valid_fraction = _number(
         terrain.get("valid_pixel_fraction"), "terrain.valid_pixel_fraction", 0, 1
     )
@@ -881,6 +890,18 @@ def _assess_terrain(terrain: dict | None) -> dict:
         raise FarmEvidenceAssessmentError("Terrain valid-pixel counts and fraction are inconsistent.")
     if status in {"AVAILABLE", "PARTIAL"} and valid_count < 9:
         raise FarmEvidenceAssessmentError("Usable terrain summaries require at least nine valid pixels.")
+    if status == "AVAILABLE" and valid_fraction < 0.8:
+        raise FarmEvidenceAssessmentError("AVAILABLE terrain status requires at least 80% valid pixel support.")
+    if status == "PARTIAL" and valid_fraction >= 0.8:
+        raise FarmEvidenceAssessmentError("PARTIAL terrain status conflicts with its valid pixel fraction.")
+    slope_count_raw = terrain.get("slope_valid_pixel_count", valid_count)
+    if (
+        isinstance(slope_count_raw, bool) or not isinstance(slope_count_raw, int)
+        or slope_count_raw < 0 or slope_count_raw > valid_count
+    ):
+        raise FarmEvidenceAssessmentError("Terrain slope-valid pixel count is invalid.")
+    if status in {"AVAILABLE", "PARTIAL"} and slope_count_raw < 9:
+        raise FarmEvidenceAssessmentError("Usable terrain slope requires at least nine valid neighbouring pixels.")
     elevation = terrain.get("elevation_m")
     slope_degrees = terrain.get("slope_degrees")
     slope_percent = terrain.get("slope_percent")
@@ -927,6 +948,7 @@ def _assess_terrain(terrain: dict | None) -> dict:
         "dataset": dataset,
         "version": version,
         "citation": citation,
+        "license_or_terms": license_or_terms,
         "vertical_datum": vertical_datum,
         "horizontal_crs": horizontal_crs,
         "nominal_spatial_resolution_m": resolution,
