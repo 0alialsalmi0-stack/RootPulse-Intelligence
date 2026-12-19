@@ -523,6 +523,9 @@ def fetch_smap_l4_harmony_subset(
     east = min(180.0, longitude + half)
     query = {
         "granuleName": granule_name,
+        # Harmony parameter_vars requires the UMM-Var names in the separate
+        # variable query parameter.
+        "variable": "Geophysical_Data/sm_rootzone,Geophysical_Data/sm_surface",
         "subset": [f"lat({south:.5f}:{north:.5f})", f"lon({west:.5f}:{east:.5f})"],
         "format": "application/netcdf",
         "maxResults": 1,
