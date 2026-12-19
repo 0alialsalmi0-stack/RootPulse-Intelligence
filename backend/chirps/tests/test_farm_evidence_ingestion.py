@@ -176,6 +176,28 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_gpm_imerg_final_daily", fake_imerg)
 
+    def fake_swi(lat, lon, target_date):
+        return {
+            "source_id": "copernicus_clms_swi_global_1km_daily_v3",
+            "dataset": "Global Soil Water Index 1 km Daily V3",
+            "target_date": target_date.isoformat(),
+            "evidence_class": "MODEL_DERIVED_SOIL_WATER_INDEX",
+            "soil_water_index_percent_by_t_days": {
+                "2": 45.0, "5": 46.0, "10": 47.0, "15": 48.0,
+                "20": 49.0, "40": 50.0, "60": 51.0, "100": 52.0,
+            },
+            "quality_flag_percent_by_t_days_raw": {
+                "2": 80.0, "5": 81.0, "10": 82.0, "15": 83.0,
+                "20": 84.0, "40": 85.0, "60": 86.0, "100": 87.0,
+            },
+            "is_volumetric_soil_moisture": False,
+            "is_direct_root_zone_depth_measurement": False,
+            "t_values_are_temporal_response_days_not_physical_depths": True,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_copernicus_swi_daily", fake_swi)
+
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
     records = []
@@ -1301,3 +1323,46 @@ def test_native_smap_granule_download_is_disabled_by_default():
     )
     assert result["sources"]["smap_l4_native_3hourly"]["status"] == "DISABLED_BY_DEFAULT_LARGE_GRANULE_DOWNLOAD"
     assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+
+
+def test_copernicus_swi_keeps_index_t_values_and_quality_flags_separate():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    source = result["sources"]["copernicus_swi"]
+    assert source["status"] == "AVAILABLE_WITH_INDEX_SEMANTIC_LIMITATIONS"
+    assert source["is_volumetric_soil_moisture"] is False
+    assert source["is_direct_root_zone_measurement"] is False
+    assert source["evidence"]["soil_water_index_percent_by_t_days"]["100"] == 52.0
+    assert source["evidence"]["quality_flag_percent_by_t_days_raw"]["100"] == 87.0
+    assert source["provider_values_averaged"] is False
+
+
+def test_copernicus_swi_auth_required_does_not_block_other_sources(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_copernicus_swi_daily",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.CopernicusSwiError("COPERNICUS_CDSE_OAUTH_CREDENTIALS_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["copernicus_swi"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
