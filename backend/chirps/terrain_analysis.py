@@ -143,46 +143,11 @@ def analyze_dem_polygon(
             valid_mask = inside_mask & ~nodata_mask & np.isfinite(elevation)
             valid_count = int(np.count_nonzero(valid_mask))
             inside_count = int(np.count_nonzero(inside_mask))
-            if valid_count < 9 or inside_count < 9 or min(elevation.shape) < 3:
-                return {
-                    "source": source,
-                    "status": "INSUFFICIENT_SPATIAL_SUPPORT",
-                    "valid_pixel_count": valid_count,
-                    "inside_pixel_count": inside_count,
-                    "valid_pixel_fraction": (
-                        valid_count / inside_count if inside_count else 0.0
-                    ),
-                    "operational_recommendation_allowed": False,
-                    "reason": "At least nine valid DEM pixels are required for polygon terrain metrics.",
-                }
             center_latitude = float(polygon.centroid.y)
             x_spacing_m, y_spacing_m = _pixel_spacing_m(dataset, center_latitude)
-            dz_dy, dz_dx = np.gradient(elevation, y_spacing_m, x_spacing_m)
-            slope_radians = np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2))
-            slope_degrees = np.degrees(slope_radians)
-            slope_percent = np.tan(slope_radians) * 100.0
-            slope_valid = valid_mask & np.isfinite(slope_degrees) & np.isfinite(slope_percent)
-            slope_count = int(np.count_nonzero(slope_valid))
-            if slope_count < 9:
-                return {
-                    "source": source,
-                    "status": "INSUFFICIENT_SPATIAL_SUPPORT",
-                    "valid_pixel_count": valid_count,
-                    "slope_valid_pixel_count": slope_count,
-                    "inside_pixel_count": inside_count,
-                    "valid_pixel_fraction": valid_count / inside_count,
-                    "operational_recommendation_allowed": False,
-                    "reason": "Fewer than nine valid neighbouring pixels support slope estimation.",
-                }
-            elevation_values = elevation[valid_mask]
-            slope_deg_values = slope_degrees[slope_valid]
-            slope_pct_values = slope_percent[slope_valid]
             resolution_m = max(x_spacing_m, y_spacing_m)
-            return {
+            base_metadata = {
                 "source": source,
-                "status": (
-                    "AVAILABLE" if valid_count / inside_count >= 0.8 else "PARTIAL"
-                ),
                 "evidence_class": "REMOTE_SENSING_ESTIMATE",
                 "geometry_type": polygon.geom_type,
                 "horizontal_crs": dataset.crs.to_string(),
@@ -197,6 +162,45 @@ def analyze_dem_polygon(
                     "LOCAL_GEOGRAPHIC_APPROXIMATION_AT_POLYGON_CENTROID"
                     if dataset.crs.is_geographic
                     else "PROJECTED_CRS_AXIS_UNIT_CONVERSION"
+                ),
+            }
+            if valid_count < 9 or inside_count < 9 or min(elevation.shape) < 3:
+                return {
+                    **base_metadata,
+                    "status": "INSUFFICIENT_SPATIAL_SUPPORT",
+                    "valid_pixel_count": valid_count,
+                    "inside_pixel_count": inside_count,
+                    "valid_pixel_fraction": (
+                        valid_count / inside_count if inside_count else 0.0
+                    ),
+                    "operational_recommendation_allowed": False,
+                    "reason": "At least nine valid DEM pixels are required for polygon terrain metrics.",
+                }
+            dz_dy, dz_dx = np.gradient(elevation, y_spacing_m, x_spacing_m)
+            slope_radians = np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2))
+            slope_degrees = np.degrees(slope_radians)
+            slope_percent = np.tan(slope_radians) * 100.0
+            slope_valid = valid_mask & np.isfinite(slope_degrees) & np.isfinite(slope_percent)
+            slope_count = int(np.count_nonzero(slope_valid))
+            if slope_count < 9:
+                return {
+                    **base_metadata,
+                    "status": "INSUFFICIENT_SPATIAL_SUPPORT",
+                    "valid_pixel_count": valid_count,
+                    "slope_valid_pixel_count": slope_count,
+                    "inside_pixel_count": inside_count,
+                    "valid_pixel_fraction": valid_count / inside_count,
+                    "operational_recommendation_allowed": False,
+                    "reason": "Fewer than nine valid neighbouring pixels support slope estimation.",
+                }
+            elevation_values = elevation[valid_mask]
+            slope_deg_values = slope_degrees[slope_valid]
+            slope_pct_values = slope_percent[slope_valid]
+            resolution_m = max(x_spacing_m, y_spacing_m)
+            return {
+                **base_metadata,
+                "status": (
+                    "AVAILABLE" if valid_count / inside_count >= 0.8 else "PARTIAL"
                 ),
                 "valid_pixel_count": valid_count,
                 "slope_valid_pixel_count": slope_count,
