@@ -80,6 +80,11 @@
 
 لا تضف الأسرار إلى Git أو ملفات .env المرفوعة أو سجلات CI. الـ workflow الحالي يقرأها كأسرار Actions فقط، ويتخطى اختبارات الوصول المصادق عليها إذا لم تكن موجودة.
 
+6. بعد إضافة الأسرار ودمج التغييرات في main، افتح Actions.
+7. اختر RootPulse CHIRPS v3 and Rainfall Real Data Integration.
+8. اضغط Run workflow، واختر main، ثم Run workflow.
+9. افتح سجل التشغيل وتحقق من ظهور GPM IMERG وCopernicus SWI بحالة passed، وليس auth_required أو unavailable.
+
 ### د. بعد نشر Backend
 المستودع لا يملك حالياً Backend إنتاجياً كاملاً منشوراً؛ لذلك لا تضف الأسرار إلى خدمة استضافة قبل تحديد بيئة النشر الفعلية. بعد اكتمال النشر، تُضاف الأسماء نفسها في لوحة Environment Variables/Secrets لدى مزود الاستضافة، لا في Android.
 
