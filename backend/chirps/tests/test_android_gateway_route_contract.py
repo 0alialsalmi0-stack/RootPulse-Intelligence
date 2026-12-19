@@ -59,6 +59,13 @@ def test_proposed_janwah_bff_openapi_matches_android_gateway_routes():
 
     assert contract_source.startswith("openapi: 3.1.0")
     assert "NOT an official" in contract_source
+    assert "/api/sync/v1/events:" in contract_source
+    sync_path_block = contract_source.split("/api/sync/v1/events:", 1)[1].split(
+        "\n  /api/rootpulse/v1/", 1
+    )[0]
+    assert "DO NOT forward this path to RootPulse." in sync_path_block
+    assert "Idempotency-Key" in sync_path_block
+    assert "SyncEvent" in sync_path_block
     assert client_routes == contract_routes, (
         "BFF OpenAPI routes must match the Android gateway exactly; "
         f"missing={sorted(client_routes - contract_routes)}, "
