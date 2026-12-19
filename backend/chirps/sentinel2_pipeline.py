@@ -21,10 +21,6 @@ import rasterio
 import requests
 
 from provider_resilience import request_with_retries
-from copernicus_swi_client import (
-    CopernicusSwiError,
-    _get_access_token as get_cdse_client_token,
-)
 from rasterio.enums import Resampling
 from rasterio.mask import mask
 from rasterio.windows import Window
@@ -66,32 +62,12 @@ def _safe_asset_url(value: str) -> str:
 
 
 def _get_access_token(session: requests.Session) -> str | None:
-    # Prefer the machine-to-machine OAuth client configured in GitHub Actions.
-    # This is the documented CDSE client_credentials flow and avoids storing
-    # a personal username/password in the application environment.
-    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
-    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
-    if client_id or client_secret:
-        if not client_id or not client_secret:
-            raise Sentinel2ProcessingError(
-                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
-            )
-        try:
-            return get_cdse_client_token(session, client_id, client_secret)
-        except CopernicusSwiError as exc:
-            raise Sentinel2ProcessingError(
-                "Copernicus client-credentials authentication failed."
-            ) from exc
-
-    # Backward-compatible fallback for deployments using user credentials.
     username = os.getenv("CDSE_USERNAME", "").strip()
     password = os.getenv("CDSE_PASSWORD", "")
     if not username and not password:
         return None
     if not username or not password:
-        raise Sentinel2ProcessingError(
-            "Both CDSE_USERNAME and CDSE_PASSWORD must be configured together."
-        )
+        raise Sentinel2ProcessingError("Both CDSE_USERNAME and CDSE_PASSWORD must be configured together.")
     token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
     try:
         response = request_with_retries(
@@ -113,15 +89,10 @@ def _get_access_token(session: requests.Session) -> str | None:
         response.raise_for_status()
         token = response.json().get("access_token")
     except (requests.RequestException, ValueError, AttributeError) as exc:
-        raise Sentinel2ProcessingError(
-            "Copernicus authentication failed; check server-side credentials."
-        ) from exc
+        raise Sentinel2ProcessingError("Copernicus authentication failed; check server-side credentials.") from exc
     if not isinstance(token, str) or not token:
-        raise Sentinel2ProcessingError(
-            "Copernicus authentication response did not contain an access token."
-        )
+        raise Sentinel2ProcessingError("Copernicus authentication response did not contain an access token.")
     return token
-
 
 def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
     current_url = _safe_asset_url(url)
