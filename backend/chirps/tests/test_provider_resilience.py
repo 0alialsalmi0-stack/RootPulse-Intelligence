@@ -99,3 +99,23 @@ def test_global_provider_cache_uses_provider_and_product_key():
     assert other == {"v": 3}
     assert calls == [1, 3]
     clear_provider_cache()
+
+
+def test_provider_cache_single_flight_prevents_duplicate_concurrent_fetches():
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+
+    cache = ProviderPayloadCache()
+    calls = []
+    def fetch():
+        calls.append(1)
+        time.sleep(0.05)
+        return {"payload": "shared"}
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(
+            lambda _: cache.get_or_fetch(("same",), 30, fetch),
+            range(6),
+        ))
+    assert calls == [1]
+    assert all(result == {"payload": "shared"} for result in results)
