@@ -311,3 +311,31 @@ def test_smap_polygon_summary_rejects_invalid_or_non_wgs84_geometry():
         summarize_smap_l4_polygon_cells(make_hdf5(), {
             "type": "Polygon", "coordinates": [[[200, 15], [201, 15], [201, 16], [200, 16], [200, 15]]]
         }, "granule")
+
+
+def test_smap_polygon_support_counts_expected_centres_and_variable_nodata_separately():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    buffer = io.BytesIO()
+    with h5py.File(buffer, "w") as handle:
+        lat = np.array([[15.45, 15.50], [15.55, 15.60]], dtype="float32")
+        lon = np.array([[48.15, 48.20], [48.25, 48.30]], dtype="float32")
+        handle.create_dataset("cell_lat", data=lat)
+        handle.create_dataset("cell_lon", data=lon)
+        group = handle.create_group("Geophysical_Data")
+        root = group.create_dataset("sm_rootzone", data=np.array([[0.21, -9999.0], [0.26, 0.28]], dtype="float32"))
+        root.attrs["_FillValue"] = -9999.0
+        surface = group.create_dataset("sm_surface", data=np.array([[0.18, 0.20], [-9999.0, 0.23]], dtype="float32"))
+        surface.attrs["_FillValue"] = -9999.0
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    result = summarize_smap_l4_polygon_cells(buffer.getvalue(), geometry, "granule")
+    assert result["expected_cell_centres_in_polygon"] == 4
+    assert result["root_zone_valid_cell_count"] == 3
+    assert result["root_zone_valid_fraction"] == pytest.approx(0.75)
+    assert result["surface_valid_cell_count"] == 3
+    assert result["surface_valid_fraction"] == pytest.approx(0.75)
+    assert result["root_zone_mean_m3_m3"] == pytest.approx((0.21 + 0.26 + 0.28) / 3)
+    assert result["surface_mean_m3_m3"] == pytest.approx((0.18 + 0.20 + 0.23) / 3)
