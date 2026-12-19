@@ -21,6 +21,7 @@ CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 SHORT_NAME = "GPM_3IMERGDF"
 VERSION = "07"
 DOI = "10.5067/GPM/IMERGDF/DAY/07"
+EARTHDATA_CLOUD_HOST = "data.gesdisc.earthdata.nasa.gov"
 ALLOWED_DATA_HOST_SUFFIX = ".gesdisc.eosdis.nasa.gov"
 MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024
 FINAL_PRODUCT_CONSERVATIVE_LAG_DAYS = 120
@@ -202,7 +203,7 @@ def fetch_gpm_imerg_final_daily(
                 "data#" in str(link.get("rel", ""))
                 and parsed.scheme == "https"
                 and parsed.hostname
-                and parsed.hostname.endswith(ALLOWED_DATA_HOST_SUFFIX)
+                and (parsed.hostname == EARTHDATA_CLOUD_HOST or parsed.hostname.endswith(ALLOWED_DATA_HOST_SUFFIX))
                 and parsed.path.lower().endswith((".nc4", ".nc"))
             ):
                 candidates.append((entry, link["href"]))
