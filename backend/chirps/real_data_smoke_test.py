@@ -313,14 +313,21 @@ def main():
                 earthdata_token=earthdata_token,
             )
             if imerg.get("source_id") != "gpm_imerg_final_daily_v07":
-                raise AssertionError("IMERG source identity was not preserved.")
+                raise AssertionError("IMERG daily source identity was not preserved.")
             if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
-                raise AssertionError("IMERG raw precipitation was mislabelled as effective rainfall.")
+                raise AssertionError("IMERG daily precipitation was mislabelled as effective rainfall.")
             report["sources"]["gpm_imerg_final_daily_live"] = {
                 "status": "passed",
                 "result": imerg,
                 "note": "Final daily historical rainfall-rate context; not near-real-time and not effective rainfall.",
             }
+        except (GpmImergError, AssertionError, ValueError) as exc:
+            report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+
+        try:
             half_hourly = fetch_gpm_imerg_final_half_hourly(
                 LATITUDE,
                 LONGITUDE,
@@ -336,11 +343,7 @@ def main():
                 "result": half_hourly,
                 "note": "Final half-hourly V07B rainfall-rate and interval accumulation; not effective rainfall.",
             }
-        except (GpmImergError, AssertionError, ValueError) as exc:
-            report["sources"]["gpm_imerg_final_daily_live"] = {
-                "status": "unavailable",
-                "error": str(exc),
-            }
+        except (GpmImergHalfHourlyError, AssertionError, ValueError) as exc:
             report["sources"]["gpm_imerg_final_half_hourly_live"] = {
                 "status": "unavailable",
                 "error": str(exc),
