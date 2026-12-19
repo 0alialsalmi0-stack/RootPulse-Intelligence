@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+
 import numpy as np
 import rasterio
 from rasterio.transform import from_origin
@@ -28,13 +30,13 @@ def test_pipeline_persists_hydrology_rasters_without_claiming_operational_advice
             "tiles": [{"local_path": str(dem_path)}],
         },
     )
-    monkeypatch.setattr(
-        pipeline, "build_projected_dem_mosaic",
-        lambda paths, output, **kwargs: {
-            "path": str(dem_path), "crs": "EPSG:32638",
+    def fake_mosaic(paths, output, **kwargs):
+        shutil.copyfile(dem_path, output)
+        return {
+            "path": str(output), "crs": "EPSG:32638",
             "width": 12, "height": 12, "pixel_size_m": 30,
-        },
-    )
+        }
+    monkeypatch.setattr(pipeline, "build_projected_dem_mosaic", fake_mosaic)
     lon, lat = transform("EPSG:32638", "EPSG:4326", [500000 + 11 * 30 + 15], [1700000 - 6 * 30 - 15])
     result = pipeline.run_srtm_catchment_pipeline(
         analysis_bbox_wgs84=(48.0, 14.0, 48.1, 14.1),
@@ -48,4 +50,6 @@ def test_pipeline_persists_hydrology_rasters_without_claiming_operational_advice
     assert result["operational_recommendation_allowed"] is False
     assert len(result["raster_outputs"]) == 6
     for path in result["raster_outputs"].values():
-        assert rasterio.open(path).count == 1
+        with rasterio.open(path) as dataset:
+            assert dataset.count == 1
+            assert dataset.crs.to_string() == "EPSG:32638"
