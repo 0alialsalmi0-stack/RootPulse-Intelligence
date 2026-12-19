@@ -266,3 +266,48 @@ def test_smap_harmony_subset_extractor_supports_1d_coordinates_and_singleton_tim
     evidence = _extract_hdf5(buffer.getvalue(), 15.45, 48.25, "subset.nc4")
     assert evidence["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
     assert evidence["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
+
+
+def test_smap_polygon_summary_reports_cell_centres_without_claiming_area_weighted_mean():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.14, 15.44], [48.31, 15.44], [48.31, 15.61],
+                         [48.14, 15.61], [48.14, 15.44]]],
+    }
+    result = summarize_smap_l4_polygon_cells(
+        make_hdf5(), geometry, "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5"
+    )
+    assert result["spatial_method"] == "CELL_CENTRE_IN_POLYGON_UNWEIGHTED"
+    assert result["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["valid_cell_count"] == 4
+    assert result["root_zone_mean_m3_m3"] == pytest.approx(0.2475)
+    assert result["surface_mean_m3_m3"] == pytest.approx(0.2075)
+    assert result["operational_recommendation_allowed"] is False
+
+
+def test_smap_polygon_with_no_cell_centres_returns_partial_without_centroid_proxy():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[48.195, 15.495], [48.205, 15.495], [48.205, 15.505],
+                         [48.195, 15.505], [48.195, 15.495]]],
+    }
+    result = summarize_smap_l4_polygon_cells(make_hdf5(), geometry, "granule")
+    assert result["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["expected_cell_centres_in_polygon"] == 0
+    assert result["valid_cell_count"] == 0
+    assert result["root_zone_mean_m3_m3"] is None
+    assert result["surface_mean_m3_m3"] is None
+
+
+def test_smap_polygon_summary_rejects_invalid_or_non_wgs84_geometry():
+    from smap_l4_client import summarize_smap_l4_polygon_cells
+    with pytest.raises(SmapL4Error, match="valid and non-empty"):
+        summarize_smap_l4_polygon_cells(make_hdf5(), {
+            "type": "Polygon", "coordinates": [[[48, 15], [49, 16], [48, 16], [49, 15], [48, 15]]]
+        }, "granule")
+    with pytest.raises(SmapL4Error, match="WGS84"):
+        summarize_smap_l4_polygon_cells(make_hdf5(), {
+            "type": "Polygon", "coordinates": [[[200, 15], [201, 15], [201, 16], [200, 16], [200, 15]]]
+        }, "granule")
