@@ -187,7 +187,11 @@ def fetch_copernicus_swi_daily(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise CopernicusSwiError("COPERNICUS_CDSE_ACCESS_DENIED_OR_TOKEN_EXPIRED") from exc
-        raise CopernicusSwiError(f"Copernicus SWI process request failed ({type(exc).__name__}).") from exc
+        content_type = str(getattr(getattr(exc, "response", None), "headers", {}).get("Content-Type", "unknown"))
+        raise CopernicusSwiError(
+            f"Copernicus SWI process request failed (HTTP {status or 'unknown'}; "
+            f"content-type={content_type})."
+        ) from exc
     values = _decode_geotiff(content)
     swi = {}
     qflags = {}
