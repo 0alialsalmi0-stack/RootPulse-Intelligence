@@ -631,8 +631,8 @@ def _soilgrids_property_quantiles(
         raise FarmEvidenceAssessmentError(f"{label}.{depth} must be an object.")
     depth_status = _text(depth_data.get("status"), f"{label}.{depth}.status")
     if depth_status not in {
-        "AVAILABLE", "PARTIAL", "UNAVAILABLE", "INVALID_QUANTILE_ORDER",
-        "QUALITY_CONFLICTED",
+        "AVAILABLE", "PARTIAL", "PARTIAL_SPATIAL_SUPPORT", "UNAVAILABLE",
+        "INVALID_QUANTILE_ORDER", "QUALITY_CONFLICTED",
     }:
         raise FarmEvidenceAssessmentError(f"{label}.{depth}.status is unsupported.")
     quantiles = depth_data.get("quantiles", {})
