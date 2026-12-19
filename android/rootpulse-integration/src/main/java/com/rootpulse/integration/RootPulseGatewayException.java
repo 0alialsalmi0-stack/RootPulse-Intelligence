@@ -14,10 +14,10 @@ public final class RootPulseGatewayException extends IOException {
         this.statusCode = statusCode;
         this.retryable = statusCode == 408 || statusCode == 425
                 || statusCode == 429 || statusCode >= 500;
-        this.authenticationFailure = statusCode == 401 || statusCode == 403;
+        this.authenticationFailure = statusCode == 401;
     }
 
     public int getStatusCode() { return statusCode; }
     public boolean isRetryable() { return retryable; }
-    public boolean isAuthenticationFailure() { return authenticationFailure; }
+    public boolean isAuthenticationFailure() { return authenticationFailure; }\n    public boolean isAuthorizationFailure() { return statusCode == 403; }\n    public boolean isPermanentFailure() {\n        return statusCode == 400 || statusCode == 403 || statusCode == 404\n                || statusCode == 409 || statusCode == 422;\n    }
 }
