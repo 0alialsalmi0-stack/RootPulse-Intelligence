@@ -21,6 +21,7 @@ from provider_resilience import request_with_retries
 CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 DATASET_SHORT_NAME = "SPL4SMGP"
 DATASET_VERSION = "8"
+CMR_DATASET_VERSION = "008"  # CMR requires the zero-padded collection version.
 DATASET_DOI = "10.5067/T5RUATAQREF8"
 NSIDC_DATA_HOSTS = {
     "n5eil01u.ecs.nsidc.org",
@@ -223,7 +224,7 @@ def fetch_smap_l4_soil_moisture(
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
-        "version": DATASET_VERSION,
+        "version": CMR_DATASET_VERSION,
         "temporal": (
             start.strftime("%Y-%m-%dT%H:%M:%SZ")
             + ","
