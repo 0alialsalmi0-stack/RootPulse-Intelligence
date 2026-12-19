@@ -97,10 +97,39 @@ public final class FarmEvidencePresentation {
                 case "NOT_CONFIGURED": label = "غير مهيأ"; break;
                 default: label = status.isEmpty() ? "غير محدد" : status;
             }
-            result.add(provider + ": " + label
-                    + (sourceId.isEmpty() ? "" : " — " + sourceId));
+            StringBuilder summary = new StringBuilder(provider)
+                    .append(": ").append(label);
+            appendIfPresent(summary, "source_id", source, "source_id");
+            appendIfPresent(summary, "dataset", source, "dataset");
+            appendIfPresent(summary, "evidence_class", source, "evidence_class");
+            appendIfPresent(summary, "acquired_at", source, "acquired_at");
+            appendIfPresent(summary, "spatial_resolution", source, "spatial_resolution");
+            appendIfPresent(summary, "temporal_resolution", source, "temporal_resolution");
+            appendIfPresent(summary, "units", source, "units");
+            appendIfPresent(summary, "coverage", source, "coverage");
+            JsonObject scene = source.has("scene_metadata")
+                    && source.get("scene_metadata").isJsonObject()
+                    ? source.getAsJsonObject("scene_metadata") : null;
+            if (scene != null) {
+                appendIfPresent(summary, "acquired_at", scene, "acquired_at");
+                appendIfPresent(summary, "collection", scene, "collection");
+                appendIfPresent(summary, "cloud_cover_percent", scene, "cloud_cover_percent");
+            }
+            result.add(summary.toString());
         }
         return result;
+    }
+
+    private static void appendIfPresent(
+            StringBuilder target, String label, JsonObject source, String key) {
+        if (source == null || !source.has(key) || source.get(key).isJsonNull()) return;
+        JsonElement value = source.get(key);
+        if (!value.isJsonPrimitive() && !value.isJsonObject()
+                && !value.isJsonArray()) return;
+        String rendered = value.isJsonPrimitive()
+                ? value.getAsString() : value.toString();
+        if (rendered == null || rendered.trim().isEmpty()) return;
+        target.append(" | ").append(label).append(": ").append(rendered);
     }
 
     private static JsonObject unwrap(JsonObject response) {
