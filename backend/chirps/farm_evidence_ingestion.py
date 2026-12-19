@@ -29,6 +29,7 @@ from sentinel2_pipeline import (
 )
 from sentinelhub_process_client import (
     SentinelHubProcessError,
+    fetch_sentinel1_terrain_corrected_backscatter,
     fetch_sentinel2_surface_indicators,
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
@@ -91,6 +92,38 @@ def _default_sentinel_processor(item: dict, geometry: dict) -> dict:
             minimum_valid_pixels=25,
         )
     return process_sentinel2_item(item, geometry)
+
+
+def _default_sentinel1_processor(item: dict, geometry: dict) -> dict:
+    """Request terrain-corrected gamma0 VV/VH for the exact scene time window."""
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+    if not client_id or not client_secret:
+        raise SentinelHubProcessError(
+            "Sentinel-1 Process API requires both CDSE machine credentials."
+        )
+    acquired_at = item.get("acquired_at")
+    if not isinstance(acquired_at, str) or not acquired_at:
+        raise SentinelHubProcessError(
+            "Sentinel-1 STAC scene has no acquisition timestamp."
+        )
+    try:
+        acquired = datetime.fromisoformat(acquired_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SentinelHubProcessError(
+            "Sentinel-1 STAC acquisition timestamp is invalid."
+        ) from exc
+    if acquired.tzinfo is None:
+        acquired = acquired.replace(tzinfo=timezone.utc)
+    time_from = (acquired - timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    time_to = (acquired + timedelta(seconds=60)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return fetch_sentinel1_terrain_corrected_backscatter(
+        geometry,
+        time_from,
+        time_to,
+        resolution_m=20,
+        minimum_valid_pixels=25,
+    )
 
 
 def _validate_coordinate(value: Any, label: str, minimum: float, maximum: float) -> float:
@@ -454,6 +487,8 @@ def collect_farm_evidence(
     forecast_fetcher: Callable | None = None,
     stac_searcher: Callable | None = None,
     sentinel_processor: Callable | None = None,
+    sentinel1_searcher: Callable | None = None,
+    sentinel1_processor: Callable | None = None,
     wapor_client_factory: Callable | None = None,
     chirps_fetcher: Callable | None = None,
     soilgrids_fetcher: Callable | None = None,
@@ -519,6 +554,8 @@ def collect_farm_evidence(
     forecast_fetcher = forecast_fetcher or get_forecast
     stac_searcher = stac_searcher or search_items
     sentinel_processor = sentinel_processor or _default_sentinel_processor
+    sentinel1_searcher = sentinel1_searcher or search_items
+    sentinel1_processor = sentinel1_processor or _default_sentinel1_processor
     wapor_client_factory = wapor_client_factory or WaPORV3Client
     chirps_fetcher = chirps_fetcher or fetch_chirps_v3_geometry
     soilgrids_fetcher = soilgrids_fetcher or fetch_soilgrids_water_retention
