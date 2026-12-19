@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -197,7 +198,7 @@ public final class GatewaySyncOutbox {
         update.put("next_attempt_at_ms", nowMs + delay);
         update.putNull("lease_until_ms");
         update.put("updated_at_ms", nowMs);
-        update.put("last_error", truncate(error, 512));
+        update.put("last_error", safeErrorCode(error));
         return db.update(TABLE, update,
                 "event_id = ? AND owner_scope = ? AND status = ?",
                 new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
@@ -259,10 +260,11 @@ public final class GatewaySyncOutbox {
         }
     }
 
-    private static String truncate(String value, int maximum) {
-        if (value == null) return "";
-        String clean = value.replace('\n', ' ').replace('\r', ' ').trim();
-        return clean.length() <= maximum ? clean : clean.substring(0, maximum);
+    private static String safeErrorCode(String value) {
+        if (value == null || value.trim().isEmpty()) return "UNKNOWN_FAILURE";
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        return normalized.matches("[A-Z0-9_:-]{1,128}")
+                ? normalized : "RETRYABLE_FAILURE";
     }
 
     public static final class OutboxEvent {
