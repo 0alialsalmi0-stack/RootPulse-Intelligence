@@ -1,15 +1,21 @@
-"""Shared bounded retry and in-process cache for external data providers.
+"""Bounded provider retries and cache backends.
 
-The cache stores validated provider payloads only in process memory. It is not
-a durable/shared production cache; use a persistent cache service when the
-backend deployment architecture is selected.
+The default cache is process-local memory. When
+ROOTPULSE_PROVIDER_CACHE_DATABASE_URL is configured, a PostgreSQL JSONB cache
+is used across backend workers/instances. If PostgreSQL is unavailable, the
+provider call remains available through a clearly reported in-memory fallback;
+that fallback is not shared or durable.
 """
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
+import os
 import threading
 import time
 from collections import OrderedDict
+
 import requests
 
 RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
@@ -70,6 +76,8 @@ def request_with_retries(
 
 class ProviderPayloadCache:
     """Thread-safe, bounded, per-process TTL cache with per-key single-flight."""
+
+    backend_name = "memory"
 
     def __init__(self, max_entries: int = 512, clock=time.monotonic):
         if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
@@ -134,7 +142,145 @@ class ProviderPayloadCache:
                     self._key_locks.pop(key, None)
 
 
-_PROVIDER_CACHE = ProviderPayloadCache()
+class PostgresProviderPayloadCache:
+    """Shared persistent JSONB TTL cache for PostgreSQL-compatible deployments.
+
+    Each lookup/write uses a short-lived connection. A provider outage is never
+    hidden by the cache; only cache-backend failures fall back to local memory.
+    Cross-instance cache misses may duplicate a provider request, but the
+    primary-key upsert keeps the stored result consistent.
+    """
+
+    backend_name = "postgresql"
+
+    def __init__(self, database_url: str, connect=None):
+        if not isinstance(database_url, str) or not database_url.strip():
+            raise ValueError("A PostgreSQL database URL is required.")
+        self.database_url = database_url.strip()
+        self._connect_override = connect
+        self._fallback = ProviderPayloadCache()
+        self._lock = threading.Lock()
+        self._last_error = None
+        self._active_backend = "postgresql"
+
+    def _connect(self):
+        if self._connect_override is not None:
+            return self._connect_override()
+        import psycopg
+        return psycopg.connect(self.database_url, connect_timeout=5)
+
+    @staticmethod
+    def _serialize_key(key):
+        try:
+            return json.dumps(key, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Provider cache keys must be finite JSON-compatible values.") from exc
+
+    def _set_status(self, active_backend, error=None):
+        with self._lock:
+            self._active_backend = active_backend
+            self._last_error = type(error).__name__ if error is not None else None
+
+    def get_or_fetch(self, key, ttl_seconds: float, fetcher):
+        if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, (int, float)) or ttl_seconds <= 0:
+            raise ValueError("ttl_seconds must be positive.")
+        provider_id, provider_key = key
+        if not isinstance(provider_id, str) or not provider_id.strip():
+            raise ValueError("provider_id is required.")
+        serialized_key = self._serialize_key(provider_key)
+
+        # Database lookup errors degrade to process memory; fetcher exceptions do not.
+        try:
+            with self._connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS rootpulse_provider_payload_cache (
+                            provider_id TEXT NOT NULL,
+                            cache_key TEXT NOT NULL,
+                            payload JSONB NOT NULL,
+                            expires_at TIMESTAMPTZ NOT NULL,
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            PRIMARY KEY (provider_id, cache_key)
+                        )
+                        """
+                    )
+                    cursor.execute(
+                        """
+                        SELECT payload
+                        FROM rootpulse_provider_payload_cache
+                        WHERE provider_id = %s
+                          AND cache_key = %s
+                          AND expires_at > NOW()
+                        """,
+                        (provider_id, serialized_key),
+                    )
+                    row = cursor.fetchone()
+                connection.commit()
+        except Exception as exc:
+            self._set_status("memory_fallback", exc)
+            return self._fallback.get_or_fetch(key, ttl_seconds, fetcher)
+
+        if row is not None:
+            self._set_status("postgresql")
+            payload = row[0]
+            if isinstance(payload, str):
+                payload = json.loads(payload)
+            return copy.deepcopy(payload)
+
+        # Keep network work outside a database transaction.
+        value = fetcher()
+        try:
+            payload_json = json.dumps(value, separators=(",", ":"), allow_nan=False)
+            with self._connect() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO rootpulse_provider_payload_cache
+                            (provider_id, cache_key, payload, expires_at, updated_at)
+                        VALUES (%s, %s, %s::jsonb,
+                                NOW() + (%s * INTERVAL '1 second'), NOW())
+                        ON CONFLICT (provider_id, cache_key)
+                        DO UPDATE SET
+                            payload = EXCLUDED.payload,
+                            expires_at = EXCLUDED.expires_at,
+                            updated_at = NOW()
+                        """,
+                        (provider_id, serialized_key, payload_json, float(ttl_seconds)),
+                    )
+                connection.commit()
+        except Exception as exc:
+            # The fetched evidence remains usable, but its cache durability is not.
+            self._set_status("memory_fallback", exc)
+            self._fallback.set(key, value, ttl_seconds)
+            return copy.deepcopy(value)
+
+        self._set_status("postgresql")
+        return copy.deepcopy(value)
+
+    def clear(self):
+        # Deliberately do not truncate a shared production cache from a test helper.
+        self._fallback.clear()
+
+    def status(self):
+        with self._lock:
+            return {
+                "configured_backend": "postgresql",
+                "active_backend": self._active_backend,
+                "status": "ACTIVE" if self._active_backend == "postgresql" else "DEGRADED_MEMORY_FALLBACK",
+                "last_error_type": self._last_error,
+                "shared_across_instances": self._active_backend == "postgresql",
+            }
+
+
+def _build_provider_cache():
+    database_url = os.getenv("ROOTPULSE_PROVIDER_CACHE_DATABASE_URL", "").strip()
+    if database_url:
+        return PostgresProviderPayloadCache(database_url)
+    return ProviderPayloadCache()
+
+
+_PROVIDER_CACHE = _build_provider_cache()
 
 
 def cached_provider_call(provider_id: str, cache_key, ttl_seconds: float, fetcher):
@@ -148,6 +294,19 @@ def cached_provider_call(provider_id: str, cache_key, ttl_seconds: float, fetche
     )
 
 
+def provider_cache_status() -> dict:
+    """Expose cache configuration without disclosing connection strings."""
+    if isinstance(_PROVIDER_CACHE, PostgresProviderPayloadCache):
+        return _PROVIDER_CACHE.status()
+    return {
+        "configured_backend": "memory",
+        "active_backend": "memory",
+        "status": "PROCESS_LOCAL_ONLY",
+        "last_error_type": None,
+        "shared_across_instances": False,
+    }
+
+
 def clear_provider_cache():
-    """Clear process cache (primarily for tests and controlled revalidation)."""
+    """Clear process-local cache (primarily for tests and controlled revalidation)."""
     _PROVIDER_CACHE.clear()
