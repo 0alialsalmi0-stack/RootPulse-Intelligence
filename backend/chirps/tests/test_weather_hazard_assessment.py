@@ -175,3 +175,25 @@ def test_hazard_type_must_use_its_scientifically_associated_variable():
             crop_code="TOMATO",
             region_code="YE-HU",
         )
+
+def test_empty_rule_set_is_not_reported_as_no_hazard():
+    result = assess_weather_hazards(
+        weather([record("2026-06-01", tmax=30)]),
+        [],
+        crop_code="TOMATO",
+        region_code="YE-HU",
+    )
+    assert result["status"] == "NO_THRESHOLD_RULES_CONFIGURED"
+    assert result["assessed_rule_count"] == 0
+
+
+def test_invalid_weather_timezone_is_rejected():
+    data = weather([record("2026-06-01", tmax=30)])
+    data["timezone"] = "Not/A_Real_Zone"
+    with pytest.raises(WeatherHazardAssessmentError):
+        assess_weather_hazards(
+            data,
+            [rule(minimum_consecutive_days=1)],
+            crop_code="TOMATO",
+            region_code="YE-HU",
+        )
