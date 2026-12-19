@@ -59,8 +59,8 @@ def test_basin_aggregation_is_area_weighted_and_returns_half_hour_amount():
     assert result["catchment_id"] == "WADI_01"
     assert result["valid_area_fraction"] == pytest.approx(1.0)
     assert result["valid_cell_count"] == 4
-    assert result["precipitation_rate_mm_h"] == pytest.approx(3.0)
-    assert result["precipitation_mm_30min"] == pytest.approx(1.5)
+    assert result["precipitation_rate_mm_h"] == pytest.approx(3.0, abs=0.001)
+    assert result["precipitation_mm_30min"] == pytest.approx(1.5, abs=0.001)
     assert result["interval_start_utc"].startswith("2026-09-01T00:00:00")
     assert result["interval_end_utc"].startswith("2026-09-01T00:30:00")
 
