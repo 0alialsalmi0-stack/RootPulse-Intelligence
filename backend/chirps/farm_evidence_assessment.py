@@ -907,6 +907,14 @@ def _assess_terrain(terrain: dict | None) -> dict:
         }
         if not slope_percent_values["median"] <= slope_percent_values["p90"] <= slope_percent_values["maximum"]:
             raise FarmEvidenceAssessmentError("Terrain slope-percent statistics are not ordered.")
+        for key in ("median", "p90", "maximum"):
+            expected_percent = math.tan(math.radians(slope_values[key])) * 100.0
+            if not math.isclose(
+                slope_percent_values[key], expected_percent, rel_tol=0.02, abs_tol=0.2
+            ):
+                raise FarmEvidenceAssessmentError(
+                    f"Terrain slope percent and degree values conflict for {key}."
+                )
     else:
         elevation_values = None
         slope_values = None
