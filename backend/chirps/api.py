@@ -1470,6 +1470,7 @@ async def analyze_srtm_catchment_endpoint(
             {
                 "bbox": bbox, "outlet": outlet, "target_crs": target_crs,
                 "channel_threshold_km2": payload.channel_threshold_km2,
+                "max_snap_distance_m": payload.max_snap_distance_m,
             },
             sort_keys=True,
         ).encode("utf-8")
