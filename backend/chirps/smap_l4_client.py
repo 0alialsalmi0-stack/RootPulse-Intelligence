@@ -303,7 +303,7 @@ def fetch_smap_l4_soil_moisture(
 HARMONY_BASE_URL = "https://harmony.earthdata.nasa.gov"
 HARMONY_COVERAGE_URL = (
     HARMONY_BASE_URL
-    + "/SPL4SMGP/ogc-api-coverages/1.0.0/collections/all/coverage/rangeset"
+    + "/SPL4SMGP/ogc-api-coverages/1.0.0/collections/parameter_vars/coverage/rangeset"
 )
 MAX_HARMONY_RESULT_BYTES = 20 * 1024 * 1024
 
@@ -465,7 +465,7 @@ def fetch_smap_l4_harmony_subset(
         if not isinstance(entry, dict):
             continue
         granule_name = entry.get("producer_granule_id") or entry.get("title")
-        if not isinstance(granule_name, str) or not granule_name.lower().endswith(".h5"):
+        if not isinstance(granule_name, str) or not granule_name.strip():
             continue
         acquired = entry.get("time_start")
         try:
