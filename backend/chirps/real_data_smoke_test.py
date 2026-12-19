@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+
+import requests
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -32,7 +34,17 @@ from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
-from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
+from gpm_imerg_half_hourly import (
+    GpmImergHalfHourlyError,
+    fetch_gpm_imerg_final_half_hourly,
+    fetch_gpm_imerg_half_hourly_run,
+)
+from copernicus_swi_client import (
+    COLLECTION_ID as COPERNICUS_SWI_COLLECTION_ID,
+    _get_access_token as get_copernicus_access_token,
+    CopernicusSwiError,
+    fetch_copernicus_swi_daily,
+)
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 
 LONGITUDE = 49.124
@@ -40,6 +52,51 @@ LATITUDE = 14.543
 START_DATE = date(2025, 11, 1)
 END_DATE = date(2025, 11, 3)
 REPORT_PATH = Path("real_data_report.json")
+
+
+def _json_safe(value):
+    """Convert provider/raster objects into strict JSON-safe report values.
+
+    Preserve standard containers and scalar values. For geospatial objects,
+    prefer their GeoJSON interface; for numeric array/scalar types, use
+    tolist()/item(). Unknown library objects are represented explicitly
+    rather than crashing the entire live validation report.
+    """
+    import math
+    from datetime import date, datetime
+    from pathlib import Path as FilePath
+
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, FilePath):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    geo_interface = getattr(value, "__geo_interface__", None)
+    if geo_interface is not None:
+        return _json_safe(geo_interface)
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        try:
+            return _json_safe(tolist())
+        except (TypeError, ValueError):
+            pass
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            return _json_safe(item())
+        except (TypeError, ValueError):
+            pass
+    return {
+        "__type__": f"{type(value).__module__}.{type(value).__qualname__}",
+        "representation": str(value)[:1000],
+    }
 
 GEOMETRY = {
     "type": "Point",
@@ -278,11 +335,40 @@ def main():
     # owner supplies free provider credentials as GitHub Actions secrets.
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
+        # Read the live Harmony capability registry before requesting variable
+        # subsets. The returned UMM-Var names are authoritative; HDF5 group
+        # paths are not assumed to be Harmony variable identifiers.
+        try:
+            capabilities_response = requests.get(
+                "https://harmony.earthdata.nasa.gov/capabilities",
+                params={"shortName": "SPL4SMGP", "version": 3},
+                timeout=(10, 30),
+            )
+            capabilities_response.raise_for_status()
+            capabilities = capabilities_response.json()
+            variables = capabilities.get("variables", [])
+            report["sources"]["nasa_smap_l4_capabilities_probe"] = {
+                "status": "passed" if isinstance(variables, list) and variables else "no_variables_returned",
+                "short_name": capabilities.get("shortName"),
+                "concept_id": capabilities.get("conceptId"),
+                "variables": variables,
+                "services": capabilities.get("services", []),
+            }
+            print(
+                "NASA Harmony SPL4SMGP capabilities: "
+                + json.dumps(variables, ensure_ascii=False, default=str),
+                flush=True,
+            )
+        except (requests.RequestException, ValueError, AttributeError) as exc:
+            report["sources"]["nasa_smap_l4_capabilities_probe"] = {
+                "status": "unavailable",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
         try:
             smap_native = fetch_smap_l4_harmony_subset(
                 LATITUDE, LONGITUDE,
                 as_of=datetime.now(timezone.utc),
-                lookback_hours=72,
+                lookback_hours=168,
                 earthdata_token=earthdata_token,
             )
             if smap_native.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
@@ -306,15 +392,15 @@ def main():
 
         try:
             imerg = fetch_gpm_imerg_final_daily(
-                LATITUDE, LONGITUDE, None,
+                LATITUDE, LONGITUDE, date(2025, 9, 30),
                 as_of=datetime.now(timezone.utc).date(),
                 lookback_days=730,
                 earthdata_token=earthdata_token,
             )
             if imerg.get("source_id") != "gpm_imerg_final_daily_v07":
-                raise AssertionError("IMERG source identity was not preserved.")
+                raise AssertionError("IMERG daily source identity was not preserved.")
             if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
-                raise AssertionError("IMERG raw precipitation was mislabelled as effective rainfall.")
+                raise AssertionError("IMERG daily precipitation was mislabelled as effective rainfall.")
             report["sources"]["gpm_imerg_final_daily_live"] = {
                 "status": "passed",
                 "result": imerg,
@@ -322,6 +408,70 @@ def main():
             }
         except (GpmImergError, AssertionError, ValueError) as exc:
             report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+
+        # Verify the low-latency Early and Late products separately
+        # using conservative publication buffers; never substitute one run
+        # for another and never blend the estimates.
+        live_now = datetime.now(timezone.utc)
+        for run_name, buffer_hours, max_lag_hours in (("EARLY", 5.5, 6.0), ("LATE", 15.5, 12.0)):
+            cutoff = live_now - timedelta(hours=buffer_hours)
+            target_start = cutoff.replace(
+                minute=30 if cutoff.minute >= 30 else 0,
+                second=0,
+                microsecond=0,
+            )
+            source_key = f"gpm_imerg_{run_name.lower()}_half_hourly_live"
+            try:
+                run_data = fetch_gpm_imerg_half_hourly_run(
+                    LATITUDE, LONGITUDE, target_start,
+                    run_type=run_name,
+                    max_lag_hours=max_lag_hours,
+                    earthdata_token=earthdata_token,
+                )
+                expected_id = f"gpm_imerg_{run_name.lower()}_half_hourly_v07"
+                if run_data.get("source_id") != expected_id or run_data.get("run_type") != run_name:
+                    raise AssertionError(f"IMERG {run_name} source identity was not preserved.")
+                if run_data.get("raw_precipitation_is_effective_rainfall") is not False:
+                    raise AssertionError(f"IMERG {run_name} was mislabelled as effective rainfall.")
+                actual_start = datetime.fromisoformat(
+                    run_data.get("evidence", {}).get("time_start_utc", "").replace("Z", "+00:00")
+                )
+                staleness_hours = (target_start - actual_start.astimezone(timezone.utc)).total_seconds() / 3600
+                if staleness_hours < 0 or staleness_hours > max_lag_hours:
+                    raise AssertionError(f"IMERG {run_name} interval exceeded its permitted staleness.")
+                run_data["validated_staleness_hours"] = round(staleness_hours, 3)
+                report["sources"][source_key] = {
+                    "status": "passed",
+                    "result": run_data,
+                    "note": f"Live IMERG {run_name} half-hourly product; separate from other runs and not effective rainfall.",
+                }
+            except (GpmImergHalfHourlyError, AssertionError, ValueError) as exc:
+                report["sources"][source_key] = {
+                    "status": "unavailable",
+                    "error": str(exc),
+                }
+
+        try:
+            half_hourly = fetch_gpm_imerg_final_half_hourly(
+                LATITUDE,
+                LONGITUDE,
+                datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
+                earthdata_token=earthdata_token,
+            )
+            if half_hourly.get("source_id") != "gpm_imerg_final_half_hourly_v07":
+                raise AssertionError("IMERG half-hourly source identity was not preserved.")
+            if half_hourly.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise AssertionError("IMERG half-hourly precipitation was mislabelled as effective rainfall.")
+            report["sources"]["gpm_imerg_final_half_hourly_live"] = {
+                "status": "passed",
+                "result": half_hourly,
+                "note": "Final half-hourly V07B rainfall-rate and interval accumulation; not effective rainfall.",
+            }
+        except (GpmImergHalfHourlyError, AssertionError, ValueError) as exc:
+            report["sources"]["gpm_imerg_final_half_hourly_live"] = {
                 "status": "unavailable",
                 "error": str(exc),
             }
@@ -334,14 +484,67 @@ def main():
             "status": "auth_required",
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
         }
+        report["sources"]["gpm_imerg_final_half_hourly_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_early_half_hourly_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_late_half_hourly_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
 
     cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID")
     cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET")
     if cdse_client_id and cdse_client_secret:
         try:
+            # Query the actual BYOC collection metadata, not only the generic
+            # product manual. This distinguishes documentation aliases from
+            # the band names currently configured in the live collection.
+            catalog_token = get_copernicus_access_token(
+                requests.Session(), cdse_client_id, cdse_client_secret
+            )
+            collection_response = requests.get(
+                "https://sh.dataspace.copernicus.eu/catalog/v1/collections/"
+                + "byoc-" + COPERNICUS_SWI_COLLECTION_ID,
+                headers={"Authorization": f"Bearer {catalog_token}"},
+                timeout=(10, 30),
+            )
+            collection_response.raise_for_status()
+            collection_metadata = collection_response.json()
+            band_summaries = (
+                collection_metadata.get("summaries", {}).get("eo:bands", [])
+                if isinstance(collection_metadata, dict) else []
+            )
+            report["sources"]["copernicus_swi_collection_capabilities"] = {
+                "status": "passed" if isinstance(band_summaries, list) else "invalid_metadata",
+                "collection_id": COPERNICUS_SWI_COLLECTION_ID,
+                "band_names": [
+                    item.get("name") for item in band_summaries
+                    if isinstance(item, dict) and item.get("name")
+                ],
+                "band_summaries": band_summaries,
+            }
+            print(
+                "Copernicus SWI live collection bands: "
+                + json.dumps(
+                    report["sources"]["copernicus_swi_collection_capabilities"]["band_names"],
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        except (requests.RequestException, ValueError, CopernicusSwiError) as exc:
+            report["sources"]["copernicus_swi_collection_capabilities"] = {
+                "status": "unavailable",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        try:
             swi = fetch_copernicus_swi_daily(
                 LATITUDE, LONGITUDE,
-                datetime.now(timezone.utc).date() - timedelta(days=2),
+                date(2025, 9, 30),
                 client_id=cdse_client_id,
                 client_secret=cdse_client_secret,
             )
@@ -352,7 +555,9 @@ def main():
             report["sources"]["copernicus_swi_daily_live"] = {
                 "status": "passed",
                 "result": swi,
-                "note": "1 km CLMS SWI index with raw quality flags; not volumetric or direct root-zone moisture.",
+                "quality_flags_available": swi.get("quality_flags_available"),
+                "surface_state_flag_available": swi.get("surface_state_flag_available"),
+                "note": "1 km CLMS SWI index; the live BYOC collection exposes SWI bands only, while QFLAG/SSF are explicitly unavailable. Not volumetric or direct root-zone moisture.",
             }
         except (CopernicusSwiError, AssertionError, ValueError) as exc:
             report["sources"]["copernicus_swi_daily_live"] = {
@@ -543,12 +748,38 @@ def main():
                 flush=True,
             )
 
-    report["overall_status"] = (
-        "passed" if primary_error is None
-        else "degraded_external_provider_unavailable"
-        if primary_error_is_external_outage
-        else "failed"
-    )
+    # Authenticated providers are required when their credentials are
+    # configured. Never let a successful unrelated source hide an auth/data
+    # failure in SMAP, IMERG, or Copernicus SWI.
+    configured_authenticated_sources = []
+    if earthdata_token:
+        configured_authenticated_sources.extend((
+            "nasa_smap_l4_harmony_live",
+            "gpm_imerg_final_daily_live",
+            "gpm_imerg_final_half_hourly_live",
+            "gpm_imerg_early_half_hourly_live",
+            "gpm_imerg_late_half_hourly_live",
+        ))
+    if cdse_client_id and cdse_client_secret:
+        configured_authenticated_sources.append("copernicus_swi_daily_live")
+    authenticated_source_failures = [
+        key for key in configured_authenticated_sources
+        if report["sources"].get(key, {}).get("status") != "passed"
+    ]
+    report["authenticated_source_checks"] = {
+        "configured_sources": configured_authenticated_sources,
+        "failed_sources": authenticated_source_failures,
+        "all_configured_sources_passed": not authenticated_source_failures,
+    }
+
+    if authenticated_source_failures:
+        report["overall_status"] = "failed_authenticated_sources"
+    elif primary_error is None:
+        report["overall_status"] = "passed"
+    elif primary_error_is_external_outage:
+        report["overall_status"] = "degraded_external_provider_unavailable"
+    else:
+        report["overall_status"] = "failed"
     if primary_error is not None:
         report["primary_error_class"] = (
             "external_transport_outage"
@@ -565,12 +796,12 @@ def main():
     )
 
     REPORT_PATH.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False),
+        json.dumps(_json_safe(report), ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
     print(f"Validation report written to {REPORT_PATH.resolve()}", flush=True)
 
-    if primary_error is not None and not primary_error_is_external_outage:
+    if report["overall_status"] in ("failed", "failed_authenticated_sources"):
         raise SystemExit(1)
 
 

@@ -23,8 +23,10 @@ PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
 COLLECTION_ID = "988e0dd4-1079-44af-9d56-f128ff9c2f23"
 COLLECTION_TYPE = f"byoc-{COLLECTION_ID}"
 SWI_BANDS = ("SWI002", "SWI005", "SWI010", "SWI015", "SWI020", "SWI040", "SWI060", "SWI100")
-QFLAG_BANDS = ("QFLAG002", "QFLAG005", "QFLAG010", "QFLAG015", "QFLAG020", "QFLAG040", "QFLAG060", "QFLAG100")
-INPUT_BANDS = SWI_BANDS + QFLAG_BANDS + ("SSF",)
+# The live BYOC catalogue currently exposes only the eight SWI bands.
+# QFLAG and SSF appear in the product manual but are not configured in this
+# collection; never request non-existent bands or fabricate their values.
+INPUT_BANDS = SWI_BANDS
 T_VALUES = (2, 5, 10, 15, 20, 40, 60, 100)
 _TOKEN_CACHE = {}
 _TOKEN_LOCK = threading.Lock()
@@ -32,18 +34,18 @@ _TOKEN_LOCK = threading.Lock()
 EVALSCRIPT = """//VERSION=3
 function setup() {
   return {
-    input: [{ bands: ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100",
-                      "QFLAG002","QFLAG005","QFLAG010","QFLAG015","QFLAG020","QFLAG040","QFLAG060","QFLAG100","SSF"] }],
-    output: { bands: 17, sampleType: "FLOAT32" }
+    input: [{ bands: ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100"] }],
+    output: { bands: 8, sampleType: "FLOAT32" }
   };
 }
-function evaluatePixel(samples) {
-  const s = samples[0];
-  const names = ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100",
-                 "QFLAG002","QFLAG005","QFLAG010","QFLAG015","QFLAG020","QFLAG040","QFLAG060","QFLAG100"];
-  const out = names.map(name => Number.isFinite(s[name]) ? s[name] * 0.5 : -9999);
-  out.push(Number.isFinite(s.SSF) ? s.SSF : -9999);
-  return out;
+// Sentinel Hub SIMPLE mosaicking passes one sample object, not an array.
+function evaluatePixel(sample) {
+  const s = sample || {};
+  const names = ["SWI002","SWI005","SWI010","SWI015","SWI020","SWI040","SWI060","SWI100"];
+  return names.map(name => {
+    const value = s[name];
+    return Number.isFinite(value) ? value * 0.5 : -9999;
+  });
 }
 """
 
@@ -106,8 +108,8 @@ def _decode_geotiff(content):
     try:
         with MemoryFile(content) as memory_file:
             with memory_file.open() as dataset:
-                if dataset.count != 17 or dataset.width != 1 or dataset.height != 1:
-                    raise CopernicusSwiError("Copernicus SWI response must contain one 17-band pixel.")
+                if dataset.count != 8 or dataset.width != 1 or dataset.height != 1:
+                    raise CopernicusSwiError("Copernicus SWI response must contain one 8-band pixel.")
                 values = dataset.read()[:, 0, 0].astype("float64")
                 if not np.isfinite(values).all():
                     raise CopernicusSwiError("Copernicus SWI raster contains non-finite values.")
@@ -126,7 +128,7 @@ def fetch_copernicus_swi_daily(
     client_secret: str | None = None,
     session=None,
 ):
-    """Fetch one 1 km SWI daily pixel and all T-specific quality fields."""
+    """Fetch one 1 km SWI daily pixel and explicitly mark absent quality bands."""
     latitude = _coordinate(latitude, "latitude", -90, 90)
     longitude = _coordinate(longitude, "longitude", -180, 180)
     if isinstance(target_date, datetime) or not isinstance(target_date, date):
@@ -187,25 +189,26 @@ def fetch_copernicus_swi_daily(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise CopernicusSwiError("COPERNICUS_CDSE_ACCESS_DENIED_OR_TOKEN_EXPIRED") from exc
-        raise CopernicusSwiError(f"Copernicus SWI process request failed ({type(exc).__name__}).") from exc
+        response = getattr(exc, "response", None)
+        content_type = str(getattr(response, "headers", {}).get("Content-Type", "unknown"))
+        body_preview = str(getattr(response, "text", ""))[:500].replace("\\n", " ").replace("\\r", " ")
+        raise CopernicusSwiError(
+            f"Copernicus SWI process request failed (HTTP {status or 'unknown'}; "
+            f"content-type={content_type}; response={body_preview!r})."
+        ) from exc
     values = _decode_geotiff(content)
     swi = {}
     qflags = {}
     for index, t_value in enumerate(T_VALUES):
         swi_value = None if np.isnan(values[index]) else float(values[index])
-        qflag_value = None if np.isnan(values[index + 8]) else float(values[index + 8])
+        qflag_value = None
         if swi_value is not None and not 0 <= swi_value <= 100:
             raise CopernicusSwiError(f"SWI T={t_value} value is outside 0–100 percent.")
         if qflag_value is not None and not 0 <= qflag_value <= 100:
             raise CopernicusSwiError(f"SWI QFLAG T={t_value} value is outside 0–100.")
         swi[str(t_value)] = swi_value
         qflags[str(t_value)] = qflag_value
-    ssf_raw = values[16]
-    ssf = None if np.isnan(ssf_raw) else int(ssf_raw)
-    if ssf is not None and (
-        not float(ssf_raw).is_integer() or ssf not in (0, 1, 2, 3)
-    ):
-        raise CopernicusSwiError("SWI surface state flag is outside its documented categories.")
+    ssf = None
     if not any(value is not None for value in swi.values()):
         raise CopernicusSwiError("Copernicus SWI returned no valid soil-water-index values.")
     return {
@@ -222,6 +225,14 @@ def fetch_copernicus_swi_daily(
         "soil_water_index_percent_by_t_days": swi,
         "quality_flag_percent_by_t_days_raw": qflags,
         "surface_state_flag": ssf,
+        "quality_flags_available": False,
+        "quality_fields_status": "NOT_EXPOSED_BY_LIVE_BYOC_COLLECTION",
+        "surface_state_flag_available": False,
+        "quality_fields_availability_note": (
+            "The live BYOC collection catalogue exposes only the eight SWI bands; "
+            "QFLAG and SSF are documented in the product manual but are not "
+            "configured in this collection. They are unavailable, not zero."
+        ),
         "surface_state_categories": {
             "0": "unknown", "1": "unfrozen", "2": "frozen", "3": "melting_or_surface_water"
         },
@@ -235,7 +246,7 @@ def fetch_copernicus_swi_daily(
         "limitations": [
             "SWI is a temporally integrated soil-water index, not volumetric water content.",
             "T values describe temporal response/integration, not a measured soil depth.",
-            "Quality flag values are preserved as supplied; no unsupported confidence threshold is applied.",
+            "QFLAG and SSF are unavailable in the currently configured BYOC collection; no quality values are fabricated.",
             "A 1 km pixel is not a farm-boundary average.",
         ],
     }

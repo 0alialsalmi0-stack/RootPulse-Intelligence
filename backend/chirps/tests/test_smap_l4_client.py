@@ -100,6 +100,7 @@ def test_smap_l4_returns_volumetric_root_and_surface_soil_moisture():
     assert result["evidence"]["root_zone_depth"] == "0-100 cm vertical average"
     assert result["nominal_spatial_resolution_m"] == 9000
     assert result["operational_recommendation_allowed"] is False
+    assert session.calls[0][1]["params"]["version"] == "008"
     assert session.calls[1][1]["headers"]["Authorization"] == "Bearer " + "x" * 32
 
 
@@ -186,6 +187,11 @@ def test_smap_harmony_subset_reads_only_farm_neighbourhood_and_preserves_depths(
     assert kwargs["params"]["granuleName"] == granule_entry["producer_granule_id"]
     assert kwargs["params"]["format"] == "application/netcdf"
     assert len(kwargs["params"]["subset"]) == 2
+    assert kwargs["params"]["variable"] == (
+        "V3707348437-NSIDC_CPRD,V3707348718-NSIDC_CPRD"
+    )
+    assert session.calls[0][1]["params"]["version"] == "008"
+    assert session.calls[0][1]["params"]["bounding_box"] == "48.15000,15.45000,48.25000,15.55000"
     assert kwargs["headers"]["Authorization"] == "Bearer " + "x" * 32
 
 

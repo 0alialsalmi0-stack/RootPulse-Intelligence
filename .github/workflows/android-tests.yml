@@ -124,6 +124,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache Android SDK and API 30 emulator image
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/system-images/android-30/google_apis/x86_64
+            /usr/local/lib/android/sdk/platforms/android-30
+            /usr/local/lib/android/sdk/platforms/android-35
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+            /usr/local/lib/android/sdk/platform-tools
+            /usr/local/lib/android/sdk/emulator
+          key: rootpulse-android-sdk-api30-google-apis-x86_64-v1
+
       - name: Install Android SDK and emulator image
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses

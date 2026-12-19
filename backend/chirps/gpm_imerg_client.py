@@ -21,6 +21,7 @@ CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 SHORT_NAME = "GPM_3IMERGDF"
 VERSION = "07"
 DOI = "10.5067/GPM/IMERGDF/DAY/07"
+EARTHDATA_CLOUD_HOST = "data.gesdisc.earthdata.nasa.gov"
 ALLOWED_DATA_HOST_SUFFIX = ".gesdisc.eosdis.nasa.gov"
 MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024
 FINAL_PRODUCT_CONSERVATIVE_LAG_DAYS = 120
@@ -71,7 +72,10 @@ def _read_scalar(dataset, index):
 def _extract(content, latitude, longitude):
     try:
         with h5py.File(io.BytesIO(content), "r") as handle:
-            group = handle["Grid"]
+            # Final Daily V07 stores the variables at the HDF5 root;
+            # half-hourly V07B stores them under /Grid. Support the actual
+            # distinct layouts without conflating the two product semantics.
+            group = handle["Grid"] if "Grid" in handle else handle
             for name in ("lat", "lon", "precipitation", "precipitation_cnt", "randomError"):
                 if name not in group:
                     raise GpmImergError(f"IMERG daily file is missing Grid/{name}.")
@@ -87,11 +91,41 @@ def _extract(content, latitude, longitude):
             count = group["precipitation_cnt"]
             error = group["randomError"]
             def index_for(dataset):
-                if dataset.ndim == 3:
-                    return (0, lat_index, lon_index)
+                # Respect the HDF5 dimension order. IMERG Daily commonly stores
+                # (time, lon, lat), unlike many local rasters that use (lat, lon).
+                raw_dimensions = dataset.attrs.get("DimensionNames")
+                if isinstance(raw_dimensions, bytes):
+                    raw_dimensions = raw_dimensions.decode("utf-8", errors="replace")
+                if isinstance(raw_dimensions, str):
+                    names = [name.strip().lower() for name in raw_dimensions.split(",")]
+                    if len(names) == dataset.ndim and "lat" in names and "lon" in names:
+                        indices = []
+                        for name in names:
+                            if name == "time":
+                                indices.append(0)
+                            elif name == "lat":
+                                indices.append(lat_index)
+                            elif name == "lon":
+                                indices.append(lon_index)
+                            else:
+                                raise GpmImergError(
+                                    f"{dataset.name} has unsupported dimension {name!r}."
+                                )
+                        return tuple(indices)
+                if dataset.ndim == 3 and dataset.shape[0] == 1:
+                    if dataset.shape[1:] == (len(lat), len(lon)):
+                        return (0, lat_index, lon_index)
+                    if dataset.shape[1:] == (len(lon), len(lat)):
+                        return (0, lon_index, lat_index)
                 if dataset.ndim == 2:
-                    return (lat_index, lon_index)
-                raise GpmImergError(f"{dataset.name} has an unsupported grid shape.")
+                    if dataset.shape == (len(lat), len(lon)):
+                        return (lat_index, lon_index)
+                    if dataset.shape == (len(lon), len(lat)):
+                        return (lon_index, lat_index)
+                raise GpmImergError(
+                    f"{dataset.name} grid shape {dataset.shape} does not match "
+                    f"lat={len(lat)}, lon={len(lon)}."
+                )
             rate = _read_scalar(precip, index_for(precip))
             valid_count = _read_scalar(count, index_for(count))
             random_error = _read_scalar(error, index_for(error))
@@ -116,10 +150,24 @@ def _extract(content, latitude, longitude):
                 "random_error_mm_day": random_error,
                 "daily_product_semantics": "mean precipitation rate over the day, expressed as mm/day; not a measured daily event total",
             }
-    except (OSError, KeyError) as exc:
-        if isinstance(exc, GpmImergError):
-            raise
-        raise GpmImergError("IMERG granule is not a valid readable NetCDF4/HDF5 file.") from exc
+    except KeyError as exc:
+        try:
+            with h5py.File(io.BytesIO(content), "r") as handle:
+                top_level = list(handle.keys())
+                grid_fields = list(handle["Grid"].keys()) if "Grid" in handle else []
+        except OSError:
+            top_level, grid_fields = [], []
+        raise GpmImergError(
+            f"IMERG daily HDF5 is readable but lacks an expected field {str(exc)!r}; "
+            f"top_level={top_level}; Grid_fields={grid_fields}."
+        ) from exc
+    except (OSError, IndexError) as exc:
+        signature = content[:16].hex()
+        preview = content[:48].decode("ascii", errors="replace").replace("\\n", " ").replace("\\r", " ")
+        raise GpmImergError(
+            "IMERG download response is not a readable NetCDF4/HDF5 file "
+            f"(signature={signature}; hdf5_error={str(exc)[:240]!r}; preview={preview!r})."
+        ) from exc
 
 
 def fetch_gpm_imerg_final_daily(
@@ -202,7 +250,7 @@ def fetch_gpm_imerg_final_daily(
                 "data#" in str(link.get("rel", ""))
                 and parsed.scheme == "https"
                 and parsed.hostname
-                and parsed.hostname.endswith(ALLOWED_DATA_HOST_SUFFIX)
+                and (parsed.hostname == EARTHDATA_CLOUD_HOST or parsed.hostname.endswith(ALLOWED_DATA_HOST_SUFFIX))
                 and parsed.path.lower().endswith((".nc4", ".nc"))
             ):
                 candidates.append((entry, link["href"]))

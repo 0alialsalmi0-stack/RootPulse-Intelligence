@@ -23,3 +23,43 @@ def test_data_validation_and_authentication_failures_are_not_misclassified_as_ou
     assert not _is_external_transport_outage(
         "SMAP root-zone value is outside physical range"
     )
+
+
+
+def test_json_safe_converts_geospatial_and_unknown_library_objects():
+    from real_data_smoke_test import _json_safe
+
+    class GeoValue:
+        __geo_interface__ = {"type": "Point", "coordinates": [1.0, 2.0]}
+
+    class ProviderReference:
+        def __str__(self):
+            return "provider-reference"
+
+    normalized = _json_safe({
+        "geometry": GeoValue(),
+        "provider": ProviderReference(),
+        "finite": 2.5,
+        "non_finite": float("nan"),
+    })
+    assert normalized["geometry"] == {
+        "type": "Point",
+        "coordinates": [1.0, 2.0],
+    }
+    assert normalized["provider"]["__type__"].endswith(".ProviderReference")
+    assert normalized["provider"]["representation"] == "provider-reference"
+    assert normalized["finite"] == 2.5
+    assert normalized["non_finite"] is None
+
+
+def test_json_safe_preserves_nested_arrays_and_dates():
+    from datetime import date
+    from real_data_smoke_test import _json_safe
+
+    assert _json_safe({
+        "records": (1, 2.0),
+        "date": date(2025, 9, 30),
+    }) == {
+        "records": [1, 2.0],
+        "date": "2025-09-30",
+    }

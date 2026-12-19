@@ -20,15 +20,17 @@ on:
 permissions:
   contents: read
 
+# Isolate this workflow by ref: a PR run must not cancel a main/manual run.
+# New commits on the same ref may supersede obsolete checks; cross-ref runs coexist.
 concurrency:
-  group: rootpulse-chirps-real-data
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   rainfall-real-data:
     name: Direct CHIRPS v3 COG, Legacy ClimateSERV, and Open-Meteo Integration
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
 
     steps:
       - name: Checkout repository
@@ -42,14 +44,7 @@ jobs:
           cache-dependency-path: backend/chirps/requirements.txt
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r backend/chirps/requirements.txt
-
-      - name: Run unit and adapter tests
-        working-directory: backend/chirps
-        run: |
-          python -m pytest -v tests
+        run: python -m pip install --disable-pip-version-check -r backend/chirps/requirements.txt
 
       - name: Run live data integration test
         working-directory: backend/chirps

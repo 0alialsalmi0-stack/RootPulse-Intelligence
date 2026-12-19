@@ -21,6 +21,7 @@ from provider_resilience import request_with_retries
 CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 DATASET_SHORT_NAME = "SPL4SMGP"
 DATASET_VERSION = "8"
+CMR_DATASET_VERSION = "008"  # CMR requires the zero-padded collection version.
 DATASET_DOI = "10.5067/T5RUATAQREF8"
 NSIDC_DATA_HOSTS = {
     "n5eil01u.ecs.nsidc.org",
@@ -223,13 +224,20 @@ def fetch_smap_l4_soil_moisture(
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
-        "version": DATASET_VERSION,
+        "version": CMR_DATASET_VERSION,
         "temporal": (
             start.strftime("%Y-%m-%dT%H:%M:%SZ")
             + ","
             + end.strftime("%Y-%m-%dT%H:%M:%SZ")
         ),
-        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        # Use a small non-zero search box around the farm. CMR can return
+        # empty results for a zero-area point bbox even for global grids.
+        "bounding_box": (
+            f"{max(-180.0, longitude - 0.05)},"
+            f"{max(-85.044, latitude - 0.05)},"
+            f"{min(180.0, longitude + 0.05)},"
+            f"{min(85.044, latitude + 0.05)}"
+        ),
         "page_size": 20,
         "sort_key": "-start_date",
     }
@@ -461,16 +469,24 @@ def fetch_smap_l4_harmony_subset(
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
     start = end - timedelta(hours=lookback_hours)
+    # A non-zero CMR search envelope is more robust for gridded products;
+    # the subsequent Harmony subset remains spatially constrained to this
+    # small neighbourhood and the requested geophysical variables.
+    half = 0.05
+    south = max(-85.044, latitude - half)
+    north = min(85.044, latitude + half)
+    west = max(-180.0, longitude - half)
+    east = min(180.0, longitude + half)
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
-        "version": DATASET_VERSION,
+        "version": CMR_DATASET_VERSION,
         "temporal": (
             start.strftime("%Y-%m-%dT%H:%M:%SZ")
             + ","
             + end.strftime("%Y-%m-%dT%H:%M:%SZ")
         ),
-        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        "bounding_box": f"{west:.5f},{south:.5f},{east:.5f},{north:.5f}",
         "page_size": 20,
         "sort_key": "-start_date",
     }
@@ -508,13 +524,11 @@ def fetch_smap_l4_harmony_subset(
     if not candidates:
         raise SmapL4Error("No SPL4SMGP V8 granule intersects the requested farm/time window.")
     acquired_dt, granule_name = max(candidates, key=lambda item: item[0])
-    half = 0.05
-    south = max(-85.044, latitude - half)
-    north = min(85.044, latitude + half)
-    west = max(-180.0, longitude - half)
-    east = min(180.0, longitude + half)
     query = {
         "granuleName": granule_name,
+        # Harmony parameter_vars requires the UMM-Var names in the separate
+        # variable query parameter.
+        "variable": "V3707348437-NSIDC_CPRD,V3707348718-NSIDC_CPRD",
         "subset": [f"lat({south:.5f}:{north:.5f})", f"lon({west:.5f}:{east:.5f})"],
         "format": "application/netcdf",
         "maxResults": 1,
@@ -541,7 +555,14 @@ def fetch_smap_l4_harmony_subset(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise SmapL4Error("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
-        raise SmapL4Error(f"NASA Harmony SMAP subset failed ({type(exc).__name__}).") from exc
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        content_type = str(getattr(response, "headers", {}).get("Content-Type", "unknown"))
+        body_preview = str(getattr(response, "text", ""))[:500].replace("\\n", " ").replace("\\r", " ")
+        raise SmapL4Error(
+            f"NASA Harmony SMAP subset failed (HTTP {status or 'unknown'}; "
+            f"content-type={content_type}; response={body_preview!r})."
+        ) from exc
     evidence = _extract_hdf5(content, latitude, longitude, granule_name)
     return {
         "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
