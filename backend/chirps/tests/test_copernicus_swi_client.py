@@ -83,6 +83,13 @@ def test_copernicus_swi_returns_scaled_indices_and_raw_quality_flags():
     process_call = next(call for call in session.calls if call[0] == PROCESS_URL)
     assert process_call[1]["headers"]["Authorization"] == "Bearer access-token-test"
     assert process_call[1]["json"]["input"]["data"][0]["type"].startswith("byoc-")
+    evalscript = process_call[1]["json"]["evalscript"]
+    for band in (
+        "QFLAG002", "QFLAG005", "QFLAG010", "QFLAG015",
+        "QFLAG020", "QFLAG040", "QFLAG060", "QFLAG100",
+    ):
+        assert band in evalscript
+    assert "QFLAG_002" not in evalscript
 
 
 def test_copernicus_swi_token_is_reused_and_missing_bands_are_null():
