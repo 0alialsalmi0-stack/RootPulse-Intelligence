@@ -72,7 +72,10 @@ def _read_scalar(dataset, index):
 def _extract(content, latitude, longitude):
     try:
         with h5py.File(io.BytesIO(content), "r") as handle:
-            group = handle["Grid"]
+            # Final Daily V07 stores the variables at the HDF5 root;
+            # half-hourly V07B stores them under /Grid. Support the actual
+            # distinct layouts without conflating the two product semantics.
+            group = handle["Grid"] if "Grid" in handle else handle
             for name in ("lat", "lon", "precipitation", "precipitation_cnt", "randomError"):
                 if name not in group:
                     raise GpmImergError(f"IMERG daily file is missing Grid/{name}.")
