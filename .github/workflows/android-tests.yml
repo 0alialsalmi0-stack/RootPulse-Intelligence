@@ -12,6 +12,7 @@ on:
       - feat/sentinel2-processing-pipeline
       - feat/background-weather-refresh
       - "phase-03/**"
+      - "phase-04/**"
 
   pull_request:
     branches:
@@ -73,7 +74,7 @@ jobs:
         run: |
           for attempt in 1 2 3 4; do
             set +e
-            bash ./gradlew :android:rootpulse:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
+            bash ./gradlew :android:rootpulse:testDebugUnitTest :android:rootpulse-integration:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/rootpulse-unit-tests.log
             result=${PIPESTATUS[0]}
             set -e
             if [ "$result" -eq 0 ]; then
@@ -93,10 +94,10 @@ jobs:
           done
 
       - name: Build installable Android APK
-        run: bash ./gradlew :android:rootpulse:assembleDebug --stacktrace
+        run: bash ./gradlew :android:rootpulse:assembleDebug :android:rootpulse-integration:assembleRelease --stacktrace
 
       - name: Run Gradle verification
-        run: bash ./gradlew :android:rootpulse:check --stacktrace
+        run: bash ./gradlew :android:rootpulse:check :android:rootpulse-integration:check --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
