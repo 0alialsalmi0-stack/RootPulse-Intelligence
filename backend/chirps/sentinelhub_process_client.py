@@ -39,16 +39,66 @@ class SentinelHubProcessError(RuntimeError):
 def _access_token(session: requests.Session) -> str:
     client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
     client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
-    if not client_id or not client_secret:
+    if client_id or client_secret:
+        if not client_id or not client_secret:
+            raise SentinelHubProcessError(
+                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET are required together."
+            )
+        try:
+            return get_cdse_client_token(session, client_id, client_secret)
+        except CopernicusSwiError as exc:
+            raise SentinelHubProcessError(
+                "Copernicus Data Space client-credentials authentication failed."
+            ) from exc
+
+    # Render already supports these server-side credentials for deployments
+    # that have not provisioned a machine OAuth client.
+    username = os.getenv("CDSE_USERNAME", "").strip()
+    password = os.getenv("CDSE_PASSWORD", "")
+    if not username and not password:
         raise SentinelHubProcessError(
-            "ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET are required."
+            "Configure a complete CDSE machine-credential pair or user-credential pair."
         )
-    try:
-        return get_cdse_client_token(session, client_id, client_secret)
-    except CopernicusSwiError as exc:
+    if not username or not password:
         raise SentinelHubProcessError(
-            "Copernicus Data Space client-credentials authentication failed."
+            "Both CDSE_USERNAME and CDSE_PASSWORD are required together."
+        )
+    token_url = (
+        "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/"
+        "protocol/openid-connect/token"
+    )
+    response = None
+    try:
+        response = request_with_retries(
+            session,
+            "post",
+            token_url,
+            max_attempts=3,
+            base_delay_seconds=0.5,
+            max_delay_seconds=4.0,
+            data={
+                "client_id": "cdse-public",
+                "grant_type": "password",
+                "username": username,
+                "password": password,
+            },
+            headers={"Accept": "application/json"},
+            timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+        )
+        response.raise_for_status()
+        token = response.json().get("access_token")
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        raise SentinelHubProcessError(
+            "Copernicus Data Space user-credential authentication failed."
         ) from exc
+    finally:
+        if response is not None:
+            response.close()
+    if not isinstance(token, str) or not token:
+        raise SentinelHubProcessError(
+            "Copernicus Data Space authentication response contained no access token."
+        )
+    return token
 
 
 def _projected_aoi(geometry: dict) -> tuple[dict, tuple[float, float, float, float], str]:
