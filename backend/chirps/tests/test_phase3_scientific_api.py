@@ -181,3 +181,21 @@ def test_imerg_basin_aggregation_api_returns_catchment_area_mean(monkeypatch):
     assert captured["catchment_id"] == "WADI_01"
     assert response.json()["data"]["spatial_support"] == "CATCHMENT_AREAL_MEAN"
     assert response.json()["raw_precipitation_is_effective_rainfall"] is False
+
+
+
+def test_yemen_reference_api_does_not_transfer_crop_data_between_regions(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    response = TestClient(api.app).post(
+        "/v1/agronomy/references/yemen/resolve",
+        json={
+            "crop_code": "SORGHUM",
+            "region_code": "YEMEN_SOUTHERN_HIGHLANDS",
+            "season_code": "RAIN_SEASON_DEPENDENT",
+            "cultivar_scope": "LOCAL_EARLY_MATURING_POPULATIONS_NOT_NAMED_GENETIC_CULTIVARS",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "NOT_ASSESSED_NO_SCOPE_MATCH"
+    assert data["operational_thresholds_available"] is False
