@@ -1479,3 +1479,70 @@ def test_power_smap_daily_empty_pixel_values_are_not_reported_as_available(monke
     )
     assert result["sources"]["smap_l4_daily"]["status"] == "NO_VALID_DATA"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_chirps_v3_cache_is_scoped_to_geometry_and_daily_product():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append((geometry, product))
+        return make_chirps_payload(start_date, end_date, product, value=3.0)
+
+    common = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+    first_geometry = polygon()
+    second_geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [48.21, 15.50], [48.211, 15.50], [48.211, 15.501],
+            [48.21, 15.501], [48.21, 15.50],
+        ]],
+    }
+
+    first = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    repeated = ingestion.collect_farm_evidence(farm(first_geometry), **common)
+    different_plot = ingestion.collect_farm_evidence(farm(second_geometry), **common)
+
+    assert first["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    assert different_plot["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    # Same plot/window/product reuses the validated payload; a different
+    # polygon must trigger an independent extraction.
+    assert len(calls) == 2
+    assert calls[0][0] == first_geometry
+    assert calls[1][0] == second_geometry
+
+
+def test_chirps_v3_invalid_payload_is_not_cached():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append(product)
+        if len(calls) == 1:
+            return {"dataset_version": "wrong", "product": product, "records": []}
+        return make_chirps_payload(start_date, end_date, product, value=3.0)
+
+    kwargs = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "chirps_fetcher": fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+    first = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+    second = ingestion.collect_farm_evidence(farm(polygon()), **kwargs)
+
+    assert first["sources"]["chirps_v3"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+    # RNL fails validation on the first attempt and is never cached; the
+    # second call fetches RNL again and succeeds.
+    assert calls == ["rnl", "rnl"]
