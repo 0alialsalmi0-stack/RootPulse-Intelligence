@@ -45,8 +45,10 @@ def run_acceptance() -> dict:
     for item in candidates[:5]:
         try:
             acquired = datetime.fromisoformat(str(item["acquired_at"]).replace("Z", "+00:00"))
-            time_from = (acquired - timedelta(seconds=90)).isoformat().replace("+00:00", "Z")
-            time_to = (acquired + timedelta(seconds=90)).isoformat().replace("+00:00", "Z")
+            # CDSE Process API mosaicking is more reliable with a bounded
+            # acquisition-day window than a sub-minute STAC timestamp window.
+            time_from = (acquired - timedelta(hours=12)).isoformat().replace("+00:00", "Z")
+            time_to = (acquired + timedelta(hours=12)).isoformat().replace("+00:00", "Z")
             result = fetch_sentinel2_surface_indicators(
                 AOI, time_from, time_to, cloud_cover_max=80, resolution_m=20, minimum_valid_pixels=25
             )
