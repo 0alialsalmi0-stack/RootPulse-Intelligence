@@ -1714,3 +1714,85 @@ def test_soilgrids_malformed_payload_is_not_cached():
     assert first["sources"]["soilgrids"]["status"] == "UNAVAILABLE"
     assert second["sources"]["soilgrids"]["status"] == "AVAILABLE"
     assert len(calls) == 2
+
+
+def test_open_meteo_history_caches_are_scoped_to_farm_point_and_window():
+    weather_calls = []
+    forecast_calls = []
+
+    def weather_fetcher(lat, lon, start, end, now=None):
+        weather_calls.append((lat, lon, start, end))
+        return make_historical_payload(lat, lon, start, end)
+
+    def archive_fetcher(lat, lon, start, end, now=None):
+        forecast_calls.append((lat, lon, start, end))
+        return make_historical_forecast_payload(lat, lon, start, end)
+
+    common = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "historical_weather_fetcher": weather_fetcher,
+        "historical_forecast_fetcher": archive_fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first_farm = farm()
+    repeated_farm = farm()
+    different_farm = farm()
+    different_farm["latitude"] = 15.6
+
+    first = ingestion.collect_farm_evidence(first_farm, **common)
+    repeated = ingestion.collect_farm_evidence(repeated_farm, **common)
+    different = ingestion.collect_farm_evidence(different_farm, **common)
+
+    assert first["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert different["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert first["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert repeated["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert different["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert len(weather_calls) == 2
+    assert len(forecast_calls) == 2
+
+
+def test_invalid_open_meteo_history_payloads_are_not_cached():
+    weather_calls = []
+    forecast_calls = []
+
+    def weather_fetcher(lat, lon, start, end, now=None):
+        weather_calls.append((lat, lon, start, end))
+        payload = make_historical_payload(lat, lon, start, end)
+        if len(weather_calls) == 1:
+            payload["source_id"] = "unexpected_era5_source"
+        return payload
+
+    def archive_fetcher(lat, lon, start, end, now=None):
+        forecast_calls.append((lat, lon, start, end))
+        payload = make_historical_forecast_payload(lat, lon, start, end)
+        if len(forecast_calls) == 1:
+            payload["source_id"] = "unexpected_ifs_source"
+        return payload
+
+    kwargs = {
+        "assessment_date": date(2026, 12, 17),
+        "now": datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc),
+        "forecast_fetcher": lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": []
+        },
+        "historical_weather_fetcher": weather_fetcher,
+        "historical_forecast_fetcher": archive_fetcher,
+        "wapor_client_factory": FakeWaPOR,
+    }
+
+    first = ingestion.collect_farm_evidence(farm(), **kwargs)
+    second = ingestion.collect_farm_evidence(farm(), **kwargs)
+
+    assert first["sources"]["historical_weather"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["historical_weather"]["status"] == "AVAILABLE"
+    assert first["sources"]["historical_forecast"]["status"] == "UNAVAILABLE"
+    assert second["sources"]["historical_forecast"]["status"] == "AVAILABLE"
+    assert len(weather_calls) == 2
+    assert len(forecast_calls) == 2
