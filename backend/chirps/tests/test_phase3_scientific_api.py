@@ -199,3 +199,46 @@ def test_yemen_reference_api_does_not_transfer_crop_data_between_regions(monkeyp
     data = response.json()["data"]
     assert data["status"] == "NOT_ASSESSED_NO_SCOPE_MATCH"
     assert data["operational_thresholds_available"] is False
+
+
+
+def test_local_yemen_pest_apis_keep_species_and_region_scope(monkeypatch):
+    enable_dev_auth(monkeypatch)
+    client = TestClient(api.app)
+    fruit_fly = client.post(
+        "/v1/agronomy/crop-health/bactrocera-zonata/surveillance",
+        json={
+            "crop_code": "MANGO",
+            "region_code": "LAHIJ_GOVERNORATE",
+            "observed_on": "2026-09-10",
+            "trap_capture_count": 4,
+            "species_identified": True,
+            "source_reference": "identified trap report",
+        },
+    )
+    assert fruit_fly.status_code == 200
+    assert fruit_fly.json()["data"]["status"] == "VERIFIED_TRAP_SURVEILLANCE_TRIGGER"
+    assert fruit_fly.json()["pesticide_recommendation"] is False
+
+    coffee = client.post(
+        "/v1/agronomy/crop-health/coffee-berry-moth/differential",
+        json={
+            "region_code": "YEMEN_IBB_PROJECT_AREA",
+            "local_symptom_label": "Khariz",
+            "verified_cause": None,
+            "source_reference": "farmer observation",
+        },
+    )
+    assert coffee.status_code == 200
+    assert coffee.json()["data"]["status"] == "NOT_ASSESSED_AMBIGUOUS_LOCAL_SYMPTOM"
+
+    sorghum = client.post(
+        "/v1/agronomy/crop-health/sorghum/early-pest-surveillance",
+        json={
+            "region_code": "FORMER_PDR_YEMEN_STUDY_SCOPE",
+            "days_after_sowing": 14,
+        },
+    )
+    assert sorghum.status_code == 200
+    assert sorghum.json()["data"]["status"] == "EARLY_STAGE_SURVEILLANCE_WINDOW_REPORTED"
+    assert sorghum.json()["pesticide_recommendation"] is False
