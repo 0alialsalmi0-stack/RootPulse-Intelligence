@@ -190,6 +190,7 @@ def test_postgres_cache_is_shared_between_cache_instances():
     connect = lambda: FakePostgresConnection(store)
     first_cache = PostgresProviderPayloadCache("postgresql://test", connect=connect)
     second_cache = PostgresProviderPayloadCache("postgresql://test", connect=connect)
+    assert first_cache.status()["status"] == "NOT_YET_VERIFIED"
     calls = []
 
     first = first_cache.get_or_fetch(
