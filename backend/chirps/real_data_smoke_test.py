@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 
+import rasterio
 import requests
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -46,6 +48,7 @@ from copernicus_swi_client import (
     fetch_copernicus_swi_daily,
 )
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
+from srtm_dem_client import SrtmDownloadError, download_srtm_tiles
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -335,6 +338,53 @@ def main():
     # owner supplies free provider credentials as GitHub Actions secrets.
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
+        # Live LP DAAC SRTM access check for a small Yemen bounding box.
+        # This validates CMR discovery, Earthdata authorization, ZIP/HGT
+        # integrity and the actual 1-arc-second raster header; it does not
+        # claim a field-validated watershed or hydraulic flood model.
+        try:
+            with tempfile.TemporaryDirectory(prefix="rootpulse-srtm-smoke-") as temp_dir:
+                srtm_result = download_srtm_tiles(
+                    (49.05, 14.50, 49.10, 14.55),
+                    temp_dir,
+                    token=earthdata_token,
+                )
+                tile = srtm_result["tiles"][0]
+                with rasterio.open(tile["local_path"]) as dem:
+                    if dem.width != 3601 or dem.height != 3601:
+                        raise ValueError(
+                            f"SRTMGL1 tile dimensions are {dem.width}x{dem.height}, expected 3601x3601."
+                        )
+                    if dem.crs is None or not dem.crs.is_geographic:
+                        raise ValueError("SRTMGL1 tile does not expose a geographic CRS.")
+                    srtm_header = {
+                        "width": dem.width,
+                        "height": dem.height,
+                        "crs": dem.crs.to_string(),
+                        "nodata": dem.nodata,
+                        "bounds": list(dem.bounds),
+                    }
+            report["sources"]["nasa_srtm_gl1_yemen_live"] = {
+                "status": "passed",
+                "product": "SRTMGL1.003",
+                "tile_count": srtm_result["tile_count"],
+                "tile": tile["filename"],
+                "raster_header": srtm_header,
+                "note": "Live tile access and raster-header check only; no watershed calibration or flood prediction is claimed.",
+            }
+            print(
+                f"NASA SRTMGL1 Yemen tile passed: {tile['filename']} "
+                f"{json.dumps(srtm_header, default=str)}",
+                flush=True,
+            )
+        except Exception as exc:
+            report["sources"]["nasa_srtm_gl1_yemen_live"] = {
+                "status": "failed",
+                "error": str(exc),
+                "note": "Configured Earthdata credentials require a successful SRTM access check.",
+            }
+            print(f"NASA SRTMGL1 Yemen live access failed: {exc}", flush=True)
+
         # Read the live Harmony capability registry before requesting variable
         # subsets. The returned UMM-Var names are authoritative; HDF5 group
         # paths are not assumed to be Harmony variable identifiers.
@@ -755,6 +805,7 @@ def main():
     if earthdata_token:
         configured_authenticated_sources.extend((
             "nasa_smap_l4_harmony_live",
+            "nasa_srtm_gl1_yemen_live",
             "gpm_imerg_final_daily_live",
             "gpm_imerg_final_half_hourly_live",
             "gpm_imerg_early_half_hourly_live",
