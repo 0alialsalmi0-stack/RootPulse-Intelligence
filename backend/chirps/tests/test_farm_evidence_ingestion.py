@@ -105,11 +105,12 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     def fake_smap(lat, lon, *, as_of=None, lookback_hours=72):
         return {
-            "source_id": "nasa_smap_l4_smgp_v8",
+            "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
             "provider": "NASA NSIDC DAAC",
             "dataset": "SMAP L4 Global 3-hourly 9 km EASE-Grid",
             "dataset_short_name": "SPL4SMGP",
             "dataset_version": "8",
+            "access_method": "NASA Harmony spatial and variable subset",
             "evidence_class": "MODEL_ESTIMATE",
             "data_kind": "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION",
             "requested_latitude": lat,
@@ -1220,7 +1221,6 @@ def test_nasa_power_failure_does_not_block_other_farm_sources(monkeypatch):
 
 
 def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeypatch):
-    monkeypatch.setenv("ROOTPULSE_ENABLE_DIRECT_NSIDC_SMAP", "true")
     result = ingestion.collect_farm_evidence(
         farm(),
         date(2026, 12, 17),
@@ -1242,7 +1242,6 @@ def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeyp
 
 
 def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
-    monkeypatch.setenv("ROOTPULSE_ENABLE_DIRECT_NSIDC_SMAP", "true")
     monkeypatch.setattr(
         ingestion,
         "fetch_smap_l4_soil_moisture",
@@ -1313,7 +1312,14 @@ def test_gpm_earthdata_auth_required_does_not_block_smap_or_weather(monkeypatch)
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
 
 
-def test_native_smap_granule_download_is_disabled_by_default():
+def test_native_smap_harmony_subset_requires_earthdata_token_but_other_sources_continue(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_smap_l4_harmony_subset",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
     result = ingestion.collect_farm_evidence(
         farm(),
         date(2026, 12, 17),
@@ -1324,8 +1330,9 @@ def test_native_smap_granule_download_is_disabled_by_default():
         },
         wapor_client_factory=FakeWaPOR,
     )
-    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "DISABLED_BY_DEFAULT_LARGE_GRANULE_DOWNLOAD"
-    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "NO_VALID_DATA"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
 
 
 def test_copernicus_swi_keeps_index_t_values_and_quality_flags_separate():
