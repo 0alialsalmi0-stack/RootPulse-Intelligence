@@ -768,17 +768,17 @@
       "coverage": "Global land; confirm valid land/vegetation and product-quality flags for each farm/date",
       "spatial_resolution": "Approximately 9 km EASE-Grid",
       "temporal_resolution": "3-hourly native product; daily POWER alias is a separate regridded product",
-      "access": "Direct NSIDC DAAC SPL4SMGP V8 granule download; free NASA Earthdata Login token required. A separate no-login daily POWER SMAP path is also implemented.",
+      "access": "NASA NSIDC DAAC granule discovery + NASA Harmony spatial/variable subset; free NASA Earthdata Login token required",
       "license_or_terms": "NASA Earth science data are generally openly available; retain dataset citation, version, DOI and product-specific terms",
       "status": "implemented_backend_auth_required",
       "role": "Independent satellite-constrained land-surface model evidence for surface and root-zone soil moisture; compare with WaPOR RSM, Copernicus SWI and other soil-moisture products without averaging unlike variables",
       "limitations": [
-        "Direct connector samples the nearest 9 km cell, not a farm polygon average.",
+        "The farm integration uses Harmony to request only a small local neighbourhood and selected variables; it does not download the full global ~145 MB granule.",
+        "Nearest 9 km cell is not a farm polygon average.",
         "SMAP L4 root-zone layer is a model/assimilation estimate for 0-100 cm; surface layer is 0-5 cm.",
-        "Direct NSIDC access requires a free NASA Earthdata Login token supplied as ROOTPULSE_EARTHDATA_TOKEN.",
-        "POWER daily alias regrids the same SMAP L4 family to approximately 0.09 degree and must not be silently merged with direct 3-hourly samples.",
-        "The direct geophysical adapter preserves dataset attributes but does not yet decode every product-specific quality diagnostic; it does not authorize operational irrigation recommendations.",
-        "SMAP product may contain periods where the land model runs without concomitant SMAP brightness-temperature assimilation during instrument outages; retain granule date and consult product release/quality documentation."
+        "NASA Earthdata token is required; GES DISC and NSIDC/Harmony applications may require authorization in the Earthdata profile.",
+        "The adapter preserves source units and attributes but does not yet decode every product-specific quality diagnostic as a universal pass/fail flag.",
+        "SMAP is an assimilated land-surface model product, not an in-situ measurement."
       ],
       "url": "https://nsidc.org/data/spl4smgp/versions/8"
     },
