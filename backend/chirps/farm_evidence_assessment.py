@@ -884,16 +884,28 @@ def _assess_terrain(terrain: dict | None) -> dict:
     valid_fraction = _number(
         terrain.get("valid_pixel_fraction"), "terrain.valid_pixel_fraction", 0, 1
     )
+    geometry_coverage_fraction = _number(
+        terrain.get("geometry_coverage_fraction"),
+        "terrain.geometry_coverage_fraction",
+        0,
+        1,
+    )
     if valid_count > inside_count or (
         inside_count > 0 and not math.isclose(valid_fraction, valid_count / inside_count, rel_tol=1e-3, abs_tol=1e-3)
     ):
         raise FarmEvidenceAssessmentError("Terrain valid-pixel counts and fraction are inconsistent.")
     if status in {"AVAILABLE", "PARTIAL"} and valid_count < 9:
         raise FarmEvidenceAssessmentError("Usable terrain summaries require at least nine valid pixels.")
-    if status == "AVAILABLE" and valid_fraction < 0.8:
-        raise FarmEvidenceAssessmentError("AVAILABLE terrain status requires at least 80% valid pixel support.")
-    if status == "PARTIAL" and valid_fraction >= 0.8:
-        raise FarmEvidenceAssessmentError("PARTIAL terrain status conflicts with its valid pixel fraction.")
+    if status == "AVAILABLE" and (
+        valid_fraction < 0.8 or geometry_coverage_fraction < 0.99
+    ):
+        raise FarmEvidenceAssessmentError(
+            "AVAILABLE terrain status requires at least 80% valid pixels and 99% polygon coverage."
+        )
+    if status == "PARTIAL" and (
+        valid_fraction >= 0.8 and geometry_coverage_fraction >= 0.99
+    ):
+        raise FarmEvidenceAssessmentError("PARTIAL terrain status conflicts with its spatial support fractions.")
     slope_count_raw = terrain.get("slope_valid_pixel_count", valid_count)
     if (
         isinstance(slope_count_raw, bool) or not isinstance(slope_count_raw, int)
@@ -955,6 +967,7 @@ def _assess_terrain(terrain: dict | None) -> dict:
         "valid_pixel_count": valid_count,
         "inside_pixel_count": inside_count,
         "valid_pixel_fraction": valid_fraction,
+        "geometry_coverage_fraction": geometry_coverage_fraction,
         "elevation_m": elevation_values,
         "slope_degrees": slope_values,
         "slope_percent": slope_percent_values,
