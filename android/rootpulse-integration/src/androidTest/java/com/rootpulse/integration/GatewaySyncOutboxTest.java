@@ -116,6 +116,21 @@ public final class GatewaySyncOutboxTest {
     }
 
     @Test
+    public void permanentAuthorizationFailureMovesEventToDeadLetter() {
+        String id = enqueue("user-a", "farm-event-key-00006");
+        inTransaction(() -> GatewaySyncOutbox.claimBatch(
+                database, "user-a", 10_000L, 60_000L, 10));
+        assertTrue(inTransaction(() -> GatewaySyncOutbox.rejectPermanently(
+                database, "user-a", id, "FORBIDDEN", 11_000L)));
+        assertEquals(1, GatewaySyncOutbox.countByStatus(
+                database, "user-a", GatewaySyncOutbox.DEAD_LETTER));
+        assertEquals(0, GatewaySyncOutbox.countByStatus(
+                database, "user-a", GatewaySyncOutbox.PENDING));
+        assertFalse(inTransaction(() -> GatewaySyncOutbox.retryLater(
+                database, "user-a", id, "FORBIDDEN", 12_000L, 5)));
+    }
+
+    @Test
     public void rejectsNonObjectPayloadAndInvalidLeaseSettings() {
         database.beginTransaction();
         try {
