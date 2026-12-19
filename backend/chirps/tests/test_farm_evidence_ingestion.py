@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 import farm_evidence_ingestion as ingestion
+from provider_resilience import clear_provider_cache
 
 
 class FakeWaPOR:
@@ -23,6 +24,7 @@ class FakeWaPOR:
 
 @pytest.fixture(autouse=True)
 def fake_default_chirps_fetcher(monkeypatch):
+    clear_provider_cache()
     def fake_fetcher(geometry, start_date, end_date, product):
         records = []
         day = start_date
@@ -100,6 +102,105 @@ def fake_default_chirps_fetcher(monkeypatch):
         }
 
     monkeypatch.setattr(ingestion, "fetch_nasa_power_daily", fake_nasa_power)
+
+    def fake_smap(lat, lon, *, as_of=None, lookback_hours=72):
+        return {
+            "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
+            "provider": "NASA NSIDC DAAC",
+            "dataset": "SMAP L4 Global 3-hourly 9 km EASE-Grid",
+            "dataset_short_name": "SPL4SMGP",
+            "dataset_version": "8",
+            "access_method": "NASA Harmony spatial and variable subset",
+            "evidence_class": "MODEL_ESTIMATE",
+            "data_kind": "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION",
+            "requested_latitude": lat,
+            "requested_longitude": lon,
+            "nominal_spatial_resolution_m": 9000,
+            "temporal_resolution_hours": 3,
+            "evidence": {
+                "root_zone_soil_moisture_m3_m3": 0.24,
+                "surface_soil_moisture_m3_m3": 0.20,
+                "root_zone_depth": "0-100 cm vertical average",
+                "surface_depth": "0-5 cm vertical average",
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_smap_l4_harmony_subset", fake_smap)
+
+    def fake_smap_daily(lat, lon, start, end):
+        count = (end - start).days + 1
+        records = [
+            {
+                "date": (start + timedelta(days=index)).isoformat(),
+                "record_status": "COMPLETE",
+                "SFMC": 0.20,
+                "RZMC": 0.24,
+                "PRMC": 0.23,
+                "SFMC_PRCNTL": 45.0,
+                "RZMC_PRCNTL": 52.0,
+            }
+            for index in range(count)
+        ]
+        return {
+            "source_id": "nasa_power_smap_l4_daily",
+            "dataset": "SMAP L4 daily UTC surface/root-zone soil moisture",
+            "evidence_class": "MODEL_ESTIMATE",
+            "time_standard": "UTC",
+            "credentials_required": False,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "native_source_grid": "EASE-Grid 2.0, approximately 9 km",
+            "delivery_grid": "NASA POWER approximately 0.09 degree latitude/longitude",
+            "root_zone_depth": "0-100 cm vertical average",
+            "surface_depth": "0-5 cm vertical average",
+            "records": records,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_nasa_power_smap_daily", fake_smap_daily)
+
+    def fake_imerg(lat, lon, target_date=None, *, as_of=None, lookback_days=730):
+        actual_date = as_of - timedelta(days=140)
+        return {
+            "source_id": "gpm_imerg_final_daily_v07",
+            "dataset": "GPM IMERG Final Daily V07",
+            "version": "07",
+            "run_type": "FINAL",
+            "target_date": actual_date.isoformat(),
+            "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
+            "evidence": {
+                "precipitation_rate_mm_day": 1.7,
+                "valid_half_hourly_sample_count": 48,
+                "random_error_mm_day": 0.2,
+            },
+            "raw_precipitation_is_effective_rainfall": False,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_gpm_imerg_final_daily", fake_imerg)
+
+    def fake_swi(lat, lon, target_date):
+        return {
+            "source_id": "copernicus_clms_swi_global_1km_daily_v3",
+            "dataset": "Global Soil Water Index 1 km Daily V3",
+            "target_date": target_date.isoformat(),
+            "evidence_class": "MODEL_DERIVED_SOIL_WATER_INDEX",
+            "soil_water_index_percent_by_t_days": {
+                "2": 45.0, "5": 46.0, "10": 47.0, "15": 48.0,
+                "20": 49.0, "40": 50.0, "60": 51.0, "100": 52.0,
+            },
+            "quality_flag_percent_by_t_days_raw": {
+                "2": 80.0, "5": 81.0, "10": 82.0, "15": 83.0,
+                "20": 84.0, "40": 85.0, "60": 86.0, "100": 87.0,
+            },
+            "is_volumetric_soil_moisture": False,
+            "is_direct_root_zone_depth_measurement": False,
+            "t_values_are_temporal_response_days_not_physical_depths": True,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_copernicus_swi_daily", fake_swi)
 
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
@@ -1117,3 +1218,199 @@ def test_nasa_power_failure_does_not_block_other_farm_sources(monkeypatch):
     assert result["sources"]["nasa_power"]["status"] == "UNAVAILABLE"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
     assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+
+
+def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately(monkeypatch):
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    source = result["sources"]["smap_l4_native_3hourly"]
+    assert source["status"] == "AVAILABLE_WITH_SPATIAL_AND_MODEL_LIMITATIONS"
+    assert source["is_direct_root_zone_product"] is True
+    assert source["root_zone_depth"] == "0-100 cm vertical average"
+    assert source["surface_depth"] == "0-5 cm vertical average"
+    assert source["evidence"]["evidence_class"] == "MODEL_ESTIMATE"
+    assert source["farm_pixel_is_parcel_average"] is False
+    assert source["operational_recommendation_allowed"] is False
+
+
+def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_smap_l4_harmony_subset",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["nasa_power"]["status"] == "AVAILABLE"
+
+
+def test_power_smap_daily_and_imerg_are_collected_as_separate_sources():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    smap = result["sources"]["smap_l4_daily"]
+    assert smap["status"] == "AVAILABLE"
+    assert smap["credentials_required"] is False
+    assert smap["root_zone_depth"] == "0-100 cm vertical average"
+    assert smap["evidence"]["records"][0]["RZMC"] == pytest.approx(0.24)
+    assert smap["do_not_merge_with_direct_nsidc_series"] is True
+
+    imerg = result["sources"]["gpm_imerg_final_daily"]
+    assert imerg["status"] == "AVAILABLE"
+    assert imerg["evidence"]["run_type"] == "FINAL"
+    assert imerg["raw_precipitation_is_effective_rainfall"] is False
+    assert imerg["provider_values_averaged"] is False
+
+
+def test_gpm_earthdata_auth_required_does_not_block_smap_or_weather(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_gpm_imerg_final_daily",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.GpmImergError("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["gpm_imerg_final_daily"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_native_smap_harmony_subset_requires_earthdata_token_but_other_sources_continue(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_smap_l4_harmony_subset",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4_native_3hourly"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_copernicus_swi_keeps_index_t_values_and_quality_flags_separate():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    source = result["sources"]["copernicus_swi"]
+    assert source["status"] == "AVAILABLE_WITH_INDEX_SEMANTIC_LIMITATIONS"
+    assert source["is_volumetric_soil_moisture"] is False
+    assert source["is_direct_root_zone_measurement"] is False
+    assert source["evidence"]["soil_water_index_percent_by_t_days"]["100"] == 52.0
+    assert source["evidence"]["quality_flag_percent_by_t_days_raw"]["100"] == 87.0
+    assert source["provider_values_averaged"] is False
+
+
+def test_copernicus_swi_auth_required_does_not_block_other_sources(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_copernicus_swi_daily",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.CopernicusSwiError("COPERNICUS_CDSE_OAUTH_CREDENTIALS_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["copernicus_swi"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_power_smap_daily_empty_pixel_values_are_not_reported_as_available(monkeypatch):
+    def no_data(lat, lon, start, end):
+        count = (end - start).days + 1
+        return {
+            "source_id": "nasa_power_smap_l4_daily",
+            "dataset": "SMAP L4 daily UTC surface/root-zone soil moisture",
+            "evidence_class": "MODEL_ESTIMATE",
+            "time_standard": "UTC",
+            "credentials_required": False,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "native_source_grid": "EASE-Grid 2.0, approximately 9 km",
+            "delivery_grid": "NASA POWER approximately 0.09 degree latitude/longitude",
+            "root_zone_depth": "0-100 cm vertical average",
+            "surface_depth": "0-5 cm vertical average",
+            "records": [
+                {
+                    "date": (start + timedelta(days=index)).isoformat(),
+                    "record_status": "PARTIAL",
+                    "SFMC": None, "RZMC": None, "PRMC": None,
+                }
+                for index in range(count)
+            ],
+            "operational_recommendation_allowed": False,
+        }
+    monkeypatch.setattr(ingestion, "fetch_nasa_power_smap_daily", no_data)
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4_daily"]["status"] == "NO_VALID_DATA"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"

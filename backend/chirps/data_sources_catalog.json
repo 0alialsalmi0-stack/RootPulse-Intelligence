@@ -176,15 +176,18 @@
       ],
       "coverage": "Global",
       "spatial_resolution": "0.1 degree, approximately 10 km",
-      "temporal_resolution": "30-minute, daily and monthly products",
-      "access": "NASA Earthdata data services; some endpoints require Earthdata authentication",
+      "temporal_resolution": "Final Daily V07, one daily mean precipitation-rate value per grid cell; Early/Late real-time products are not yet integrated",
+      "access": "NASA GES DISC CMR granule search and NetCDF4 download; free NASA Earthdata Login token required",
       "license_or_terms": "NASA data use and product-specific terms",
-      "status": "candidate",
+      "status": "implemented_backend_auth_required",
       "role": "Independent rainfall event and accumulation comparison",
       "limitations": [
-        "Final Run has multi-month latency (approximately 3.5 months documented); Early/Late runs have different latency and quality",
-        "Coarse relative to small farms",
-        "Keep run type and quality flags in provenance"
+        "Final daily product has multi-month latency; current connector uses a conservative 120-day cutoff and is historical context only.",
+        "Daily precipitation variable is a mean rate expressed in mm/day, not necessarily a measured event accumulation.",
+        "The 0.1-degree grid is coarse relative to small farms.",
+        "Valid half-hourly sample count and random-error estimate are preserved; the adapter does not invent an independent pass/fail quality flag.",
+        "Raw precipitation remains distinct from effective rainfall.",
+        "NASA Earthdata authentication is required for GES DISC granule downloads."
       ],
       "url": "https://gpm.nasa.gov/data/directory"
     },
@@ -255,14 +258,17 @@
       "coverage": "Global",
       "spatial_resolution": "Approximately 1 km",
       "temporal_resolution": "Daily; 2015 to present as documented",
-      "access": "Sentinel Hub BYOC collection API; account/token and collection access configuration required",
+      "access": "Copernicus Data Space Sentinel Hub BYOC Process API; free CDSE account and OAuth Client credentials required",
       "license_or_terms": "Free of charge for any purpose according to product documentation; comply with attribution requirements",
-      "status": "candidate",
+      "status": "implemented_backend_auth_required",
       "role": "Spatially finer soil-water index context and temporal trend",
       "limitations": [
-        "SWI T-values represent different temporal/depth integration behaviours; do not label them as measured root-zone depth",
-        "Not a direct probe measurement",
-        "Access credentials belong on backend only"
+        "SWI T-values (2, 5, 10, 15, 20, 40, 60, 100) represent temporal response/integration periods, not physical soil depths.",
+        "SWI is an index in percent, not volumetric water content and not a direct root-zone measurement.",
+        "QFLAG values and the Surface State Flag are preserved; the adapter does not invent a confidence threshold or undocumented interpretation.",
+        "Approximately 1 km pixels are not farm-boundary averages.",
+        "API access requires a free Copernicus Data Space account and OAuth client ID/secret; secrets must remain in backend environment variables.",
+        "No operational irrigation recommendation is authorized from SWI alone."
       ],
       "url": "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/clms/bio-geophysical-parameters/soil-moisture/soil-water-index/swi_global_1km_daily_v3.html"
     },
@@ -757,23 +763,22 @@
       "domain": "soil_moisture",
       "variables": [
         "surface_soil_moisture",
-        "root_zone_soil_moisture",
-        "soil_moisture_uncertainty",
-        "quality_flags"
+        "root_zone_soil_moisture"
       ],
       "coverage": "Global land; confirm valid land/vegetation and product-quality flags for each farm/date",
       "spatial_resolution": "Approximately 9 km EASE-Grid",
-      "temporal_resolution": "3-hourly model-assimilation product; product-specific latency and version apply",
-      "access": "NASA Earthdata / NSIDC public data services; free Earthdata account and authenticated download may be required",
+      "temporal_resolution": "3-hourly native product; daily POWER alias is a separate regridded product",
+      "access": "NASA NSIDC DAAC granule discovery + NASA Harmony spatial/variable subset; free NASA Earthdata Login token required",
       "license_or_terms": "NASA Earth science data are generally openly available; retain dataset citation, version, DOI and product-specific terms",
-      "status": "candidate",
+      "status": "implemented_backend_auth_required",
       "role": "Independent satellite-constrained land-surface model evidence for surface and root-zone soil moisture; compare with WaPOR RSM, Copernicus SWI and other soil-moisture products without averaging unlike variables",
       "limitations": [
-        "SMAP L4 is a model-assimilation product constrained by SMAP observations, not a direct in-situ probe reading",
-        "Root-zone layer definition and units must be taken from the exact product collection and version metadata",
-        "Approximately 9 km support is too coarse to resolve many individual small farms; use as regional/model context and assess representativeness",
-        "Preserve surface and root-zone layers separately; do not substitute one for the other",
-        "NASA Earthdata authentication, product version, latency, quality flags and valid coverage must be tested before operational integration"
+        "The farm integration uses Harmony to request only a small local neighbourhood and selected variables; it does not download the full global ~145 MB granule.",
+        "Nearest 9 km cell is not a farm polygon average.",
+        "SMAP L4 root-zone layer is a model/assimilation estimate for 0-100 cm; surface layer is 0-5 cm.",
+        "NASA Earthdata token is required; GES DISC and NSIDC/Harmony applications may require authorization in the Earthdata profile.",
+        "The adapter preserves source units and attributes but does not yet decode every product-specific quality diagnostic as a universal pass/fail flag.",
+        "SMAP is an assimilated land-surface model product, not an in-situ measurement."
       ],
       "url": "https://nsidc.org/data/spl4smgp/versions/8"
     },
@@ -804,6 +809,33 @@
         "Confirm temporal coverage, product version, units, grid, quality flags and actual download/API route before integration"
       ],
       "url": "https://earth.gsfc.nasa.gov/hydro/data/nasa-usda-global-soil-moisture-data"
+    },
+    {
+      "id": "nasa_power_smap_l4_daily",
+      "provider": "NASA POWER / NASA SMAP",
+      "dataset": "SMAP L4 daily UTC surface/root-zone soil moisture high-resolution alias",
+      "domain": "soil_moisture",
+      "variables": [
+        "surface_soil_moisture",
+        "root_zone_soil_moisture",
+        "profile_soil_moisture"
+      ],
+      "coverage": "Global land within SMAP L4 spatial domain; confirm land mask and point support",
+      "spatial_resolution": "Native SMAP L4 approximately 9 km EASE-Grid; NASA POWER delivery grid approximately 0.09 degree",
+      "temporal_resolution": "Daily UTC; SMAP record begins 2015-03-31",
+      "access": "Public NASA POWER HY Daily API; no API key or Earthdata account required",
+      "license_or_terms": "NASA Earth science data; cite NASA POWER and SMAP L4 DOI 10.5067/T5RUATAQREF8",
+      "status": "implemented_backend_unvalidated",
+      "role": "No-login daily access path to SMAP L4 surface and root-zone volumetric soil moisture and seasonal percentiles",
+      "limitations": [
+        "Live CI checks against the Yemen project coordinate and an independent reference location returned no valid SFMC/RZMC pixels for the tested historical dates; this path must not be relied on for operational moisture evidence until a valid value is demonstrated.",
+        "Daily connector requests documented volumetric SFMC/RZMC/PRMC parameters; response may contain missing-value sentinels.",
+        "The daily alias regrids native SMAP L4 data to approximately 0.09-degree latitude/longitude delivery grid.",
+        "Daily values are temporal aggregates and are not the direct 3-hourly NSIDC granules.",
+        "Root-zone values represent the top 0-100 cm model layer, not a local in-situ measurement.",
+        "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation."
+      ],
+      "url": "https://power.larc.nasa.gov/docs/methodology/data/sources_hydrology/"
     }
   ]
 }

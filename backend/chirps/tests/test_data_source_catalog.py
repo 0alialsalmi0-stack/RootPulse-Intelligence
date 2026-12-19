@@ -70,12 +70,12 @@ def test_ifs_historical_forecast_is_registered_as_separate_non_operational_model
     assert "not used to extend root-zone state" in source["role"]
 
 
-def test_nasa_smap_and_nasa_usda_soil_moisture_candidates_are_distinguished():
+def test_nasa_smap_native_connector_and_nasa_usda_candidate_are_distinguished():
     sources = {item["id"]: item for item in list_data_sources()}
     smap = sources["nasa_smap_l4_soil_moisture"]
     nasa_usda = sources["nasa_usda_global_soil_moisture"]
 
-    assert smap["status"] == "candidate"
+    assert smap["status"] == "implemented_backend_auth_required"
     assert smap["domain"] == "soil_moisture"
     assert "root_zone_soil_moisture" in smap["variables"]
     assert any("9 km" in limitation for limitation in smap["limitations"])
@@ -161,3 +161,27 @@ def test_nasa_power_daily_connector_is_registered_as_independent_model_evidence(
     assert "ET0" not in source["variables"]
     assert any("not an in-field weather-station" in item for item in source["limitations"])
     assert any("does not provide the ET0" in item for item in source["limitations"])
+
+
+def test_nasa_power_smap_daily_and_gpm_imerg_are_registered_with_access_limits():
+    sources = {item["id"]: item for item in list_data_sources()}
+    power_smap = sources["nasa_power_smap_l4_daily"]
+    imerg = sources["gpm_imerg"]
+
+    assert power_smap["status"] == "implemented_backend_unvalidated"
+    assert "root_zone_soil_moisture" in power_smap["variables"]
+    assert "no API key or Earthdata account" in power_smap["access"]
+    assert imerg["status"] == "implemented_backend_auth_required"
+    assert "NASA Earthdata" in imerg["access"]
+    assert any("multi-month" in item for item in imerg["limitations"])
+
+
+def test_copernicus_swi_connector_is_registered_as_index_not_rootzone_moisture():
+    source = next(
+        item for item in list_data_sources()
+        if item["id"] == "copernicus_swi_1km"
+    )
+    assert source["status"] == "implemented_backend_auth_required"
+    assert "Sentinel Hub" in source["access"]
+    assert any("not volumetric water content" in item for item in source["limitations"])
+    assert any("temporal response" in item for item in source["limitations"])

@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+from provider_resilience import request_with_retries
 NASA_POWER_DAILY_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
 PARAMETERS = (
     "PRECTOTCORR",
@@ -22,6 +23,15 @@ PARAMETERS = (
     "ALLSKY_SFC_SW_DWN",
 )
 MISSING_SENTINELS = {-999.0, -9999.0, -999.9}
+DOCUMENTED_UNITS = {
+    "PRECTOTCORR": "mm/day",
+    "T2M": "C",
+    "T2M_MAX": "C",
+    "T2M_MIN": "C",
+    "RH2M": "%",
+    "WS10M": "m/s",
+    "ALLSKY_SFC_SW_DWN": "kW-hr/m^2/day",
+}
 
 
 class NasaPowerError(RuntimeError):
@@ -98,8 +108,8 @@ def fetch_nasa_power_daily(
     }
     client = session or requests.Session()
     try:
-        response = client.get(
-            NASA_POWER_DAILY_URL,
+        response = request_with_retries(
+            client, "GET", NASA_POWER_DAILY_URL,
             params=params,
             timeout=(15, 60),
             headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
@@ -116,9 +126,15 @@ def fetch_nasa_power_daily(
     if not isinstance(parameter_data, dict):
         raise NasaPowerError("NASA POWER response has no parameter data.")
     header = payload.get("header") if isinstance(payload.get("header"), dict) else {}
-    parameter_units = header.get("parameter", {})
-    if not isinstance(parameter_units, dict):
-        parameter_units = {}
+    returned_units = header.get("parameter", {})
+    if not isinstance(returned_units, dict):
+        returned_units = {}
+    parameter_units = {}
+    for parameter in PARAMETERS:
+        unit = returned_units.get(parameter)
+        if unit is not None and not isinstance(unit, str):
+            raise NasaPowerError(f"{parameter} unit metadata is malformed.")
+        parameter_units[parameter] = unit or DOCUMENTED_UNITS[parameter]
 
     expected_dates = [
         (start_date + timedelta(days=index)).strftime("%Y%m%d")
@@ -156,6 +172,8 @@ def fetch_nasa_power_daily(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "units": parameter_units,
+        "unit_metadata_source": "NASA POWER Daily API parameter dictionary when response header omits units",
+        "units_returned_by_api": bool(returned_units),
         "parameters": list(PARAMETERS),
         "records": records,
         "missing_value_policy": "NASA POWER missing sentinels are represented as null; no zero filling.",

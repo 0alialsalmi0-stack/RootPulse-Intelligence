@@ -7,6 +7,7 @@ neither can substitute for or make the CHIRPS v3 test pass.
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -29,6 +30,10 @@ from soilgrids_wcs import (
 )
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
+from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
+from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
+from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
+from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -176,6 +181,152 @@ def main():
             "note": "Optional independent provider check; does not replace primary sources.",
         }
         print(f"NASA POWER daily integration unavailable: {exc}", flush=True)
+
+    # NASA POWER's public HY daily aliases provide SMAP L4 surface and
+    # root-zone volumetric moisture without an Earthdata account. This is a
+    # separate daily/regridded pathway, not the native 3-hourly NSIDC stream.
+    try:
+        smap_power = fetch_nasa_power_smap_daily(
+            LATITUDE, LONGITUDE, date(2024, 6, 1), date(2024, 6, 3)
+        )
+        if smap_power.get("source_id") != "nasa_power_smap_l4_daily":
+            raise AssertionError("NASA POWER SMAP source identity was not preserved.")
+        if len(smap_power.get("records", [])) != 3:
+            raise AssertionError("NASA POWER SMAP did not return three daily records.")
+        if smap_power.get("credentials_required") is not False:
+            raise AssertionError("NASA POWER SMAP public access was misclassified.")
+        valid_moisture_days = sum(
+            record.get("RZMC") is not None and record.get("SFMC") is not None
+            for record in smap_power["records"]
+        )
+        smap_power_reference = fetch_nasa_power_smap_daily(
+            33.4484, -112.0740, date(2024, 6, 1), date(2024, 6, 3)
+        )
+        reference_valid_days = sum(
+            record.get("RZMC") is not None and record.get("SFMC") is not None
+            for record in smap_power_reference.get("records", [])
+        )
+        report["sources"]["nasa_power_smap_daily_live"] = {
+            "status": "passed" if valid_moisture_days else "no_valid_yemen_pixels",
+            "valid_yemen_days": valid_moisture_days,
+            "yemen_result": smap_power,
+            "reference_location": {
+                "latitude": 33.4484,
+                "longitude": -112.0740,
+                "valid_days": reference_valid_days,
+                "result": smap_power_reference,
+            },
+            "note": (
+                "Daily SMAP L4-derived volumetric moisture; no-login NASA POWER alias. "
+                "The reference point distinguishes an API-wide issue from local pixel/data availability."
+            ),
+        }
+        print(
+            "NASA POWER SMAP daily live check: "
+            f"Yemen valid days={valid_moisture_days}; reference valid days={reference_valid_days}.",
+            flush=True,
+        )
+    except (NasaPowerSmapError, AssertionError, ValueError) as exc:
+        report["sources"]["nasa_power_smap_daily_live"] = {
+            "status": "unavailable",
+            "error": str(exc),
+            "note": "Optional independent SMAP access-path check; direct native NSIDC connector remains separate.",
+        }
+        print(f"NASA POWER SMAP daily integration unavailable: {exc}", flush=True)
+
+    # Authenticated optional checks are enabled only when the repository
+    # owner supplies free provider credentials as GitHub Actions secrets.
+    earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
+    if earthdata_token:
+        try:
+            smap_native = fetch_smap_l4_harmony_subset(
+                LATITUDE, LONGITUDE,
+                as_of=datetime.now(timezone.utc),
+                lookback_hours=72,
+                earthdata_token=earthdata_token,
+            )
+            if smap_native.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
+                raise AssertionError("Native SMAP Harmony source identity was not preserved.")
+            evidence = smap_native.get("evidence", {})
+            if not (
+                isinstance(evidence.get("root_zone_soil_moisture_m3_m3"), (int, float))
+                and isinstance(evidence.get("surface_soil_moisture_m3_m3"), (int, float))
+            ):
+                raise AssertionError("Native SMAP Harmony returned no valid root-zone/surface moisture.")
+            report["sources"]["nasa_smap_l4_harmony_live"] = {
+                "status": "passed",
+                "result": smap_native,
+                "note": "Spatially subsetted native 3-hourly SMAP L4; 9 km model/assimilation estimate, not field observation.",
+            }
+        except (SmapL4Error, AssertionError, ValueError) as exc:
+            report["sources"]["nasa_smap_l4_harmony_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+
+        try:
+            imerg = fetch_gpm_imerg_final_daily(
+                LATITUDE, LONGITUDE, None,
+                as_of=datetime.now(timezone.utc).date(),
+                lookback_days=730,
+                earthdata_token=earthdata_token,
+            )
+            if imerg.get("source_id") != "gpm_imerg_final_daily_v07":
+                raise AssertionError("IMERG source identity was not preserved.")
+            if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise AssertionError("IMERG raw precipitation was mislabelled as effective rainfall.")
+            report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "passed",
+                "result": imerg,
+                "note": "Final daily historical rainfall-rate context; not near-real-time and not effective rainfall.",
+            }
+        except (GpmImergError, AssertionError, ValueError) as exc:
+            report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+    else:
+        report["sources"]["nasa_smap_l4_harmony_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_final_daily_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+
+    cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID")
+    cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET")
+    if cdse_client_id and cdse_client_secret:
+        try:
+            swi = fetch_copernicus_swi_daily(
+                LATITUDE, LONGITUDE,
+                datetime.now(timezone.utc).date() - timedelta(days=2),
+                client_id=cdse_client_id,
+                client_secret=cdse_client_secret,
+            )
+            if swi.get("is_volumetric_soil_moisture") is not False:
+                raise AssertionError("Copernicus SWI was mislabelled as volumetric moisture.")
+            if swi.get("t_values_are_temporal_response_days_not_physical_depths") is not True:
+                raise AssertionError("Copernicus SWI T-values were mislabelled as soil depths.")
+            report["sources"]["copernicus_swi_daily_live"] = {
+                "status": "passed",
+                "result": swi,
+                "note": "1 km CLMS SWI index with raw quality flags; not volumetric or direct root-zone moisture.",
+            }
+        except (CopernicusSwiError, AssertionError, ValueError) as exc:
+            report["sources"]["copernicus_swi_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+    else:
+        report["sources"]["copernicus_swi_daily_live"] = {
+            "status": "auth_required",
+            "required_secrets": [
+                "ROOTPULSE_CDSE_CLIENT_ID",
+                "ROOTPULSE_CDSE_CLIENT_SECRET",
+            ],
+        }
 
     # Probe one real SoilGrids WCS coverage without issuing 36 requests.
     # This validates transport and raster decoding while preserving the full
@@ -360,8 +511,9 @@ def main():
         "NASA POWER are separate source records. No cross-provider substitution "
         "or cross-labeling occurs. CHIRPS v3 daily values are pentad-constrained "
         "disaggregations, not independent daily gauge-blended observations. "
-        "NASA POWER is gridded meteorological evidence, not a field station or "
-        "ET0 product. Raw precipitation is not effective rainfall."
+        "NASA POWER meteorology and NASA POWER SMAP aliases are gridded model-derived "
+        "evidence, not field observations. Native 3-hourly SMAP and daily POWER "
+        "SMAP are separate products. Raw precipitation is not effective rainfall."
     )
 
     REPORT_PATH.write_text(
