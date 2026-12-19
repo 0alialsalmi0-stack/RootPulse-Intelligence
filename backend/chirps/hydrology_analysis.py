@@ -111,6 +111,10 @@ def _route_d8(filled: np.ndarray, valid: np.ndarray, parent: np.ndarray,
     slope = np.full(filled.shape, np.nan, dtype=np.float64)
     for r, c in zip(*np.where(valid)):
         idx = r * cols + c
+        # Boundary/NoData-adjacent seeds are open outlets and must not route
+        # back into the raster; this prevents artificial boundary channel loops.
+        if parent[r, c] < 0:
+            continue
         best = None
         for dr, dc, code in _DIRECTIONS:
             nr, nc = r + dr, c + dc
