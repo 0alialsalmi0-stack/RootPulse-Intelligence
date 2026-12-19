@@ -140,6 +140,7 @@ public final class FarmHistoryActivity extends Activity {
                     }
                     @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
                 });
+                renderHistory(filter.getSelectedItemPosition());
                 status.setText("المزرعة: " + resultFarm.getName()
                         + " — عدد السجلات المحفوظة: " + operations.size());
             });
