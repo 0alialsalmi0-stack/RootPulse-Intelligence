@@ -258,14 +258,17 @@
       "coverage": "Global",
       "spatial_resolution": "Approximately 1 km",
       "temporal_resolution": "Daily; 2015 to present as documented",
-      "access": "Sentinel Hub BYOC collection API; account/token and collection access configuration required",
+      "access": "Copernicus Data Space Sentinel Hub BYOC Process API; free CDSE account and OAuth Client credentials required",
       "license_or_terms": "Free of charge for any purpose according to product documentation; comply with attribution requirements",
-      "status": "candidate",
+      "status": "implemented_backend_auth_required",
       "role": "Spatially finer soil-water index context and temporal trend",
       "limitations": [
-        "SWI T-values represent different temporal/depth integration behaviours; do not label them as measured root-zone depth",
-        "Not a direct probe measurement",
-        "Access credentials belong on backend only"
+        "SWI T-values (2, 5, 10, 15, 20, 40, 60, 100) represent temporal response/integration periods, not physical soil depths.",
+        "SWI is an index in percent, not volumetric water content and not a direct root-zone measurement.",
+        "QFLAG values and the Surface State Flag are preserved; the adapter does not invent a confidence threshold or undocumented interpretation.",
+        "Approximately 1 km pixels are not farm-boundary averages.",
+        "API access requires a free Copernicus Data Space account and OAuth client ID/secret; secrets must remain in backend environment variables.",
+        "No operational irrigation recommendation is authorized from SWI alone."
       ],
       "url": "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/clms/bio-geophysical-parameters/soil-moisture/soil-water-index/swi_global_1km_daily_v3.html"
     },
