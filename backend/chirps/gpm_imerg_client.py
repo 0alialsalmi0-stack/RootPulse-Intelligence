@@ -16,6 +16,7 @@ import h5py
 import numpy as np
 import requests
 
+from provider_resilience import request_with_retries
 CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
 SHORT_NAME = "GPM_3IMERGDF"
 VERSION = "07"
@@ -157,8 +158,8 @@ def fetch_gpm_imerg_final_daily(
     }
     http = session or requests.Session()
     try:
-        response = http.get(
-            CMR_GRANULES_URL,
+        response = request_with_retries(
+            http, "GET", CMR_GRANULES_URL,
             params=params,
             timeout=(15, 45),
             headers={"Accept": "application/json", "User-Agent": "RootPulse-Intelligence/1.0"},
@@ -202,8 +203,8 @@ def fetch_gpm_imerg_final_daily(
     if granule_date != target_date:
         raise GpmImergError("IMERG returned a granule for a different date.")
     try:
-        download = http.get(
-            data_url,
+        download = request_with_retries(
+            http, "GET", data_url,
             timeout=(20, 180),
             headers={"Authorization": f"Bearer {token.strip()}", "Accept": "application/x-netcdf"},
             stream=True,
