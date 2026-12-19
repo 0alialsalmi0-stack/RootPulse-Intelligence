@@ -26,6 +26,8 @@ services:
         sync: false
       - key: ROOTPULSE_OPEN_METEO_API_PLAN
         sync: false
+      - key: ROOTPULSE_PROVIDER_CACHE_DATABASE_URL
+        sync: false
       - key: CDSE_USERNAME
         sync: false
       - key: CDSE_PASSWORD
