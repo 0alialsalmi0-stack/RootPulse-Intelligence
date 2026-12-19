@@ -143,7 +143,7 @@ class FakePostgresCursor:
 
     def execute(self, query, params=None):
         normalized = " ".join(query.split()).upper()
-        if normalized.startswith("CREATE TABLE"):
+        if normalized.startswith("CREATE TABLE") or normalized.startswith("DELETE FROM ROOTPULSE_PROVIDER_PAYLOAD_CACHE"):
             return
         if normalized.startswith("SELECT PAYLOAD"):
             provider_id, cache_key = params
