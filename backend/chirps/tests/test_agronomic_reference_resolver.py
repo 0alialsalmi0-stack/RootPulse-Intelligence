@@ -27,11 +27,10 @@ def test_yemen_sorghum_reference_is_not_transferred_to_highlands():
         season_code="RAIN_SEASON_DEPENDENT",
         cultivar_scope="LOCAL_EARLY_MATURING_POPULATIONS_NOT_NAMED_GENETIC_CULTIVARS",
     )
-    assert result["status"] == "NOT_ASSESSED_NO_SCOPE_MATCH"
-    assert any(
-        item["reason"] == "REGION_OR_SEASON_MISMATCH"
-        for item in result["rejected_scope_candidates"]
-    )
+    assert result["status"] == "REFERENCE_FOUND"
+    assert result["references"][0]["resolution_status"] == "REFERENCE_FOUND_CULTIVAR_SCOPE_NOT_MATCHED"
+    assert result["references"][0]["cultivar_specific_use_allowed"] is False
+    assert result["operational_thresholds_available"] is False
 
 
 def test_world_bank_seasonal_suitability_is_not_winter_wheat_stress_threshold():
@@ -56,3 +55,18 @@ def test_catalog_is_cited_and_has_no_operational_rules():
         for reference in catalog[group]:
             assert reference["source"]["url"].startswith("https://")
             assert reference["source"].get("title")
+
+
+
+def test_yemen_crop_reference_is_not_transferred_to_an_unstudied_region():
+    result = resolve_yemen_crop_references(
+        crop_code="SORGHUM",
+        region_code="YEMEN_SOUTHERN_HIGHLANDS",
+        season_code="RAIN_SEASON_DEPENDENT",
+        cultivar_scope="LOCAL_EARLY_MATURING_POPULATIONS_NOT_NAMED_GENETIC_CULTIVARS",
+    )
+    assert result["status"] == "NOT_ASSESSED_NO_SCOPE_MATCH"
+    assert any(
+        item["reason"] == "REGION_OR_SEASON_MISMATCH"
+        for item in result["rejected_scope_candidates"]
+    )
