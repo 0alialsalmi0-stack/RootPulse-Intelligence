@@ -24,7 +24,7 @@ import java.util.UUID;
 public final class RootPulseGatewayClient {
     public static final String API_PREFIX = "/api/rootpulse/v1";
     private static final int CONNECT_TIMEOUT_MS = 8000;
-    private static final int READ_TIMEOUT_MS = 25000;
+    private static final int READ_TIMEOUT_MS = 60000;
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
     private final String baseUrl;
@@ -69,7 +69,7 @@ public final class RootPulseGatewayClient {
         String token = validateBearerToken(tokenProvider.getAccessToken());
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(baseUrl + API_PREFIX + "/" + route);
+            URL url = new URL(baseUrl + routePath(route));
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod(method);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
