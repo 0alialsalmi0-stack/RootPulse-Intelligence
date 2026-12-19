@@ -1433,6 +1433,164 @@ async def assess_weather_hazards_endpoint(
 
 
 @app.post(
+    "/v1/hydrology/srtm/catchment/analyze",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def analyze_srtm_catchment_endpoint(
+    payload: SrtmCatchmentRequest,
+    request: Request,
+):
+    """Discover/download SRTM tiles and derive a topographic D8 catchment."""
+    request_id = get_request_id(request)
+    bbox = tuple(payload.analysis_bbox_wgs84)
+    outlet = tuple(payload.outlet_wgs84)
+    target_crs = payload.target_crs
+    if target_crs is None:
+        center_lon = (bbox[0] + bbox[2]) / 2.0
+        center_lat = (bbox[1] + bbox[3]) / 2.0
+        zone = max(1, min(60, int((center_lon + 180.0) // 6.0) + 1))
+        target_crs = f"EPSG:{32600 + zone if center_lat >= 0 else 32700 + zone}"
+    cache_root = Path(os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR", "/tmp/rootpulse-terrain-cache"))
+    request_key = hashlib.sha256(
+        json.dumps(
+            {
+                "bbox": bbox, "outlet": outlet, "target_crs": target_crs,
+                "channel_threshold_km2": payload.channel_threshold_km2,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    output_dir = cache_root / request_key
+    try:
+        result = await run_in_threadpool(
+            run_srtm_catchment_pipeline,
+            analysis_bbox_wgs84=bbox,
+            outlet_wgs84=outlet,
+            target_crs=target_crs,
+            channel_threshold_km2=payload.channel_threshold_km2,
+            output_dir=output_dir,
+        )
+    except (SrtmHydrologyPipelineError, HydrologyAnalysisError) as exc:
+        logger.warning("SRTM catchment analysis unavailable: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "request_id": request_id,
+                "error": "srtm_catchment_analysis_unavailable",
+                "detail": str(exc),
+            },
+        ) from exc
+    return {
+        "request_id": request_id,
+        "source_id": "nasa_srtm_gl1_v003",
+        "data": {
+            "download": result["download"],
+            "projected_dem": result["projected_dem"],
+            "hydrology": result["hydrology"],
+            "raster_artifact_names": sorted(result["raster_outputs"].keys()),
+        },
+        "storage": {
+            "configured_cache_directory": bool(os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR")),
+            "durability": (
+                "DEPLOYMENT_STORAGE_DEPENDENT"
+                if os.getenv("ROOTPULSE_TERRAIN_CACHE_DIR")
+                else "EPHEMERAL_LOCAL_CACHE"
+            ),
+        },
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "operational_flood_warning_allowed": False,
+        "operational_irrigation_recommendation_allowed": False,
+    }
+
+
+@app.post(
+    "/v1/hydrology/flash-flood/screen",
+    tags=["hydrology"],
+    dependencies=[Depends(authenticate)],
+)
+async def screen_flash_flood_endpoint(
+    payload: FlashFloodScreenRequest,
+    request: Request,
+):
+    """Screen IMERG half-hourly rainfall against a cited basin-specific rule."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_flash_flood_screen(
+            payload.intervals,
+            rainfall_source=payload.rainfall_source,
+            catchment=payload.catchment,
+            trigger_rule=payload.trigger_rule,
+        )
+    except FlashFloodScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_flash_flood_screen", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "official_emergency_warning": False,
+    }
+
+
+@app.post(
+    "/v1/agronomy/crop-health/graphiola/context",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_graphiola_context_endpoint(
+    payload: GraphiolaContextRequest,
+    request: Request,
+):
+    """Compare date-palm weather observations with the local Yemen study context."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_date_palm_graphiola_context(
+            payload.records,
+            region_code=payload.region_code,
+            cultivar_name=payload.cultivar_name,
+            source=payload.source,
+        )
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_graphiola_context", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "diagnosis": False,
+        "disease_probability": None,
+    }
+
+
+@app.post(
+    "/v1/agronomy/crop-health/red-palm-weevil/surveillance",
+    tags=["agronomy"],
+    dependencies=[Depends(authenticate)],
+)
+async def assess_red_palm_weevil_endpoint(
+    payload: RedPalmWeevilSurveillanceRequest,
+    request: Request,
+):
+    """Create a referral screen from verified field/trap observations only."""
+    request_id = get_request_id(request)
+    try:
+        result = assess_red_palm_weevil_surveillance(payload.observations)
+    except CropHealthScreeningError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"request_id": request_id, "error": "invalid_pest_surveillance", "detail": str(exc)},
+        ) from exc
+    return {
+        "request_id": request_id,
+        "data": result,
+        "pesticide_recommendation": False,
+    }
+
+
+@app.post(
     "/v1/agronomy/irrigation-advisory/daily",
     tags=["agronomy"],
     dependencies=[Depends(authenticate)],
