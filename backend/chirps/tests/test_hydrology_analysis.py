@@ -37,6 +37,8 @@ def test_d8_accumulation_channels_and_outlet_catchment(tmp_path):
     assert result["flow_direction"]["valid_direction_cell_count"] > 0
     assert result["flow_accumulation"]["maximum_cell_count"] > 1
     assert result["flow_accumulation"]["channel_cell_count"] > 0
+    assert result["stream_network_geojson"]["type"] == "FeatureCollection"
+    assert result["stream_segment_count"] == len(result["stream_network_geojson"]["features"])
     assert result["outlet"]["contributing_cell_count"] >= 1
     assert result["catchment_geojson"]["type"] in {"Polygon", "MultiPolygon"}
     assert result["evidence_class"] == "REMOTE_SENSING_ESTIMATE"
