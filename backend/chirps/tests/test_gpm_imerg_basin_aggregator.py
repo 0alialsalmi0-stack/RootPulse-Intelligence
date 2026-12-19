@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import io
 
+import requests
+
 import h5py
 import numpy as np
 import pytest
@@ -10,7 +12,9 @@ import pytest
 from gpm_imerg_basin_aggregator import (
     GpmImergBasinAggregationError,
     aggregate_imerg_basin_half_hourly,
+    fetch_gpm_imerg_basin_half_hourly,
 )
+from gpm_imerg_half_hourly import CMR_GRANULES_URL
 
 
 BASIN = {
@@ -84,3 +88,71 @@ def test_rejects_point_geometry_and_invalid_catchment_id():
         )
     with pytest.raises(GpmImergBasinAggregationError, match="catchment_id"):
         aggregate_imerg_basin_half_hourly(make_granule(), BASIN, catchment_id=" ")
+
+
+
+class FakeResponse:
+    def __init__(self, body=None, content=None, status=200):
+        self.body = body
+        self.content = content
+        self.status_code = status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(response=self)
+
+    def json(self):
+        return self.body
+
+    def iter_content(self, chunk_size):
+        yield self.content
+
+
+class FakeSession:
+    def __init__(self, content):
+        self.content = content
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        if url == CMR_GRANULES_URL:
+            return FakeResponse(body={"feed": {"entry": [{
+                "producer_granule_id": "3B-HHR.MS.MRG.3IMERG.20260901-S000000-E002959.0000.V07B.HDF5",
+                "time_start": "2026-09-01T00:00:00.000Z",
+                "links": [{
+                    "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+                    "href": "https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHH.07/sample.HDF5",
+                }],
+            }]}})
+        return FakeResponse(content=self.content)
+
+
+def test_fetch_basin_uses_exact_final_granule_and_preserves_area_support():
+    session = FakeSession(make_granule())
+    result = fetch_gpm_imerg_basin_half_hourly(
+        BASIN,
+        catchment_id="WADI_01",
+        target_start=datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc),
+        run_type="FINAL",
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert result["source_id"] == "gpm_imerg_final_half_hourly_v07"
+    assert result["product_id"] == "GPM_3IMERGHH"
+    assert result["run_type"] == "FINAL"
+    assert result["spatial_support"] == "CATCHMENT_AREAL_MEAN"
+    assert result["evidence"]["valid_area_fraction"] == pytest.approx(1.0)
+    assert session.calls[1][1]["headers"]["Authorization"] == "Bearer " + "x" * 32
+
+
+def test_fetch_basin_rejects_granule_from_wrong_processing_run():
+    session = FakeSession(make_granule())
+    with pytest.raises(GpmImergBasinAggregationError, match="inconsistent with the requested run"):
+        fetch_gpm_imerg_basin_half_hourly(
+            BASIN,
+            catchment_id="WADI_01",
+            target_start=datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc),
+            run_type="LATE",
+            earthdata_token="x" * 32,
+            session=session,
+        )
