@@ -128,6 +128,7 @@ def assess_date_palm_graphiola_context(
         "field_confirmation_required": True,
         "limitations": [
             "The 32–38 C range is a reported summer context, not a validated pathogen infection threshold.",
+            "The publication summary does not specify whether 32–38 C is a daily maximum, mean or instantaneous measurement; range overlap is descriptive only.",
             "The publication summary supplies no leaf-wetness duration, RH threshold, infection probability or forecast lead time.",
             "Cultivar response labels come from one local study and are not generalized to other pathogens or regions.",
             "Weather suitability does not prove pathogen presence; field scouting and expert/pathology confirmation are required.",
