@@ -57,7 +57,7 @@ def run_srtm_catchment_pipeline(
         raster_paths = {}
         raster_specs = {
             "filled_elevation_m": ("filled_elevation", "float32", -9999.0),
-            "flow_direction_d8": ("flow_direction", "uint8", 0),
+            "flow_direction_d8": ("flow_direction", "uint8", 255),
             "flow_accumulation_cells": ("flow_accumulation_cells", "float32", -9999.0),
             "contributing_area_km2": ("contributing_area_km2", "float32", -9999.0),
             "channel_mask": ("channel_mask", "uint8", 255),
@@ -69,14 +69,13 @@ def run_srtm_catchment_pipeline(
             array = np.asarray(arrays[array_key])
             if array.ndim != 2:
                 raise SrtmHydrologyPipelineError(f"{array_key} is not a two-dimensional raster.")
+            valid = np.isfinite(arrays["filled_elevation"])
             if dtype.startswith("float"):
                 output_array = array.astype(np.float32, copy=True)
-                output_array[~np.isfinite(output_array)] = nodata
+                output_array[~np.isfinite(output_array) | ~valid] = nodata
             else:
                 output_array = array.astype(np.uint8, copy=True)
-                if array_key == "channel_mask":
-                    valid = np.isfinite(arrays["filled_elevation"])
-                    output_array[~valid] = nodata
+                output_array[~valid] = nodata
             raster_path = output / f"{filename}.tif"
             raster_profile = profile.copy()
             raster_profile.update(
