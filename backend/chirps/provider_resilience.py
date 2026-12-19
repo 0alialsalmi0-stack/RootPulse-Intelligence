@@ -207,6 +207,12 @@ class PostgresProviderPayloadCache:
                     )
                     cursor.execute(
                         """
+                        DELETE FROM rootpulse_provider_payload_cache
+                        WHERE expires_at <= NOW()
+                        """
+                    )
+                    cursor.execute(
+                        """
                         SELECT payload
                         FROM rootpulse_provider_payload_cache
                         WHERE provider_id = %s
