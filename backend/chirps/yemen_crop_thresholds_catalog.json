@@ -1,0 +1,212 @@
+{
+  "catalog_id": "ROOTPULSE_YEMEN_AGRONOMIC_THRESHOLDS_AND_PHENOLOGY",
+  "catalog_version": "0.1.0",
+  "policy": {
+    "reference_values_are_not_operational_stress_thresholds": true,
+    "no_cultivar_transfer_without_source_support": true,
+    "no_region_or_season_transfer": true,
+    "no_irrigation_volume_from_seasonal_suitability_values": true,
+    "no_daily_threshold_from_monthly_or_seasonal_reference": true,
+    "active_operational_rules": []
+  },
+  "seasonal_land_suitability_references": [
+    {
+      "reference_id": "WB_MENA_YEMEN_CEREAL_SUITABILITY_2021_MAIZE",
+      "crop_code": "MAIZE",
+      "region_code": "YEMEN_NATIONAL_BROAD_SUITABILITY",
+      "season_code": "JUNE_SEPTEMBER",
+      "cultivar_scope": "NOT_RESOLVED_IN_SOURCE",
+      "model_type": "SEASONAL_LAND_SUITABILITY_NOT_DAILY_CROP_STRESS",
+      "reference_values": {
+        "optimum_seasonal_rainfall_mm": [500, 620],
+        "gdd_base_temperature_c": 10,
+        "optimum_gdd_fahrenheit": [3270, 3970]
+      },
+      "source": {
+        "provider": "World Bank",
+        "title": "Climate-Induced Spatio-Temporal Shifts in Natural and Agro-Ecosystems in the Middle East and North Africa Region: A Synthesis Report",
+        "publication_year": 2021,
+        "location": "Table 4-4, Yemen crop suitability requirements",
+        "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "Values represent broad land suitability classes for the stated growing season, not daily heat, drought or irrigation thresholds.",
+        "The source does not resolve Yemeni cultivar-specific response.",
+        "Do not use the seasonal rainfall range as a daily irrigation target or a flood trigger."
+      ]
+    },
+    {
+      "reference_id": "WB_MENA_YEMEN_CEREAL_SUITABILITY_2021_SORGHUM",
+      "crop_code": "SORGHUM",
+      "region_code": "YEMEN_NATIONAL_BROAD_SUITABILITY",
+      "season_code": "JUNE_SEPTEMBER",
+      "cultivar_scope": "NOT_RESOLVED_IN_SOURCE",
+      "model_type": "SEASONAL_LAND_SUITABILITY_NOT_DAILY_CROP_STRESS",
+      "reference_values": {
+        "optimum_seasonal_rainfall_mm": [450, 560],
+        "gdd_base_temperature_c": 10,
+        "optimum_gdd_fahrenheit": [3800, 4500]
+      },
+      "source": {
+        "provider": "World Bank",
+        "title": "Climate-Induced Spatio-Temporal Shifts in Natural and Agro-Ecosystems in the Middle East and North Africa Region: A Synthesis Report",
+        "publication_year": 2021,
+        "location": "Table 4-4, Yemen crop suitability requirements",
+        "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "Values represent broad land suitability classes for the stated growing season, not daily heat, drought or irrigation thresholds.",
+        "The source does not resolve local sorghum variety or maturity group.",
+        "Do not transfer this range to Tihama, coastal spate systems or other seasons without a matching source."
+      ]
+    },
+    {
+      "reference_id": "WB_MENA_YEMEN_CEREAL_SUITABILITY_2021_WHEAT",
+      "crop_code": "WHEAT",
+      "region_code": "YEMEN_NATIONAL_BROAD_SUITABILITY",
+      "season_code": "JUNE_SEPTEMBER",
+      "cultivar_scope": "NOT_RESOLVED_IN_SOURCE",
+      "model_type": "SEASONAL_LAND_SUITABILITY_NOT_DAILY_CROP_STRESS",
+      "reference_values": {
+        "optimum_seasonal_rainfall_mm": [465, 575],
+        "gdd_base_temperature_c": 10,
+        "optimum_gdd_fahrenheit": [3632, 4332]
+      },
+      "source": {
+        "provider": "World Bank",
+        "title": "Climate-Induced Spatio-Temporal Shifts in Natural and Agro-Ecosystems in the Middle East and North Africa Region: A Synthesis Report",
+        "publication_year": 2021,
+        "location": "Table 4-4, Yemen crop suitability requirements",
+        "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "The source table is for a June-September suitability scenario and must not be assigned to winter wheat without a matching winter-season reference.",
+        "Values are not cultivar-specific stress thresholds or irrigation targets."
+      ]
+    },
+    {
+      "reference_id": "WB_MENA_YEMEN_CEREAL_SUITABILITY_2021_COTTON",
+      "crop_code": "COTTON",
+      "region_code": "YEMEN_NATIONAL_BROAD_SUITABILITY",
+      "season_code": "APRIL_SEPTEMBER",
+      "cultivar_scope": "NOT_RESOLVED_IN_SOURCE",
+      "model_type": "SEASONAL_LAND_SUITABILITY_NOT_DAILY_CROP_STRESS",
+      "reference_values": {
+        "optimum_seasonal_rainfall_mm": [700, 850],
+        "gdd_base_temperature_c": 15,
+        "optimum_gdd_fahrenheit": [4890, 5590]
+      },
+      "source": {
+        "provider": "World Bank",
+        "title": "Climate-Induced Spatio-Temporal Shifts in Natural and Agro-Ecosystems in the Middle East and North Africa Region: A Synthesis Report",
+        "publication_year": 2021,
+        "location": "Table 4-4, Yemen crop suitability requirements",
+        "url": "https://documents1.worldbank.org/curated/en/387351617039321457/pdf/Climate-Induced-Spatio-Temporal-Shifts-in-Natural-and-Agro-ecosystems-in-the-Middle-East-and-North-Africa-Region-A-Synthesis-Report.pdf"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "Values represent broad land suitability classes, not daily crop stress thresholds.",
+        "No cultivar-specific or governorate-specific threshold is supplied by the source."
+      ]
+    }
+  ],
+  "local_phenology_references": [
+    {
+      "reference_id": "YEM_SORGHUM_MATURITY_COASTAL_LOCAL_2021",
+      "crop_code": "SORGHUM",
+      "region_code": "YEMEN_COASTAL_AREAS",
+      "cultivar_scope": "LOCAL_EARLY_MATURING_POPULATIONS_NOT_NAMED_GENETIC_CULTIVARS",
+      "season_code": "RAIN_SEASON_DEPENDENT",
+      "reference_values": {
+        "maturity_duration_days": [100, 120]
+      },
+      "model_type": "PHENOLOGY_REFERENCE",
+      "source": {
+        "provider": "Genetic Resources Journal",
+        "title": "Status and prospects of plant genetic resource conservation in Yemen",
+        "url": "https://www.genresj.org/index.php/grj/article/download/genresj.DVKV8430/181"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "This is a broad local-population maturity range, not a cultivar-specific thermal-time model.",
+        "Do not transfer to highland varieties or use without farmer-confirmed planting date."
+      ]
+    },
+    {
+      "reference_id": "YEM_SORGHUM_MATURITY_HIGHLAND_LOCAL_2021",
+      "crop_code": "SORGHUM",
+      "region_code": "YEMEN_HIGHLANDS",
+      "cultivar_scope": "LOCAL_LATE_MATURING_POPULATIONS_NOT_NAMED_GENETIC_CULTIVARS",
+      "season_code": "RAIN_SEASON_DEPENDENT",
+      "reference_values": {
+        "maturity_duration_days": [160, 180]
+      },
+      "model_type": "PHENOLOGY_REFERENCE",
+      "source": {
+        "provider": "Genetic Resources Journal",
+        "title": "Status and prospects of plant genetic resource conservation in Yemen",
+        "url": "https://www.genresj.org/index.php/grj/article/download/genresj.DVKV8430/181"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "This is a broad local-population maturity range, not a cultivar-specific thermal-time model.",
+        "Do not transfer to coastal early-maturing populations or use without farmer-confirmed planting date."
+      ]
+    },
+    {
+      "reference_id": "YEM_SORGHUM_TIHAMA_HISTORICAL_SOWING_1984",
+      "crop_code": "SORGHUM",
+      "region_code": "TIHAMA_PLAIN",
+      "cultivar_scope": "LOCAL_EARLY_AND_LATE_MATURING_TYPES",
+      "season_code": "MULTIPLE_RAIN_AND_SPATE_SEASONS",
+      "reference_values": {
+        "early_type_sowing_months": [2],
+        "early_type_harvest_months": [5],
+        "late_type_sowing_months": [8],
+        "late_type_harvest_months": [12, 1]
+      },
+      "model_type": "HISTORICAL_LOCAL_CROP_CALENDAR",
+      "source": {
+        "provider": "AOAD / Yemen Integrated Rural Development Project",
+        "title": "Integrated Rural Development Project in Hajjah Province, Yemen, Volume 3 Part 1",
+        "publication_year": 1984,
+        "location": "Main crops, sorghum section",
+        "url": "https://aoadkhub.org/AOADDL/Linked_Studies/The%20integrated%20rural%20development%20project%20in%20Hajjah%20province%20Yemen%20vol3%20part1%201984.pdf"
+      },
+      "status": "HISTORICAL_REFERENCE",
+      "limitations": [
+        "Historical calendar; not a current season forecast.",
+        "Applies to Tihama plain and the reported early/late types only.",
+        "Actual spate arrival and farmer planting date take precedence."
+      ]
+    }
+  ],
+  "perennial_crop_management_references": [
+    {
+      "reference_id": "YEM_COFFEE_IRRIGATION_FREQUENCY_USAID_2023",
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "region_code": "YEMEN_COFFEE_GROWING_AREAS",
+      "cultivar_scope": "MULTIPLE_LOCAL_NAMES_NOT_GENETICALLY_RESOLVED",
+      "reference_values": {
+        "newly_planted_first_year_irrigation_events_per_year": [18, 28],
+        "established_tree_irrigation_events_per_year": 10
+      },
+      "model_type": "OBSERVED_MANAGEMENT_PRACTICE_NOT_CROP_WATER_REQUIREMENT",
+      "source": {
+        "provider": "USAID",
+        "title": "Moving Yemen Coffee Forward Assessment",
+        "url": "https://pdf.usaid.gov/pdf_docs/Pnadf516.pdf"
+      },
+      "status": "REFERENCE_ONLY",
+      "limitations": [
+        "Counts are reported irrigation practice, not a scientifically optimized irrigation schedule.",
+        "No event depth, tree age class beyond newly planted/established, soil storage or local ET is supplied.",
+        "Never convert event count to irrigation volume or pump runtime."
+      ]
+    }
+  ]
+}
