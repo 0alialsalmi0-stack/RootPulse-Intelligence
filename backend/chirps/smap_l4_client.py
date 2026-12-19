@@ -252,7 +252,9 @@ def summarize_smap_l4_polygon_cells(content: bytes, geometry: dict, granule_id: 
                 raise SmapL4Error("SMAP polygon geolocation arrays have incompatible shapes.")
             def value_at(dataset, row, col):
                 return _dataset_value(dataset, row, col)
-            selected = []
+            centres = []
+            root_samples = []
+            surface_samples = []
             for row in range(lat.shape[0]):
                 for col in range(lat.shape[1]):
                     y, x = float(lat[row, col]), float(lon[row, col])
@@ -260,51 +262,47 @@ def summarize_smap_l4_polygon_cells(content: bytes, geometry: dict, granule_id: 
                         continue
                     if not polygon.covers(Point(x, y)):
                         continue
+                    centres.append({"row": row, "column": col, "latitude": y, "longitude": x})
                     root = value_at(root_ds, row, col)
                     surface = value_at(surface_ds, row, col)
-                    if root is None or surface is None:
-                        continue
-                    if not 0 <= root <= 1 or not 0 <= surface <= 1:
-                        continue
-                    selected.append({"row": row, "column": col, "latitude": y, "longitude": x,
-                                     "root_zone_m3_m3": root, "surface_m3_m3": surface})
-            if not selected:
-                return {
-                    "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
-                    "granule_id": granule_id,
-                    "spatial_support_status": "PARTIAL_SPATIAL_SUPPORT",
-                    "spatial_method": "CELL_CENTRE_IN_POLYGON",
-                    "expected_cell_centres_in_polygon": 0,
-                    "valid_cell_count": 0,
-                    "valid_fraction": 0.0,
-                    "root_zone_mean_m3_m3": None,
-                    "surface_mean_m3_m3": None,
-                    "operational_recommendation_allowed": False,
-                    "limitation": "No native SMAP cell centre falls inside the farm polygon; no centroid proxy is promoted to a polygon mean.",
-                }
-            roots = np.asarray([item["root_zone_m3_m3"] for item in selected], dtype="float64")
-            surfaces = np.asarray([item["surface_m3_m3"] for item in selected], dtype="float64")
-            return {
+                    if root is not None and 0 <= root <= 1:
+                        root_samples.append({**centres[-1], "value_m3_m3": root})
+                    if surface is not None and 0 <= surface <= 1:
+                        surface_samples.append({**centres[-1], "value_m3_m3": surface})
+
+            expected = len(centres)
+            root_values = np.asarray([item["value_m3_m3"] for item in root_samples], dtype="float64")
+            surface_values = np.asarray([item["value_m3_m3"] for item in surface_samples], dtype="float64")
+            result = {
                 "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
                 "granule_id": granule_id,
                 "spatial_support_status": "PARTIAL_SPATIAL_SUPPORT",
                 "spatial_method": "CELL_CENTRE_IN_POLYGON_UNWEIGHTED",
-                "expected_cell_centres_in_polygon": len(selected),
-                "valid_cell_count": len(selected),
-                "valid_fraction": 1.0,
-                "root_zone_mean_m3_m3": float(np.mean(roots)),
-                "root_zone_median_m3_m3": float(np.median(roots)),
-                "root_zone_min_m3_m3": float(np.min(roots)),
-                "root_zone_max_m3_m3": float(np.max(roots)),
-                "surface_mean_m3_m3": float(np.mean(surfaces)),
-                "surface_median_m3_m3": float(np.median(surfaces)),
-                "surface_min_m3_m3": float(np.min(surfaces)),
-                "surface_max_m3_m3": float(np.max(surfaces)),
-                "cell_samples": selected,
+                "expected_cell_centres_in_polygon": expected,
+                "root_zone_valid_cell_count": len(root_samples),
+                "root_zone_valid_fraction": (len(root_samples) / expected) if expected else 0.0,
+                "surface_valid_cell_count": len(surface_samples),
+                "surface_valid_fraction": (len(surface_samples) / expected) if expected else 0.0,
+                "valid_cell_count": len(root_samples),
+                "valid_fraction": (len(root_samples) / expected) if expected else 0.0,
+                "root_zone_mean_m3_m3": float(np.mean(root_values)) if len(root_values) else None,
+                "root_zone_median_m3_m3": float(np.median(root_values)) if len(root_values) else None,
+                "root_zone_min_m3_m3": float(np.min(root_values)) if len(root_values) else None,
+                "root_zone_max_m3_m3": float(np.max(root_values)) if len(root_values) else None,
+                "surface_mean_m3_m3": float(np.mean(surface_values)) if len(surface_values) else None,
+                "surface_median_m3_m3": float(np.median(surface_values)) if len(surface_values) else None,
+                "surface_min_m3_m3": float(np.min(surface_values)) if len(surface_values) else None,
+                "surface_max_m3_m3": float(np.max(surface_values)) if len(surface_values) else None,
+                "root_zone_cell_samples": root_samples,
+                "surface_cell_samples": surface_samples,
+                "cell_centres": centres,
                 "nominal_spatial_resolution_m": 9000,
                 "operational_recommendation_allowed": False,
-                "limitation": "Equal-weight cell-centre sample summary only; not area-weighted cell-footprint integration or field measurement.",
+                "limitation": "Equal-weight cell-centre sample summaries only; not area-weighted cell-footprint integration or field measurement.",
             }
+            if not expected:
+                result["limitation"] = "No native SMAP cell centre falls inside the farm polygon; no centroid proxy is promoted to a polygon mean."
+            return result
     except OSError as exc:
         raise SmapL4Error("SMAP polygon subset is not a readable HDF5/NetCDF file.") from exc
 
