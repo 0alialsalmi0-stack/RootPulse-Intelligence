@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def load_catalog():
-    path = Path(__file__).with_name("yemen_agronomic_references.json")
+    path = Path(__file__).parent.parent / "yemen_agronomic_references.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
