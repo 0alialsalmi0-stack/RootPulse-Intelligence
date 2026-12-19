@@ -178,8 +178,14 @@ def aggregate_imerg_basin_half_hourly(
             interval_end = EPOCH + timedelta(seconds=float(bounds[1]))
             if (interval_end - interval_start).total_seconds() != 1800:
                 raise GpmImergBasinAggregationError("IMERG granule does not represent exactly 30 minutes.")
+    except GpmImergBasinAggregationError:
+        raise
     except GpmImergHalfHourlyError as exc:
         raise GpmImergBasinAggregationError(str(exc)) from exc
+    except (OSError, KeyError, ValueError, TypeError) as exc:
+        raise GpmImergBasinAggregationError(
+            f"IMERG basin HDF5 parsing or grid aggregation failed: {type(exc).__name__}."
+        ) from exc
 
     if total_area_weight <= 0 or valid_area_weight <= 0:
         return {
