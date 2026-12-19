@@ -192,8 +192,8 @@ def test_nasa_srtm_is_registered_as_open_terrain_candidate_not_live_connector():
         item for item in list_data_sources()
         if item["id"] == "nasa_srtm_gl1_v003"
     )
-    assert source["status"] == "candidate_for_integration"
+    assert source["status"] == "implemented_backend_unvalidated"
     assert source["domain"] == "terrain"
     assert "elevation" in source["variables"]
-    assert any("automated NASA tile discovery/download is not yet connected" in item for item in source["limitations"])
+    assert any("CMR tile discovery" in item for item in source["limitations"])
     assert any("cannot predict flash floods" in item for item in source["limitations"])
