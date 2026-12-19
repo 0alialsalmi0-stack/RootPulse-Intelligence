@@ -13,6 +13,8 @@ on:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
       - "render.yaml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
 
   pull_request:
     branches:
@@ -23,6 +25,8 @@ on:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
       - "render.yaml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
 
   workflow_dispatch:
 
