@@ -267,7 +267,7 @@ def fetch_gpm_imerg_half_hourly_run(
             allowed = (
                 parsed.scheme == "https"
                 and (host == EARTHDATA_CLOUD_HOST or host.endswith(LEGACY_GESDISC_SUFFIX))
-                and parsed.path.lower().endswith((".hdf5", ".h5", ".nc4", ".nc"))
+                and parsed.path.lower().endswith((".hdf5", ".h5", ".nc4", ".nc", ".rt-h5", ".rt-h5.gz"))
             )
             if allowed:
                 selected = (entry, href)
