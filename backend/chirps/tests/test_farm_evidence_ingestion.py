@@ -1546,3 +1546,51 @@ def test_chirps_v3_invalid_payload_is_not_cached():
     # RNL fails validation on the first attempt and is never cached; the
     # second call fetches RNL again and succeeds.
     assert calls == ["rnl", "sat", "rnl"]
+
+
+def test_default_sentinel_processor_uses_process_api_with_machine_credentials(monkeypatch):
+    observed = {}
+
+    def fake_process(geometry, time_from, time_to, **kwargs):
+        observed["geometry"] = geometry
+        observed["time_from"] = time_from
+        observed["time_to"] = time_to
+        observed["kwargs"] = kwargs
+        return {"status": "USABLE_SURFACE_INDICATORS"}
+
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(
+        ingestion, "fetch_sentinel2_surface_indicators", fake_process
+    )
+    item = {
+        "item_id": "S2A_MSIL2A_20251119T071109",
+        "acquired_at": "2025-11-19T07:11:09Z",
+    }
+    geometry = polygon()
+
+    result = ingestion._default_sentinel_processor(item, geometry)
+
+    assert result["status"] == "USABLE_SURFACE_INDICATORS"
+    assert observed["geometry"] == geometry
+    assert observed["time_from"] == "2025-11-19T07:10:09Z"
+    assert observed["time_to"] == "2025-11-19T07:12:09Z"
+    assert observed["kwargs"] == {
+        "cloud_cover_max": 80,
+        "resolution_m": 20,
+        "minimum_valid_pixels": 25,
+    }
+
+
+def test_default_sentinel_processor_rejects_partial_machine_credentials(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_ID", "client-id")
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+
+    with pytest.raises(
+        ingestion.SentinelHubProcessError,
+        match="must be configured together",
+    ):
+        ingestion._default_sentinel_processor(
+            {"item_id": "S2A_TEST", "acquired_at": "2025-11-19T07:11:09Z"},
+            polygon(),
+        )
