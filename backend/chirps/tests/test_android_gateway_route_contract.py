@@ -38,6 +38,41 @@ def test_android_gateway_routes_match_real_rootpulse_api_routes():
     )
 
 
+def test_proposed_janwah_bff_openapi_matches_android_gateway_routes():
+    client_source = ANDROID_GATEWAY.read_text(encoding="utf-8")
+    contract_source = (
+        REPOSITORY_ROOT / "docs" / "GENOUA_BFF_OPENAPI.yaml"
+    ).read_text(encoding="utf-8")
+
+    client_routes = {
+        first or second
+        for first, second in re.findall(
+            r'(?:post\("([^"]+)"|execute\("GET", "([^"]+)")',
+            client_source,
+        )
+    }
+    contract_routes = set(re.findall(
+        r"^  /api/rootpulse/v1/([^:]+):$",
+        contract_source,
+        flags=re.MULTILINE,
+    ))
+
+    assert contract_source.startswith("openapi: 3.1.0")
+    assert "NOT an official" in contract_source
+    assert client_routes == contract_routes, (
+        "BFF OpenAPI routes must match the Android gateway exactly; "
+        f"missing={sorted(client_routes - contract_routes)}, "
+        f"extra={sorted(contract_routes - client_routes)}"
+    )
+
+
+def test_gateway_supports_stable_idempotency_keys_for_post_retries():
+    client_source = ANDROID_GATEWAY.read_text(encoding="utf-8")
+    assert "postIdempotent(" in client_source
+    assert 'setRequestProperty("Idempotency-Key"' in client_source
+    assert "validateIdempotencyKey" in client_source
+
+
 def test_android_gateway_does_not_embed_rootpulse_service_secret():
     java_sources = list(
         (REPOSITORY_ROOT / "android" / "rootpulse-integration" / "src" / "main" / "java")
