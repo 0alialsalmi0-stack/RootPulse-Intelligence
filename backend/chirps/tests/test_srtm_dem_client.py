@@ -82,5 +82,13 @@ def test_projected_mosaic_preserves_metric_grid_and_source_tags(tmp_path):
 
 
 def test_projected_mosaic_rejects_geographic_target(tmp_path):
+    source = tmp_path / "source_dem.tif"
+    with rasterio.open(
+        source, "w", driver="GTiff", height=2, width=2, count=1,
+        dtype="int16", crs="EPSG:4326",
+        transform=from_origin(48.0, 15.0, 0.0001, 0.0001), nodata=-32768,
+    ) as ds:
+        ds.write(np.ones((2, 2), dtype="int16"), 1)
+        ds.set_band_unit(1, "m")
     with pytest.raises(SrtmDownloadError, match="projected"):
-        build_projected_dem_mosaic([], tmp_path / "x.tif", target_crs="EPSG:4326")
+        build_projected_dem_mosaic([source], tmp_path / "x.tif", target_crs="EPSG:4326")
