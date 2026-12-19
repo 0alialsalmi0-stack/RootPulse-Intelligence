@@ -1686,6 +1686,121 @@ def collect_farm_evidence(
         except Exception as exc:
             sources["sentinel2"] = _source_failure("Copernicus STAC", exc)
 
+    # Sentinel-1 GRD is processed to terrain-corrected gamma0 only when
+    # a confirmed parcel and machine OAuth credentials are available.
+    if geometry is None:
+        sources["sentinel1"] = {
+            "provider": "Copernicus Data Space Sentinel Hub Process API",
+            "status": "DEFERRED",
+            "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
+            "scene_discovery_performed": False,
+            "parcel_processing_performed": False,
+        }
+    elif resolved_timezone is None:
+        sources["sentinel1"] = {
+            "provider": "Copernicus Data Space Sentinel Hub Process API",
+            "status": "DEFERRED",
+            "reason": "FARM_TIMEZONE_UNRESOLVED",
+            "scene_discovery_performed": False,
+            "parcel_processing_performed": False,
+        }
+    else:
+        cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+        cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+        if not cdse_client_id and not cdse_client_secret:
+            sources["sentinel1"] = {
+                "provider": "Copernicus Data Space Sentinel Hub Process API",
+                "status": "DEFERRED",
+                "reason": "CDSE_MACHINE_CREDENTIALS_NOT_CONFIGURED",
+                "scene_discovery_performed": False,
+                "parcel_processing_performed": False,
+            }
+        elif not cdse_client_id or not cdse_client_secret:
+            sources["sentinel1"] = {
+                "provider": "Copernicus Data Space Sentinel Hub Process API",
+                "status": "CONFIGURATION_ERROR",
+                "reason": "CDSE_MACHINE_CREDENTIAL_PAIR_INCOMPLETE",
+                "scene_discovery_performed": False,
+                "parcel_processing_performed": False,
+            }
+        else:
+            local_zone = ZoneInfo(resolved_timezone)
+            s1_start = datetime.combine(
+                assessment_date - timedelta(days=30),
+                time.min,
+                tzinfo=local_zone,
+            ).astimezone(timezone.utc)
+            s1_end = datetime.combine(
+                assessment_date,
+                time.max,
+                tzinfo=local_zone,
+            ).astimezone(timezone.utc)
+            s1_start_text = s1_start.isoformat().replace("+00:00", "Z")
+            s1_end_text = s1_end.isoformat().replace("+00:00", "Z")
+            try:
+                catalogue = sentinel1_searcher(
+                    geometry,
+                    s1_start_text,
+                    s1_end_text,
+                    collection="sentinel-1-grd",
+                    limit=20,
+                )
+                s1_items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
+                s1_suitable = [
+                    item for item in s1_items
+                    if "IW" in str(item.get("item_id", "")).upper()
+                    and "DV" in str(item.get("item_id", "")).upper()
+                    and isinstance(item.get("acquired_at"), str)
+                ]
+                s1_suitable.sort(
+                    key=lambda item: item.get("acquired_at", ""),
+                    reverse=True,
+                )
+                if not s1_suitable:
+                    sources["sentinel1"] = {
+                        "provider": "Copernicus Data Space Sentinel Hub Process API",
+                        "status": "NO_SUITABLE_SCENE",
+                        "catalogue_items_found": len(s1_items),
+                        "processed_scene": None,
+                        "processing_level": "GAMMA0_TERRAIN",
+                    }
+                else:
+                    selected_s1 = s1_suitable[0]
+                    processed_s1 = cached_provider_call(
+                        "copernicus_sentinel1_grd_polygon_processing_v1",
+                        (
+                            "SENTINEL1_GAMMA0_TERRAIN_SCHEMA_1",
+                            selected_s1.get("item_id"),
+                            selected_s1.get("acquired_at"),
+                            json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                            "COPERNICUS_30",
+                            "LEE_3x3",
+                            20,
+                        ),
+                        12 * 60 * 60,
+                        lambda: sentinel1_processor(selected_s1, geometry),
+                    )
+                    sources["sentinel1"] = {
+                        "provider": "Copernicus Data Space Sentinel Hub Process API",
+                        "status": processed_s1.get("status", "PROCESSING_COMPLETED"),
+                        "catalogue_items_found": len(s1_items),
+                        "processed_scene": processed_s1,
+                        "scene_metadata": {
+                            "item_id": selected_s1.get("item_id"),
+                            "acquired_at": selected_s1.get("acquired_at"),
+                            "collection": selected_s1.get("collection"),
+                        },
+                        "scientific_interpretation": (
+                            "Terrain-corrected gamma0 backscatter is influenced by surface moisture, "
+                            "vegetation, roughness and acquisition geometry; it is not direct volumetric "
+                            "or root-zone soil moisture."
+                        ),
+                    }
+            except Exception as exc:
+                sources["sentinel1"] = _source_failure(
+                    "Copernicus Sentinel-1 GRD processing", exc
+                )
+
     # SoilGrids water-retention predictions are static soil priors. A saved
     # plot polygon is used when available; otherwise sample the existing farm
     # coordinate. The adapter retains 90% quantiles and native depth layers.
