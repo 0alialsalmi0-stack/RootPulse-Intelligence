@@ -280,14 +280,14 @@ def analyze_hydrology_dem(
             raise HydrologyAnalysisError(f"DEM must contain between 1 and {max_cells} cells.")
         x_size, y_size = _metric_pixel_size(ds)
         data = ds.read(1, masked=True)
-        valid = ~np.ma.getmaskarray(data) & np.isfinite(np.asarray(data.filled(np.nan)))
+        elevation = np.asarray(data.astype(np.float64).filled(np.nan), dtype=np.float64)
+        valid = ~np.ma.getmaskarray(data) & np.isfinite(elevation)
         if int(valid.sum()) < 9:
             raise HydrologyAnalysisError("At least nine valid DEM cells are required.")
-        if ds.nodata is None and np.ma.getmaskarray(data).any() is False:
+        if ds.nodata is None and not np.ma.getmaskarray(data).any():
             # NoData-free data are allowed only when the full rectangular extent
             # is intentional; edge cells become outlets.
             pass
-        elevation = np.asarray(data.filled(np.nan), dtype=np.float64)
         filled, parent, rank = _priority_flood(elevation, valid)
         direction, receiver, slope = _route_d8(filled, valid, parent, rank, x_size, y_size)
         accumulation = _accumulate(valid, receiver, rank, filled)
