@@ -13,6 +13,7 @@ import logging
 import math
 import os
 from pathlib import Path
+from provider_resilience import provider_cache_status
 from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
@@ -429,6 +430,7 @@ async def health_check():
         "api_version": "1.0.0",
         "authentication_configured": token_configured,
         "effective_rainfall_calculated": False,
+        "provider_cache": provider_cache_status(),
         "timestamp_utc": datetime.now(
             timezone.utc
         ).isoformat(),

@@ -170,7 +170,12 @@ def test_small_polygon_uses_explicit_centroid_pixel_proxy_when_no_pixel_centers(
         "Polygon",
     )
 
-    assert result["status"] == "AVAILABLE"
+    assert result["status"] == "PARTIAL_SPATIAL_SUPPORT"
+    assert result["reason"] == "CENTROID_PIXEL_IS_CONTEXT_ONLY_NOT_A_POLYGON_SUMMARY"
+    assert result["value_m3_m3"] is None
+    assert result["context_value_m3_m3"] == pytest.approx(0.32)
+    assert result["spatial_min_m3_m3"] is None
+    assert result["spatial_max_m3_m3"] is None
     assert result["pixel_count"] == 0
     assert result["valid_pixel_count"] == 1
     assert result["sampling_method"] == "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS"
@@ -258,6 +263,33 @@ def test_collection_preserves_all_depth_quantile_layers_and_separate_properties(
     assert result["properties"]["wv0033"]["depth_intervals"]["0-5cm"]["quantiles"]["Q0.5"]["value_m3_m3"] == 0.30
     assert result["properties"]["wv1500"]["depth_intervals"]["0-5cm"]["quantiles"]["Q0.5"]["value_m3_m3"] == 0.15
     assert result["operational_recommendation_allowed"] is False
+
+
+def test_all_centroid_proxy_coverages_remain_partial_not_unavailable(monkeypatch):
+    monkeypatch.setattr(soil, "_coverage_bbox_projected", lambda geometry, kind: (1, 2, 3, 4))
+    monkeypatch.setattr(
+        soil,
+        "_fetch_coverage_bytes",
+        lambda mapfile, coverage_id, *args: coverage_id.encode("ascii"),
+    )
+    monkeypatch.setattr(
+        soil,
+        "_sample_coverage",
+        lambda content, geometry, geometry_type: {
+            "status": "PARTIAL_SPATIAL_SUPPORT",
+            "value_m3_m3": None,
+            "context_value_m3_m3": 0.32,
+            "sampling_method": "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS",
+        },
+    )
+
+    result = soil.fetch_soilgrids_water_retention(POLYGON)
+
+    assert result["successful_coverage_count"] == 0
+    assert result["partial_spatial_support_coverage_count"] == 36
+    assert result["expected_coverage_count"] == 36
+    assert result["properties"]["wv0033"]["depth_intervals"]["0-5cm"]["status"] == "PARTIAL"
+    assert result["hydraulic_consistency_by_depth"]["0-5cm"]["status"] == "INCOMPLETE"
 
 
 def test_invalid_quantile_order_is_blocked_not_repaired(monkeypatch):

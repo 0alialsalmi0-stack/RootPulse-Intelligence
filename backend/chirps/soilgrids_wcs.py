@@ -251,6 +251,13 @@ def _sample_coverage(
                         "mapped_value_mean": sum(mapped_values) / len(mapped_values),
                     })
 
+                if geometry_type != "Point" and method == "CENTROID_PIXEL_PROXY_NO_PIXEL_CENTERS":
+                    # Retain the centroid sample for diagnostics, but never
+                    # promote one pixel to a polygon statistic.
+                    spatial_status = "PARTIAL_SPATIAL_SUPPORT"
+                else:
+                    spatial_status = "AVAILABLE"
+
                 if not values:
                     return {
                         **raster_diagnostics,
@@ -276,14 +283,21 @@ def _sample_coverage(
                 if any(not math.isfinite(value) or not 0 <= value <= 1 for value in converted):
                     raise SoilGridsWcsError("SoilGrids water content is outside 0..1 m3/m3.")
 
+                context_mean = sum(converted) / len(converted)
+                is_centroid_proxy = spatial_status == "PARTIAL_SPATIAL_SUPPORT"
                 return {
                     **raster_diagnostics,
-                    "status": "AVAILABLE",
+                    "status": spatial_status,
+                    "reason": (
+                        "CENTROID_PIXEL_IS_CONTEXT_ONLY_NOT_A_POLYGON_SUMMARY"
+                        if is_centroid_proxy else None
+                    ),
                     "pixel_count": pixel_count,
                     "valid_pixel_count": len(converted),
-                    "value_m3_m3": sum(converted) / len(converted),
-                    "spatial_min_m3_m3": min(converted),
-                    "spatial_max_m3_m3": max(converted),
+                    "value_m3_m3": None if is_centroid_proxy else context_mean,
+                    "context_value_m3_m3": context_mean if is_centroid_proxy else None,
+                    "spatial_min_m3_m3": None if is_centroid_proxy else min(converted),
+                    "spatial_max_m3_m3": None if is_centroid_proxy else max(converted),
                     "sampling_method": method,
                     "raster_crs": dataset.crs.to_string(),
                     "raster_resolution": [
@@ -375,10 +389,16 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
                 quantile_results[key].get("status") == "QUALITY_CONFLICTED"
                 for key in PREDICTION_QUANTILES
             )
+            has_spatial_proxy = any(
+                quantile_results[key].get("status") == "PARTIAL_SPATIAL_SUPPORT"
+                for key in PREDICTION_QUANTILES
+            )
             if has_quality_conflict:
                 # Preserve metadata conflicts explicitly and prevent this
                 # depth from entering the soil-capacity calculation.
                 depth_status = "QUALITY_CONFLICTED"
+            elif has_spatial_proxy:
+                depth_status = "PARTIAL"
             elif all(value is not None for value in available):
                 ordered = available[0] <= available[1] <= available[2]
                 depth_status = "AVAILABLE" if ordered else "INVALID_QUANTILE_ORDER"
@@ -435,7 +455,18 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         for quantile_result in depth_result["quantiles"].values()
         if quantile_result.get("status") == "QUALITY_CONFLICTED"
     )
-    if successful_layers == 0 and quality_conflict_coverages == 0:
+    partial_spatial_support_coverages = sum(
+        1
+        for property_result in result.values()
+        for depth_result in property_result["depth_intervals"].values()
+        for quantile_result in depth_result["quantiles"].values()
+        if quantile_result.get("status") == "PARTIAL_SPATIAL_SUPPORT"
+    )
+    if (
+        successful_layers == 0
+        and quality_conflict_coverages == 0
+        and partial_spatial_support_coverages == 0
+    ):
         raise SoilGridsWcsError("No SoilGrids water-retention coverages were available.")
 
     return {
@@ -454,6 +485,7 @@ def fetch_soilgrids_water_retention(geometry_wgs84: dict) -> dict:
         "hydraulic_consistency_by_depth": hydraulic_consistency,
         "successful_coverage_count": successful_layers,
         "quality_conflict_coverage_count": quality_conflict_coverages,
+        "partial_spatial_support_coverage_count": partial_spatial_support_coverages,
         "expected_coverage_count": (
             len(properties) * len(DEPTH_INTERVALS) * len(PREDICTION_QUANTILES)
         ),
