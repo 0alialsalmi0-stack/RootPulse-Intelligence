@@ -157,7 +157,12 @@ def _download_asset(url: str, destination: Path, token: str | None, session: req
             return total
         except requests.RequestException as exc:
             host = (urlparse(current_url).hostname or 'unknown').lower()
-            raise Sentinel2ProcessingError(f'Sentinel-2 asset stream failed at {host}: {type(exc).__name__}.') from exc
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status is None:
+                status = getattr(response, "status_code", None)
+            raise Sentinel2ProcessingError(
+                f"Sentinel-2 asset download failed with status {status or 'transport'} at {host}."
+            ) from exc
         finally:
             response.close()
     raise Sentinel2ProcessingError('Sentinel-2 asset exceeded the redirect limit.')
