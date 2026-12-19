@@ -74,7 +74,7 @@ public final class FarmHistoryActivityTest {
             while (!loaded.get() && System.currentTimeMillis() < deadline) {
                 scenario.onActivity(activity -> {
                     View root = activity.getWindow().getDecorView();
-                    loaded.set(findText(root, "القطعة الشمالية") != null
+                    loaded.set(findText(root, "النطاق: القطعة الشمالية") != null
                             && findText(root, "سجل اختبار للري") != null);
                 });
                 if (!loaded.get()) Thread.sleep(50L);
