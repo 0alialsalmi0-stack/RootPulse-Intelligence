@@ -30,6 +30,7 @@ public final class RootPulseGatewayClient {
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 60000;
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 
     private final String baseUrl;
     private final AccessTokenProvider tokenProvider;
@@ -169,11 +170,27 @@ public final class RootPulseGatewayClient {
     }
 
     private GatewayResponse post(String route, JsonObject request) throws IOException {
+        return postIdempotent(route, request, UUID.randomUUID().toString());
+    }
+
+    /**
+     * Executes a POST with a caller-owned idempotency key. Reuse the same key
+     * when retrying the same logical operation after a timeout or lost response.
+     */
+    public GatewayResponse postIdempotent(
+            String route, JsonObject request, String idempotencyKey) throws IOException {
         if (request == null) throw new IllegalArgumentException("Request JSON is required.");
-        return execute("POST", route, request.toString());
+        String key = validateIdempotencyKey(idempotencyKey);
+        return execute("POST", route, request.toString(), key);
     }
 
     private GatewayResponse execute(String method, String route, String body)
+            throws IOException {
+        return execute(method, route, body, null);
+    }
+
+    private GatewayResponse execute(
+            String method, String route, String body, String idempotencyKey)
             throws IOException {
         String token = validateBearerToken(tokenProvider.getAccessToken());
         HttpURLConnection connection = null;
@@ -191,9 +208,13 @@ public final class RootPulseGatewayClient {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setRequestProperty("X-Request-ID", UUID.randomUUID().toString());
+            if ("POST".equals(method)) {
+                connection.setRequestProperty("Idempotency-Key",
+                        idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey);
+            }
             if (body != null) {
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > MAX_RESPONSE_BYTES) {
+                if (bytes.length > MAX_REQUEST_BYTES) {
                     throw new IllegalArgumentException("Request JSON exceeds the 2 MiB limit.");
                 }
                 connection.setDoOutput(true);
@@ -264,6 +285,14 @@ public final class RootPulseGatewayClient {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return normalized;
+    }
+
+    static String validateIdempotencyKey(String key) {
+        if (key == null || !key.matches("[A-Za-z0-9._:-]{16,128}")) {
+            throw new IllegalArgumentException(
+                    "Idempotency key must contain 16 to 128 safe ASCII characters.");
+        }
+        return key;
     }
 
     static String validateBearerToken(String token) throws IOException {
