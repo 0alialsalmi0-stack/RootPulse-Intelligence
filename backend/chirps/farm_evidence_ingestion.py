@@ -6,6 +6,7 @@ turns satellite indicators into root-zone moisture or irrigation instructions.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 from datetime import date, datetime, time, timedelta, timezone
@@ -1385,6 +1386,11 @@ def collect_farm_evidence(
         }
         try:
             primary_error = None
+            # Canonical JSON keeps the complete polygon identity hashable and
+            # stable across calls; coordinates are not rounded or centroided.
+            geometry_cache_identity = json.dumps(
+                rainfall_geometry, sort_keys=True, separators=(",", ":")
+            )
 
             def _fetch_validated_chirps_product(product):
                 # Include full geometry and the exact CHIRPS v3 daily lineage
@@ -1410,7 +1416,7 @@ def collect_farm_evidence(
                     (
                         "CHIRPS_V3_DAILY_FINAL",
                         "rnl",
-                        rainfall_geometry,
+                        geometry_cache_identity,
                         chirps_start_date.isoformat(),
                         chirps_end_date.isoformat(),
                     ),
@@ -1434,7 +1440,7 @@ def collect_farm_evidence(
                     (
                         "CHIRPS_V3_DAILY_FINAL",
                         "sat",
-                        rainfall_geometry,
+                        geometry_cache_identity,
                         chirps_start_date.isoformat(),
                         chirps_end_date.isoformat(),
                     ),
