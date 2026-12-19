@@ -1331,7 +1331,7 @@ def test_native_smap_harmony_subset_requires_earthdata_token_but_other_sources_c
         wapor_client_factory=FakeWaPOR,
     )
     assert result["sources"]["smap_l4_native_3hourly"]["status"] == "AUTH_REQUIRED"
-    assert result["sources"]["smap_l4_daily"]["status"] == "NO_VALID_DATA"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
 
 
@@ -1375,4 +1375,42 @@ def test_copernicus_swi_auth_required_does_not_block_other_sources(monkeypatch):
     )
     assert result["sources"]["copernicus_swi"]["status"] == "AUTH_REQUIRED"
     assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+
+
+def test_power_smap_daily_empty_pixel_values_are_not_reported_as_available(monkeypatch):
+    def no_data(lat, lon, start, end):
+        count = (end - start).days + 1
+        return {
+            "source_id": "nasa_power_smap_l4_daily",
+            "dataset": "SMAP L4 daily UTC surface/root-zone soil moisture",
+            "evidence_class": "MODEL_ESTIMATE",
+            "time_standard": "UTC",
+            "credentials_required": False,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "native_source_grid": "EASE-Grid 2.0, approximately 9 km",
+            "delivery_grid": "NASA POWER approximately 0.09 degree latitude/longitude",
+            "root_zone_depth": "0-100 cm vertical average",
+            "surface_depth": "0-5 cm vertical average",
+            "records": [
+                {
+                    "date": (start + timedelta(days=index)).isoformat(),
+                    "record_status": "PARTIAL",
+                    "SFMC": None, "RZMC": None, "PRMC": None,
+                }
+                for index in range(count)
+            ],
+            "operational_recommendation_allowed": False,
+        }
+    monkeypatch.setattr(ingestion, "fetch_nasa_power_smap_daily", no_data)
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH", "timezone": "Asia/Aden", "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4_daily"]["status"] == "NO_VALID_DATA"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
