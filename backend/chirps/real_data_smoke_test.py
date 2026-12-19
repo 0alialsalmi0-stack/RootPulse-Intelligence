@@ -34,7 +34,11 @@ from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
-from gpm_imerg_half_hourly import GpmImergHalfHourlyError, fetch_gpm_imerg_final_half_hourly
+from gpm_imerg_half_hourly import (
+    GpmImergHalfHourlyError,
+    fetch_gpm_imerg_final_half_hourly,
+    fetch_gpm_imerg_half_hourly_run,
+)
 from copernicus_swi_client import (
     COLLECTION_ID as COPERNICUS_SWI_COLLECTION_ID,
     _get_access_token as get_copernicus_access_token,
@@ -408,6 +412,42 @@ def main():
                 "error": str(exc),
             }
 
+        # Verify the low-latency Early and Late products separately
+        # using conservative publication buffers; never substitute one run
+        # for another and never blend the estimates.
+        live_now = datetime.now(timezone.utc)
+        for run_name, buffer_hours in (("EARLY", 5.5), ("LATE", 15.5)):
+            cutoff = live_now - timedelta(hours=buffer_hours)
+            target_start = cutoff.replace(
+                minute=30 if cutoff.minute >= 30 else 0,
+                second=0,
+                microsecond=0,
+            )
+            source_key = f"gpm_imerg_{run_name.lower()}_half_hourly_live"
+            try:
+                run_data = fetch_gpm_imerg_half_hourly_run(
+                    LATITUDE, LONGITUDE, target_start,
+                    run_type=run_name,
+                    earthdata_token=earthdata_token,
+                )
+                expected_id = f"gpm_imerg_{run_name.lower()}_half_hourly_v07"
+                if run_data.get("source_id") != expected_id or run_data.get("run_type") != run_name:
+                    raise AssertionError(f"IMERG {run_name} source identity was not preserved.")
+                if run_data.get("raw_precipitation_is_effective_rainfall") is not False:
+                    raise AssertionError(f"IMERG {run_name} was mislabelled as effective rainfall.")
+                if run_data.get("evidence", {}).get("time_start_utc") != target_start.isoformat().replace("+00:00", "Z"):
+                    raise AssertionError(f"IMERG {run_name} returned the wrong UTC interval.")
+                report["sources"][source_key] = {
+                    "status": "passed",
+                    "result": run_data,
+                    "note": f"Live IMERG {run_name} half-hourly product; separate from other runs and not effective rainfall.",
+                }
+            except (GpmImergHalfHourlyError, AssertionError, ValueError) as exc:
+                report["sources"][source_key] = {
+                    "status": "unavailable",
+                    "error": str(exc),
+                }
+
         try:
             half_hourly = fetch_gpm_imerg_final_half_hourly(
                 LATITUDE,
@@ -439,6 +479,14 @@ def main():
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
         }
         report["sources"]["gpm_imerg_final_half_hourly_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_early_half_hourly_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+        report["sources"]["gpm_imerg_late_half_hourly_live"] = {
             "status": "auth_required",
             "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
         }
@@ -703,6 +751,8 @@ def main():
             "nasa_smap_l4_harmony_live",
             "gpm_imerg_final_daily_live",
             "gpm_imerg_final_half_hourly_live",
+            "gpm_imerg_early_half_hourly_live",
+            "gpm_imerg_late_half_hourly_live",
         ))
     if cdse_client_id and cdse_client_secret:
         configured_authenticated_sources.append("copernicus_swi_daily_live")
