@@ -741,7 +741,7 @@ The ClimateSERV CHIRPS v2 lineage remains a separate legacy provider and is not 
 يمكن أن يحتوي طلب `POST /v1/agronomy/farm-evidence/assess` على الحقل الاختياري `terrain` بعد معالجة DEM على الخادم. يجب أن يتضمن الملخص:
 - هوية المصدر والمنتج والإصدار والاستشهاد والداتم الرأسي.
 - CRS أفقي ووحدة ارتفاع بالمتر ودقة مكانية فعلية.
-- عدد البكسلات داخل المضلع وعدد البكسلات الصالحة ونسبتها.
+- عدد البكسلات داخل المضلع وعدد البكسلات الصالحة ونسبتها، ونسبة تغطية المضلع الكاملة داخل نطاق الراستر.
 - إحصاءات الارتفاع والانحدار بالدرجات وبالنسبة المئوية.
 - `evidence_class=REMOTE_SENSING_ESTIMATE` و`operational_recommendation_allowed=false`.
 
