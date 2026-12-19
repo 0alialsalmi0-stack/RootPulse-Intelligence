@@ -20,9 +20,27 @@ import requests
 from provider_resilience import request_with_retries
 
 CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json"
-SHORT_NAME = "GPM_3IMERGHH"
 VERSION = "07"
-DOI = "10.5067/GPM/IMERG/3B-HH/07"
+RUN_PRODUCTS = {
+    "EARLY": {
+        "short_name": "GPM_3IMERGHHE",
+        "doi": "10.5067/GPM/IMERG/3B-HH-E/07",
+        "source_id": "gpm_imerg_early_half_hourly_v07",
+        "dataset": "GPM IMERG Early Precipitation L3 Half Hourly 0.1 degree V07",
+    },
+    "LATE": {
+        "short_name": "GPM_3IMERGHHL",
+        "doi": "10.5067/GPM/IMERG/3B-HH-L/07",
+        "source_id": "gpm_imerg_late_half_hourly_v07",
+        "dataset": "GPM IMERG Late Precipitation L3 Half Hourly 0.1 degree V07",
+    },
+    "FINAL": {
+        "short_name": "GPM_3IMERGHH",
+        "doi": "10.5067/GPM/IMERG/3B-HH/07",
+        "source_id": "gpm_imerg_final_half_hourly_v07",
+        "dataset": "GPM IMERG Final Precipitation L3 Half Hourly 0.1 degree V07",
+    },
+}
 EARTHDATA_CLOUD_HOST = "data.gesdisc.earthdata.nasa.gov"
 LEGACY_GESDISC_SUFFIX = ".gesdisc.eosdis.nasa.gov"
 MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024
@@ -174,17 +192,23 @@ def extract_half_hourly(content: bytes, latitude: float, longitude: float) -> di
         raise GpmImergHalfHourlyError("IMERG granule is not a readable HDF5/NetCDF4 file.") from exc
 
 
-def fetch_gpm_imerg_final_half_hourly(
+def fetch_gpm_imerg_half_hourly_run(
     latitude,
     longitude,
     target_start: datetime,
     *,
+    run_type: str = "FINAL",
     earthdata_token: str | None = None,
     session=None,
 ) -> dict:
-    """Discover and download one exact Final half-hourly granule via CMR."""
+    """Discover one exact Early, Late, or Final half-hourly granule via CMR."""
+
     latitude = _coordinate(latitude, "latitude", -90, 90)
     longitude = _coordinate(longitude, "longitude", -180, 180)
+    normalized_run = str(run_type).strip().upper()
+    if normalized_run not in RUN_PRODUCTS:
+        raise GpmImergHalfHourlyError("run_type must be EARLY, LATE or FINAL.")
+    product = RUN_PRODUCTS[normalized_run]
     if not isinstance(target_start, datetime) or target_start.tzinfo is None:
         raise GpmImergHalfHourlyError("target_start must be a timezone-aware datetime.")
     start = target_start.astimezone(timezone.utc).replace(second=0, microsecond=0)
@@ -195,7 +219,7 @@ def fetch_gpm_imerg_final_half_hourly(
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise GpmImergHalfHourlyError("NASA_EARTHDATA_TOKEN_REQUIRED")
     params = {
-        "short_name": SHORT_NAME,
+        "short_name": product["short_name"],
         "version": VERSION,
         "temporal": start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
         # A non-zero bbox avoids empty point-intersection results in CMR.
@@ -278,13 +302,13 @@ def fetch_gpm_imerg_final_half_hourly(
     if evidence["time_start_utc"] != start.isoformat().replace("+00:00", "Z"):
         raise GpmImergHalfHourlyError("Downloaded IMERG granule time bounds do not match the requested interval.")
     return {
-        "source_id": "gpm_imerg_final_half_hourly_v07",
+        "source_id": product["source_id"],
         "provider": "NASA GES DISC / GPM",
-        "dataset": "GPM IMERG Final Precipitation L3 Half Hourly 0.1 degree V07",
-        "short_name": SHORT_NAME,
+        "dataset": product["dataset"],
+        "short_name": product["short_name"],
         "version": "07B",
-        "doi": DOI,
-        "run_type": "FINAL",
+        "doi": product["doi"],
+        "run_type": normalized_run,
         "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
         "data_kind": "HALF_HOURLY_PRECIPITATION_RATE_AND_INTERVAL_ACCUMULATION_NOT_EFFECTIVE_RAINFALL",
         "granule_id": entry.get("producer_granule_id") or entry.get("title") or "UNKNOWN",
@@ -302,3 +326,18 @@ def fetch_gpm_imerg_final_half_hourly(
             "Raw precipitation is not effective rainfall.",
         ],
     }
+
+
+def fetch_gpm_imerg_final_half_hourly(
+    latitude,
+    longitude,
+    target_start: datetime,
+    *,
+    earthdata_token: str | None = None,
+    session=None,
+) -> dict:
+    """Backward-compatible wrapper for the Final half-hourly product."""
+    return fetch_gpm_imerg_half_hourly_run(
+        latitude, longitude, target_start, run_type="FINAL",
+        earthdata_token=earthdata_token, session=session,
+    )
