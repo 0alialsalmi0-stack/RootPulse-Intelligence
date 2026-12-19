@@ -29,13 +29,28 @@ public final class RootPulseGatewayClient {
 
     private final String baseUrl;
     private final AccessTokenProvider tokenProvider;
+    private final ConnectionFactory connectionFactory;
 
     public RootPulseGatewayClient(String baseUrl, AccessTokenProvider tokenProvider) {
+        this(baseUrl, tokenProvider, url -> (HttpURLConnection) url.openConnection());
+    }
+
+    RootPulseGatewayClient(
+            String baseUrl, AccessTokenProvider tokenProvider,
+            ConnectionFactory connectionFactory) {
         this.baseUrl = normalizeBaseUrl(baseUrl);
         if (tokenProvider == null) {
             throw new IllegalArgumentException("An authenticated session token provider is required.");
         }
+        if (connectionFactory == null) {
+            throw new IllegalArgumentException("HTTP connection factory is required.");
+        }
         this.tokenProvider = tokenProvider;
+        this.connectionFactory = connectionFactory;
+    }
+
+    interface ConnectionFactory {
+        HttpURLConnection open(URL url) throws IOException;
     }
 
     public GatewayResponse validatePlot(JsonObject request) throws IOException {
@@ -126,7 +141,7 @@ public final class RootPulseGatewayClient {
         HttpURLConnection connection = null;
         try {
             URL url = new URL(baseUrl + routePath(route));
-            connection = (HttpURLConnection) url.openConnection();
+            connection = connectionFactory.open(url);
             connection.setRequestMethod(method);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
