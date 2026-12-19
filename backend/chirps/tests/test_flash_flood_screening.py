@@ -4,8 +4,8 @@ from flash_flood_screening import FlashFloodScreeningError, assess_flash_flood_s
 
 
 SOURCE = {
-    "source_id": "nasa_gpm_imerg_half_hourly",
-    "product_id": "GPM_3IMERGHH_V07_FINAL",
+    "source_id": "gpm_imerg_final_half_hourly_v07",
+    "product_id": "GPM_3IMERGHH",
     "evidence_class": "REMOTE_SENSING_ESTIMATE",
     "spatial_support": "CATCHMENT_AREAL_MEAN",
     "catchment_id": "WADI_TEST_01",
