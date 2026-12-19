@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
+from shapely.geometry import shape
 from rasterio.warp import transform
 
 from hydrology_analysis import HydrologyAnalysisError, analyze_hydrology_dem
@@ -41,6 +42,10 @@ def test_d8_accumulation_channels_and_outlet_catchment(tmp_path):
     assert result["stream_segment_count"] == len(result["stream_network_geojson"]["features"])
     assert result["outlet"]["contributing_cell_count"] >= 1
     assert result["catchment_geojson"]["type"] in {"Polygon", "MultiPolygon"}
+    assert result["vector_crs"] == "EPSG:4326"
+    west, south, east, north = shape(result["catchment_geojson"]).bounds
+    assert -180 <= west < east <= 180
+    assert -90 <= south < north <= 90
     assert result["evidence_class"] == "REMOTE_SENSING_ESTIMATE"
     assert result["operational_recommendation_allowed"] is False
     assert "_arrays" in result
