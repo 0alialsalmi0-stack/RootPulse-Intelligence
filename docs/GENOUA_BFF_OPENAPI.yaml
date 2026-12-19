@@ -19,6 +19,50 @@ tags:
   - name: RootPulse
     description: Server-side proxy operations for the RootPulse agronomy engine.
 paths:
+  /api/sync/v1/events:
+    post:
+      tags: [RootPulse]
+      operationId: post_sync_v1_events
+      summary: استقبال حدث مزامنة من جهاز المستخدم
+      description: >-
+        Host-owned endpoint; DO NOT forward this path to RootPulse. Derive the
+        owner subject from the validated session, verify farm/plot ownership,
+        persist the event and idempotency result atomically, and return success
+        only after durable commit. Reject stale base_version with 409 and never
+        trust owner_scope supplied in the event body.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Stable event key from the local outbox, unique within the authenticated owner scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncEvent'
+      responses:
+        '200':
+          description: Event already committed; return the original acknowledgement for this owner and idempotency key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncAcknowledgement' }
+        '201':
+          description: Event durably committed by the host backend.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncAcknowledgement' }
+        '401':
+          description: Missing or invalid host user session.
+        '403':
+          description: The authenticated user does not own or have access to the referenced farm/plot.
+        '409':
+          description: Idempotency key reused with different content or entity base_version is stale.
+        '422':
+          description: Invalid event envelope or unsupported schema version.
+        '503':
+          description: Host identity, ownership store or persistence service unavailable; event is not acknowledged.
   /api/rootpulse/v1/data-sources:
     get:
       tags: [RootPulse]
@@ -918,6 +962,31 @@ components:
         signature, expiry, revocation and required scopes using Befarm's
         configured identity provider. This is NOT the RootPulse service token.
   schemas:
+    SyncEvent:
+      type: object
+      required: [event_id, schema_version, entity_type, entity_id, event_type, occurred_at, payload]
+      properties:
+        event_id: { type: string, minLength: 16, maxLength: 128 }
+        schema_version: { type: integer, minimum: 1 }
+        entity_type: { type: string, enum: [FARM, PLOT, FARM_OPERATION, WATER_BALANCE_STATE] }
+        entity_id: { type: string, minLength: 1, maxLength: 128 }
+        event_type: { type: string, enum: [CREATED, UPDATED, DELETED] }
+        base_version: { type: string, maxLength: 128, nullable: true }
+        occurred_at: { type: string, format: date-time }
+        payload:
+          type: object
+          description: Domain payload for the event; server validates it against the current entity schema.
+          additionalProperties: true
+      additionalProperties: false
+    SyncAcknowledgement:
+      type: object
+      required: [event_id, status, server_version, accepted_at]
+      properties:
+        event_id: { type: string }
+        status: { type: string, enum: [ACCEPTED, ALREADY_APPLIED] }
+        server_version: { type: string }
+        accepted_at: { type: string, format: date-time }
+      additionalProperties: false
     RootPulseRequest:
       type: object
       description: >-
