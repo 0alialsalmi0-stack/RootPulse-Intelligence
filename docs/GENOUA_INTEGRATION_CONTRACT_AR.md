@@ -195,7 +195,7 @@ POST /v1/agronomy/effective-rainfall/monthly
 
 هذه المسارات هي عقد BFF مقترح، وليست endpoints منشورة على RootPulse نفسه. لا يعمل AAR وحده حتى ينفذ مالك جنوة هذا الوسيط ويضبط عنوانه ورمز الجلسة.
 
-### حماية عرض الري
+### حماية عرض الري والأخطار
 
 تحتوي الوحدة `IrrigationAdvisoryPresentation` على قاعدة عرض fail-closed:
 - لا تعرض قيم العمق أو الحجم أو المدة إلا عندما تكون الحالة `IRRIGATION_REQUIRED` ويكون `operational_recommendation_allowed=true` و`quantitative_irrigation_outputs_released=true`.
@@ -207,3 +207,8 @@ POST /v1/agronomy/effective-rainfall/monthly
 أضيفت شاشة `FarmHistoryActivity` إلى التطبيق المرجعي لعرض السجلات المحلية حسب المزرعة أو القطعة. وهي لا تعني وجود مزامنة سحابية. تظل مزامنة البيانات مع جنوة بوابة مفتوحة حتى توفير BFF ومخطط الأحداث وملكية البيانات وحل التعارضات.
 
 **وثيقة المرحلة الرابعة المعتمدة:** `docs/PHASE_04_ANDROID_GENOUA_FULL_INTEGRATION_AR.md`.
+
+وتحتوي الوحدة `RiskScreeningPresentation` على قواعد عرض أخطار الطقس والسيول:
+- غياب قواعد العتبات أو عدم كفاية البيانات يعرض `NOT_ASSESSED`، ولا يعرض «لا يوجد خطر».
+- `NO_CONFIGURED_THRESHOLD_TRIGGERED` يعني فقط أن العتبات المهيأة لم تتجاوزها البيانات التي أمكن تقييمها.
+- تجاوز محفز مطري محلي يعرض كفحص محفز، وليس إنذارًا رسميًا أو احتمال فيضان أو عمق غمر.
