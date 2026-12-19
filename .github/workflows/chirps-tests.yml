@@ -8,6 +8,7 @@ on:
       - feat/daily-irrigation-advisory-engine
       - feat/farmer-guided-onboarding
       - feat/sentinel2-processing-pipeline
+      - "phase-03/**"
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-tests.yml"
