@@ -44,6 +44,8 @@ def test_health_check_does_not_call_provider():
     assert body["service"] == "rootpulse-rainfall-api"
     assert body["authentication_configured"] is False
     assert body["effective_rainfall_calculated"] is False
+    assert body["provider_cache"]["configured_backend"] in {"memory", "postgresql"}
+    assert isinstance(body["provider_cache"]["shared_across_instances"], bool)
     assert response.headers.get("x-request-id")
     assert response.headers["cache-control"] == "no-store"
 
