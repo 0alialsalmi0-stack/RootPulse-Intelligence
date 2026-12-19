@@ -3,7 +3,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import rasterio
-from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from terrain_analysis import TerrainAnalysisError, analyze_dem_polygon
