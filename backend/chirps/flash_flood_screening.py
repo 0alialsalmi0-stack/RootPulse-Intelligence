@@ -108,7 +108,7 @@ def assess_flash_flood_screen(
             "interval_minutes": 30,
         },
         "rainfall_metrics": {
-            "event_total_mm": total,
+            "period_total_mm": total,
             "maximum_30min_intensity_mm_h": maximum_intensity,
             "maximum_1h_total_mm": max(rolling_1h) if rolling_1h else None,
             "maximum_3h_total_mm": max(rolling_3h) if rolling_3h else None,
@@ -132,8 +132,14 @@ def assess_flash_flood_screen(
         raise FlashFloodScreeningError("trigger_rule must be an object.")
     rule_id = _text(trigger_rule.get("rule_id"), "trigger_rule.rule_id")
     citation = _text(trigger_rule.get("citation"), "trigger_rule.citation")
+    rule_source_id = _text(trigger_rule.get("source_id"), "trigger_rule.source_id")
+    rule_region = _text(trigger_rule.get("region_code"), "trigger_rule.region_code").upper()
+    rule_season = _text(trigger_rule.get("season_code"), "trigger_rule.season_code").upper()
+    catchment_region = _text(catchment.get("region_code"), "catchment.region_code").upper()
+    catchment_season = _text(catchment.get("season_code"), "catchment.season_code").upper()
     scope = trigger_rule.get("catchment_scope")
-    if not isinstance(scope, list) or catchment_id not in scope:
+    if (not isinstance(scope, list) or catchment_id not in scope
+            or catchment_region != rule_region or catchment_season != rule_season):
         result["status"] = "NOT_ASSESSED_RULE_SCOPE_MISMATCH"
         return result
     variable = _text(trigger_rule.get("variable"), "trigger_rule.variable")
@@ -148,6 +154,9 @@ def assess_flash_flood_screen(
     result["status"] = "SOURCE_BACKED_RAINFALL_TRIGGER_SCREEN" if triggered else "NO_CONFIGURED_TRIGGER_EXCEEDED"
     result["trigger"] = {
         "rule_id": rule_id,
+        "source_id": rule_source_id,
+        "region_code": rule_region,
+        "season_code": rule_season,
         "variable": variable,
         "observed": metric,
         "threshold": threshold,
