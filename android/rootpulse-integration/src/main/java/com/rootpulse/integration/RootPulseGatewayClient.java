@@ -1,0 +1,184 @@
+package com.rootpulse.integration;
+
+import com.google.gson.JsonObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/**
+ * Android client for the host application's authenticated backend-for-frontend.
+ *
+ * The Android app must call its own/Jinoh backend. That backend proxies the
+ * protected RootPulse service-to-service API and keeps ROOTPULSE_API_TOKEN on
+ * the server. No RootPulse service secret is accepted or stored here.
+ *
+ * Call methods from a worker thread, never the Android main thread.
+ */
+public final class RootPulseGatewayClient {
+    public static final String API_PREFIX = "/api/rootpulse/v1";
+    private static final int CONNECT_TIMEOUT_MS = 8000;
+    private static final int READ_TIMEOUT_MS = 25000;
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+    private final String baseUrl;
+    private final AccessTokenProvider tokenProvider;
+
+    public RootPulseGatewayClient(String baseUrl, AccessTokenProvider tokenProvider) {
+        this.baseUrl = normalizeBaseUrl(baseUrl);
+        if (tokenProvider == null) {
+            throw new IllegalArgumentException("An authenticated session token provider is required.");
+        }
+        this.tokenProvider = tokenProvider;
+    }
+
+    public GatewayResponse validatePlot(JsonObject request) throws IOException {
+        return post("plots/validate", request);
+    }
+
+    public GatewayResponse collectFarmEvidence(JsonObject request) throws IOException {
+        return post("agronomy/farm-evidence/collect", request);
+    }
+
+    public GatewayResponse evaluateFarmEvidence(JsonObject request) throws IOException {
+        return post("agronomy/farm-evidence/evaluate", request);
+    }
+
+    public GatewayResponse requestDailyIrrigationAssessment(JsonObject request)
+            throws IOException {
+        return post("agronomy/irrigation-advisory/daily", request);
+    }
+
+    public GatewayResponse getDataSources() throws IOException {
+        return execute("GET", "data-sources", null);
+    }
+
+    private GatewayResponse post(String route, JsonObject request) throws IOException {
+        if (request == null) throw new IllegalArgumentException("Request JSON is required.");
+        return execute("POST", route, request.toString());
+    }
+
+    private GatewayResponse execute(String method, String route, String body)
+            throws IOException {
+        String token = validateBearerToken(tokenProvider.getAccessToken());
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(baseUrl + API_PREFIX + "/" + route);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("X-Request-ID", UUID.randomUUID().toString());
+            if (body != null) {
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                if (bytes.length > MAX_RESPONSE_BYTES) {
+                    throw new IllegalArgumentException("Request JSON exceeds the 2 MiB limit.");
+                }
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                connection.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(bytes);
+                }
+            }
+
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            String response = readLimited(stream, MAX_RESPONSE_BYTES);
+            if (status < 200 || status >= 300) {
+                throw new RootPulseGatewayException(status,
+                        "RootPulse gateway returned HTTP " + status + ".");
+            }
+            return new GatewayResponse(status, response);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    static String normalizeBaseUrl(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException("Gateway base URL is required.");
+        }
+        final URI uri;
+        try {
+            uri = URI.create(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Gateway base URL is invalid.", exception);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getQuery() != null
+                || uri.getFragment() != null) {
+            throw new IllegalArgumentException(
+                    "Gateway URL must be HTTPS and cannot contain credentials, query, or fragment.");
+        }
+        String normalized = value.trim();
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    static String validateBearerToken(String token) throws IOException {
+        if (token == null || token.trim().isEmpty()
+                || token.length() > 8192
+                || token.indexOf('\n') >= 0 || token.indexOf('\r') >= 0
+                || token.indexOf(' ') >= 0 || token.indexOf('\t') >= 0) {
+            throw new IOException("Authenticated session token is missing or invalid.");
+        }
+        return token.trim();
+    }
+
+    static String routePath(String route) {
+        if (route == null || route.isEmpty() || route.startsWith("/")
+                || route.contains("..") || route.contains("?") || route.contains("#")
+                || route.contains("\\")) {
+            throw new IllegalArgumentException("Invalid gateway route.");
+        }
+        return API_PREFIX + "/" + route;
+    }
+
+    private static String readLimited(InputStream stream, int maximumBytes)
+            throws IOException {
+        if (stream == null) return "";
+        try (InputStream input = stream;
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            int total = 0;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > maximumBytes) {
+                    throw new IOException("Gateway response exceeds the 2 MiB limit.");
+                }
+                output.write(buffer, 0, count);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    public static final class GatewayResponse {
+        private final int statusCode;
+        private final String body;
+
+        GatewayResponse(int statusCode, String body) {
+            this.statusCode = statusCode;
+            this.body = body == null ? "" : body;
+        }
+
+        public int getStatusCode() { return statusCode; }
+        public String getBody() { return body; }
+    }
+}
