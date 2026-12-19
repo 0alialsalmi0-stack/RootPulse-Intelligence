@@ -319,6 +319,7 @@ class BactroceraSurveillanceRequest(BaseModel):
     trap_capture_count: int = Field(ge=0, le=1000000)
     species_identified: bool
     source_reference: str = Field(min_length=1, max_length=512)
+    fruit_ripening_observed: bool | None = None
 
 
 class CoffeeBerryMothDifferentialRequest(BaseModel):
@@ -1704,6 +1705,7 @@ async def assess_bactrocera_surveillance_endpoint(
             trap_capture_count=payload.trap_capture_count,
             species_identified=payload.species_identified,
             source_reference=payload.source_reference,
+            fruit_ripening_observed=payload.fruit_ripening_observed,
         )
     except CropHealthScreeningError as exc:
         raise HTTPException(
