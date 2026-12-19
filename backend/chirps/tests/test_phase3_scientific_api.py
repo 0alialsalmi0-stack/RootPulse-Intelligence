@@ -67,14 +67,20 @@ def test_flash_flood_api_endpoint_preserves_not_assessed_without_local_rule(monk
         json={
             "intervals": [
                 {"interval_start_utc": "2026-09-01T00:00:00Z",
-                 "interval_end_utc": "2026-09-01T00:30:00Z", "precipitation_mm_30min": 3.0},
+                 "interval_end_utc": "2026-09-01T00:30:00Z", "precipitation_mm_30min": 3.0,
+                 "valid_area_fraction": 1.0, "spatial_support": "CATCHMENT_AREAL_MEAN",
+                 "catchment_id": "WADI_01"},
                 {"interval_start_utc": "2026-09-01T00:30:00Z",
-                 "interval_end_utc": "2026-09-01T01:00:00Z", "precipitation_mm_30min": 4.0},
+                 "interval_end_utc": "2026-09-01T01:00:00Z", "precipitation_mm_30min": 4.0,
+                 "valid_area_fraction": 1.0, "spatial_support": "CATCHMENT_AREAL_MEAN",
+                 "catchment_id": "WADI_01"},
             ],
             "rainfall_source": {
                 "source_id": "nasa_gpm_imerg_half_hourly",
                 "product_id": "GPM_3IMERGHH_V07_FINAL",
                 "evidence_class": "REMOTE_SENSING_ESTIMATE",
+                "spatial_support": "CATCHMENT_AREAL_MEAN",
+                "catchment_id": "WADI_01",
             },
             "catchment": {"catchment_id": "WADI_01", "area_km2": 10.0},
         },
