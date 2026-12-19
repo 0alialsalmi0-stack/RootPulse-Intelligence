@@ -157,3 +157,49 @@ def test_cdse_process_client_auth_requires_both_credentials(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
     with pytest.raises(client.SentinelHubProcessError, match="are required"):
         client._access_token(None)
+
+
+def test_cdse_process_client_supports_render_username_password_fallback(monkeypatch):
+    class AuthResponse:
+        status_code = 200
+
+        def __init__(self):
+            self.closed = False
+
+        def json(self):
+            return {"access_token": "user-flow-token"}
+
+        def raise_for_status(self):
+            return None
+
+        def close(self):
+            self.closed = True
+
+    observed = {}
+    response = AuthResponse()
+
+    def fake_request(session, method, url, **kwargs):
+        observed.update(method=method, url=url, data=kwargs["data"])
+        return response
+
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("CDSE_USERNAME", "server-user")
+    monkeypatch.setenv("CDSE_PASSWORD", "server-password")
+    monkeypatch.setattr(client, "request_with_retries", fake_request)
+
+    assert client._access_token(object()) == "user-flow-token"
+    assert observed["method"] == "post"
+    assert observed["data"]["grant_type"] == "password"
+    assert observed["data"]["client_id"] == "cdse-public"
+    assert response.closed is True
+
+
+def test_cdse_process_client_rejects_partial_user_credentials(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("ROOTPULSE_CDSE_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("CDSE_USERNAME", "server-user")
+    monkeypatch.delenv("CDSE_PASSWORD", raising=False)
+
+    with pytest.raises(client.SentinelHubProcessError, match="required together"):
+        client._access_token(object())
