@@ -63,38 +63,53 @@ def _safe_asset_url(value: str) -> str:
 
 
 def _get_access_token(session: requests.Session) -> str | None:
-    client_id = os.getenv('ROOTPULSE_CDSE_CLIENT_ID', '').strip()
-    client_secret = os.getenv('ROOTPULSE_CDSE_CLIENT_SECRET', '')
+    client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
     if client_id or client_secret:
         if not client_id or not client_secret:
-            raise Sentinel2ProcessingError('Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together.')
-        token_url = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
+            raise Sentinel2ProcessingError(
+                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
+            )
         try:
-            response = request_with_retries(session, 'post', token_url, max_attempts=3, base_delay_seconds=0.5, max_delay_seconds=4.0, data={'client_id': client_id, 'client_secret': client_secret, 'grant_type': 'client_credentials'}, headers={'Accept': 'application/json'}, timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS))
-            response.raise_for_status()
-            token = response.json().get('access_token')
-        except (requests.RequestException, ValueError, AttributeError) as exc:
-            raise Sentinel2ProcessingError('Copernicus client-credentials authentication failed.') from exc
-        if not isinstance(token, str) or not token:
-            raise Sentinel2ProcessingError('Copernicus authentication response did not contain an access token.')
-        return token
-    username = os.getenv('CDSE_USERNAME', '').strip()
-    password = os.getenv('CDSE_PASSWORD', '')
+            return get_cdse_client_token(session, client_id, client_secret)
+        except CopernicusSwiError as exc:
+            raise Sentinel2ProcessingError(
+                "Copernicus client-credentials authentication failed."
+            ) from exc
+
+    username = os.getenv("CDSE_USERNAME", "").strip()
+    password = os.getenv("CDSE_PASSWORD", "")
     if not username and not password:
         return None
     if not username or not password:
-        raise Sentinel2ProcessingError('Both CDSE_USERNAME and CDSE_PASSWORD must be configured together.')
-    token_url = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
+        raise Sentinel2ProcessingError(
+            "Both CDSE_USERNAME and CDSE_PASSWORD must be configured together."
+        )
+    token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
     try:
-        response = request_with_retries(session, 'post', token_url, max_attempts=3, base_delay_seconds=0.5, max_delay_seconds=4.0, data={'client_id': 'cdse-public', 'grant_type': 'password', 'username': username, 'password': password}, headers={'Accept': 'application/json'}, timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS))
+        response = request_with_retries(
+            session, "post", token_url, max_attempts=3,
+            base_delay_seconds=0.5, max_delay_seconds=4.0,
+            data={
+                "client_id": "cdse-public",
+                "grant_type": "password",
+                "username": username,
+                "password": password,
+            },
+            headers={"Accept": "application/json"},
+            timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+        )
         response.raise_for_status()
-        token = response.json().get('access_token')
+        token = response.json().get("access_token")
     except (requests.RequestException, ValueError, AttributeError) as exc:
-        raise Sentinel2ProcessingError('Copernicus authentication failed; check server-side credentials.') from exc
+        raise Sentinel2ProcessingError(
+            "Copernicus authentication failed; check server-side credentials."
+        ) from exc
     if not isinstance(token, str) or not token:
-        raise Sentinel2ProcessingError('Copernicus authentication response did not contain an access token.')
+        raise Sentinel2ProcessingError(
+            "Copernicus authentication response did not contain an access token."
+        )
     return token
-
 def _download_asset(url: str, destination: Path, token: str | None, session: requests.Session) -> int:
     current_url = _safe_asset_url(url)
     auth_host = (urlparse(current_url).hostname or "").lower()
