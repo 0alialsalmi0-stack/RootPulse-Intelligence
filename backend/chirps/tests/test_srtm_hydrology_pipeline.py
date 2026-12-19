@@ -53,3 +53,7 @@ def test_pipeline_persists_hydrology_rasters_without_claiming_operational_advice
         with rasterio.open(path) as dataset:
             assert dataset.count == 1
             assert dataset.crs.to_string() == "EPSG:32638"
+    with rasterio.open(result["raster_outputs"]["flow_direction_d8"]) as dataset:
+        directions = dataset.read(1)
+        assert dataset.nodata == 255
+        assert np.any(directions == 0)  # 0 is a valid drainage outlet code.
