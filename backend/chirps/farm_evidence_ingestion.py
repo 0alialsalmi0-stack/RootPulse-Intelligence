@@ -1521,13 +1521,27 @@ def collect_farm_evidence(
             assessment_date, time.max, tzinfo=local_zone
         ).astimezone(timezone.utc)
         try:
-            catalogue = stac_searcher(
-                geometry,
-                start.isoformat().replace("+00:00", "Z"),
-                end.isoformat().replace("+00:00", "Z"),
-                collection="sentinel-2-l2a",
-                limit=20,
-                cloud_cover_max=80,
+            stac_start = start.isoformat().replace("+00:00", "Z")
+            stac_end = end.isoformat().replace("+00:00", "Z")
+            catalogue = cached_provider_call(
+                "copernicus_stac_sentinel2_l2a",
+                (
+                    json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                    stac_start,
+                    stac_end,
+                    "sentinel-2-l2a",
+                    20,
+                    80,
+                ),
+                6 * 60 * 60,
+                lambda: stac_searcher(
+                    geometry,
+                    stac_start,
+                    stac_end,
+                    collection="sentinel-2-l2a",
+                    limit=20,
+                    cloud_cover_max=80,
+                ),
             )
             items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
             suitable = [
@@ -1635,7 +1649,12 @@ def collect_farm_evidence(
     # selection so the service cannot choose an agronomically unrelated layer.
     try:
         wapor = wapor_client_factory()
-        mapsets = wapor.list_mapsets()
+        mapsets = cached_provider_call(
+            "fao_wapor_v3_mapset_catalogue",
+            ("WAPOR_V3_MAPSETS",),
+            24 * 60 * 60,
+            wapor.list_mapsets,
+        )
         configured_mapset = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
         configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
         if not configured_mapset or not configured_raster:
@@ -1656,8 +1675,18 @@ def collect_farm_evidence(
                 "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
             }
         else:
-            summary = wapor.summarize_polygon(
-                configured_mapset, geometry, raster_code=configured_raster
+            summary = cached_provider_call(
+                "fao_wapor_v3_polygon_summary",
+                (
+                    "WAPOR_V3_POLYGON_SUMMARY",
+                    configured_mapset,
+                    configured_raster,
+                    json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                ),
+                6 * 60 * 60,
+                lambda: wapor.summarize_polygon(
+                    configured_mapset, geometry, raster_code=configured_raster
+                ),
             )
             sources["wapor"] = {
                 "provider": "FAO",
