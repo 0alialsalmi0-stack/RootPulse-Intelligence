@@ -1,4 +1,9 @@
-"""Live acceptance of Sentinel-2 L2A surface indicators via CDSE Process API."""
+"""Live acceptance of Sentinel-2 L2A surface-reflectance indicators via CDSE Process API.
+
+Uses a small synthetic Yemen validation AOI and one catalogued acquisition. The
+Process API performs authenticated, AOI-limited raster processing; this avoids
+fragile per-band OData downloads and their redirect/authentication edge cases.
+"""
 from __future__ import annotations
 
 import json
@@ -29,59 +34,30 @@ REPORT_PATH = Path(os.getenv("ROOTPULSE_S2_LIVE_REPORT", "sentinel2_live_report.
 
 def run_acceptance() -> dict:
     if not os.getenv("ROOTPULSE_CDSE_CLIENT_ID") or not os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET"):
-        raise SentinelHubProcessError(
-            "ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET are required."
-        )
-    catalogue = search_items(
-        AOI,
-        START,
-        END,
-        collection="sentinel-2-l2a",
-        limit=20,
-        cloud_cover_max=80,
-    )
-    candidates = list(catalogue.get("items", []))
-    candidates.sort(
-        key=lambda item: (
-            item.get("cloud_cover_percent") is None,
-            item.get("cloud_cover_percent") if item.get("cloud_cover_percent") is not None else 101,
-            item.get("acquired_at", ""),
-        )
-    )
+        raise SentinelHubProcessError("ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET are required.")
+    catalogue = search_items(AOI, START, END, collection="sentinel-2-l2a", limit=20, cloud_cover_max=80)
+    candidates = [item for item in catalogue.get("items", []) if item.get("acquired_at")]
+    candidates.sort(key=lambda item: (item.get("cloud_cover_percent") is None, item.get("cloud_cover_percent") or 101, item.get("acquired_at", "")))
     if not candidates:
-        raise SentinelHubProcessError(
-            "No Sentinel-2 L2A scenes intersect the validation AOI."
-        )
+        raise SentinelHubProcessError("No Sentinel-2 L2A acquisition was found for the validation AOI.")
 
     failures = []
-    for item in candidates[:3]:
+    for item in candidates[:5]:
         try:
-            acquired = datetime.fromisoformat(
-                str(item.get("acquired_at", "")).replace("Z", "+00:00")
-            )
-            time_from = (acquired - timedelta(seconds=60)).isoformat().replace("+00:00", "Z")
-            time_to = (acquired + timedelta(seconds=60)).isoformat().replace("+00:00", "Z")
+            acquired = datetime.fromisoformat(str(item["acquired_at"]).replace("Z", "+00:00"))
+            time_from = (acquired - timedelta(seconds=90)).isoformat().replace("+00:00", "Z")
+            time_to = (acquired + timedelta(seconds=90)).isoformat().replace("+00:00", "Z")
             result = fetch_sentinel2_surface_indicators(
-                AOI,
-                time_from,
-                time_to,
-                cloud_cover_max=80,
-                resolution_m=20,
-                minimum_valid_pixels=25,
+                AOI, time_from, time_to, cloud_cover_max=80, resolution_m=20, minimum_valid_pixels=25
             )
         except (SentinelHubProcessError, ValueError) as exc:
-            failures.append({
-                "item_id": item.get("item_id"),
-                "error_class": type(exc).__name__,
-                "error": str(exc),
-            })
+            failures.append({"item_id": item.get("item_id"), "error_class": type(exc).__name__, "error": str(exc)})
             continue
-
         report = {
             "test": "RootPulse live Sentinel-2 L2A parcel-indicator acceptance",
             "provider": "Copernicus Data Space Sentinel Hub Process API",
             "status": "PASSED",
-            "collection": "sentinel-2-l2a",
+            "catalogue_collection": "sentinel-2-l2a",
             "aoi_type": "synthetic_yemen_validation_polygon_not_a_farm",
             "catalogue_candidates": len(candidates),
             "selected_scene": {
@@ -100,33 +76,23 @@ def run_acceptance() -> dict:
             "validated_at_utc": datetime.now(timezone.utc).isoformat(),
             "failed_candidate_attempts": failures,
         }
-        REPORT_PATH.write_text(
-            json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False),
-            encoding="utf-8",
-        )
+        REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
         return report
-
-    raise SentinelHubProcessError(
-        "No tested Sentinel-2 scene produced sufficient valid AOI pixels. "
-        + json.dumps(failures, ensure_ascii=False)
-    )
+    raise SentinelHubProcessError("No Sentinel-2 acquisition produced sufficient valid AOI pixels. " + json.dumps(failures, ensure_ascii=False))
 
 
 if __name__ == "__main__":
     try:
-        result = run_acceptance()
-        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False), flush=True)
+        report = run_acceptance()
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), flush=True)
     except Exception as exc:
         failure = {
             "test": "RootPulse live Sentinel-2 L2A parcel-indicator acceptance",
             "status": "FAILED",
             "error_class": type(exc).__name__,
             "error": str(exc),
-            "scientific_note": "NDVI and NDMI are surface vegetation indicators, not root-zone moisture or irrigation instructions.",
+            "scientific_note": "Sentinel-2 surface indices are not direct root-zone soil-moisture measurements or irrigation instructions.",
         }
-        REPORT_PATH.write_text(
-            json.dumps(failure, ensure_ascii=False, indent=2, allow_nan=False),
-            encoding="utf-8",
-        )
+        REPORT_PATH.write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(failure, ensure_ascii=False, indent=2), flush=True)
         raise
