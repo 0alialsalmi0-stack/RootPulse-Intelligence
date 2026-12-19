@@ -48,7 +48,7 @@ def test_real_postgres_cache_is_shared_across_independent_instances(database_url
         lambda: calls.append("first") or {
             "value_m3_m3": 0.214,
             "units": "m3/m3",
-            "source": "NASA_SM​​AP_L4",
+            "source": "NASA_SMAP_L4",
         },
     )
     second = second_cache.get_or_fetch(
