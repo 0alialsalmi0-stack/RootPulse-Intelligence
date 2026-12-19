@@ -11,12 +11,16 @@ on:
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-real-data.yml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
   pull_request:
     branches:
       - main
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-real-data.yml"
+      - "README.md"
+      - "docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md"
 
 permissions:
   contents: read
