@@ -140,6 +140,10 @@ def aggregate_imerg_basin_half_hourly(
                         latitude + lat_step / 2,
                     )
                     intersection_area = float(cell.intersection(lon_target_basin).area)
+                    # Ignore numerical slivers where polygon and cell only share
+                    # a nominal boundary; they are not meaningful area coverage.
+                    if intersection_area <= 1e-12:
+                        continue
                     area_weight = intersection_area * math.cos(math.radians(latitude))
                     if area_weight <= 0:
                         continue
