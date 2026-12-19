@@ -17,10 +17,11 @@ from provider_resilience import request_with_retries
 NASA_POWER_DAILY_URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
 PARAMETERS = ("SFMC", "RZMC", "PRMC")
 EXPECTED_UNITS = {
-    "SFMC": {"m^3/m^3", "m3/m3", "m³/m³"},
-    "RZMC": {"m^3/m^3", "m3/m3", "m³/m³"},
-    "PRMC": {"m^3/m^3", "m3/m3", "m³/m³"},
+    "SFMC": "m³/m³",
+    "RZMC": "m³/m³",
+    "PRMC": "m³/m³",
 }
+UNIT_ALIASES = {"m^3/m^3", "m3/m3", "m³/m³"}
 SMAP_START_DATE = date(2015, 3, 31)
 
 
@@ -96,15 +97,19 @@ def fetch_nasa_power_smap_daily(
     if not isinstance(parameter_data, dict):
         raise NasaPowerSmapError("NASA POWER response has no SMAP parameter data.")
     header = payload.get("header") if isinstance(payload.get("header"), dict) else {}
-    units = header.get("parameter")
-    if not isinstance(units, dict):
-        raise NasaPowerSmapError("NASA POWER SMAP parameter units are missing.")
+    returned_units = header.get("parameter")
+    if not isinstance(returned_units, dict):
+        returned_units = {}
+    units = {}
     for name in PARAMETERS:
-        unit = units.get(name)
-        if not isinstance(unit, str) or unit.strip().lower() not in {
-            item.lower() for item in EXPECTED_UNITS[name]
-        }:
-            raise NasaPowerSmapError(f"NASA POWER {name} unit is unexpected or missing.")
+        unit = returned_units.get(name)
+        if unit is not None and (
+            not isinstance(unit, str) or unit.strip().lower() not in UNIT_ALIASES
+        ):
+            raise NasaPowerSmapError(f"NASA POWER {name} unit is unexpected.")
+        # NASA POWER's published HY parameter dictionary defines these units;
+        # some API responses omit the parameter-unit header entirely.
+        units[name] = unit if isinstance(unit, str) else EXPECTED_UNITS[name]
         if not isinstance(parameter_data.get(name), dict):
             raise NasaPowerSmapError(f"NASA POWER omitted the {name} daily series.")
     expected_dates = [
@@ -171,6 +176,8 @@ def fetch_nasa_power_smap_daily(
         "end_date": end_date.isoformat(),
         "time_standard": "UTC",
         "units": units,
+        "unit_metadata_source": "NASA POWER Hydrology methodology parameter table when response header omits units",
+        "units_returned_by_api": bool(returned_units),
         "records": records,
         "status": status,
         "credentials_required": False,
