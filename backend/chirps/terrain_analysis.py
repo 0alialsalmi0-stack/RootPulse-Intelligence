@@ -143,7 +143,7 @@ def analyze_dem_polygon(
             valid_mask = inside_mask & ~nodata_mask & np.isfinite(elevation)
             valid_count = int(np.count_nonzero(valid_mask))
             inside_count = int(np.count_nonzero(inside_mask))
-            if valid_count < 9 or inside_count < 9:
+            if valid_count < 9 or inside_count < 9 or min(elevation.shape) < 3:
                 return {
                     "source": source,
                     "status": "INSUFFICIENT_SPATIAL_SUPPORT",
@@ -193,6 +193,11 @@ def analyze_dem_polygon(
                     "y": round(y_spacing_m, 3),
                 },
                 "nominal_spatial_resolution_m": round(resolution_m, 3),
+                "pixel_spacing_method": (
+                    "LOCAL_GEOGRAPHIC_APPROXIMATION_AT_POLYGON_CENTROID"
+                    if dataset.crs.is_geographic
+                    else "PROJECTED_CRS_AXIS_UNIT_CONVERSION"
+                ),
                 "valid_pixel_count": valid_count,
                 "slope_valid_pixel_count": slope_count,
                 "inside_pixel_count": inside_count,
