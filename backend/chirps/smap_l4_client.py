@@ -212,7 +212,7 @@ def summarize_smap_l4_polygon_cells(content: bytes, geometry: dict, granule_id: 
     falls inside a small polygon, return PARTIAL_SPATIAL_SUPPORT and no usable
     mean rather than promoting a centroid proxy to a farm average.
     """
-    from shapely.geometry import shape
+    from shapely.geometry import Point, shape
 
     if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
         raise SmapL4Error("SMAP farm geometry must be a GeoJSON Polygon or MultiPolygon.")
@@ -258,7 +258,7 @@ def summarize_smap_l4_polygon_cells(content: bytes, geometry: dict, granule_id: 
                     y, x = float(lat[row, col]), float(lon[row, col])
                     if not math.isfinite(x) or not math.isfinite(y):
                         continue
-                    if not polygon.covers(__import__("shapely.geometry", fromlist=["Point"]).Point(x, y)):
+                    if not polygon.covers(Point(x, y)):
                         continue
                     root = value_at(root_ds, row, col)
                     surface = value_at(surface_ds, row, col)
