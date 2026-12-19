@@ -46,7 +46,7 @@ def test_android_gateway_does_not_embed_rootpulse_service_secret():
     for source_path in java_sources:
         source = source_path.read_text(encoding="utf-8")
         assert not re.search(
-            r"(?:String|char\\s*\\[\\])\\s+ROOTPULSE_API_TOKEN\\s*=",
+            r"(?:String|char\s*\[\])\s+ROOTPULSE_API_TOKEN\s*=",
             source,
         ), f"RootPulse service token must not be defined in Android code: {source_path}"
         assert "BuildConfig.ROOTPULSE_API_TOKEN" not in source, (
