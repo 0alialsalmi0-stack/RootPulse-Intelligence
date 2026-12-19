@@ -20,9 +20,9 @@ def sample_hdf5():
         g.create_dataset("lat", data=np.array([14.95, 15.05], dtype="float32"))
         g.create_dataset("lon", data=np.array([49.85, 49.95], dtype="float32"))
         for name, values, units in (
-            ("precipitation", np.array([[[1.2, 2.0], [3.0, 4.0]]], dtype="float32"), "mm/hr"),
-            ("randomError", np.array([[[0.2, 0.3], [0.4, 0.5]]], dtype="float32"), "mm/hr"),
-            ("precipitationQualityIndex", np.array([[[0.5, 0.6], [0.7, 0.8]]], dtype="float32"), None),
+            ("precipitation", np.array([[[1.2, 3.0], [4.0, 2.0]]], dtype="float32"), "mm/hr"),
+            ("randomError", np.array([[[0.2, 0.4], [0.5, 0.3]]], dtype="float32"), "mm/hr"),
+            ("precipitationQualityIndex", np.array([[[0.5, 0.7], [0.8, 0.6]]], dtype="float32"), None),
         ):
             ds = g.create_dataset(name, data=values)
             ds.attrs["DimensionNames"] = "time,lon,lat"
