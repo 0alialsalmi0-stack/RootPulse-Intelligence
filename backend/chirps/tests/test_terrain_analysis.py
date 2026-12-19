@@ -101,3 +101,23 @@ def test_dem_returns_insufficient_support_for_tiny_polygon(tmp_path):
     result = analyze_dem_polygon(path, tiny, SOURCE)
     assert result["status"] == "INSUFFICIENT_SPATIAL_SUPPORT"
     assert result["operational_recommendation_allowed"] is False
+
+
+def test_dem_marks_polygon_partly_outside_raster_as_partial(tmp_path):
+    rows, cols = np.mgrid[0:12, 0:12]
+    data = 100 + cols * 3 + rows * 4
+    path = write_dem(tmp_path, data)
+    partial_geometry = {
+        "type": "Polygon",
+        "coordinates": [[
+            [47.9990, 14.9999],
+            [48.0029, 14.9999],
+            [48.0029, 14.9970],
+            [47.9990, 14.9970],
+            [47.9990, 14.9999],
+        ]],
+    }
+    result = analyze_dem_polygon(path, partial_geometry, SOURCE)
+    assert result["status"] == "PARTIAL"
+    assert result["geometry_coverage_fraction"] < 0.99
+    assert result["valid_pixel_fraction"] >= 0.8
