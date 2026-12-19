@@ -198,6 +198,7 @@ def fetch_gpm_imerg_half_hourly_run(
     target_start: datetime,
     *,
     run_type: str = "FINAL",
+    max_lag_hours: float = 0.0,
     earthdata_token: str | None = None,
     session=None,
 ) -> dict:
@@ -214,6 +215,9 @@ def fetch_gpm_imerg_half_hourly_run(
     start = target_start.astimezone(timezone.utc).replace(second=0, microsecond=0)
     if start.minute not in (0, 30):
         raise GpmImergHalfHourlyError("target_start must align to a UTC half-hour boundary.")
+    if isinstance(max_lag_hours, bool) or not isinstance(max_lag_hours, (int, float)) or not math.isfinite(float(max_lag_hours)) or not 0 <= float(max_lag_hours) <= 48:
+        raise GpmImergHalfHourlyError("max_lag_hours must be between 0 and 48.")
+    search_start = start - timedelta(hours=float(max_lag_hours))
     end = start + timedelta(minutes=30)
     token = earthdata_token or os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if not isinstance(token, str) or len(token.strip()) < 20:
@@ -221,7 +225,7 @@ def fetch_gpm_imerg_half_hourly_run(
     params = {
         "short_name": product["short_name"],
         "version": VERSION,
-        "temporal": start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "temporal": search_start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
         # A non-zero bbox avoids empty point-intersection results in CMR.
         "bounding_box": (
             f"{max(-180.0, longitude - 0.05)},"
@@ -254,7 +258,9 @@ def fetch_gpm_imerg_half_hourly_run(
             parsed_start = datetime.fromisoformat(entry_start.replace("Z", "+00:00")).astimezone(timezone.utc)
         except (AttributeError, ValueError):
             continue
-        if parsed_start != start:
+        # Select the latest published granule at or before the requested
+        # interval, within the explicitly bounded lag window.
+        if parsed_start > start or parsed_start < search_start:
             continue
         for link in entry.get("links", []):
             if not isinstance(link, dict) or "data#" not in str(link.get("rel", "")):
@@ -275,7 +281,10 @@ def fetch_gpm_imerg_half_hourly_run(
         if selected:
             break
     if not selected:
-        raise GpmImergHalfHourlyError("No accessible GPM_3IMERGHH V07 granule found for the exact UTC interval.")
+        raise GpmImergHalfHourlyError(
+            f"No accessible {product['short_name']} V07 granule found between "
+            f"{search_start.isoformat()} and {end.isoformat()}."
+        )
     entry, data_url = selected
     granule_id = str(entry.get("producer_granule_id") or entry.get("title") or "")
     expected_prefix = {
@@ -309,8 +318,10 @@ def fetch_gpm_imerg_half_hourly_run(
             raise GpmImergHalfHourlyError("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
         raise GpmImergHalfHourlyError(f"IMERG half-hourly download failed ({type(exc).__name__}).") from exc
     evidence = extract_half_hourly(content, latitude, longitude)
-    if evidence["time_start_utc"] != start.isoformat().replace("+00:00", "Z"):
-        raise GpmImergHalfHourlyError("Downloaded IMERG granule time bounds do not match the requested interval.")
+    actual_start = datetime.fromisoformat(evidence["time_start_utc"].replace("Z", "+00:00")).astimezone(timezone.utc)
+    staleness_seconds = (start - actual_start).total_seconds()
+    if staleness_seconds < 0 or staleness_seconds > float(max_lag_hours) * 3600:
+        raise GpmImergHalfHourlyError("Downloaded IMERG granule is outside the permitted lag window.")
     return {
         "source_id": product["source_id"],
         "provider": "NASA GES DISC / GPM",
@@ -324,6 +335,9 @@ def fetch_gpm_imerg_half_hourly_run(
         "granule_id": entry.get("producer_granule_id") or entry.get("title") or "UNKNOWN",
         "requested_interval_start_utc": start.isoformat().replace("+00:00", "Z"),
         "requested_interval_end_utc": end.isoformat().replace("+00:00", "Z"),
+        "actual_interval_start_utc": evidence["time_start_utc"],
+        "staleness_seconds": int(staleness_seconds),
+        "max_lag_hours": float(max_lag_hours),
         "requested_latitude": latitude,
         "requested_longitude": longitude,
         "evidence": evidence,

@@ -202,7 +202,7 @@ def fake_default_chirps_fetcher(monkeypatch):
         ingestion, "fetch_gpm_imerg_final_half_hourly", fake_imerg_half_hourly
     )
 
-    def fake_imerg_run(lat, lon, target_start, *, run_type):
+    def fake_imerg_run(lat, lon, target_start, *, run_type, max_lag_hours=0):
         prefix = run_type.lower()
         return {
             "source_id": f"gpm_imerg_{prefix}_half_hourly_v07",

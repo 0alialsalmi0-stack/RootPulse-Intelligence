@@ -492,13 +492,13 @@ def collect_farm_evidence(
         gpm_imerg_half_hourly_fetcher or fetch_gpm_imerg_final_half_hourly
     )
     gpm_imerg_early_fetcher = gpm_imerg_early_fetcher or (
-        lambda lat, lon, target: fetch_gpm_imerg_half_hourly_run(
-            lat, lon, target, run_type="EARLY"
+        lambda lat, lon, target, *, max_lag_hours=0: fetch_gpm_imerg_half_hourly_run(
+            lat, lon, target, run_type="EARLY", max_lag_hours=max_lag_hours
         )
     )
     gpm_imerg_late_fetcher = gpm_imerg_late_fetcher or (
-        lambda lat, lon, target: fetch_gpm_imerg_half_hourly_run(
-            lat, lon, target, run_type="LATE"
+        lambda lat, lon, target, *, max_lag_hours=0: fetch_gpm_imerg_half_hourly_run(
+            lat, lon, target, run_type="LATE", max_lag_hours=max_lag_hours
         )
     )
     copernicus_swi_fetcher = copernicus_swi_fetcher or fetch_copernicus_swi_daily
@@ -1047,9 +1047,9 @@ def collect_farm_evidence(
         minute = 30 if cutoff.minute >= 30 else 0
         return cutoff.replace(minute=minute, second=0, microsecond=0)
 
-    for run_name, run_fetcher, lag_hours, cache_ttl in (
-        ("EARLY", gpm_imerg_early_fetcher, 5.5, 15 * 60),
-        ("LATE", gpm_imerg_late_fetcher, 15.5, 60 * 60),
+    for run_name, run_fetcher, lag_hours, max_lag_hours, cache_ttl in (
+        ("EARLY", gpm_imerg_early_fetcher, 5.5, 6.0, 15 * 60),
+        ("LATE", gpm_imerg_late_fetcher, 15.5, 12.0, 60 * 60),
     ):
         source_key = f"gpm_imerg_{run_name.lower()}_half_hourly"
         target_start = _latest_utc_half_hour(now - timedelta(hours=lag_hours))
@@ -1059,8 +1059,8 @@ def collect_farm_evidence(
                 expected_source_id,
                 (round(latitude, 5), round(longitude, 5), target_start.isoformat()),
                 cache_ttl,
-                lambda fetcher=run_fetcher, target=target_start: fetcher(
-                    latitude, longitude, target
+                lambda fetcher=run_fetcher, target=target_start, max_lag=max_lag_hours: fetcher(
+                    latitude, longitude, target, max_lag_hours=max_lag
                 ),
             )
             if (
@@ -1082,8 +1082,10 @@ def collect_farm_evidence(
                 actual_start_dt = datetime.fromisoformat(actual_start.replace("Z", "+00:00"))
             except (AttributeError, ValueError) as exc:
                 raise GpmImergHalfHourlyError(f"IMERG {run_name} interval timestamp is invalid.") from exc
-            if actual_start_dt.astimezone(timezone.utc) != target_start:
-                raise GpmImergHalfHourlyError(f"IMERG {run_name} returned a different UTC interval.")
+            actual_start_dt = actual_start_dt.astimezone(timezone.utc)
+            staleness_seconds = (target_start - actual_start_dt).total_seconds()
+            if staleness_seconds < 0 or staleness_seconds > max_lag_hours * 3600:
+                raise GpmImergHalfHourlyError(f"IMERG {run_name} returned an interval outside its permitted lag window.")
             rate = run_evidence.get("precipitation_rate_mm_hr")
             accumulation = run_evidence.get("precipitation_accumulation_mm_30min")
             if (
@@ -1099,7 +1101,10 @@ def collect_farm_evidence(
                 "dataset": run_payload["dataset"],
                 "status": "AVAILABLE",
                 "evidence_class": "SATELLITE_MULTI_SENSOR_ESTIMATE",
+                "requested_interval_start_utc": target_start.isoformat().replace("+00:00", "Z"),
                 "target_interval_start_utc": actual_start,
+                "staleness_seconds": int(staleness_seconds),
+                "maximum_permitted_lag_hours": max_lag_hours,
                 "evidence": run_payload,
                 "latency_class": f"NEAR_REAL_TIME_{run_name}",
                 "nominal_publication_latency_hours": 4 if run_name == "EARLY" else 14,

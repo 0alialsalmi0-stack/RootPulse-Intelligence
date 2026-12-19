@@ -152,6 +152,7 @@ def test_fetch_supports_distinct_early_late_final_catalogues(run_type, short_nam
         15.05, 49.95,
         datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
         run_type=run_type,
+        max_lag_hours=0,
         earthdata_token="x" * 32,
         session=session,
     )
@@ -182,3 +183,21 @@ def test_early_run_accepts_nasa_rt_h5_granule_suffix():
     )
     assert result["run_type"] == "EARLY"
     assert result["source_id"] == "gpm_imerg_early_half_hourly_v07"
+
+
+def test_early_late_lookup_can_search_a_bounded_recent_window():
+    session = Session(
+        granule_id="3B-HHR-E.MS.MRG.3IMERG.20250930-S233000-E235959.1410.V07B.RT-H5",
+        data_url="https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHHE.07/sample.V07B.RT-H5",
+    )
+    requested = datetime(2025, 10, 1, 1, 30, tzinfo=timezone.utc)
+    result = fetch_gpm_imerg_half_hourly_run(
+        15.05, 49.95, requested,
+        run_type="EARLY",
+        max_lag_hours=2,
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert session.calls[0][1]["params"]["temporal"].startswith("2025-09-30T23:30:00Z,")
+    assert result["staleness_seconds"] == 0
+    assert result["max_lag_hours"] == 2.0

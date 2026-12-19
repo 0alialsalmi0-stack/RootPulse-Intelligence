@@ -416,7 +416,7 @@ def main():
         # using conservative publication buffers; never substitute one run
         # for another and never blend the estimates.
         live_now = datetime.now(timezone.utc)
-        for run_name, buffer_hours in (("EARLY", 5.5), ("LATE", 15.5)):
+        for run_name, buffer_hours, max_lag_hours in (("EARLY", 5.5, 6.0), ("LATE", 15.5, 12.0)):
             cutoff = live_now - timedelta(hours=buffer_hours)
             target_start = cutoff.replace(
                 minute=30 if cutoff.minute >= 30 else 0,
@@ -428,6 +428,7 @@ def main():
                 run_data = fetch_gpm_imerg_half_hourly_run(
                     LATITUDE, LONGITUDE, target_start,
                     run_type=run_name,
+                    max_lag_hours=max_lag_hours,
                     earthdata_token=earthdata_token,
                 )
                 expected_id = f"gpm_imerg_{run_name.lower()}_half_hourly_v07"
@@ -435,8 +436,13 @@ def main():
                     raise AssertionError(f"IMERG {run_name} source identity was not preserved.")
                 if run_data.get("raw_precipitation_is_effective_rainfall") is not False:
                     raise AssertionError(f"IMERG {run_name} was mislabelled as effective rainfall.")
-                if run_data.get("evidence", {}).get("time_start_utc") != target_start.isoformat().replace("+00:00", "Z"):
-                    raise AssertionError(f"IMERG {run_name} returned the wrong UTC interval.")
+                actual_start = datetime.fromisoformat(
+                    run_data.get("evidence", {}).get("time_start_utc", "").replace("Z", "+00:00")
+                )
+                staleness_hours = (target_start - actual_start.astimezone(timezone.utc)).total_seconds() / 3600
+                if staleness_hours < 0 or staleness_hours > max_lag_hours:
+                    raise AssertionError(f"IMERG {run_name} interval exceeded its permitted staleness.")
+                run_data["validated_staleness_hours"] = round(staleness_hours, 3)
                 report["sources"][source_key] = {
                     "status": "passed",
                     "result": run_data,
