@@ -2,9 +2,103 @@ package com.rootpulse.integration;
 
 import org.junit.Test;
 
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URL;
+import java.security.Principal;
+import java.security.cert.Certificate;
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.junit.Assert.*;
 
 public final class RootPulseGatewayClientTest {
+    @Test
+    public void postsThroughHttpsBffWithSessionTokenAndNoRedirects() throws Exception {
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/agronomy/farm-evidence/collect"),
+                200, "{\"request_id\":\"r1\",\"data\":{}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example",
+                () -> "short-lived-user-token",
+                url -> {
+                    assertEquals("/api/rootpulse/v1/agronomy/farm-evidence/collect",
+                            url.getPath());
+                    return fake;
+                });
+        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
+        payload.addProperty("farm_id", "farm-1");
+        RootPulseGatewayClient.GatewayResponse response =
+                client.collectFarmEvidence(payload);
+
+        assertEquals(200, response.getStatusCode());
+        assertTrue(response.getBody().contains("request_id"));
+        assertEquals("POST", fake.getRequestMethod());
+        assertEquals("Bearer short-lived-user-token", fake.headers.get("Authorization"));
+        assertEquals("application/json; charset=utf-8", fake.headers.get("Content-Type"));
+        assertFalse("Authorization must not follow redirects",
+                fake.getInstanceFollowRedirects());
+        assertTrue(fake.requestBody.toString("UTF-8").contains("farm-1"));
+        assertNotNull(fake.headers.get("X-Request-ID"));
+    }
+
+    @Test
+    public void mapsTransientGatewayResponseToRetryableFailure() throws Exception {
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/data-sources"),
+                503, "{\"detail\":\"temporarily unavailable\"}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+        try {
+            client.getDataSources();
+            fail("Expected gateway exception");
+        } catch (RootPulseGatewayException exception) {
+            assertEquals(503, exception.getStatusCode());
+            assertTrue(exception.isRetryable());
+            assertFalse(exception.isAuthenticationFailure());
+        }
+    }
+
+    private static final class FakeHttpsConnection extends HttpsURLConnection {
+        final Map<String, String> headers = new HashMap<>();
+        final ByteArrayOutputStream requestBody = new ByteArrayOutputStream();
+        private final int status;
+        private final byte[] response;
+
+        FakeHttpsConnection(URL url, int status, String response) {
+            super(url);
+            this.status = status;
+            this.response = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+
+        @Override public void setRequestProperty(String key, String value) {
+            headers.put(key, value);
+        }
+        @Override public java.io.OutputStream getOutputStream() { return requestBody; }
+        @Override public java.io.InputStream getInputStream() {
+            return new ByteArrayInputStream(response);
+        }
+        @Override public java.io.InputStream getErrorStream() {
+            return new ByteArrayInputStream(response);
+        }
+        @Override public int getResponseCode() { return status; }
+        @Override public void disconnect() { }
+        @Override public boolean usingProxy() { return false; }
+        @Override public void connect() { }
+        @Override public String getCipherSuite() { return "TLS_FAKE"; }
+        @Override public Certificate[] getLocalCertificates() { return null; }
+        @Override public Certificate[] getServerCertificates() throws SSLPeerUnverifiedException {
+            return new Certificate[0];
+        }
+        @Override public Principal getPeerPrincipal() throws SSLPeerUnverifiedException {
+            return null;
+        }
+        @Override public Principal getLocalPrincipal() { return null; }
+    }
+
     @Test
     public void requiresHttpsAndRejectsCredentialBearingGatewayUrls() {
         assertThrows(IllegalArgumentException.class,
