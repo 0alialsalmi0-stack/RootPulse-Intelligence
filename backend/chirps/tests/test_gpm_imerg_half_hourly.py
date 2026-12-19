@@ -52,6 +52,12 @@ def test_half_hourly_rejects_invalid_time_bounds_and_missing_fields():
     with pytest.raises(GpmImergHalfHourlyError, match="exactly 30 minutes"):
         extract_half_hourly(bad, 15.05, 49.95)
 
+    missing_buffer = io.BytesIO(sample_hdf5())
+    with h5py.File(missing_buffer, "r+") as f:
+        del f["Grid/precipitationQualityIndex"]
+    with pytest.raises(GpmImergHalfHourlyError, match="precipitationQualityIndex"):
+        extract_half_hourly(missing_buffer.getvalue(), 15.05, 49.95)
+
 
 class Response:
     def __init__(self, body=None, content=None, status=200):
