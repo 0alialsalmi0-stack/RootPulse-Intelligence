@@ -7,7 +7,9 @@ import pytest
 
 from smap_l4_client import (
     CMR_GRANULES_URL,
+    HARMONY_COVERAGE_URL,
     SmapL4Error,
+    fetch_smap_l4_harmony_subset,
     fetch_smap_l4_soil_moisture,
 )
 
@@ -34,10 +36,11 @@ def make_hdf5():
 
 
 class FakeResponse:
-    def __init__(self, body=None, content=None, status=200):
+    def __init__(self, body=None, content=None, status=200, headers=None):
         self.body = body
         self.content = content
         self.status_code = status
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -142,3 +145,94 @@ def test_smap_rejects_invalid_coordinates_and_time():
             earthdata_token="x" * 32,
             session=FakeSession(),
         )
+
+
+class HarmonySession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return self.responses.pop(0)
+
+
+def test_smap_harmony_subset_reads_only_farm_neighbourhood_and_preserves_depths():
+    granule_entry = {
+        "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
+        "time_start": "2026-12-18T00:00:00.000Z",
+    }
+    session = HarmonySession([
+        FakeResponse(body={"feed": {"entry": [granule_entry]}}),
+        FakeResponse(
+            content=make_hdf5(),
+            headers={"Content-Type": "application/netcdf"},
+        ),
+    ])
+    result = fetch_smap_l4_harmony_subset(
+        15.50, 48.20,
+        as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+        earthdata_token="x" * 32,
+        session=session,
+    )
+    assert result["source_id"] == "nasa_smap_l4_smgp_v8_harmony_subset"
+    assert result["access_method"].startswith("NASA Harmony spatial and variable subset")
+    assert result["evidence"]["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
+    assert result["evidence"]["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
+    assert len(session.calls) == 2
+    harmony_url, kwargs = session.calls[1]
+    assert harmony_url == HARMONY_COVERAGE_URL
+    assert kwargs["params"]["granuleName"] == granule_entry["producer_granule_id"]
+    assert kwargs["params"]["format"] == "application/netcdf"
+    assert len(kwargs["params"]["subset"]) == 2
+    assert kwargs["headers"]["Authorization"] == "Bearer " + "x" * 32
+
+
+def test_smap_harmony_subset_resolves_async_job_and_signed_result():
+    granule_entry = {
+        "producer_granule_id": "SMAP_L4_SM_gph_20261218T000000_Vv8010_001.h5",
+        "time_start": "2026-12-18T00:00:00.000Z",
+    }
+    session = HarmonySession([
+        FakeResponse(body={"feed": {"entry": [granule_entry]}}),
+        FakeResponse(
+            body={"jobID": "job-1", "status": "accepted"},
+            status=202,
+            headers={"Location": "/jobs/job-1"},
+        ),
+        FakeResponse(
+            body={
+                "jobID": "job-1",
+                "status": "successful",
+                "links": [{
+                    "rel": "data",
+                    "href": "https://harmony.earthdata.nasa.gov/results/subset.nc4",
+                }],
+            },
+            headers={"Content-Type": "application/json"},
+        ),
+        FakeResponse(
+            content=make_hdf5(),
+            headers={"Content-Type": "application/netcdf"},
+        ),
+    ])
+    result = fetch_smap_l4_harmony_subset(
+        15.50, 48.20,
+        as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+        earthdata_token="x" * 32,
+        session=session,
+        sleep=lambda _: None,
+    )
+    assert result["evidence"]["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
+    assert len(session.calls) == 4
+
+
+def test_smap_harmony_requires_earthdata_token():
+    session = HarmonySession([])
+    with pytest.raises(SmapL4Error, match="NASA_EARTHDATA_TOKEN_REQUIRED"):
+        fetch_smap_l4_harmony_subset(
+            15.5, 48.2,
+            as_of=datetime(2026, 12, 18, 3, tzinfo=timezone.utc),
+            session=session,
+        )
+    assert session.calls == []
