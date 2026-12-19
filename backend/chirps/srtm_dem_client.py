@@ -43,7 +43,12 @@ def _validate_bbox(bbox):
 
 
 def _download_url(entry):
-    links = entry.get("links", [])
+    links = list(entry.get("links", []))
+    # CMR legacy JSON and UMM projections expose downloadable URLs under
+    # OnlineAccessURLs; normalize those records to the same link contract.
+    for item in entry.get("OnlineAccessURLs", []):
+        if isinstance(item, dict):
+            links.append({"href": item.get("URL"), "rel": "data"})
     for link in links:
         href = link.get("href")
         rel = str(link.get("rel", "")).lower()
