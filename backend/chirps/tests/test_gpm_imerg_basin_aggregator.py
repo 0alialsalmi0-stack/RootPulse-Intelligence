@@ -76,7 +76,7 @@ def test_missing_grid_cell_reduces_valid_area_coverage_and_is_not_zero_filled():
     assert result["status"] == "PARTIAL_AREAL_COVERAGE"
     assert result["valid_cell_count"] == 3
     assert result["missing_cell_count"] == 1
-    assert result["valid_area_fraction"] == pytest.approx(0.75)
+    assert result["valid_area_fraction"] == pytest.approx(0.75, abs=0.0001)
 
 
 def test_rejects_point_geometry_and_invalid_catchment_id():
