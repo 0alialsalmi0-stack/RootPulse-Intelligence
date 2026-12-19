@@ -350,12 +350,19 @@ def fetch_sentinel2_surface_indicators(
 S1_EVALSCRIPT = """//VERSION=3
 function setup() {
   return {
-    input: ["VV", "VH", "localIncidenceAngle", "dataMask"],
-    output: { id: "default", bands: 4, sampleType: "FLOAT32" }
+    input: ["VV", "VH", "localIncidenceAngle", "scatteringArea", "shadowMask", "dataMask"],
+    output: { id: "default", bands: 6, sampleType: "FLOAT32" }
   };
 }
 function evaluatePixel(sample) {
-  return [sample.VV, sample.VH, sample.localIncidenceAngle, sample.dataMask];
+  return [
+    sample.VV,
+    sample.VH,
+    sample.localIncidenceAngle,
+    sample.scatteringArea,
+    sample.shadowMask,
+    sample.dataMask
+  ];
 }
 """
 
@@ -392,16 +399,20 @@ def fetch_sentinel1_terrain_corrected_backscatter(
             },
         },
         S1_EVALSCRIPT,
-        4,
+        6,
         session,
     )
     vv = np.asarray(arrays[0].filled(np.nan), dtype="float64")
     vh = np.asarray(arrays[1].filled(np.nan), dtype="float64")
     incidence = np.asarray(arrays[2].filled(np.nan), dtype="float64")
-    data_mask = np.asarray(arrays[3].filled(0), dtype="float64")
+    scattering_area = np.asarray(arrays[3].filled(np.nan), dtype="float64")
+    shadow_mask = np.asarray(arrays[4].filled(1), dtype="float64")
+    data_mask = np.asarray(arrays[5].filled(0), dtype="float64")
     valid = (
         inside & (data_mask > 0)
         & np.isfinite(vv) & np.isfinite(vh) & np.isfinite(incidence)
+        & np.isfinite(scattering_area) & np.isfinite(shadow_mask)
+        & (shadow_mask < 0.5)
         & (vv > 0) & (vh > 0)
     )
     valid_count = int(np.count_nonzero(valid))
@@ -424,10 +435,13 @@ def fetch_sentinel1_terrain_corrected_backscatter(
         "orthorectified": True,
         "dem": "COPERNICUS_30",
         "speckle_filter": "LEE_3x3",
+        "radar_shadow_mask_applied": True,
         "grid": profile,
         "valid_pixel_count": valid_count,
         "aoi_pixel_count": total_count,
         "valid_pixel_fraction": round(valid_count / total_count, 6) if total_count else 0.0,
+        "radar_shadow_rejected_pixel_count": int(np.count_nonzero(inside & (data_mask > 0) & (shadow_mask >= 0.5))),
+        "mean_scattering_area": float(np.mean(scattering_area[valid])),
         "gamma0_vv_db_mean": float(np.mean(vv_db)),
         "gamma0_vv_db_median": float(np.median(vv_db)),
         "gamma0_vh_db_mean": float(np.mean(vh_db)),
