@@ -166,3 +166,12 @@ def test_physical_weather_values_are_validated():
             crop_code="TOMATO",
             region_code="YE-HU",
         )
+
+def test_hazard_type_must_use_its_scientifically_associated_variable():
+    with pytest.raises(WeatherHazardAssessmentError):
+        assess_weather_hazards(
+            weather([record("2026-06-01", tmin=1)]),
+            [rule(hazard_type="FROST_SCREEN", variable="temperature_2m_max")],
+            crop_code="TOMATO",
+            region_code="YE-HU",
+        )
