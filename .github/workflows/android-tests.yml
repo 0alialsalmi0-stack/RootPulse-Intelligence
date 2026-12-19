@@ -107,6 +107,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload RootPulse integration AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootpulse-integration-aar
+          path: android/rootpulse-integration/build/outputs/aar/rootpulse-integration-release.aar
+          if-no-files-found: error
+          retention-days: 14
+
   android-instrumented-tests:
     name: Android SQLite and UI Instrumentation Tests
     runs-on: ubuntu-24.04
