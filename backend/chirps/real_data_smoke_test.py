@@ -91,6 +91,12 @@ def main():
         "sources": {},
         "overall_status": "failed",
         "authoritative_source": "chirps_v3_direct_cog",
+        # Record presence only; never write credential values into CI artifacts.
+        "credential_configuration": {
+            "earthdata_token_configured": bool(os.getenv("ROOTPULSE_EARTHDATA_TOKEN")),
+            "copernicus_client_id_configured": bool(os.getenv("ROOTPULSE_CDSE_CLIENT_ID")),
+            "copernicus_client_secret_configured": bool(os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET")),
+        },
     }
 
     primary_error = None
