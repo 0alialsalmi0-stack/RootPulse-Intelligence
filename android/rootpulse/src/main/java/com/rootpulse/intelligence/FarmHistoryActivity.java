@@ -142,7 +142,7 @@ public final class FarmHistoryActivity extends Activity {
                 });
                 renderHistory(filter.getSelectedItemPosition());
                 status.setText("المزرعة: " + resultFarm.getName()
-                        + " — عدد السجلات المحفوظة: " + operations.size());
+                        + " — السجلات الأخيرة المعروضة (حتى 100): " + operations.size());
             });
         });
     }
