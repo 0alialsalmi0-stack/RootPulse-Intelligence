@@ -201,6 +201,8 @@ The daily advisory response includes Arabic farmer-facing status, blocking expla
 توجد مسبقًا في التطبيق المرجعي قاعدة SQLite محلية، ومزارع وقطع وحدود GeoJSON وGPS، وسجل عمليات، وتحديث طقس دوري. أضيفت في هذا الفرع شاشة `FarmHistoryActivity` لعرض السجل حسب المزرعة/القطعة، ووحدة AAR لربط واجهات جمع الأدلة والتقييم عبر BFF، ونموذج عرض fail-closed لنتائج الري. ما زال مستودع جنوة الفعلي وخادم BFF والمزامنة متعددة المستخدمين غير موجودة في هذا المستودع، ولذلك لا ندعي اكتمال الربط أو المزامنة.
 
 راجع `docs/PHASE_04_ANDROID_GENOUA_FULL_INTEGRATION_AR.md` لمصفوفة الموجود والفجوات وخطة الإغلاق، و`docs/GENOUA_INTEGRATION_CONTRACT_AR.md` لعقد API الحالي.
+
+تحقق البحث العام من هوية التطبيق باسم **Janwah Calendar App** ومعرّف Android `com.mukallait.calender`، ولم يعثر على مواصفة API عامة منشورة من Befarm. لذلك أضيف سجل البحث `docs/JANWAH_OFFICIAL_INTERFACE_DISCOVERY_AR.md` وعقد BFF المقترح `docs/GENOUA_BFF_OPENAPI.yaml`؛ وهما غير رسميين إلى أن يعتمدهما فريق Befarm. اختبارات Backend تتحقق من تطابق مسارات OpenAPI مع عميل Android وواجهات RootPulse، كما يرسل العميل `Idempotency-Key` لكل POST ويدعم إعادة المحاولة بالمفتاح الثابت نفسه.
 ## التضاريس وDEM — المرحلة الثالثة
 
 أضيفت وحدة SRTM/DEM تنفذ اكتشاف البلاطات وتنزيل HGT والتحقق والفسيفساء وإعادة الإسقاط، وتحليل D8 وتراكم المساحة وشبكة المجاري وحدود حوض المصب في PR #87. يلزم أن يغطي DEM كامل الحوض، وتظل المقارنة المستقلة مع GIS مرجعي والتحقق الحقلي خارج ما تثبته الاختبارات الحالية. لا يستخدم DEM وحده للتنبؤ بالسيول أو إصدار توصية ري.
