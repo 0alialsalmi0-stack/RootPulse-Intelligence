@@ -209,4 +209,4 @@ The active implementation is tracked in [PR #87](https://github.com/0alialsalmi0
 - The backend terrain cache is ephemeral unless `ROOTPULSE_TERRAIN_CACHE_DIR` is configured to a persistent deployment volume.
 - No field calibration, field acceptance, hydraulic flood simulation or Jinoh integration is claimed. Field testing remains after completion of the five development phases and handoff to the Jinoh owner.
 
-See `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` for methods, references, limitations and the phase closure gate.
+See `docs/PHASE_03_SCIENTIFIC_HYDROLOGY_AND_AGRONOMY_COMPLETION_AR.md` for methods, references, limitations and the phase closure gate, and `docs/PHASE_03_INDEPENDENT_BENCHMARKS_AR.md` for published and analytic reference comparisons.
