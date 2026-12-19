@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 import farm_evidence_ingestion as ingestion
+from provider_resilience import clear_provider_cache
 
 
 class FakeWaPOR:
@@ -23,6 +24,7 @@ class FakeWaPOR:
 
 @pytest.fixture(autouse=True)
 def fake_default_chirps_fetcher(monkeypatch):
+    clear_provider_cache()
     def fake_fetcher(geometry, start_date, end_date, product):
         records = []
         day = start_date
