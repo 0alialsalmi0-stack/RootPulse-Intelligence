@@ -1525,7 +1525,7 @@ def test_chirps_v3_invalid_payload_is_not_cached():
 
     def fetcher(geometry, start_date, end_date, product):
         calls.append(product)
-        if len(calls) == 1:
+        if len(calls) <= 2:
             return {"dataset_version": "wrong", "product": product, "records": []}
         return make_chirps_payload(start_date, end_date, product, value=3.0)
 
@@ -1545,4 +1545,4 @@ def test_chirps_v3_invalid_payload_is_not_cached():
     assert second["sources"]["chirps_v3"]["status"] == "AVAILABLE"
     # RNL fails validation on the first attempt and is never cached; the
     # second call fetches RNL again and succeeds.
-    assert calls == ["rnl", "rnl"]
+    assert calls == ["rnl", "sat", "rnl"]
