@@ -46,6 +46,42 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void buildsFarmEvaluationRequestFromSavedFarmContext() throws Exception {
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/agronomy/farm-evidence/evaluate"),
+                200, "{\"request_id\":\"r2\",\"data\":{\"assessment_status\":\"DEFERRED\"}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+        com.google.gson.JsonObject farm = new com.google.gson.JsonObject();
+        farm.addProperty("farm_id", "farm-1");
+        farm.addProperty("latitude", 15.2);
+        farm.addProperty("longitude", 49.1);
+        farm.addProperty("crop_code", "TOMATO");
+
+        client.evaluateFarm(farm, "2026-12-19", 7, null, null);
+        String payload = fake.requestBody.toString("UTF-8");
+        assertTrue(payload.contains("\"assessment_date\":\"2026-12-19\""));
+        assertTrue(payload.contains("\"forecast_days\":7"));
+        assertTrue(payload.contains("\"operations\":[]"));
+        assertTrue(payload.contains("\"farm_id\":\"farm-1\""));
+    }
+
+    @Test
+    public void rejectsInvalidFarmEvaluationInputsBeforeNetworkCall() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        com.google.gson.JsonObject farm = new com.google.gson.JsonObject();
+        farm.addProperty("farm_id", "farm-1");
+        farm.addProperty("latitude", 15.2);
+        farm.addProperty("longitude", 49.1);
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateFarm(farm, "19-12-2026", 7, null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateFarm(farm, "2026-12-19", 8, null, null));
+    }
+
+    @Test
     public void mapsTransientGatewayResponseToRetryableFailure() throws Exception {
         FakeHttpsConnection fake = new FakeHttpsConnection(
                 new URL("https://gateway.example/api/rootpulse/v1/data-sources"),
