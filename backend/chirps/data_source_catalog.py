@@ -33,6 +33,7 @@ ALLOWED_STATUSES = {
     "implemented",
     "implemented_separate_provider",
     "implemented_backend",
+    "implemented_backend_auth_required",
     "implemented_initial_processing",
     "metadata_and_quality_gate_only",
     "candidate",
