@@ -101,6 +101,30 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_nasa_power_daily", fake_nasa_power)
 
+    def fake_smap(lat, lon, *, as_of=None, lookback_hours=72):
+        return {
+            "source_id": "nasa_smap_l4_smgp_v8",
+            "provider": "NASA NSIDC DAAC",
+            "dataset": "SMAP L4 Global 3-hourly 9 km EASE-Grid",
+            "dataset_short_name": "SPL4SMGP",
+            "dataset_version": "8",
+            "evidence_class": "MODEL_ESTIMATE",
+            "data_kind": "ASSIMILATED_LAND_DATA_MODEL_SOIL_MOISTURE_NOT_FIELD_OBSERVATION",
+            "requested_latitude": lat,
+            "requested_longitude": lon,
+            "nominal_spatial_resolution_m": 9000,
+            "temporal_resolution_hours": 3,
+            "evidence": {
+                "root_zone_soil_moisture_m3_m3": 0.24,
+                "surface_soil_moisture_m3_m3": 0.20,
+                "root_zone_depth": "0-100 cm vertical average",
+                "surface_depth": "0-5 cm vertical average",
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_smap_l4_soil_moisture", fake_smap)
+
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
     records = []
@@ -1117,3 +1141,47 @@ def test_nasa_power_failure_does_not_block_other_farm_sources(monkeypatch):
     assert result["sources"]["nasa_power"]["status"] == "UNAVAILABLE"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
     assert result["sources"]["chirps_v3"]["status"] == "AVAILABLE"
+
+
+def test_smap_l4_root_zone_and_surface_moisture_are_collected_separately():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    source = result["sources"]["smap_l4"]
+    assert source["status"] == "AVAILABLE_WITH_SPATIAL_AND_MODEL_LIMITATIONS"
+    assert source["is_direct_root_zone_product"] is True
+    assert source["root_zone_depth"] == "0-100 cm vertical average"
+    assert source["surface_depth"] == "0-5 cm vertical average"
+    assert source["evidence"]["evidence_class"] == "MODEL_ESTIMATE"
+    assert source["farm_pixel_is_parcel_average"] is False
+    assert source["operational_recommendation_allowed"] is False
+
+
+def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_smap_l4_soil_moisture",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["smap_l4"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
+    assert result["sources"]["nasa_power"]["status"] == "AVAILABLE"
