@@ -85,11 +85,11 @@ def test_copernicus_swi_returns_scaled_indices_and_raw_quality_flags():
     assert process_call[1]["json"]["input"]["data"][0]["type"].startswith("byoc-")
     evalscript = process_call[1]["json"]["evalscript"]
     for band in (
-        "QFLAG002", "QFLAG005", "QFLAG010", "QFLAG015",
-        "QFLAG020", "QFLAG040", "QFLAG060", "QFLAG100",
+        "QFLAG_002", "QFLAG_005", "QFLAG_010", "QFLAG_015",
+        "QFLAG_020", "QFLAG_040", "QFLAG_060", "QFLAG_100",
     ):
         assert band in evalscript
-    assert "QFLAG_002" not in evalscript
+    assert "QFLAG002" not in evalscript
 
 
 def test_copernicus_swi_token_is_reused_and_missing_bands_are_null():
