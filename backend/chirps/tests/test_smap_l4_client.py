@@ -11,6 +11,7 @@ from smap_l4_client import (
     SmapL4Error,
     fetch_smap_l4_harmony_subset,
     fetch_smap_l4_soil_moisture,
+    _extract_hdf5,
 )
 
 
@@ -236,3 +237,26 @@ def test_smap_harmony_requires_earthdata_token():
             session=session,
         )
     assert session.calls == []
+
+
+def test_smap_harmony_subset_extractor_supports_1d_coordinates_and_singleton_time_dimension():
+    buffer = io.BytesIO()
+    with h5py.File(buffer, "w") as handle:
+        handle.create_dataset("Grid/lat", data=np.array([15.45, 15.55], dtype="float32"))
+        handle.create_dataset("Grid/lon", data=np.array([48.15, 48.25], dtype="float32"))
+        group = handle.create_group("Geophysical_Data")
+        root = group.create_dataset(
+            "sm_rootzone",
+            data=np.array([[[0.21, 0.24], [0.26, 0.28]]], dtype="float32"),
+        )
+        root.attrs["units"] = "m3 m-3"
+        root.attrs["_FillValue"] = -9999.0
+        surface = group.create_dataset(
+            "sm_surface",
+            data=np.array([[[0.18, 0.20], [0.22, 0.23]]], dtype="float32"),
+        )
+        surface.attrs["units"] = "m3 m-3"
+        surface.attrs["_FillValue"] = -9999.0
+    evidence = _extract_hdf5(buffer.getvalue(), 15.50, 48.20, "subset.nc4")
+    assert evidence["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
+    assert evidence["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
