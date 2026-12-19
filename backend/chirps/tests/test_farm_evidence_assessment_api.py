@@ -348,6 +348,7 @@ def terrain_evidence_payload():
             "dataset": "NASA SRTM Global 1 arc-second",
             "version": "003",
             "citation": "NASA SRTMGL1 V003 DOI 10.5067/MEaSUREs/SRTM/SRTMGL1.003",
+            "license_or_terms": "NASA open data; retain attribution",
             "vertical_datum": "EGM96 geoid",
         },
         "status": "AVAILABLE",
