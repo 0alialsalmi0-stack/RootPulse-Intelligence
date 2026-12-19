@@ -361,6 +361,7 @@ def terrain_evidence_payload():
         "valid_pixel_count": 100,
         "inside_pixel_count": 100,
         "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
         "elevation_m": {
             "minimum": 10.0,
             "median": 20.0,
