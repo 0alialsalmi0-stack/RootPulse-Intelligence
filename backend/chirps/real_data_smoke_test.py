@@ -283,7 +283,7 @@ def main():
             smap_native = fetch_smap_l4_harmony_subset(
                 LATITUDE, LONGITUDE,
                 as_of=datetime.now(timezone.utc),
-                lookback_hours=72,
+                lookback_hours=168,
                 earthdata_token=earthdata_token,
             )
             if smap_native.get("source_id") != "nasa_smap_l4_smgp_v8_harmony_subset":
@@ -307,7 +307,7 @@ def main():
 
         try:
             imerg = fetch_gpm_imerg_final_daily(
-                LATITUDE, LONGITUDE, None,
+                LATITUDE, LONGITUDE, date(2025, 9, 30),
                 as_of=datetime.now(timezone.utc).date(),
                 lookback_days=730,
                 earthdata_token=earthdata_token,
@@ -331,7 +331,7 @@ def main():
             half_hourly = fetch_gpm_imerg_final_half_hourly(
                 LATITUDE,
                 LONGITUDE,
-                datetime(2025, 11, 1, 0, 0, tzinfo=timezone.utc),
+                datetime(2025, 9, 30, 23, 30, tzinfo=timezone.utc),
                 earthdata_token=earthdata_token,
             )
             if half_hourly.get("source_id") != "gpm_imerg_final_half_hourly_v07":
