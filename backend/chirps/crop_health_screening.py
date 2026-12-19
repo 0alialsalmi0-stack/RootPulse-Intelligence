@@ -91,7 +91,7 @@ def assess_date_palm_graphiola_context(
         tree_age_years = float(tree_age_years)
     cultivar_context = "NOT_MATCHED"
     if cultivar:
-        normalized = cultivar.casefold()
+        normalized = cultivar.strip().casefold()
         if normalized in {"gizaz", "tha-fal", "thafal", "khodari"}:
             cultivar_context = "LOWER_INFECTION_REPORTED_IN_ONE_LOCAL_STUDY"
         elif normalized == "sagaee":
@@ -180,9 +180,9 @@ def assess_red_palm_weevil_surveillance(observations: list[dict]) -> dict:
                 )
                 month = date.fromisoformat(observed_on).month
                 seasonal_context = (
-                    "PEAK_ACTIVITY_REPORTED_MID_MARCH"
+                    "MARCH_MONTH_CONTAINS_REPORTED_MID_MONTH_PEAK_NOT_A_DAILY_FORECAST"
                     if month == 3 else
-                    "MINIMUM_ACTIVITY_REPORTED_MID_JULY"
+                    "JULY_MONTH_CONTAINS_REPORTED_MID_MONTH_MINIMUM_NOT_ABSENCE"
                     if month == 7 else
                     "NO_MONTH_SPECIFIC_ACTIVITY_CONTEXT"
                 )
