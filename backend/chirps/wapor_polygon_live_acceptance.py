@@ -143,6 +143,28 @@ def _independent_rasterio_summary(raster, geometry: dict) -> dict:
                 )
                 if not isinstance(unit, str) or not unit.strip():
                     raise WaPORMetadataError("WaPOR unit is missing.")
+                if raster.mapset_code in {"L1-RSM-D", "L2-RSM-D"}:
+                    caption = metadata.get("measureCaption")
+                    if (
+                        not isinstance(caption, str)
+                        or "relative soil moisture" not in caption.lower()
+                        or unit.strip().lower() not in {"%", "percent", "percentage"}
+                    ):
+                        raise WaPORMetadataError(
+                            "WaPOR RSM metadata does not confirm relative soil moisture in percent."
+                        )
+                    if (
+                        not np.all(np.isfinite(valid))
+                        or np.any(valid < -1e-6)
+                        or np.any(valid > 1.0 + 1e-6)
+                    ):
+                        raise WaPORMetadataError(
+                            "Scaled WaPOR RSM values are not within the expected 0..1 fraction range."
+                        )
+                    # Independent implementation of the documented fraction
+                    # (0..1) to percent (0..100) conversion.
+                    valid = valid * 100.0
+                    unit = "%"
 
                 return {
                     "statistics": {
@@ -180,10 +202,12 @@ def main() -> int:
         raw_geometry = os.getenv("ROOTPULSE_WAPOR_AOI_GEOJSON", "").strip()
         mapset_code = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
         raster_code = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
-        if not raw_geometry or not mapset_code or not raster_code:
+        select_latest = os.getenv("ROOTPULSE_WAPOR_SELECT_LATEST", "").strip().lower() == "true"
+        if not raw_geometry or not mapset_code or (not raster_code and not select_latest):
             raise ValueError(
-                "Set ROOTPULSE_WAPOR_AOI_GEOJSON, ROOTPULSE_WAPOR_MAPSET_CODE, "
-                "and ROOTPULSE_WAPOR_RASTER_CODE to the actual farm and selected dated raster."
+                "Set ROOTPULSE_WAPOR_AOI_GEOJSON and ROOTPULSE_WAPOR_MAPSET_CODE, "
+                "plus either ROOTPULSE_WAPOR_RASTER_CODE or the explicit "
+                "ROOTPULSE_WAPOR_SELECT_LATEST=true policy."
             )
         geometry = json.loads(raw_geometry)
         polygon = shape(geometry)
@@ -191,9 +215,20 @@ def main() -> int:
             raise ValueError("The supplied farm GeoJSON must be a valid Polygon or MultiPolygon.")
 
         client = WaPORV3Client(timeout_seconds=25, max_pages=20)
+        selection_strategy = "EXPLICIT_RASTER_CODE"
+        if select_latest:
+            # The mapset is always explicit. Only the temporal member is
+            # selected by a documented, deterministic latest-available rule.
+            rasters = client.list_rasters(mapset_code)
+            if not rasters:
+                raise WaPORUnavailableError(
+                    f"No public rasters are currently listed for {mapset_code}."
+                )
+            raster_code = rasters[-1].raster_code
+            selection_strategy = "LATEST_AVAILABLE_IN_EXPLICIT_MAPSET"
         raster = client.select_raster(mapset_code, raster_code)
         if raster.raster_code != raster_code:
-            raise WaPORUnavailableError("The client did not return the explicitly requested raster.")
+            raise WaPORUnavailableError("The client did not return the selected dated raster.")
 
         result = client.summarize_polygon(mapset_code, geometry, raster_code)
         independent = _independent_rasterio_summary(raster, geometry)
@@ -253,6 +288,7 @@ def main() -> int:
             "selection": {
                 "mapset_code": mapset_code,
                 "raster_code": raster_code,
+                "selection_strategy": selection_strategy,
                 "temporal_support": result["temporal_support"],
             },
             "client_result": {

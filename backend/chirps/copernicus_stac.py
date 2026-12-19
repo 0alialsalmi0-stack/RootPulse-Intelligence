@@ -10,6 +10,8 @@ import math
 from datetime import datetime, timezone
 
 import requests
+
+from provider_resilience import request_with_retries
 from shapely.geometry import shape
 
 
@@ -222,8 +224,13 @@ def search_items(
 
     http = session or requests.Session()
     try:
-        response = http.post(
+        response = request_with_retries(
+            http,
+            "post",
             STAC_SEARCH_URL,
+            max_attempts=3,
+            base_delay_seconds=0.5,
+            max_delay_seconds=4.0,
             json=payload,
             timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
             allow_redirects=False,

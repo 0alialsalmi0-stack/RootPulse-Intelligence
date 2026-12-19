@@ -19,6 +19,8 @@ from urllib.parse import urljoin, urlparse
 import numpy as np
 import rasterio
 import requests
+
+from provider_resilience import request_with_retries
 from rasterio.enums import Resampling
 from rasterio.mask import mask
 from rasterio.windows import Window
@@ -68,8 +70,13 @@ def _get_access_token(session: requests.Session) -> str | None:
         raise Sentinel2ProcessingError("Both CDSE_USERNAME and CDSE_PASSWORD must be configured together.")
     token_url = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
     try:
-        response = session.post(
+        response = request_with_retries(
+            session,
+            "post",
             token_url,
+            max_attempts=3,
+            base_delay_seconds=0.5,
+            max_delay_seconds=4.0,
             data={
                 "client_id": "cdse-public",
                 "grant_type": "password",
@@ -98,8 +105,13 @@ def _download_asset(url: str, destination: Path, token: str | None, session: req
         if token and (urlparse(current_url).hostname or "").lower() == auth_host:
             headers["Authorization"] = f"Bearer {token}"
         try:
-            response = session.get(
+            response = request_with_retries(
+                session,
+                "get",
                 current_url,
+                max_attempts=3,
+                base_delay_seconds=0.5,
+                max_delay_seconds=4.0,
                 headers=headers,
                 stream=True,
                 timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),

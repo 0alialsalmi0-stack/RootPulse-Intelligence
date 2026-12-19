@@ -56,6 +56,11 @@ def request_with_retries(
         status = getattr(response, "status_code", 200)
         if status not in RETRYABLE_HTTP_STATUSES or attempt + 1 >= max_attempts:
             return response
+        # Release streamed HTTP connections before retrying (notably Sentinel
+        # asset requests); ordinary JSON clients may not expose close().
+        close_response = getattr(response, "close", None)
+        if callable(close_response):
+            close_response()
         retry_after = None
         headers = getattr(response, "headers", {}) or {}
         try:

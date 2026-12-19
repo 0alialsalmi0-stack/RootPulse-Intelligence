@@ -7,6 +7,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 import soilgrids_wcs as soil
+from provider_resilience import clear_provider_cache
 
 
 POINT = {"type": "Point", "coordinates": [48.2, 15.5]}
@@ -202,23 +203,32 @@ def test_nodata_is_not_converted_to_zero(monkeypatch):
 
 def test_fetch_coverage_bytes_uses_official_wcs_201_request_and_duplicate_subset_keys(monkeypatch):
     content = geotiff_bytes([[250]])
-    observed = {}
+    observed = {"calls": 0}
 
     def fake_get(url, params, **kwargs):
+        observed["calls"] += 1
         observed["url"] = url
         observed["params"] = params
         observed["kwargs"] = kwargs
         return FakeResponse(content)
 
     monkeypatch.setattr(soil.requests, "get", fake_get)
-    soil._fetch_coverage_bytes.cache_clear()
+    clear_provider_cache()
     result = soil._fetch_coverage_bytes(
+        "/map/wv0033.map",
+        "wv0033_0-5cm_Q0.5",
+        1.0, 2.0, 3.0, 4.0,
+    )
+    repeated = soil._fetch_coverage_bytes(
         "/map/wv0033.map",
         "wv0033_0-5cm_Q0.5",
         1.0, 2.0, 3.0, 4.0,
     )
 
     assert result == content
+    assert repeated == content
+    assert observed["calls"] == 1
+    assert observed["url"] == soil.SOILGRIDS_WCS_URL
     assert observed["url"] == soil.SOILGRIDS_WCS_URL
     params = observed["params"]
     assert ("SERVICE", "WCS") in params
