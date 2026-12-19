@@ -130,3 +130,12 @@ def test_outlet_snap_honors_metric_radius_beyond_twenty_cells_and_uses_cell_cent
     assert index == 40 * 80 + 40
     assert distance == pytest.approx(885.0, abs=0.05)
 
+def test_outlet_snap_rejects_non_positive_or_non_finite_distance(tmp_path):
+    path = write_projected_dem(tmp_path, np.full((8, 8), 100.0))
+    from hydrology_analysis import _outlet_index
+    lon, lat = transform("EPSG:32638", "EPSG:4326", [500120], [1699880])
+    with rasterio.open(path) as dataset:
+        valid = np.ones((8, 8), dtype=bool)
+        with pytest.raises(HydrologyAnalysisError, match="positive and finite"):
+            _outlet_index(dataset, (lon[0], lat[0]), valid, 0)
+
