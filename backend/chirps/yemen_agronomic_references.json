@@ -162,6 +162,56 @@
           "Khalas"
         ]
       }
+    },
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Udaini",
+        "Dawairi",
+        "Tufahi",
+        "Burai"
+      ],
+      "region_code": "YEMEN_MULTIPLE_COFFEE_GROWING_REGIONS",
+      "source": {
+        "provider": "Peer-reviewed research",
+        "title": "Vernacular Names and Genetics of Cultivated Coffee (Coffea arabica) in Yemen",
+        "publication_year": 2022,
+        "url": "https://www.mdpi.com/2073-4395/12/8/1970",
+        "citation": "2022 genetic study of 17 Yemeni coffee genotypes associated with local names"
+      },
+      "evidence_class": "LOCAL_GENETIC_STUDY_REFERENCE",
+      "status": "LOCAL_NAMES_NOT_ONE_TO_ONE_GENETIC_CULTIVAR_IDENTIFIERS",
+      "limitations": [
+        "The same vernacular name, including Udaini, may occur in different genetic clusters.",
+        "A farmer-entered local name is not sufficient to infer genotype or cultivar-specific Kc, disease susceptibility or heat threshold.",
+        "The study sample does not establish a complete national cultivar map."
+      ]
+    },
+    {
+      "crop_code": "COFFEE",
+      "species": "Coffea arabica",
+      "cultivars_or_local_names": [
+        "Bura'ai",
+        "Dawairi",
+        "Tufahi",
+        "Udaini"
+      ],
+      "region_code": "YEMEN_THREE_GOVERNORATES_STUDY_SITES",
+      "source": {
+        "provider": "Sana'a University Journal of Applied Sciences and Technology",
+        "title": "Soil Characters of the Four Main Coffea arabica L. Cultivars in Yemen",
+        "publication_year": 2024,
+        "url": "https://www.journals.su.edu.ye/index.php/jast/ar/article/view/1065",
+        "citation": "2024 study based on 12 coffee plantations in three districts across three governorates"
+      },
+      "evidence_class": "LOCAL_SOIL_STUDY_REFERENCE",
+      "status": "MULTI_SITE_SOIL_CONTEXT_NOT_CULTIVAR_SPECIFIC_THRESHOLD",
+      "limitations": [
+        "Reported soil texture ranged from sandy loam to loamy sand and pH from 7.08 to 8.28 across the study samples; these are not separate validated ranges for each named cultivar.",
+        "The study does not supply crop water, heat-stress or disease thresholds.",
+        "Do not infer a cultivar-specific soil optimum from cluster grouping alone."
+      ]
     }
   ],
   "crop_health_models": [
