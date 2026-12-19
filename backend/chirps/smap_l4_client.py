@@ -469,6 +469,14 @@ def fetch_smap_l4_harmony_subset(
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
     start = end - timedelta(hours=lookback_hours)
+    # A non-zero CMR search envelope is more robust for gridded products;
+    # the subsequent Harmony subset remains spatially constrained to this
+    # small neighbourhood and the requested geophysical variables.
+    half = 0.05
+    south = max(-85.044, latitude - half)
+    north = min(85.044, latitude + half)
+    west = max(-180.0, longitude - half)
+    east = min(180.0, longitude + half)
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
@@ -478,7 +486,7 @@ def fetch_smap_l4_harmony_subset(
             + ","
             + end.strftime("%Y-%m-%dT%H:%M:%SZ")
         ),
-        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        "bounding_box": f"{west:.5f},{south:.5f},{east:.5f},{north:.5f}",
         "page_size": 20,
         "sort_key": "-start_date",
     }
@@ -516,11 +524,6 @@ def fetch_smap_l4_harmony_subset(
     if not candidates:
         raise SmapL4Error("No SPL4SMGP V8 granule intersects the requested farm/time window.")
     acquired_dt, granule_name = max(candidates, key=lambda item: item[0])
-    half = 0.05
-    south = max(-85.044, latitude - half)
-    north = min(85.044, latitude + half)
-    west = max(-180.0, longitude - half)
-    east = min(180.0, longitude + half)
     query = {
         "granuleName": granule_name,
         # Harmony parameter_vars requires the UMM-Var names in the separate
