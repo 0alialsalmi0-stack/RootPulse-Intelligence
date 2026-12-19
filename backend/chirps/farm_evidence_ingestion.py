@@ -63,11 +63,9 @@ def _default_sentinel_processor(item: dict, geometry: dict) -> dict:
     """Use AOI-limited Process API with machine credentials; otherwise use direct assets."""
     client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
     client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
-    if client_id or client_secret:
-        if not client_id or not client_secret:
-            raise SentinelHubProcessError(
-                "Both ROOTPULSE_CDSE_CLIENT_ID and ROOTPULSE_CDSE_CLIENT_SECRET must be configured together."
-            )
+    user_name = os.getenv("CDSE_USERNAME", "").strip()
+    user_password = os.getenv("CDSE_PASSWORD", "")
+    if client_id or client_secret or user_name or user_password:
         acquired_at = item.get("acquired_at")
         if not isinstance(acquired_at, str) or not acquired_at:
             raise SentinelHubProcessError(
@@ -98,9 +96,11 @@ def _default_sentinel1_processor(item: dict, geometry: dict) -> dict:
     """Request terrain-corrected gamma0 VV/VH for the exact scene time window."""
     client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
     client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
-    if not client_id or not client_secret:
+    user_name = os.getenv("CDSE_USERNAME", "").strip()
+    user_password = os.getenv("CDSE_PASSWORD", "")
+    if not (client_id or client_secret or user_name or user_password):
         raise SentinelHubProcessError(
-            "Sentinel-1 Process API requires both CDSE machine credentials."
+            "Sentinel-1 Process API requires CDSE machine or user credentials."
         )
     acquired_at = item.get("acquired_at")
     if not isinstance(acquired_at, str) or not acquired_at:
@@ -1620,11 +1620,13 @@ def collect_farm_evidence(
                 ),
             )
             items = catalogue.get("items", []) if isinstance(catalogue, dict) else []
-            machine_auth_requested = bool(
+            process_api_auth_requested = bool(
                 os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
                 or os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
+                or os.getenv("CDSE_USERNAME", "").strip()
+                or os.getenv("CDSE_PASSWORD", "")
             )
-            if machine_auth_requested:
+            if process_api_auth_requested:
                 # The Process API needs only the catalogue scene identity and
                 # acquisition time; it does not download the full SAFE assets.
                 suitable = [
@@ -1707,7 +1709,12 @@ def collect_farm_evidence(
     else:
         cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID", "").strip()
         cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET", "")
-        if not cdse_client_id and not cdse_client_secret:
+        cdse_user_name = os.getenv("CDSE_USERNAME", "").strip()
+        cdse_user_password = os.getenv("CDSE_PASSWORD", "")
+        process_api_auth_requested = bool(
+            cdse_client_id or cdse_client_secret or cdse_user_name or cdse_user_password
+        )
+        if not process_api_auth_requested:
             sources["sentinel1"] = {
                 "provider": "Copernicus Data Space Sentinel Hub Process API",
                 "status": "DEFERRED",
@@ -1715,11 +1722,15 @@ def collect_farm_evidence(
                 "scene_discovery_performed": False,
                 "parcel_processing_performed": False,
             }
-        elif not cdse_client_id or not cdse_client_secret:
+        elif (
+            (cdse_client_id or cdse_client_secret) and not (cdse_client_id and cdse_client_secret)
+        ) or (
+            (cdse_user_name or cdse_user_password) and not (cdse_user_name and cdse_user_password)
+        ):
             sources["sentinel1"] = {
                 "provider": "Copernicus Data Space Sentinel Hub Process API",
                 "status": "CONFIGURATION_ERROR",
-                "reason": "CDSE_MACHINE_CREDENTIAL_PAIR_INCOMPLETE",
+                "reason": "CDSE_CREDENTIAL_PAIR_INCOMPLETE",
                 "scene_discovery_performed": False,
                 "parcel_processing_performed": False,
             }
