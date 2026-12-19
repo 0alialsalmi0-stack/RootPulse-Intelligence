@@ -17,6 +17,7 @@ import rasterio
 import requests
 from rasterio.io import MemoryFile
 
+from provider_resilience import request_with_retries
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
 COLLECTION_ID = "988e0dd4-1079-44af-9d56-f128ff9c2f23"
@@ -70,8 +71,8 @@ def _get_access_token(session, client_id, client_secret):
         if cached and cached[1] > now + 60:
             return cached[0]
         try:
-            response = session.post(
-                TOKEN_URL,
+            response = request_with_retries(
+                session, "POST", TOKEN_URL,
                 data={
                     "grant_type": "client_credentials",
                     "client_id": client_id,
@@ -170,8 +171,8 @@ def fetch_copernicus_swi_daily(
         "evalscript": EVALSCRIPT,
     }
     try:
-        response = http.post(
-            PROCESS_URL,
+        response = request_with_retries(
+            http, "POST", PROCESS_URL,
             json=request_body,
             headers={
                 "Authorization": f"Bearer {token}",
