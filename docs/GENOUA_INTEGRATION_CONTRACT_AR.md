@@ -185,6 +185,12 @@ POST /v1/agronomy/effective-rainfall/monthly
   - `POST /api/rootpulse/v1/agronomy/farm-evidence/collect`
   - `POST /api/rootpulse/v1/agronomy/farm-evidence/evaluate`
   - `POST /api/rootpulse/v1/agronomy/irrigation-advisory/daily`
+- `POST /api/rootpulse/v1/earth-observation/search` و`/earth-observation/sentinel-2/process`
+- `GET /api/rootpulse/v1/earth-observation/wapor/mapsets` و`POST /api/rootpulse/v1/earth-observation/wapor/summary`
+- `POST /api/rootpulse/v1/agronomy/weather-hazards/assess`
+- `POST /api/rootpulse/v1/hydrology/srtm/catchment/analyze` و`/hydrology/imerg/basin/aggregate` و`/hydrology/flash-flood/screen`
+- `POST /api/rootpulse/v1/agronomy/references/yemen/resolve`
+- واجهات مراقبة صحة المحصول الخاصة بـ Graphiola وسوسة النخيل الحمراء وذبابة الفاكهة ومرض/حشرة ثمار البن وآفات الذرة الرفيعة.
 - خادم جنوة يتحقق من جلسة المستخدم وملكية المزرعة والقطعة، ثم يستدعي مسارات RootPulse الأصلية من الخادم إلى الخادم باستخدام رمز الخدمة المحفوظ لديه.
 
 هذه المسارات هي عقد BFF مقترح، وليست endpoints منشورة على RootPulse نفسه. لا يعمل AAR وحده حتى ينفذ مالك جنوة هذا الوسيط ويضبط عنوانه ورمز الجلسة.
