@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - "work/**"
+      - "phase-03/**"
     paths:
       - "backend/chirps/**"
       - ".github/workflows/chirps-real-data.yml"
