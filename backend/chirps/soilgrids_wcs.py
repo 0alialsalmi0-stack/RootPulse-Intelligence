@@ -283,18 +283,21 @@ def _sample_coverage(
                 if any(not math.isfinite(value) or not 0 <= value <= 1 for value in converted):
                     raise SoilGridsWcsError("SoilGrids water content is outside 0..1 m3/m3.")
 
+                context_mean = sum(converted) / len(converted)
+                is_centroid_proxy = spatial_status == "PARTIAL_SPATIAL_SUPPORT"
                 return {
                     **raster_diagnostics,
                     "status": spatial_status,
                     "reason": (
                         "CENTROID_PIXEL_IS_CONTEXT_ONLY_NOT_A_POLYGON_SUMMARY"
-                        if spatial_status == "PARTIAL_SPATIAL_SUPPORT" else None
+                        if is_centroid_proxy else None
                     ),
                     "pixel_count": pixel_count,
                     "valid_pixel_count": len(converted),
-                    "value_m3_m3": sum(converted) / len(converted),
-                    "spatial_min_m3_m3": min(converted),
-                    "spatial_max_m3_m3": max(converted),
+                    "value_m3_m3": None if is_centroid_proxy else context_mean,
+                    "context_value_m3_m3": context_mean if is_centroid_proxy else None,
+                    "spatial_min_m3_m3": None if is_centroid_proxy else min(converted),
+                    "spatial_max_m3_m3": None if is_centroid_proxy else max(converted),
                     "sampling_method": method,
                     "raster_crs": dataset.crs.to_string(),
                     "raster_resolution": [
