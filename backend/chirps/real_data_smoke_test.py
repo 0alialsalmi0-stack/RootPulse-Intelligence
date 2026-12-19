@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+
+import requests
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,7 +35,12 @@ from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
 from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
 from gpm_imerg_half_hourly import GpmImergHalfHourlyError, fetch_gpm_imerg_final_half_hourly
-from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
+from copernicus_swi_client import (
+    COLLECTION_ID as COPERNICUS_SWI_COLLECTION_ID,
+    _get_access_token as get_copernicus_access_token,
+    CopernicusSwiError,
+    fetch_copernicus_swi_daily,
+)
 from smap_l4_client import SmapL4Error, fetch_smap_l4_harmony_subset
 
 LONGITUDE = 49.124
@@ -324,6 +331,35 @@ def main():
     # owner supplies free provider credentials as GitHub Actions secrets.
     earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
     if earthdata_token:
+        # Read the live Harmony capability registry before requesting variable
+        # subsets. The returned UMM-Var names are authoritative; HDF5 group
+        # paths are not assumed to be Harmony variable identifiers.
+        try:
+            capabilities_response = requests.get(
+                "https://harmony.earthdata.nasa.gov/capabilities",
+                params={"shortName": "SPL4SMGP", "version": 3},
+                timeout=(10, 30),
+            )
+            capabilities_response.raise_for_status()
+            capabilities = capabilities_response.json()
+            variables = capabilities.get("variables", [])
+            report["sources"]["nasa_smap_l4_capabilities_probe"] = {
+                "status": "passed" if isinstance(variables, list) and variables else "no_variables_returned",
+                "short_name": capabilities.get("shortName"),
+                "concept_id": capabilities.get("conceptId"),
+                "variables": variables,
+                "services": capabilities.get("services", []),
+            }
+            print(
+                "NASA Harmony SPL4SMGP capabilities: "
+                + json.dumps(variables, ensure_ascii=False, default=str),
+                flush=True,
+            )
+        except (requests.RequestException, ValueError, AttributeError) as exc:
+            report["sources"]["nasa_smap_l4_capabilities_probe"] = {
+                "status": "unavailable",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
         try:
             smap_native = fetch_smap_l4_harmony_subset(
                 LATITUDE, LONGITUDE,
@@ -410,6 +446,47 @@ def main():
     cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID")
     cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET")
     if cdse_client_id and cdse_client_secret:
+        try:
+            # Query the actual BYOC collection metadata, not only the generic
+            # product manual. This distinguishes documentation aliases from
+            # the band names currently configured in the live collection.
+            catalog_token = get_copernicus_access_token(
+                requests.Session(), cdse_client_id, cdse_client_secret
+            )
+            collection_response = requests.get(
+                "https://sh.dataspace.copernicus.eu/catalog/v1/collections/"
+                + "byoc-" + COPERNICUS_SWI_COLLECTION_ID,
+                headers={"Authorization": f"Bearer {catalog_token}"},
+                timeout=(10, 30),
+            )
+            collection_response.raise_for_status()
+            collection_metadata = collection_response.json()
+            band_summaries = (
+                collection_metadata.get("summaries", {}).get("eo:bands", [])
+                if isinstance(collection_metadata, dict) else []
+            )
+            report["sources"]["copernicus_swi_collection_capabilities"] = {
+                "status": "passed" if isinstance(band_summaries, list) else "invalid_metadata",
+                "collection_id": COPERNICUS_SWI_COLLECTION_ID,
+                "band_names": [
+                    item.get("name") for item in band_summaries
+                    if isinstance(item, dict) and item.get("name")
+                ],
+                "band_summaries": band_summaries,
+            }
+            print(
+                "Copernicus SWI live collection bands: "
+                + json.dumps(
+                    report["sources"]["copernicus_swi_collection_capabilities"]["band_names"],
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        except (requests.RequestException, ValueError, CopernicusSwiError) as exc:
+            report["sources"]["copernicus_swi_collection_capabilities"] = {
+                "status": "unavailable",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
         try:
             swi = fetch_copernicus_swi_daily(
                 LATITUDE, LONGITUDE,
