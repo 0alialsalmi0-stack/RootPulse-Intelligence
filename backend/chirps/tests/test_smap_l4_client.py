@@ -290,8 +290,8 @@ def test_smap_polygon_with_no_cell_centres_returns_partial_without_centroid_prox
     from smap_l4_client import summarize_smap_l4_polygon_cells
     geometry = {
         "type": "Polygon",
-        "coordinates": [[[48.195, 15.495], [48.205, 15.495], [48.205, 15.505],
-                         [48.195, 15.505], [48.195, 15.495]]],
+        "coordinates": [[[48.196, 15.496], [48.199, 15.496], [48.199, 15.499],
+                         [48.196, 15.499], [48.196, 15.496]]],
     }
     result = summarize_smap_l4_polygon_cells(make_hdf5(), geometry, "granule")
     assert result["spatial_support_status"] == "PARTIAL_SPATIAL_SUPPORT"
