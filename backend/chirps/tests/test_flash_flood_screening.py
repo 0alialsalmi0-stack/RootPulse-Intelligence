@@ -88,6 +88,7 @@ def test_rule_scope_mismatch_is_not_assessed():
 def test_rejects_gaps_and_non_half_hour_records():
     items = records([1.0, 1.0])
     items[1]["interval_start_utc"] = "2026-09-01T01:00:00+00:00"
+    items[1]["interval_end_utc"] = "2026-09-01T01:30:00+00:00"
     with pytest.raises(FlashFloodScreeningError, match="contiguous"):
         assess_flash_flood_screen(items, rainfall_source=SOURCE, catchment=CATCHMENT)
 
