@@ -310,7 +310,8 @@
       "limitations": [
         "Rates are from selected infected villages and farms in Wadi Hadhramout in 2017; they are not current prevalence, national prevalence or diagnostic thresholds.",
         "Cultivar and age differences are descriptive associations from the surveyed sample, not causal susceptibility probabilities.",
-        "Use only as historical context when exact region and local cultivar are known; a verified inspection or trap record is still required."
+        "Use only as historical context when exact region and local cultivar are known; a verified inspection or trap record is still required.",
+        "The abstract and methods sections report different surveyed-palm totals (7,544 versus 7,455); the 7,544 figure is retained only as the abstract-reported value."
       ]
     },
     {
@@ -435,8 +436,8 @@
       "source": {
         "provider": "BCPC / University of Aden authors",
         "title": "Effect of Sowing Date and Sorghum Cultivars on Shootfly and Stem Borers",
-        "publication_year": 1980,
-        "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf"
+        "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf",
+        "study_period": "Historical former PDR Yemen trial; publication year not clearly established from the available source PDF."
       },
       "status": "HISTORICAL_EARLY_STAGE_SURVEILLANCE_REFERENCE",
       "limitations": [
