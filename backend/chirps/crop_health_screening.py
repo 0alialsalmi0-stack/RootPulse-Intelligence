@@ -56,6 +56,8 @@ def assess_date_palm_graphiola_context(
             "diagnosis": False,
             "limitations": ["The local study evidence is limited to Yemen southern coastal plains."],
         }
+    if not isinstance(records, list) or not records or len(records) > 400:
+        raise CropHealthScreeningError("records must contain 1 to 400 daily observations.")
     if not isinstance(source, dict):
         raise CropHealthScreeningError("source must contain provenance metadata.")
     source_id = _text(source.get("source_id"), "source.source_id")
