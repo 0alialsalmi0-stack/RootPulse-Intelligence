@@ -18,14 +18,13 @@ VARIABLE_UNITS = {
     "wind_speed_10m_max": "m/s",
     "relative_humidity_2m_mean": "%",
 }
-ALLOWED_HAZARDS = {
-    "HEAT_STRESS_SCREEN",
-    "FROST_SCREEN",
-    "HEAVY_RAIN_SCREEN",
-    "HIGH_WIND_SCREEN",
-    "DISEASE_FAVORABLE_WEATHER_SCREEN",
+HAZARD_RULES = {
+    "HEAT_STRESS_SCREEN": ("temperature_2m_max", "gte"),
+    "FROST_SCREEN": ("temperature_2m_min", "lte"),
+    "HEAVY_RAIN_SCREEN": ("precipitation_sum", "gte"),
+    "HIGH_WIND_SCREEN": ("wind_speed_10m_max", "gte"),
 }
-ALLOWED_OPERATORS = {"gte", "lte"}
+ALLOWED_SEVERITIES = {"INFO", "WATCH", "WARNING"}
 ALLOWED_SEVERITIES = {"INFO", "WATCH", "WARNING"}
 
 
@@ -82,8 +81,10 @@ def _validate_weather(weather: dict) -> tuple[list[dict], dict]:
                 f"weather.units.{variable} must be {expected!r}."
             )
     records = weather.get("records")
-    if not isinstance(records, list) or not records:
-        raise WeatherHazardAssessmentError("weather.records must be a non-empty list.")
+    if not isinstance(records, list) or not records or len(records) > 366:
+        raise WeatherHazardAssessmentError(
+            "weather.records must contain 1 to 366 daily records."
+        )
     normalized = []
     previous = None
     for index, item in enumerate(records):
@@ -96,11 +97,25 @@ def _validate_weather(weather: dict) -> tuple[list[dict], dict]:
             )
         previous = day
         values = {}
+        variable_bounds = {
+            "temperature_2m_max": (-80.0, 70.0),
+            "temperature_2m_min": (-90.0, 65.0),
+            "precipitation_sum": (0.0, 2000.0),
+            "wind_speed_10m_max": (0.0, 150.0),
+            "relative_humidity_2m_mean": (0.0, 100.0),
+        }
         for variable in VARIABLE_UNITS:
             raw = item.get(variable)
-            values[variable] = None if raw is None else _finite(
-                raw, f"weather.records[{index}].{variable}"
-            )
+            if raw is None:
+                values[variable] = None
+            else:
+                value = _finite(raw, f"weather.records[{index}].{variable}")
+                lower, upper = variable_bounds[variable]
+                if not lower <= value <= upper:
+                    raise WeatherHazardAssessmentError(
+                        f"weather.records[{index}].{variable} is outside physical validation bounds."
+                    )
+                values[variable] = value
         if values["temperature_2m_min"] is not None and values["temperature_2m_max"] is not None:
             if values["temperature_2m_min"] > values["temperature_2m_max"]:
                 raise WeatherHazardAssessmentError(
@@ -125,19 +140,26 @@ def _validate_rule(rule: dict, index: int) -> dict:
         raise WeatherHazardAssessmentError(f"{label} must be an object.")
     rule_id = _text(rule.get("rule_id"), f"{label}.rule_id")
     hazard = _text(rule.get("hazard_type"), f"{label}.hazard_type")
-    if hazard not in ALLOWED_HAZARDS:
+    if hazard not in HAZARD_RULES:
         raise WeatherHazardAssessmentError(f"{label}.hazard_type is unsupported.")
     variable = _text(rule.get("variable"), f"{label}.variable")
     if variable not in VARIABLE_UNITS:
         raise WeatherHazardAssessmentError(f"{label}.variable is unsupported.")
+    expected_variable, expected_operator = HAZARD_RULES[hazard]
+    if variable != expected_variable:
+        raise WeatherHazardAssessmentError(
+            f"{label}.variable must be {expected_variable!r} for {hazard}."
+        )
     unit = _text(rule.get("unit"), f"{label}.unit")
     if unit != VARIABLE_UNITS[variable]:
         raise WeatherHazardAssessmentError(
             f"{label}.unit must match {variable} ({VARIABLE_UNITS[variable]})."
         )
     operator = _text(rule.get("operator"), f"{label}.operator")
-    if operator not in ALLOWED_OPERATORS:
-        raise WeatherHazardAssessmentError(f"{label}.operator is unsupported.")
+    if operator != expected_operator:
+        raise WeatherHazardAssessmentError(
+            f"{label}.operator must be {expected_operator!r} for {hazard}."
+        )
     threshold = _finite(rule.get("threshold"), f"{label}.threshold")
     severity = _text(rule.get("severity"), f"{label}.severity")
     if severity not in ALLOWED_SEVERITIES:
