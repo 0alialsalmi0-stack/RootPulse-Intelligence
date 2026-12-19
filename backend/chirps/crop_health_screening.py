@@ -226,6 +226,7 @@ def assess_bactrocera_zonata_surveillance(
     trap_capture_count: int,
     species_identified: bool,
     source_reference: str,
+    fruit_ripening_observed: bool | None = None,
 ) -> dict:
     """Use Lahij trap/host-season evidence only for species-confirmed B. zonata."""
     crop = _text(crop_code, "crop_code").upper()
@@ -235,6 +236,8 @@ def assess_bactrocera_zonata_surveillance(
         raise CropHealthScreeningError("Bactrocera zonata reference is limited to mango and guava.")
     if not isinstance(species_identified, bool):
         raise CropHealthScreeningError("species_identified must be boolean.")
+    if fruit_ripening_observed is not None and not isinstance(fruit_ripening_observed, bool):
+        raise CropHealthScreeningError("fruit_ripening_observed must be boolean or null.")
     if isinstance(trap_capture_count, bool) or not isinstance(trap_capture_count, int) or trap_capture_count < 0:
         raise CropHealthScreeningError("trap_capture_count must be a non-negative integer.")
     try:
@@ -263,13 +266,15 @@ def assess_bactrocera_zonata_surveillance(
         "observed_on": day.isoformat(),
         "trap_capture_count": trap_capture_count,
         "species_identified": species_identified,
-        "host_ripening_period_context": day.month in ripening_months,
+        "historical_host_ripening_month_context": day.month in ripening_months,
+        "fruit_ripening_observed": fruit_ripening_observed,
         "historical_peak_capture_month_context": day.month in {8, 9},
         "source_reference": source,
         "referral_required": status == "VERIFIED_TRAP_SURVEILLANCE_TRIGGER",
         "disease_or_pest_probability": None,
         "limitations": [
             "The local study has an internal year-label inconsistency and is used only as historical context.",
+            "Calendar month is not a substitute for observed fruit maturity at the farm.",
             "Temperature association is not a causal threshold; trap capture and species identification are required.",
             "A trap trigger is a referral for inspection, not proof of crop infestation or a pesticide recommendation.",
         ],
