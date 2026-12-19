@@ -549,7 +549,14 @@ def fetch_smap_l4_harmony_subset(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise SmapL4Error("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
-        raise SmapL4Error(f"NASA Harmony SMAP subset failed ({type(exc).__name__}).") from exc
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        content_type = str(getattr(response, "headers", {}).get("Content-Type", "unknown"))
+        body_preview = str(getattr(response, "text", ""))[:500].replace("\\n", " ").replace("\\r", " ")
+        raise SmapL4Error(
+            f"NASA Harmony SMAP subset failed (HTTP {status or 'unknown'}; "
+            f"content-type={content_type}; response={body_preview!r})."
+        ) from exc
     evidence = _extract_hdf5(content, latitude, longitude, granule_name)
     return {
         "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
