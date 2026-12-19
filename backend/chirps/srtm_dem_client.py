@@ -99,12 +99,14 @@ def discover_srtm_tiles(bbox, *, session=None):
     return tiles
 
 
-def build_projected_dem_mosaic(tile_paths, output_path, *, target_crs, resolution_m=30.0):
+def build_projected_dem_mosaic(tile_paths, output_path, *, target_crs, resolution_m=30.0,
+                               clip_bbox_wgs84=None):
     """Mosaic downloaded HGT/GeoTIFF tiles and reproject to a metric CRS."""
     import math
     import numpy as np
     import rasterio
     from rasterio.merge import merge
+    from rasterio.windows import from_bounds, transform as window_transform
     from rasterio.warp import Resampling, calculate_default_transform, reproject
     from rasterio.crs import CRS
 
@@ -137,6 +139,22 @@ def build_projected_dem_mosaic(tile_paths, output_path, *, target_crs, resolutio
             raise SrtmDownloadError("DEM elevation units must be metres.")
         mosaic, source_transform = merge(datasets, nodata=-32768)
         source_crs = datasets[0].crs
+        if clip_bbox_wgs84 is not None:
+            west, south, east, north = _validate_bbox(clip_bbox_wgs84)
+            if source_crs.to_epsg() != 4326:
+                from rasterio.warp import transform_bounds
+                west, south, east, north = transform_bounds(
+                    "EPSG:4326", source_crs, west, south, east, north, densify_pts=21
+                )
+            window = from_bounds(west, south, east, north, source_transform)
+            window = window.round_offsets().round_lengths()
+            if window.width <= 0 or window.height <= 0:
+                raise SrtmDownloadError("Clip bbox does not intersect the downloaded DEM tiles.")
+            mosaic = mosaic[:, int(window.row_off):int(window.row_off + window.height),
+                            int(window.col_off):int(window.col_off + window.width)]
+            source_transform = window_transform(window, source_transform)
+            if mosaic.size == 0:
+                raise SrtmDownloadError("Clipped DEM mosaic is empty.")
         left, bottom, right, top = rasterio.transform.array_bounds(
             mosaic.shape[1], mosaic.shape[2], source_transform
         )
