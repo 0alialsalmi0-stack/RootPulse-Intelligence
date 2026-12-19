@@ -1,0 +1,92 @@
+import pytest
+
+from flash_flood_screening import FlashFloodScreeningError, assess_flash_flood_screen
+
+
+SOURCE = {
+    "source_id": "nasa_gpm_imerg_half_hourly",
+    "product_id": "GPM_3IMERGHH_V07_FINAL",
+    "evidence_class": "REMOTE_SENSING_ESTIMATE",
+}
+CATCHMENT = {"catchment_id": "WADI_TEST_01", "area_km2": 12.5}
+
+
+def records(amounts):
+    result = []
+    start = "2026-09-01T00:00:00Z"
+    from datetime import datetime, timedelta, timezone
+    current = datetime.fromisoformat(start.replace("Z", "+00:00"))
+    for amount in amounts:
+        end = current + timedelta(minutes=30)
+        result.append({
+            "interval_start_utc": current.isoformat(),
+            "interval_end_utc": end.isoformat(),
+            "precipitation_mm_30min": amount,
+        })
+        current = end
+    return result
+
+
+def test_rainfall_metrics_are_computed_without_inventing_flood_probability():
+    result = assess_flash_flood_screen(
+        records([2.0, 3.0, 1.0, 0.5, 0.0, 1.0]),
+        rainfall_source=SOURCE,
+        catchment=CATCHMENT,
+    )
+    assert result["status"] == "NOT_ASSESSED_NO_LOCAL_TRIGGER_RULE"
+    assert result["rainfall_metrics"]["event_total_mm"] == 7.5
+    assert result["rainfall_metrics"]["maximum_30min_intensity_mm_h"] == 6.0
+    assert result["rainfall_metrics"]["maximum_1h_total_mm"] == 5.0
+    assert result["rainfall_metrics"]["maximum_3h_total_mm"] == 7.5
+    assert result["flood_probability"] is None
+    assert result["discharge_m3_s"] is None
+    assert result["operational_warning"] is False
+
+
+def test_local_cited_rule_can_trigger_only_a_rainfall_screen():
+    result = assess_flash_flood_screen(
+        records([4.0, 4.0]),
+        rainfall_source=SOURCE,
+        catchment=CATCHMENT,
+        trigger_rule={
+            "rule_id": "WADI_TEST_30MIN_RULE",
+            "citation": "Local authority bulletin, hypothetical fixture reference",
+            "catchment_scope": ["WADI_TEST_01"],
+            "variable": "maximum_30min_intensity_mm_h",
+            "threshold": 7.0,
+        },
+    )
+    assert result["status"] == "SOURCE_BACKED_RAINFALL_TRIGGER_SCREEN"
+    assert result["trigger"]["exceeded"] is True
+    assert result["trigger"]["interpretation"] == "RAIN_FALL_TRIGGER_SCREEN_NOT_FLOOD_PREDICTION"
+    assert result["flood_probability"] is None
+
+
+def test_rule_scope_mismatch_is_not_assessed():
+    result = assess_flash_flood_screen(
+        records([1.0]),
+        rainfall_source=SOURCE,
+        catchment=CATCHMENT,
+        trigger_rule={
+            "rule_id": "OTHER_BASIN",
+            "citation": "Published reference",
+            "catchment_scope": ["OTHER_WADI"],
+            "variable": "event_total_mm",
+            "threshold": 1.0,
+        },
+    )
+    assert result["status"] == "NOT_ASSESSED_RULE_SCOPE_MISMATCH"
+
+
+def test_rejects_gaps_and_non_half_hour_records():
+    items = records([1.0, 1.0])
+    items[1]["interval_start_utc"] = "2026-09-01T01:00:00+00:00"
+    with pytest.raises(FlashFloodScreeningError, match="contiguous"):
+        assess_flash_flood_screen(items, rainfall_source=SOURCE, catchment=CATCHMENT)
+
+
+def test_rejects_missing_product_lineage():
+    source = dict(SOURCE)
+    source.pop("product_id")
+    with pytest.raises(FlashFloodScreeningError):
+        assess_flash_flood_screen(records([1.0]), rainfall_source=source, catchment=CATCHMENT)
