@@ -130,6 +130,8 @@ def fetch_copernicus_swi_daily(
     longitude = _coordinate(longitude, "longitude", -180, 180)
     if isinstance(target_date, datetime) or not isinstance(target_date, date):
         raise CopernicusSwiError("target_date must be a calendar date.")
+    if target_date < date(2015, 1, 1):
+        raise CopernicusSwiError("Global SWI 1 km Daily V3 begins in 2015.")
     if target_date > datetime.now(timezone.utc).date():
         raise CopernicusSwiError("SWI target date cannot be in the future.")
     client_id = client_id or os.getenv("ROOTPULSE_CDSE_CLIENT_ID")
@@ -199,7 +201,9 @@ def fetch_copernicus_swi_daily(
         qflags[str(t_value)] = qflag_value
     ssf_raw = values[16]
     ssf = None if np.isnan(ssf_raw) else int(ssf_raw)
-    if ssf is not None and ssf not in (0, 1, 2, 3):
+    if ssf is not None and (
+        not float(ssf_raw).is_integer() or ssf not in (0, 1, 2, 3)
+    ):
         raise CopernicusSwiError("SWI surface state flag is outside its documented categories.")
     if not any(value is not None for value in swi.values()):
         raise CopernicusSwiError("Copernicus SWI returned no valid soil-water-index values.")
