@@ -125,6 +125,57 @@ def fake_default_chirps_fetcher(monkeypatch):
 
     monkeypatch.setattr(ingestion, "fetch_smap_l4_soil_moisture", fake_smap)
 
+    def fake_smap_daily(lat, lon, start, end):
+        count = (end - start).days + 1
+        records = [
+            {
+                "date": (start + timedelta(days=index)).isoformat(),
+                "record_status": "COMPLETE",
+                "SFMC": 0.20,
+                "RZMC": 0.24,
+                "PRMC": 0.23,
+                "SFMC_PRCNTL": 45.0,
+                "RZMC_PRCNTL": 52.0,
+            }
+            for index in range(count)
+        ]
+        return {
+            "source_id": "nasa_power_smap_l4_daily",
+            "dataset": "SMAP L4 daily UTC surface/root-zone soil moisture",
+            "evidence_class": "MODEL_ESTIMATE",
+            "time_standard": "UTC",
+            "credentials_required": False,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "native_source_grid": "EASE-Grid 2.0, approximately 9 km",
+            "delivery_grid": "NASA POWER approximately 0.09 degree latitude/longitude",
+            "root_zone_depth": "0-100 cm vertical average",
+            "surface_depth": "0-5 cm vertical average",
+            "records": records,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_nasa_power_smap_daily", fake_smap_daily)
+
+    def fake_imerg(lat, lon, target_date):
+        return {
+            "source_id": "gpm_imerg_final_daily_v07",
+            "dataset": "GPM IMERG Final Daily V07",
+            "version": "07",
+            "run_type": "FINAL",
+            "target_date": target_date.isoformat(),
+            "evidence_class": "SATELLITE_GAUGE_MERGED_ESTIMATE",
+            "evidence": {
+                "precipitation_rate_mm_day": 1.7,
+                "valid_half_hourly_sample_count": 48,
+                "random_error_mm_day": 0.2,
+            },
+            "raw_precipitation_is_effective_rainfall": False,
+            "operational_recommendation_allowed": False,
+        }
+
+    monkeypatch.setattr(ingestion, "fetch_gpm_imerg_final_daily", fake_imerg)
+
 
 def make_chirps_payload(start_date, end_date, product, value=1.25, nodata_dates=()):
     records = []
@@ -1185,3 +1236,51 @@ def test_smap_auth_required_is_reported_without_blocking_other_sources(monkeypat
     assert result["sources"]["smap_l4"]["status"] == "AUTH_REQUIRED"
     assert result["sources"]["weather"]["status"] == "AVAILABLE"
     assert result["sources"]["nasa_power"]["status"] == "AVAILABLE"
+
+
+def test_power_smap_daily_and_imerg_are_collected_as_separate_sources():
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    smap = result["sources"]["smap_l4_daily"]
+    assert smap["status"] == "AVAILABLE"
+    assert smap["credentials_required"] is False
+    assert smap["root_zone_depth"] == "0-100 cm vertical average"
+    assert smap["evidence"]["records"][0]["RZMC"] == pytest.approx(0.24)
+    assert smap["do_not_merge_with_direct_nsidc_series"] is True
+
+    imerg = result["sources"]["gpm_imerg_final_daily"]
+    assert imerg["status"] == "AVAILABLE"
+    assert imerg["evidence"]["run_type"] == "FINAL"
+    assert imerg["raw_precipitation_is_effective_rainfall"] is False
+    assert imerg["provider_values_averaged"] is False
+
+
+def test_gpm_earthdata_auth_required_does_not_block_smap_or_weather(monkeypatch):
+    monkeypatch.setattr(
+        ingestion,
+        "fetch_gpm_imerg_final_daily",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ingestion.GpmImergError("NASA_EARTHDATA_TOKEN_REQUIRED")
+        ),
+    )
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+    assert result["sources"]["gpm_imerg_final_daily"]["status"] == "AUTH_REQUIRED"
+    assert result["sources"]["smap_l4_daily"]["status"] == "AVAILABLE"
+    assert result["sources"]["weather"]["status"] == "AVAILABLE"
