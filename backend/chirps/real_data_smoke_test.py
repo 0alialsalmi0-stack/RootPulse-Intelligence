@@ -7,6 +7,7 @@ neither can substitute for or make the CHIRPS v3 test pass.
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from soilgrids_wcs import (
 from wapor_v3_client import WaPORClientError, WaPORV3Client
 from nasa_power_daily import NasaPowerError, fetch_nasa_power_daily
 from nasa_power_smap_daily import NasaPowerSmapError, fetch_nasa_power_smap_daily
+from gpm_imerg_client import GpmImergError, fetch_gpm_imerg_final_daily
+from copernicus_swi_client import CopernicusSwiError, fetch_copernicus_swi_daily
 
 LONGITUDE = 49.124
 LATITUDE = 14.543
@@ -213,6 +216,69 @@ def main():
             "note": "Optional independent SMAP access-path check; direct native NSIDC connector remains separate.",
         }
         print(f"NASA POWER SMAP daily integration unavailable: {exc}", flush=True)
+
+    # Authenticated optional checks are enabled only when the repository
+    # owner supplies free provider credentials as GitHub Actions secrets.
+    earthdata_token = os.getenv("ROOTPULSE_EARTHDATA_TOKEN")
+    if earthdata_token:
+        try:
+            imerg_date = datetime.now(timezone.utc).date() - timedelta(days=120)
+            imerg = fetch_gpm_imerg_final_daily(
+                LATITUDE, LONGITUDE, imerg_date,
+                earthdata_token=earthdata_token,
+            )
+            if imerg.get("source_id") != "gpm_imerg_final_daily_v07":
+                raise AssertionError("IMERG source identity was not preserved.")
+            if imerg.get("raw_precipitation_is_effective_rainfall") is not False:
+                raise AssertionError("IMERG raw precipitation was mislabelled as effective rainfall.")
+            report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "passed",
+                "result": imerg,
+                "note": "Final daily historical rainfall-rate context; not near-real-time and not effective rainfall.",
+            }
+        except (GpmImergError, AssertionError, ValueError) as exc:
+            report["sources"]["gpm_imerg_final_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+    else:
+        report["sources"]["gpm_imerg_final_daily_live"] = {
+            "status": "auth_required",
+            "required_secret": "ROOTPULSE_EARTHDATA_TOKEN",
+        }
+
+    cdse_client_id = os.getenv("ROOTPULSE_CDSE_CLIENT_ID")
+    cdse_client_secret = os.getenv("ROOTPULSE_CDSE_CLIENT_SECRET")
+    if cdse_client_id and cdse_client_secret:
+        try:
+            swi = fetch_copernicus_swi_daily(
+                LATITUDE, LONGITUDE,
+                datetime.now(timezone.utc).date() - timedelta(days=2),
+                client_id=cdse_client_id,
+                client_secret=cdse_client_secret,
+            )
+            if swi.get("is_volumetric_soil_moisture") is not False:
+                raise AssertionError("Copernicus SWI was mislabelled as volumetric moisture.")
+            if swi.get("t_values_are_temporal_response_days_not_physical_depths") is not True:
+                raise AssertionError("Copernicus SWI T-values were mislabelled as soil depths.")
+            report["sources"]["copernicus_swi_daily_live"] = {
+                "status": "passed",
+                "result": swi,
+                "note": "1 km CLMS SWI index with raw quality flags; not volumetric or direct root-zone moisture.",
+            }
+        except (CopernicusSwiError, AssertionError, ValueError) as exc:
+            report["sources"]["copernicus_swi_daily_live"] = {
+                "status": "unavailable",
+                "error": str(exc),
+            }
+    else:
+        report["sources"]["copernicus_swi_daily_live"] = {
+            "status": "auth_required",
+            "required_secrets": [
+                "ROOTPULSE_CDSE_CLIENT_ID",
+                "ROOTPULSE_CDSE_CLIENT_SECRET",
+            ],
+        }
 
     # Probe one real SoilGrids WCS coverage without issuing 36 requests.
     # This validates transport and raster decoding while preserving the full
