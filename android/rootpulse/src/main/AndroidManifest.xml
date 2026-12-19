@@ -24,6 +24,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".FarmHistoryActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".AgriculturalCalendarActivity"
             android:exported="false" />
 
