@@ -177,7 +177,7 @@
       "coverage": "Global",
       "spatial_resolution": "0.1 degree, approximately 10 km",
       "temporal_resolution": "Final Daily V07; one daily mean precipitation-rate estimate per grid cell",
-      "access": "NASA CMR granule discovery + Earthdata Cloud HTTPS download (data.gesdisc.earthdata.nasa.gov); free Earthdata Login token required",
+      "access": "NASA Earthdata Cloud (CMR granule discovery + HTTPS download from data.gesdisc.earthdata.nasa.gov); free NASA Earthdata Login token required",
       "license_or_terms": "NASA data use and product-specific terms",
       "status": "implemented_backend_auth_required",
       "role": "Independent rainfall event and accumulation comparison",
