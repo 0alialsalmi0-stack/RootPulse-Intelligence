@@ -148,3 +148,41 @@
 ## 7. معايير الإغلاق
 
 لا تعتبر المرحلة الثانية مغلقة إلا بعد نجاح الاختبارات، وفحص تقارير المصادر الحية، وتوثيق حالات `AVAILABLE / PARTIAL / AUTH_REQUIRED / NO_VALID_DATA / UNAVAILABLE` لكل مصدر، وإثبات أن الفشل لا ينتج بيانات صفرية أو بديلاً غير متوافق. كما يجب التمييز بين نجاح الكود، ونجاح الوصول الحي، ونجاح التحليل المكاني، والتحقق الحقلي اللاحق.
+
+
+## 8. تحديث تحقق حي لاحق — 2026-12-19
+
+أُنجز تشغيل Phase 5 رقم `50494485614` على commit `9a402725fd2ed4cde6ddb7a5ba298517f05555bb`، ونجحت جميع وظائفه وبوابة `Phase 5 Acceptance Gate`:
+
+- Backend: **701 passed**، دون إخفاقات أو اختبارات متخطاة، line coverage **85%**.
+- PostgreSQL 16 integration: نجحت الاختبارات الثلاثة في CI.
+- Android API 30 instrumentation: RootPulse **54/54**، مكتبة التكامل **7/7**، ومضيف جنوة التجريبي **2/2**؛ دون إخفاقات أو skipped.
+- WaPOR L1 RSM: 9/9 بكسلات داخل مضلع الاختبار، وتطابق إحصاءات العميل مع Rasterio المستقل.
+- WaPOR L2 RSM: 100/100 بكسل داخل مضلع الاختبار، وتطابق الإحصاءات مع Rasterio المستقل.
+- Sentinel-2 L2A: 2,994 من 3,080 بكسلاً صالحاً (97.21%)؛ NDVI وNDMI حُسبا من انعكاس سطحي بعد قناع SCL.
+- Sentinel-1 GRD: 3,080 من 3,080 بكسلاً صالحاً؛ VV/VH Gamma0 terrain مع DEM Copernicus 30m ومرشح Lee 3×3.
+- تقارير القبول الحي مرفوعة كـArtifacts في تشغيل GitHub Actions نفسه.
+
+روابط التشغيل والتقارير:
+- https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614
+- Sentinel-2 artifact: https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614/artifacts/17312442338
+- Sentinel-1 artifact: https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614/artifacts/17312063738
+- WaPOR L1 artifact: https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614/artifacts/17312337389
+- WaPOR L2 artifact: https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614/artifacts/17312611325
+- Android instrumentation artifact: https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/50494485614/artifacts/17312004244
+
+**قيد مهم:** هذا التشغيل ناجح على SHA المذكور أعلاه، لكنه أسبق من تعديل SoilGrids cache اللاحق. لا تنسب نجاح بوابة التشغيل هذه إلى HEAD الأحدث قبل أن تنجح إعادة CI عليه.
+
+### 8.1 توسيع cache الخاص بـSoilGrids
+
+أضيف إلى `farm_evidence_ingestion.py` cache لنتائج SoilGrids WCS الثابتة بمدة 30 يوماً، ومفتاح يتضمن نسخة schema والهندسة GeoJSON الكاملة. يسبق التخزين تحقق من هوية المصدر، وتصنيف الدليل، ونوع الهندسة، وأعداد التغطية، وتعارضات الجودة، وبنية الاتساق الهيدروليكي. لا يُخزّن الاستثناء أو الحمولة التي تفشل هذه الفحوص.
+
+أضيف اختباران:
+- إعادة استخدام النتيجة للهندسة نفسها، مع إجبار هندسة مختلفة على جلب مستقل.
+- رفض تخزين حمولة بهوية مصدر خاطئة، ثم التأكد من إعادة الجلب الناجحة.
+
+هذا التعديل في HEAD أحدث من تشغيل القبول الحي أعلاه؛ يظل إثباته مشروطاً بنجاح Backend وPhase 5 على HEAD الجديد.
+
+### 8.2 التفسير العلمي لنتائج Sentinel
+
+NDVI وNDMI في تقرير Sentinel-2 مؤشرات سطحية للنبات/الماء السطحي وليست رطوبة حجمية أو رطوبة منطقة الجذور. وGamma0 في Sentinel-1 يتأثر بالرطوبة والغطاء النباتي وخشونة السطح وزاوية السقوط؛ لا يُفسر منفرداً كرطوبة تربة. جميع تقارير القبول استخدمت مضلع تحقق اصطناعياً، ولم تثبت بعد الدقة الحقلية أو صلاحية توصية الري.
