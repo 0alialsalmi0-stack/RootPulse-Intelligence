@@ -43,6 +43,26 @@ public final class RootPulseGatewayClientTest {
                 fake.getInstanceFollowRedirects());
         assertTrue(fake.requestBody.toString("UTF-8").contains("farm-1"));
         assertNotNull(fake.headers.get("X-Request-ID"));
+        assertNotNull(fake.headers.get("Idempotency-Key"));
+    }
+
+    @Test
+    public void reusesCallerProvidedIdempotencyKeyForLogicalPostRetry() throws Exception {
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/agronomy/farm-evidence/collect"),
+                200, "{}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
+        payload.addProperty("farm_id", "farm-1");
+
+        client.postIdempotent("agronomy/farm-evidence/collect", payload,
+                "farm-sync-event-000001");
+
+        assertEquals("farm-sync-event-000001", fake.headers.get("Idempotency-Key"));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.postIdempotent("agronomy/farm-evidence/collect",
+                        payload, "short"));
     }
 
     @Test
