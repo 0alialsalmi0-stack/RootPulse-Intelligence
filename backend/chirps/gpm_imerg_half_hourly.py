@@ -198,7 +198,13 @@ def fetch_gpm_imerg_final_half_hourly(
         "short_name": SHORT_NAME,
         "version": VERSION,
         "temporal": start.strftime("%Y-%m-%dT%H:%M:%SZ") + "," + end.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "bounding_box": f"{longitude},{latitude},{longitude},{latitude}",
+        # A non-zero bbox avoids empty point-intersection results in CMR.
+        "bounding_box": (
+            f"{max(-180.0, longitude - 0.05)},"
+            f"{max(-90.0, latitude - 0.05)},"
+            f"{min(180.0, longitude + 0.05)},"
+            f"{min(90.0, latitude + 0.05)}"
+        ),
         "page_size": 20,
         "sort_key": "-start_date",
     }
