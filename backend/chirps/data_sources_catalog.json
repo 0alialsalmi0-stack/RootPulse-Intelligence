@@ -818,9 +818,7 @@
       "variables": [
         "surface_soil_moisture",
         "root_zone_soil_moisture",
-        "profile_soil_moisture",
-        "surface_soil_moisture_percentile",
-        "root_zone_soil_moisture_percentile"
+        "profile_soil_moisture"
       ],
       "coverage": "Global land within SMAP L4 spatial domain; confirm land mask and point support",
       "spatial_resolution": "Native SMAP L4 approximately 9 km EASE-Grid; NASA POWER delivery grid approximately 0.09 degree",
@@ -833,9 +831,9 @@
         "SFMC is surface 0-5 cm volumetric moisture; RZMC is root-zone 0-100 cm volumetric moisture; PRMC is full profile and is not interchangeable with root-zone.",
         "NASA POWER regrids the native 9 km SMAP product to approximately 0.09-degree latitude/longitude delivery grid.",
         "Daily UTC values are temporal aggregates and are not the direct 3-hourly NSIDC granules.",
-        "Percentiles are climatological context and must not be interpreted as volumetric water content.",
         "The daily alias and direct NSIDC connector share underlying SMAP information and are not statistically independent confirmation.",
-        "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation."
+        "Grid cell values are not farm polygon averages and do not by themselves authorize irrigation.",
+        "Daily connector requests the documented volumetric SFMC/RZMC/PRMC parameters; climatological percentile aliases are not requested in this daily API call."
       ],
       "url": "https://power.larc.nasa.gov/docs/methodology/data/sources_hydrology/"
     }
