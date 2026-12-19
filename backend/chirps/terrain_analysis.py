@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import rasterio
 from rasterio.mask import mask
+from rasterio.features import geometry_mask
 from rasterio.warp import transform_geom
 from shapely.geometry import shape, mapping
 
@@ -130,11 +131,18 @@ def analyze_dem_polygon(
                 dataset, [raster_geometry], crop=True, filled=False
             )
             elevation_masked = clipped[0]
-            valid_mask = ~np.ma.getmaskarray(elevation_masked)
             elevation = np.asarray(elevation_masked.filled(np.nan), dtype=np.float64)
-            valid_mask &= np.isfinite(elevation)
+            inside_mask = geometry_mask(
+                [raster_geometry],
+                out_shape=elevation.shape,
+                transform=clipped_transform,
+                invert=True,
+                all_touched=False,
+            )
+            nodata_mask = np.ma.getmaskarray(elevation_masked)
+            valid_mask = inside_mask & ~nodata_mask & np.isfinite(elevation)
             valid_count = int(np.count_nonzero(valid_mask))
-            inside_count = int(np.count_nonzero(~np.ma.getmaskarray(elevation_masked)))
+            inside_count = int(np.count_nonzero(inside_mask))
             if valid_count < 9 or inside_count < 9:
                 return {
                     "source": source,
