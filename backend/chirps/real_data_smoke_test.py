@@ -47,6 +47,34 @@ GEOMETRY = {
 }
 
 
+def _is_external_transport_outage(error_text):
+    """Distinguish provider/network outages from payload or code defects."""
+    message = str(error_text).lower()
+    transport_markers = (
+        "failed to connect",
+        "couldn't connect to server",
+        "could not connect to server",
+        "connection timed out",
+        "operation timed out",
+        "temporary failure in name resolution",
+        "could not resolve host",
+        "name or service not known",
+        "connection refused",
+        "connection reset by peer",
+        "http response code: 429",
+        "http response code: 500",
+        "http response code: 502",
+        "http response code: 503",
+        "http response code: 504",
+        "server returned 429",
+        "server returned 500",
+        "server returned 502",
+        "server returned 503",
+        "server returned 504",
+    )
+    return any(marker in message for marker in transport_markers)
+
+
 def main():
     report = {
         "test": "RootPulse direct CHIRPS v3 and independent rainfall providers",
@@ -66,6 +94,7 @@ def main():
     }
 
     primary_error = None
+    primary_error_is_external_outage = False
 
     try:
         chirps_v3 = fetch_daily_geometry(
@@ -92,11 +121,22 @@ def main():
 
     except (ChirpsV3RemoteError, AssertionError, ValueError) as exc:
         primary_error = str(exc)
+        primary_error_is_external_outage = _is_external_transport_outage(primary_error)
         report["sources"]["chirps_v3_direct_cog"] = {
-            "status": "failed",
+            "status": (
+                "unavailable_external_transport"
+                if primary_error_is_external_outage else "failed"
+            ),
             "error": primary_error,
         }
-        print(f"Direct CHIRPS v3 integration failed: {exc}", flush=True)
+        if primary_error_is_external_outage:
+            print(
+                f"::warning::CHIRPS v3 provider transport unavailable; "
+                f"recording degraded live status without failing code CI: {exc}",
+                flush=True,
+            )
+        else:
+            print(f"Direct CHIRPS v3 integration failed: {exc}", flush=True)
 
     try:
         legacy = ClimateServClient().fetch_daily_point(
@@ -504,8 +544,16 @@ def main():
             )
 
     report["overall_status"] = (
-        "passed" if primary_error is None else "failed"
+        "passed" if primary_error is None
+        else "degraded_external_provider_unavailable"
+        if primary_error_is_external_outage
+        else "failed"
     )
+    if primary_error is not None:
+        report["primary_error_class"] = (
+            "external_transport_outage"
+            if primary_error_is_external_outage else "data_or_code_validation_failure"
+        )
     report["scientific_guardrail"] = (
         "CHIRPS v3 rnl, ClimateSERV CHIRPS v2 lineage, Open-Meteo, and "
         "NASA POWER are separate source records. No cross-provider substitution "
@@ -522,7 +570,7 @@ def main():
     )
     print(f"Validation report written to {REPORT_PATH.resolve()}", flush=True)
 
-    if primary_error is not None:
+    if primary_error is not None and not primary_error_is_external_outage:
         raise SystemExit(1)
 
 
