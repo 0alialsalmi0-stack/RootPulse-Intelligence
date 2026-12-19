@@ -17,7 +17,7 @@ public final class IrrigationAdvisoryPresentationTest {
                 + "\"blocking_reasons_ar\":[\"التربة غير مقاسة\"],"
                 + "\"irrigation\":{\"gross_application_depth_mm\":18.0,"
                 + "\"gross_volume_m3\":120.0,\"runtime_available\":true,"
-                + "\"runtime_hours\":2.5}}}}").getAsJsonObject();
+                + "\"runtime_hours\":2.5}}}").getAsJsonObject();
 
         IrrigationAdvisoryPresentation view =
                 IrrigationAdvisoryPresentation.fromJson(response);
