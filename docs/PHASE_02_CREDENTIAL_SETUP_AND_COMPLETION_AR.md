@@ -47,8 +47,10 @@
 1. افتح صفحة التسجيل الرسمية: https://urs.earthdata.nasa.gov/users/new
 2. أنشئ حساباً مجانياً باستخدام بريدك الإلكتروني.
 3. أكمل تأكيد البريد الإلكتروني وتسجيل الدخول.
-4. من إعدادات الحساب أنشئ/انسخ Access Token الخاص بـ Earthdata.
-5. لا ترسل الرمز في المحادثة ولا تضعه داخل ملفات المشروع.
+4. من صفحة الحساب افتح Applications/Authorized Applications واسمح لتطبيقات NASA GES DISC وNSIDC DAAC بالوصول عند ظهور طلب التفويض.
+5. من إعدادات الحساب أنشئ Access Token الخاص بـ Earthdata وانسخه فوراً.
+6. رمز Earthdata له مدة صلاحية محدودة (60 يوماً وفق وثائق Earthdata الحالية)؛ عند انتهائه أنشئ رمزاً جديداً وحدّث GitHub Secret نفسه.
+7. لا ترسل الرمز في المحادثة ولا تضعه داخل ملفات المشروع.
 
 ### ب. حساب Copernicus Data Space وإنشاء OAuth Client — مطلوب لتفعيل SWI
 1. افتح: https://dataspace.copernicus.eu/
