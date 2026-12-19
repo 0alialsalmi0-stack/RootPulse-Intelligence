@@ -267,7 +267,7 @@ def test_cdse_client_credentials_are_used_for_machine_authentication(monkeypatch
         def raise_for_status(self):
             pass
         def json(self):
-            return {'access_token': 'machine-token'}
+            return {'access_token': 'machine-token', 'expires_in': 3600}
     class Session:
         def post(self, url, **kwargs):
             observed['url'] = url
