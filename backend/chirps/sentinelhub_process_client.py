@@ -166,7 +166,7 @@ def _fetch_process_raster(
                 arrays = dataset.read(masked=True)
                 profile = {
                     "crs": dataset.crs.to_string(),
-                    "transform": dataset.transform,
+                    "transform": list(dataset.transform),
                     "width": dataset.width,
                     "height": dataset.height,
                     "resolution_x_m": abs(float(dataset.transform.a)),
