@@ -19,5 +19,10 @@ public final class RootPulseGatewayException extends IOException {
 
     public int getStatusCode() { return statusCode; }
     public boolean isRetryable() { return retryable; }
-    public boolean isAuthenticationFailure() { return authenticationFailure; }\n    public boolean isAuthorizationFailure() { return statusCode == 403; }\n    public boolean isPermanentFailure() {\n        return statusCode == 400 || statusCode == 403 || statusCode == 404\n                || statusCode == 409 || statusCode == 422;\n    }
+    public boolean isAuthenticationFailure() { return authenticationFailure; }
+    public boolean isAuthorizationFailure() { return statusCode == 403; }
+    public boolean isPermanentFailure() {
+        return statusCode == 400 || statusCode == 403 || statusCode == 404
+                || statusCode == 409 || statusCode == 422;
+    }
 }
