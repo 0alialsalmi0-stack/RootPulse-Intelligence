@@ -124,7 +124,7 @@ def fetch_copernicus_swi_daily(
     client_secret: str | None = None,
     session=None,
 ):
-    """Fetch one 1 km SWI daily pixel and all T-specific quality fields."""
+    """Fetch one 1 km SWI daily pixel and explicitly mark absent quality bands."""
     latitude = _coordinate(latitude, "latitude", -90, 90)
     longitude = _coordinate(longitude, "longitude", -180, 180)
     if isinstance(target_date, datetime) or not isinstance(target_date, date):
@@ -222,6 +222,7 @@ def fetch_copernicus_swi_daily(
         "quality_flag_percent_by_t_days_raw": qflags,
         "surface_state_flag": ssf,
         "quality_flags_available": False,
+        "quality_fields_status": "NOT_EXPOSED_BY_LIVE_BYOC_COLLECTION",
         "surface_state_flag_available": False,
         "quality_fields_availability_note": (
             "The live BYOC collection catalogue exposes only the eight SWI bands; "
