@@ -142,6 +142,9 @@ public final class RootPulseGatewayClient {
         try {
             URL url = new URL(baseUrl + routePath(route));
             connection = connectionFactory.open(url);
+            if (!(connection instanceof javax.net.ssl.HttpsURLConnection)) {
+                throw new IOException("Gateway transport must use HTTPS.");
+            }
             connection.setRequestMethod(method);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
