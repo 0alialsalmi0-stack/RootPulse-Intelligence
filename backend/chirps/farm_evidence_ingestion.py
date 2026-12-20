@@ -2022,18 +2022,22 @@ def collect_farm_evidence(
                 "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
             }
         else:
-            raster_selection_key = configured_raster or "LATEST_AVAILABLE"
+            raster_selection_key = configured_raster or "LATEST_AVAILABLE_AT_OR_BEFORE_ASSESSMENT_DATE"
             summary = cached_provider_call(
                 "fao_wapor_v3_polygon_summary_v2",
                 (
                     "WAPOR_V3_POLYGON_SUMMARY_SCHEMA_3",
                     configured_mapset,
                     raster_selection_key,
+                    assessment_date.isoformat(),
                     json.dumps(geometry, sort_keys=True, separators=(",", ":")),
                 ),
                 6 * 60 * 60,
                 lambda: wapor.summarize_polygon(
-                    configured_mapset, geometry, raster_code=configured_raster
+                    configured_mapset,
+                    geometry,
+                    raster_code=configured_raster,
+                    as_of_date=assessment_date,
                 ),
             )
             sources["wapor"] = {
