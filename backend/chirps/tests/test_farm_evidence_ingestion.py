@@ -15,7 +15,7 @@ class FakeWaPOR:
 
     def summarize_polygon(self, mapset_code, geometry, raster_code=None, as_of_date=None):
         selected_raster = raster_code or "L1-RSM-D.2026-12-15"
-        self.summarized.append((mapset_code, geometry, selected_raster))
+        self.summarized.append((mapset_code, geometry, selected_raster, as_of_date))
         return {
             "source_id": "fao_wapor_v3_l1",
             "raster_code": selected_raster,
@@ -578,7 +578,7 @@ def test_collection_processes_latest_suitable_sentinel_scene_and_wapor_polygon(m
     assert processed_calls == ["newer"]
     assert result["sources"]["sentinel2"]["status"] == "USABLE_SURFACE_INDICATORS"
     assert result["sources"]["wapor"]["status"] == "AVAILABLE"
-    assert fake_wapor.summarized == [("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")]
+    assert fake_wapor.summarized == [("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15", date(2026, 12, 17))]
 
 
 def test_wapor_uses_latest_raster_when_mapset_is_explicit_and_raster_is_unset(monkeypatch):
