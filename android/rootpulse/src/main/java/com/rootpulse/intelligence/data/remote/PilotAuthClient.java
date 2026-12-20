@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 /** HTTPS client for the independent pilot's short-lived login endpoint. */
 public final class PilotAuthClient {
     private static final int CONNECT_TIMEOUT_MS = 8000;
-    private static final int READ_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 90000;
     private static final int MAX_RESPONSE_BYTES = 64 * 1024;
 
     private PilotAuthClient() { }
