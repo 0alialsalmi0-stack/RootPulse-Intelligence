@@ -16,6 +16,14 @@ services:
         value: production
       - key: ROOTPULSE_API_TOKEN
         generateValue: true
+      - key: ROOTPULSE_PILOT_AUTH_ENABLED
+        value: "false"
+      - key: ROOTPULSE_PILOT_USERNAME
+        sync: false
+      - key: ROOTPULSE_PILOT_PASSWORD_HASH
+        sync: false
+      - key: ROOTPULSE_PILOT_JWT_SECRET
+        sync: false
       - key: ROOTPULSE_EVIDENCE_SIGNING_SECRET
         sync: false
       - key: ROOTPULSE_EVIDENCE_APPROVED_ISSUERS

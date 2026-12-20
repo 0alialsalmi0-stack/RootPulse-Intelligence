@@ -12,8 +12,17 @@ import json
 import logging
 import math
 import os
+import threading
+import time
 from pathlib import Path
 from provider_resilience import provider_cache_status
+from pilot_auth import (
+    PilotAuthError,
+    issue_access_token,
+    pilot_auth_configured,
+    verify_access_token,
+    verify_password,
+)
 from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
@@ -339,56 +348,139 @@ class SorghumEarlyPestSurveillanceRequest(BaseModel):
     field_observation_reference: str | None = Field(default=None, max_length=512)
 
 
+class PilotLoginRequest(BaseModel):
+    """Single-owner login for the independent pilot; no public registration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=12, max_length=1024)
+
+
 def authenticate(
     authorization: str | None = Header(default=None),
 ) -> None:
-    """Require a Bearer token when configured.
+    """Accept the server-to-server token or a short-lived pilot user token."""
+    expected_token = os.getenv("ROOTPULSE_API_TOKEN", "").strip()
+    scheme, separator, supplied_token = (authorization or "").partition(" ")
+    supplied = supplied_token.strip() if separator and scheme.lower() == "bearer" else ""
 
-    In production, a missing token configuration disables protected
-    endpoints instead of silently exposing them.
-    """
+    if supplied and expected_token and hmac.compare_digest(supplied, expected_token):
+        return
 
-    expected_token = os.getenv(
-        "ROOTPULSE_API_TOKEN",
-        "",
-    ).strip()
+    if supplied and pilot_auth_configured():
+        try:
+            claims = verify_access_token(
+                supplied, os.getenv("ROOTPULSE_PILOT_JWT_SECRET", "")
+            )
+            configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
+            if hmac.compare_digest(claims.get("sub", "").encode("utf-8"), configured_username.encode("utf-8")):
+                return
+        except PilotAuthError:
+            pass
 
-    production = (
-        os.getenv("APP_ENV", "").strip().lower()
-        == "production"
-    )
-
-    if not expected_token:
-        # Protected endpoints fail closed unless local development is
-        # explicitly opted in. Production never permits this bypass.
+    if not expected_token and not pilot_auth_configured():
+        production = os.getenv("APP_ENV", "").strip().lower() == "production"
         allow_dev = os.getenv(
             "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
         ).strip().lower() in {"1", "true", "yes"}
-        if production or not allow_dev:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="API authentication is not configured.",
-            )
-        return
-
-    scheme, separator, supplied_token = (
-        authorization or ""
-    ).partition(" ")
-
-    if (
-        not separator
-        or scheme.lower() != "bearer"
-        or not supplied_token
-        or not hmac.compare_digest(
-            supplied_token,
-            expected_token,
+        if not production and allow_dev:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API authentication is not configured.",
         )
-    ):
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="A valid Bearer token is required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+_LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+_LOGIN_ATTEMPTS_LOCK = threading.Lock()
+_LOGIN_WINDOW_SECONDS = 15 * 60
+_LOGIN_MAX_FAILURES = 5
+
+
+def _login_is_rate_limited(client_key: str, *, now: float | None = None) -> bool:
+    current = time.monotonic() if now is None else now
+    with _LOGIN_ATTEMPTS_LOCK:
+        failures = [
+            value for value in _LOGIN_ATTEMPTS.get(client_key, [])
+            if current - value < _LOGIN_WINDOW_SECONDS
+        ]
+        if failures:
+            _LOGIN_ATTEMPTS[client_key] = failures
+        else:
+            _LOGIN_ATTEMPTS.pop(client_key, None)
+        return len(failures) >= _LOGIN_MAX_FAILURES
+
+
+def _record_login_failure(client_key: str, *, now: float | None = None) -> None:
+    current = __import__("time").monotonic() if now is None else now
+    with _LOGIN_ATTEMPTS_LOCK:
+        failures = [
+            value for value in _LOGIN_ATTEMPTS.get(client_key, [])
+            if current - value < _LOGIN_WINDOW_SECONDS
+        ]
+        failures.append(current)
+        _LOGIN_ATTEMPTS[client_key] = failures
+        if len(_LOGIN_ATTEMPTS) > 1000:
+            for key in list(_LOGIN_ATTEMPTS)[:250]:
+                _LOGIN_ATTEMPTS.pop(key, None)
+
+
+@app.post(
+    "/api/rootpulse/v1/auth/token",
+    tags=["pilot-auth"],
+    include_in_schema=False,
+)
+async def issue_pilot_session(payload: PilotLoginRequest, request: Request):
+    """Issue a short-lived user token for the private independent pilot."""
+    if not pilot_auth_configured():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Independent pilot authentication is not configured.",
+        )
+    client_key = request.client.host if request.client else "unknown"
+    if _login_is_rate_limited(client_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed pilot login attempts. Try again later.",
+            headers={"Retry-After": str(_LOGIN_WINDOW_SECONDS)},
+        )
+    configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
+    configured_hash = os.getenv("ROOTPULSE_PILOT_PASSWORD_HASH", "").strip()
+    username_ok = hmac.compare_digest(payload.username.strip().encode("utf-8"), configured_username.encode("utf-8"))
+    password_ok = verify_password(payload.password, configured_hash)
+    if not (username_ok and password_ok):
+        _record_login_failure(client_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A valid Bearer token is required.",
+            detail="Invalid pilot username or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    with _LOGIN_ATTEMPTS_LOCK:
+        _LOGIN_ATTEMPTS.pop(client_key, None)
+    try:
+        token = issue_access_token(
+            configured_username,
+            os.getenv("ROOTPULSE_PILOT_JWT_SECRET", ""),
+        )
+    except PilotAuthError as exc:
+        logger.error("Pilot token issuance is misconfigured: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Independent pilot authentication is not configured correctly.",
+        ) from exc
+    return {
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": 1800,
+        "scope": "rootpulse:pilot",
+    }
 
 
 @app.middleware("http")
@@ -429,6 +521,7 @@ async def health_check():
         "service": "rootpulse-rainfall-api",
         "api_version": "1.0.0",
         "authentication_configured": token_configured,
+        "pilot_authentication_configured": pilot_auth_configured(),
         "effective_rainfall_calculated": False,
         "provider_cache": provider_cache_status(),
         "timestamp_utc": datetime.now(
@@ -2500,3 +2593,40 @@ async def process_sentinel2_time_series(
                 "detail": "Copernicus STAC did not return a valid complete catalogue page.",
             },
         ) from exc
+
+
+# Independent pilot BFF-compatible aliases. They use the same service
+# functions and schemas as the canonical /v1 API; only the authentication
+# boundary differs. Keep them out of OpenAPI to avoid duplicate operation IDs.
+_PILOT_GATEWAY_ROUTES = (
+    ("GET", "/data-sources", get_data_source_catalog),
+    ("POST", "/plots/validate", validate_plot),
+    ("POST", "/agronomy/farm-evidence/collect", collect_farm_evidence_endpoint),
+    ("POST", "/agronomy/farm-evidence/evaluate", evaluate_farm_evidence_endpoint),
+    ("POST", "/agronomy/irrigation-advisory/daily", daily_irrigation_advisory),
+    ("POST", "/earth-observation/search", search_earth_observation),
+    ("POST", "/earth-observation/sentinel-2/process", process_sentinel2_scene),
+    ("GET", "/earth-observation/wapor/mapsets", list_wapor_mapsets),
+    ("POST", "/earth-observation/wapor/summary", summarize_wapor_farm_polygon),
+    ("POST", "/agronomy/weather-hazards/assess", assess_weather_hazards_endpoint),
+    ("POST", "/hydrology/srtm/catchment/analyze", analyze_srtm_catchment_endpoint),
+    ("POST", "/hydrology/imerg/basin/aggregate", aggregate_imerg_basin_endpoint),
+    ("POST", "/hydrology/flash-flood/screen", screen_flash_flood_endpoint),
+    ("POST", "/agronomy/references/yemen/resolve", resolve_yemen_agronomic_reference_endpoint),
+    ("POST", "/agronomy/crop-health/graphiola/context", assess_graphiola_context_endpoint),
+    ("POST", "/agronomy/crop-health/bactrocera-zonata/surveillance", assess_bactrocera_surveillance_endpoint),
+    ("POST", "/agronomy/crop-health/coffee-berry-moth/differential", assess_coffee_berry_moth_endpoint),
+    ("POST", "/agronomy/crop-health/sorghum/early-pest-surveillance", assess_sorghum_pest_endpoint),
+    ("POST", "/agronomy/crop-health/red-palm-weevil/surveillance", assess_red_palm_weevil_endpoint),
+)
+
+for _method, _suffix, _endpoint in _PILOT_GATEWAY_ROUTES:
+    app.add_api_route(
+        "/api/rootpulse/v1" + _suffix,
+        _endpoint,
+        methods=[_method],
+        dependencies=[Depends(authenticate)],
+        include_in_schema=False,
+        name="pilot_gateway_" + _endpoint.__name__,
+    )
+
