@@ -198,6 +198,7 @@ public final class PilotConnectionActivity extends Activity {
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
                 runOnUiThread(() -> {
+                    passwordInput.setText("");
                     statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "
                             + safeMessage(exception));
                     setBusy(false, null);
