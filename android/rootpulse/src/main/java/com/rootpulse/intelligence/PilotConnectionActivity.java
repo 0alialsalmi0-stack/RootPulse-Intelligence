@@ -332,7 +332,7 @@ public final class PilotConnectionActivity extends Activity {
 
                 JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
                 FarmEvidencePresentation presentation = FarmEvidencePresentation.fromJson(json);
-                String rendered = renderPresentation(presentation, farm, plot, assessmentDate);
+                String rendered = renderPresentation(presentation, json, farm, plot, assessmentDate);
                 runOnUiThread(() -> {
                     resultView.setText(rendered);
                     setBusy(false, null);
@@ -361,6 +361,7 @@ public final class PilotConnectionActivity extends Activity {
 
     private static String renderPresentation(
             FarmEvidencePresentation presentation,
+            JsonObject response,
             FarmProfile farm,
             PlotProfile plot,
             String date) {
@@ -372,14 +373,90 @@ public final class PilotConnectionActivity extends Activity {
         out.append("حالة العرض: ").append(presentation.getState().name()).append("\n");
         out.append("المصادر المرتبطة: ").append(presentation.getMappedSourceCount()).append("\n");
         out.append("الأدلة غير المطبعة: ")
-                .append(presentation.getRetainedUnnormalizedCount()).append("\n\n");
-        out.append("حالة المصادر:");
+                .append(presentation.getRetainedUnnormalizedCount()).append("\n");
+
+        JsonObject data = object(response, "data");
+        if (data != null) {
+            out.append("\nحالة محرك التقييم: ")
+                    .append(scalar(data, "assessment_status", "غير محدد"));
+            JsonObject assessment = object(data, "assessment");
+            JsonObject evidence = object(assessment, "evidence");
+            if (evidence != null) {
+                out.append("\n\nملخص الأدلة التي دخلت التقييم:");
+                appendEvidence(out, evidence, "weather", "الطقس", "et0_mm_day");
+                appendEvidence(out, evidence, "historical_weather", "الطقس التاريخي");
+                appendEvidence(out, evidence, "root_zone_water_balance",
+                        "ميزان منطقة الجذور", "depletion_mm", "total_available_water_mm");
+                appendEvidence(out, evidence, "sentinel2", "مؤشرات Sentinel-2",
+                        "ndvi_median", "ndmi_median", "valid_pixel_fraction");
+                appendEvidence(out, evidence, "wapor", "مؤشر WaPOR النسبي",
+                        "relative_moisture_percent", "valid_pixel_fraction");
+                appendEvidence(out, evidence, "soilgrids", "مرجع خصائص التربة");
+                appendEvidence(out, evidence, "terrain", "السياق التضاريسي");
+            } else {
+                out.append("\nلم يكتمل التقييم الموحد؛ قد تكون الأدلة جُمعت مع تأجيل مرحلة التقييم.");
+            }
+            JsonObject forecast = object(data, "forecast_water_balance");
+            if (forecast != null) {
+                out.append("\nحالة تحليل ميزان الماء المستقبلي: ")
+                        .append(scalar(forecast, "status", "غير محدد"))
+                        .append(" — ")
+                        .append(scalar(forecast, "reason", "لا يوجد سبب إضافي"));
+            }
+            JsonObject spinup = object(data, "historical_root_zone_spinup");
+            if (spinup != null) {
+                out.append("\nحالة إعادة بناء الحالة التاريخية للجذور: ")
+                        .append(scalar(spinup, "status", "غير محدد"))
+                        .append(" — ")
+                        .append(scalar(spinup, "reason", "لا يوجد سبب إضافي"));
+            }
+        }
+
+        out.append("\n\nحالة المصادر الخام:");
         for (String source : presentation.getSourceSummariesArabic()) {
             out.append("\n• ").append(source);
         }
-        out.append("\n\nهذا التقييم يجمع الأدلة ولا يصدر أمراً بالري. "
-                + "القيم الجزئية أو غير المتاحة لا تعني صفراً، ولا يمثل التقييم اعتماداً حقلياً.");
+        out.append("\n\nتفسير مهم: ET0 هو طلب جوي مرجعي وليس استهلاك المحصول؛ "
+                + "NDVI/NDMI مؤشرات طيفية وليست رطوبة الجذور؛ WaPOR مؤشر رطوبة نسبي "
+                + "وليس قياساً مباشراً لمنطقة الجذور. لا يصدر هذا التقييم أمراً بالري "
+                + "ولا يمثل اعتماداً حقلياً.");
         return out.toString();
+    }
+
+    private static void appendEvidence(
+            StringBuilder out, JsonObject evidence, String key, String label,
+            String... metricKeys) {
+        JsonObject item = object(evidence, key);
+        if (item == null) return;
+        out.append("\n• ").append(label).append(": ")
+                .append(scalar(item, "status",
+                        Boolean.parseBoolean(scalar(item, "available", "false"))
+                                ? "متاح" : "غير متاح"));
+        for (String metric : metricKeys) {
+            String value = scalar(item, metric, "");
+            if (!value.isEmpty()) {
+                out.append(" | ").append(metric).append(" = ").append(value);
+            }
+        }
+        String reason = scalar(item, "reason", "");
+        if (!reason.isEmpty()) out.append(" | السبب: ").append(reason);
+    }
+
+    private static JsonObject object(JsonObject parent, String key) {
+        if (parent == null || !parent.has(key) || !parent.get(key).isJsonObject()) {
+            return null;
+        }
+        return parent.getAsJsonObject(key);
+    }
+
+    private static String scalar(JsonObject object, String key, String fallback) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()
+                || !object.get(key).isJsonPrimitive()) return fallback;
+        try {
+            return object.get(key).getAsString();
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
     }
 
     private void setBusy(boolean busy, String message) {
