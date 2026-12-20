@@ -83,7 +83,7 @@ public final class FarmEvidencePresentation {
         State state = unavailable || unnormalized > 0 || partialSpatialSupport
                 ? State.PARTIAL : State.COMPLETED;
         String message = state == State.PARTIAL
-                ? "اكتمل تقييم الأدلة القابلة للربط، مع وجود مصادر غير متاحة أو منتجات لم تُطبع علميًا."
+                ? "اكتمل تقييم الأدلة القابلة للربط، لكن توجد مصادر غير متاحة أو أدلة ذات دعم مكاني جزئي أو منتجات لم تُطبع علميًا."
                 : "اكتمل تقييم الأدلة المتاحة. هذا لا يمثل وحده اعتمادًا ميدانيًا أو توصية ري تشغيلية.";
         return new FarmEvidencePresentation(
                 state, message, mappingStatus, reason, sources, mapped, unnormalized);
