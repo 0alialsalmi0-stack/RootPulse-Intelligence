@@ -1,0 +1,425 @@
+package com.rootpulse.intelligence;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.rootpulse.integration.AccessTokenProvider;
+import com.rootpulse.integration.FarmEvidencePresentation;
+import com.rootpulse.integration.RootPulseGatewayClient;
+import com.rootpulse.intelligence.data.local.FarmRepository;
+import com.rootpulse.intelligence.data.local.PlotRepository;
+import com.rootpulse.intelligence.data.remote.PilotAuthClient;
+import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.models.PlotProfile;
+
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Private, owner-only connection screen for testing RootPulse before Genoua.
+ * The user token exists only in process memory and expires after 30 minutes.
+ */
+public final class PilotConnectionActivity extends Activity {
+    private static final String FARM_TIMEZONE = "Asia/Aden";
+
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private FarmRepository farmRepository;
+    private PlotRepository plotRepository;
+
+    private EditText usernameInput;
+    private EditText passwordInput;
+    private Spinner farmSpinner;
+    private Spinner plotSpinner;
+    private TextView statusView;
+    private TextView resultView;
+    private Button loginButton;
+    private Button evaluateButton;
+
+    private final List<FarmProfile> farms = new ArrayList<>();
+    private final List<PlotProfile> plots = new ArrayList<>();
+    private volatile String accessToken;
+    private volatile long tokenExpiresAtMillis;
+
+    private final AccessTokenProvider tokenProvider = () -> {
+        String token = accessToken;
+        if (token == null || token.trim().isEmpty()
+                || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+            throw new IOException("انتهت جلسة التجربة. سجل الدخول مجدداً.");
+        }
+        return token;
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(0xFF205B42);
+        getWindow().setNavigationBarColor(0xFF16402F);
+        farmRepository = new FarmRepository(this);
+        plotRepository = new PlotRepository(this);
+        setContentView(createContent());
+        loadFarms();
+    }
+
+    private View createContent() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(18), dp(20), dp(18), dp(28));
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        scroll.addView(page);
+
+        page.addView(text("الاتصال التجريبي بخادم RootPulse", 22, true));
+        page.addView(text(
+                "هذه جلسة خاصة لاختبار جمع الأدلة من الخادم قبل دمج التطبيق مع جنوة. "
+                        + "لا تستخدم رمز الخدمة السري داخل التطبيق.",
+                14, false));
+
+        String baseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        statusView = text(baseUrl.isEmpty()
+                ? "عنوان الخادم غير مضبوط. أضف ROOTPULSE_API_BASE_URL إلى إعدادات بناء Android ثم أعد إنشاء APK."
+                : "عنوان الخادم: " + baseUrl, 13, false);
+        page.addView(statusView);
+
+        page.addView(text("اسم المستخدم التجريبي", 14, true));
+        usernameInput = new EditText(this);
+        usernameInput.setSingleLine(true);
+        usernameInput.setHint("pilot-owner");
+        page.addView(usernameInput);
+
+        page.addView(text("كلمة مرور حساب التجربة", 14, true));
+        passwordInput = new EditText(this);
+        passwordInput.setSingleLine(true);
+        passwordInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordInput.setHint("كلمة المرور التي أعددتها في Render");
+        page.addView(passwordInput);
+
+        loginButton = new Button(this);
+        loginButton.setText("تسجيل الدخول وفحص بوابة البيانات");
+        loginButton.setOnClickListener(v -> login());
+        page.addView(loginButton);
+
+        page.addView(text("المزرعة", 16, true));
+        farmSpinner = new Spinner(this);
+        page.addView(farmSpinner);
+
+        page.addView(text("القطعة الزراعية", 16, true));
+        plotSpinner = new Spinner(this);
+        page.addView(plotSpinner);
+
+        evaluateButton = new Button(this);
+        evaluateButton.setText("جمع الأدلة وتقييم القطعة");
+        evaluateButton.setEnabled(false);
+        evaluateButton.setOnClickListener(v -> evaluateSelectedPlot());
+        page.addView(evaluateButton);
+
+        resultView = text(
+                "ستظهر هنا حالة التقييم ومصادر الأدلة. لا يصدر هذا الاختبار أمراً بالري.",
+                14, false);
+        resultView.setPadding(0, dp(16), 0, 0);
+        page.addView(resultView);
+
+        Button close = new Button(this);
+        close.setText("العودة إلى المزارع");
+        close.setOnClickListener(v -> finish());
+        page.addView(close);
+        return scroll;
+    }
+
+    private void login() {
+        String baseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        String username = usernameInput.getText().toString().trim();
+        String password = passwordInput.getText().toString();
+        if (baseUrl.isEmpty()) {
+            statusView.setText("عنوان HTTPS للخادم غير مضبوط في إعدادات البناء.");
+            return;
+        }
+        if (username.isEmpty() || password.length() < 12) {
+            statusView.setText("أدخل اسم المستخدم وكلمة المرور التي لا تقل عن 12 حرفاً.");
+            return;
+        }
+
+        setBusy(true, "جارٍ تسجيل الدخول...");
+        executor.execute(() -> {
+            try {
+                PilotAuthClient.Session session =
+                        PilotAuthClient.login(baseUrl, username, password);
+                accessToken = session.getAccessToken();
+                tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
+
+                RootPulseGatewayClient client =
+                        new RootPulseGatewayClient(baseUrl, tokenProvider);
+                RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
+                if (catalog.getStatusCode() < 200 || catalog.getStatusCode() >= 300) {
+                    throw new IOException("فشل فحص فهرس البيانات (HTTP "
+                            + catalog.getStatusCode() + ").");
+                }
+                runOnUiThread(() -> {
+                    passwordInput.setText("");
+                    statusView.setText("تم تسجيل الدخول. جلسة مؤقتة صالحة لمدة 30 دقيقة، "
+                            + "واتصال بوابة مصادر البيانات ناجح.");
+                    evaluateButton.setEnabled(true);
+                    setBusy(false, null);
+                });
+            } catch (Exception exception) {
+                accessToken = null;
+                tokenExpiresAtMillis = 0L;
+                runOnUiThread(() -> {
+                    statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "
+                            + safeMessage(exception));
+                    setBusy(false, null);
+                });
+            }
+        });
+    }
+
+    private void loadFarms() {
+        statusView.setText(statusView.getText() + "\nجارٍ تحميل المزارع المحفوظة محلياً...");
+        executor.execute(() -> {
+            try {
+                List<FarmProfile> loaded = farmRepository.getAll();
+                runOnUiThread(() -> {
+                    farms.clear();
+                    farms.addAll(loaded);
+                    List<String> labels = new ArrayList<>();
+                    for (FarmProfile farm : farms) {
+                        labels.add(farm.getName() + " — " + farm.getCropCode());
+                    }
+                    if (labels.isEmpty()) labels.add("لا توجد مزارع محفوظة");
+                    farmSpinner.setAdapter(new ArrayAdapter<>(
+                            this, android.R.layout.simple_spinner_dropdown_item, labels));
+                    farmSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                        @Override
+                        public void onItemSelected(android.widget.AdapterView<?> parent,
+                                View view, int position, long id) {
+                            if (position >= 0 && position < farms.size()) {
+                                loadPlots(farms.get(position));
+                            } else {
+                                plots.clear();
+                                updatePlotSpinner();
+                            }
+                        }
+
+                        @Override
+                        public void onNothingSelected(android.widget.AdapterView<?> parent) {
+                            plots.clear();
+                            updatePlotSpinner();
+                        }
+                    });
+                    if (farms.isEmpty()) {
+                        statusView.setText(statusView.getText()
+                                + "\nأضف مزرعة ثم احفظ حدود قطعة قبل إجراء التحليل.");
+                    }
+                });
+            } catch (Exception exception) {
+                runOnUiThread(() -> statusView.setText(
+                        "تعذر تحميل المزارع المحلية: " + safeMessage(exception)));
+            }
+        });
+    }
+
+    private void loadPlots(FarmProfile farm) {
+        executor.execute(() -> {
+            try {
+                List<PlotProfile> loaded = plotRepository.getByFarmId(farm.getFarmId());
+                runOnUiThread(() -> {
+                    plots.clear();
+                    plots.addAll(loaded);
+                    updatePlotSpinner();
+                });
+            } catch (Exception exception) {
+                runOnUiThread(() -> resultView.setText(
+                        "تعذر تحميل قطع المزرعة: " + safeMessage(exception)));
+            }
+        });
+    }
+
+    private void updatePlotSpinner() {
+        List<String> labels = new ArrayList<>();
+        for (PlotProfile plot : plots) {
+            labels.add(plot.getName() + " — " + plot.getCropCode()
+                    + " — " + String.format(Locale.ROOT, "%.2f", plot.getAreaHectares())
+                    + " هكتار");
+        }
+        if (labels.isEmpty()) labels.add("لا توجد قطع محفوظة لهذه المزرعة");
+        plotSpinner.setAdapter(new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, labels));
+    }
+
+    private void evaluateSelectedPlot() {
+        if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً.");
+            accessToken = null;
+            evaluateButton.setEnabled(false);
+            return;
+        }
+        int farmPosition = farmSpinner.getSelectedItemPosition();
+        int plotPosition = plotSpinner.getSelectedItemPosition();
+        if (farmPosition < 0 || farmPosition >= farms.size()
+                || plotPosition < 0 || plotPosition >= plots.size()) {
+            resultView.setText("اختر مزرعة وقطعة محفوظتين قبل التحليل.");
+            return;
+        }
+        FarmProfile farm = farms.get(farmPosition);
+        PlotProfile plot = plots.get(plotPosition);
+        if (farm.getLatitude() == null || farm.getLongitude() == null) {
+            resultView.setText("لا يوجد موقع للمزرعة. احفظ موقعها أولاً قبل جمع الأدلة.");
+            return;
+        }
+
+        setBusy(true, "جارٍ جمع الأدلة من الخادم...");
+        executor.execute(() -> {
+            try {
+                JsonObject farmContext = new JsonObject();
+                farmContext.addProperty("farm_id", farm.getFarmId());
+                farmContext.addProperty("latitude", farm.getLatitude());
+                farmContext.addProperty("longitude", farm.getLongitude());
+                farmContext.addProperty("timezone", FARM_TIMEZONE);
+                farmContext.addProperty("crop_code", plot.getCropCode());
+                if (!plot.getPlantingDateIso().isEmpty()) {
+                    farmContext.addProperty("planting_date_iso", plot.getPlantingDateIso());
+                }
+                farmContext.add("geometry",
+                        JsonParser.parseString(plot.getGeometryGeoJson()));
+
+                String assessmentDate = currentFarmDate();
+                RootPulseGatewayClient client = new RootPulseGatewayClient(
+                        BuildConfig.ROOTPULSE_API_BASE_URL.trim(), tokenProvider);
+                RootPulseGatewayClient.GatewayResponse response = client.evaluateFarm(
+                        farmContext, assessmentDate, 7, new JsonArray(), null);
+
+                if (response.getStatusCode() == 401) {
+                    accessToken = null;
+                    tokenExpiresAtMillis = 0L;
+                    throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
+                }
+                if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
+                    throw new IOException("رفض الخادم طلب التقييم (HTTP "
+                            + response.getStatusCode() + "). راجع سجل الخادم.");
+                }
+
+                JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
+                FarmEvidencePresentation presentation = FarmEvidencePresentation.fromJson(json);
+                String rendered = renderPresentation(presentation, farm, plot, assessmentDate);
+                runOnUiThread(() -> {
+                    resultView.setText(rendered);
+                    setBusy(false, null);
+                    if (presentation.getState() == FarmEvidencePresentation.State.INVALID_RESPONSE) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("استجابة غير مكتملة")
+                                .setMessage(presentation.getMessageArabic())
+                                .setPositiveButton("حسناً", null)
+                                .show();
+                    }
+                });
+            } catch (Exception exception) {
+                runOnUiThread(() -> {
+                    resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
+                    setBusy(false, null);
+                });
+            }
+        });
+    }
+
+    private static String currentFarmDate() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setTimeZone(TimeZone.getTimeZone(FARM_TIMEZONE));
+        return format.format(new Date());
+    }
+
+    private static String renderPresentation(
+            FarmEvidencePresentation presentation,
+            FarmProfile farm,
+            PlotProfile plot,
+            String date) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n");
+        out.append("تاريخ التقييم: ").append(date).append("\n\n");
+        out.append(presentation.getMessageArabic()).append("\n");
+        out.append("حالة العرض: ").append(presentation.getState().name()).append("\n");
+        out.append("المصادر المرتبطة: ").append(presentation.getMappedSourceCount()).append("\n");
+        out.append("الأدلة غير المطبعة: ")
+                .append(presentation.getRetainedUnnormalizedCount()).append("\n\n");
+        out.append("حالة المصادر:");
+        for (String source : presentation.getSourceSummariesArabic()) {
+            out.append("\n• ").append(source);
+        }
+        out.append("\n\nهذا التقييم يجمع الأدلة ولا يصدر أمراً بالري. "
+                + "القيم الجزئية أو غير المتاحة لا تعني صفراً، ولا يمثل التقييم اعتماداً حقلياً.");
+        return out.toString();
+    }
+
+    private void setBusy(boolean busy, String message) {
+        loginButton.setEnabled(!busy);
+        evaluateButton.setEnabled(!busy && accessToken != null
+                && System.currentTimeMillis() < tokenExpiresAtMillis);
+        if (message != null) statusView.setText(message);
+    }
+
+    private TextView text(String value, int size, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(0xFF26332B);
+        view.setGravity(Gravity.RIGHT);
+        view.setTextDirection(View.TEXT_DIRECTION_RTL);
+        view.setTypeface(android.graphics.Typeface.DEFAULT,
+                bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        view.setPadding(0, dp(6), 0, dp(6));
+        return view;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private static String safeMessage(Exception exception) {
+        String message = exception.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? exception.getClass().getSimpleName() : message;
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            executor.execute(() -> {
+                if (farmRepository != null) {
+                    farmRepository.close();
+                    farmRepository = null;
+                }
+                if (plotRepository != null) {
+                    plotRepository.close();
+                    plotRepository = null;
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Executor is already shutting down.
+        }
+        executor.shutdown();
+        accessToken = null;
+        tokenExpiresAtMillis = 0L;
+        super.onDestroy();
+    }
+}
