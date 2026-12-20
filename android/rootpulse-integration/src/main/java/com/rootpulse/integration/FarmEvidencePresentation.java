@@ -63,16 +63,27 @@ public final class FarmEvidencePresentation {
         if (!"COMPLETED".equals(assessmentStatus)) return invalid();
 
         boolean unavailable = false;
+        boolean partialSpatialSupport = false;
         JsonObject sourceObject = collection.getAsJsonObject("sources");
         for (Map.Entry<String, JsonElement> entry : sourceObject.entrySet()) {
             if (entry.getValue() != null && entry.getValue().isJsonObject()) {
-                String status = string(entry.getValue().getAsJsonObject(), "status");
+                JsonObject source = entry.getValue().getAsJsonObject();
+                String status = string(source, "status");
                 if (!"AVAILABLE".equals(status)) unavailable = true;
+                JsonObject polygon = source.has("polygon_evidence")
+                        && source.get("polygon_evidence").isJsonObject()
+                        ? source.getAsJsonObject("polygon_evidence") : null;
+                if (polygon != null
+                        && "PARTIAL_SPATIAL_SUPPORT".equals(
+                                string(polygon, "spatial_support_status"))) {
+                    partialSpatialSupport = true;
+                }
             }
         }
-        State state = unavailable || unnormalized > 0 ? State.PARTIAL : State.COMPLETED;
+        State state = unavailable || unnormalized > 0 || partialSpatialSupport
+                ? State.PARTIAL : State.COMPLETED;
         String message = state == State.PARTIAL
-                ? "اكتمل تقييم الأدلة القابلة للربط، مع وجود مصادر غير متاحة أو منتجات لم تُطبع علميًا."
+                ? "اكتمل تقييم الأدلة القابلة للربط، لكن توجد مصادر غير متاحة أو أدلة ذات دعم مكاني جزئي أو منتجات لم تُطبع علميًا."
                 : "اكتمل تقييم الأدلة المتاحة. هذا لا يمثل وحده اعتمادًا ميدانيًا أو توصية ري تشغيلية.";
         return new FarmEvidencePresentation(
                 state, message, mappingStatus, reason, sources, mapped, unnormalized);
@@ -93,6 +104,7 @@ public final class FarmEvidencePresentation {
             switch (status) {
                 case "AVAILABLE": label = "متاح"; break;
                 case "UNAVAILABLE": label = "غير متاح"; break;
+                case "PARTIAL": label = "دعم جزئي"; break;
                 case "STALE": label = "قديم"; break;
                 case "NOT_CONFIGURED": label = "غير مهيأ"; break;
                 default: label = status.isEmpty() ? "غير محدد" : status;
@@ -114,6 +126,32 @@ public final class FarmEvidencePresentation {
                 appendIfPresent(summary, "acquired_at", scene, "acquired_at");
                 appendIfPresent(summary, "collection", scene, "collection");
                 appendIfPresent(summary, "cloud_cover_percent", scene, "cloud_cover_percent");
+            }
+            JsonObject polygonEvidence = source.has("polygon_evidence")
+                    && source.get("polygon_evidence").isJsonObject()
+                    ? source.getAsJsonObject("polygon_evidence") : null;
+            if (polygonEvidence != null) {
+                summary.append(" | polygon_support: ")
+                        .append(string(polygonEvidence, "spatial_support_status"));
+                appendIfPresent(summary, "spatial_method", polygonEvidence, "spatial_method");
+                appendIfPresent(summary, "cell_centres_in_polygon",
+                        polygonEvidence, "expected_cell_centres_in_polygon");
+                appendIfPresent(summary, "root_zone_valid_fraction",
+                        polygonEvidence, "root_zone_valid_fraction");
+                appendIfPresent(summary, "surface_valid_fraction",
+                        polygonEvidence, "surface_valid_fraction");
+                appendIfPresent(summary, "root_zone_sample_mean_m3_m3",
+                        polygonEvidence, "root_zone_mean_m3_m3");
+                appendIfPresent(summary, "surface_sample_mean_m3_m3",
+                        polygonEvidence, "surface_mean_m3_m3");
+                summary.append(" | operational_recommendation_allowed: ");
+                if (polygonEvidence.has("operational_recommendation_allowed")
+                        && polygonEvidence.get("operational_recommendation_allowed").isJsonPrimitive()) {
+                    summary.append(polygonEvidence.get("operational_recommendation_allowed").getAsBoolean());
+                } else {
+                    summary.append("غير محدد");
+                }
+                appendIfPresent(summary, "spatial_limitation", polygonEvidence, "limitation");
             }
             result.add(summary.toString());
         }

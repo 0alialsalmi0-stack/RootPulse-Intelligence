@@ -212,6 +212,14 @@ public final class MainActivity extends Activity {
         );
         page.addView(addFarm);
 
+        Button pilotConnection = new Button(this);
+        pilotConnection.setText("تجربة الاتصال بالخادم وتحليل قطعة");
+        pilotConnection.setTextSize(14);
+        pilotConnection.setOnClickListener(v ->
+                startActivity(new Intent(this, PilotConnectionActivity.class))
+        );
+        page.addView(pilotConnection);
+
         emptyState = text(
                 "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء.",
                 14, COLOR_MUTED, false);

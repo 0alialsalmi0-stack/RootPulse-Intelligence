@@ -81,6 +81,37 @@ public final class FarmEvidencePresentationTest {
     }
 
     @Test
+    public void partialSmapPolygonSupportRemainsPartialAndExplainsItsLimitations() {
+        JsonObject response = JsonParser.parseString(
+                "{\"assessment_status\":\"COMPLETED\","
+                + "\"assessment_mapping\":{\"status\":\"MAPPED\","
+                + "\"mapped_sources\":[\"weather\",\"smap\"],"
+                + "\"retained_but_not_normalized\":[]},"
+                + "\"collection\":{\"sources\":{"
+                + "\"weather\":{\"status\":\"AVAILABLE\"},"
+                + "\"smap\":{\"status\":\"AVAILABLE\","
+                + "\"polygon_evidence\":{"
+                + "\"spatial_support_status\":\"PARTIAL_SPATIAL_SUPPORT\","
+                + "\"spatial_method\":\"CELL_CENTRE_IN_POLYGON_UNWEIGHTED\","
+                + "\"expected_cell_centres_in_polygon\":1,"
+                + "\"root_zone_valid_fraction\":1.0,"
+                + "\"surface_valid_fraction\":1.0,"
+                + "\"root_zone_mean_m3_m3\":0.12,"
+                + "\"surface_mean_m3_m3\":0.10,"
+                + "\"operational_recommendation_allowed\":false,"
+                + "\"limitation\":\"Not an area-weighted parcel mean.\"}}}}}")
+                .getAsJsonObject();
+        FarmEvidencePresentation view = FarmEvidencePresentation.fromJson(response);
+        assertEquals(FarmEvidencePresentation.State.PARTIAL, view.getState());
+        String summary = view.getSourceSummariesArabic().toString();
+        assertTrue(summary.contains("PARTIAL_SPATIAL_SUPPORT"));
+        assertTrue(summary.contains("CELL_CENTRE_IN_POLYGON_UNWEIGHTED"));
+        assertTrue(summary.contains("cell_centres_in_polygon"));
+        assertTrue(summary.contains("operational_recommendation_allowed: false"));
+        assertTrue(summary.contains("Not an area-weighted parcel mean."));
+    }
+
+    @Test
     public void malformedEvidenceResponseFailsClosed() {
         JsonObject response = JsonParser.parseString(
                 "{\"assessment_status\":\"COMPLETED\"}").getAsJsonObject();
