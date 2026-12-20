@@ -2003,15 +2003,15 @@ def collect_farm_evidence(
             wapor.list_mapsets,
         )
         configured_mapset = os.getenv("ROOTPULSE_WAPOR_MAPSET_CODE", "").strip()
-        configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip()
-        if not configured_mapset or not configured_raster:
+        configured_raster = os.getenv("ROOTPULSE_WAPOR_RASTER_CODE", "").strip() or None
+        if not configured_mapset:
             sources["wapor"] = {
                 "provider": "FAO",
                 "dataset": "WaPOR v3",
                 "status": "CATALOGUE_AVAILABLE_SELECTION_REQUIRED",
                 "mapsets": mapsets,
                 "polygon_summary": None,
-                "reason": "EXPLICIT_MAPSET_AND_RASTER_SELECTION_REQUIRED",
+                "reason": "EXPLICIT_MAPSET_SELECTION_REQUIRED",
             }
         elif geometry is None:
             sources["wapor"] = {
@@ -2022,12 +2022,13 @@ def collect_farm_evidence(
                 "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE",
             }
         else:
+            raster_selection_key = configured_raster or "LATEST_AVAILABLE"
             summary = cached_provider_call(
                 "fao_wapor_v3_polygon_summary_v2",
                 (
-                    "WAPOR_V3_POLYGON_SUMMARY_SCHEMA_2",
+                    "WAPOR_V3_POLYGON_SUMMARY_SCHEMA_3",
                     configured_mapset,
-                    configured_raster,
+                    raster_selection_key,
                     json.dumps(geometry, sort_keys=True, separators=(",", ":")),
                 ),
                 6 * 60 * 60,
@@ -2040,6 +2041,7 @@ def collect_farm_evidence(
                 "dataset": "WaPOR v3",
                 "status": "AVAILABLE",
                 "mapsets": mapsets,
+                "raster_selection": raster_selection_key,
                 "polygon_summary": summary,
             }
     except Exception as exc:
