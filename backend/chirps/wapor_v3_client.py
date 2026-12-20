@@ -245,7 +245,7 @@ class WaPORV3Client:
 
     @staticmethod
     def _raster_temporal_support(raster_code: str) -> dict[str, str] | None:
-        match = re.search(r"\\.(\\d{4})-(\\d{2})-D([123])$", raster_code)
+        match = re.search(r"\.(\d{4})-(\d{2})-D([123])$", raster_code)
         if not match:
             return None
         year, month, dekad = (int(value) for value in match.groups())
