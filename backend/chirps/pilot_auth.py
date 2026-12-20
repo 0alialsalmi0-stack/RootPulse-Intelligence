@@ -78,6 +78,24 @@ def verify_password(password: str, encoded_hash: str) -> bool:
         return False
 
 
+def password_hash_format_valid(encoded_hash: str) -> bool:
+    if not isinstance(encoded_hash, str):
+        return False
+    try:
+        scheme, iterations_text, salt_text, digest_text = encoded_hash.split("$", 3)
+        iterations = int(iterations_text)
+        salt = _b64url_decode(salt_text)
+        digest = _b64url_decode(digest_text)
+        return (
+            scheme == PASSWORD_SCHEME
+            and 100_000 <= iterations <= 2_000_000
+            and len(salt) >= 16
+            and len(digest) == 32
+        )
+    except (ValueError, TypeError):
+        return False
+
+
 def pilot_auth_configured(environ=None) -> bool:
     env = os.environ if environ is None else environ
     enabled = str(env.get("ROOTPULSE_PILOT_AUTH_ENABLED", "")).strip().lower()
@@ -87,7 +105,7 @@ def pilot_auth_configured(environ=None) -> bool:
     return (
         enabled in {"1", "true", "yes"}
         and bool(username)
-        and bool(password_hash)
+        and password_hash_format_valid(password_hash)
         and len(secret.encode("utf-8")) >= 32
     )
 
