@@ -349,7 +349,11 @@ class WaPORV3Client:
         ):
             raise ValueError("Farm point must use finite WGS84 longitude/latitude.")
 
-        raster = self.select_raster(mapset_code, raster_code, as_of_date=as_of_date)
+        raster = (
+            self.select_raster(mapset_code, raster_code)
+            if as_of_date is None
+            else self.select_raster(mapset_code, raster_code, as_of_date=as_of_date)
+        )
         raster_path = f"/vsicurl/{raster.download_url}"
 
         try:
