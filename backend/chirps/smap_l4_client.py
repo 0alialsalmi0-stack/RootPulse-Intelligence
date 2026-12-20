@@ -202,6 +202,111 @@ def _extract_hdf5(content, latitude, longitude, granule_id):
         raise SmapL4Error("Downloaded SMAP granule is not a valid readable HDF5 file.") from exc
 
 
+
+def summarize_smap_l4_polygon_cells(content: bytes, geometry: dict, granule_id: str):
+    """Summarize native SMAP cell-centre samples inside a farm polygon.
+
+    This is an explicit centre-in-polygon sample summary, not an area-weighted
+    polygon mean: Harmony's delivered geolocation grid may be irregular and
+    this adapter does not infer cell footprints from centres. If no cell centre
+    falls inside a small polygon, return PARTIAL_SPATIAL_SUPPORT and no usable
+    mean rather than promoting a centroid proxy to a farm average.
+    """
+    from shapely.geometry import Point, shape
+
+    if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+        raise SmapL4Error("SMAP farm geometry must be a GeoJSON Polygon or MultiPolygon.")
+    try:
+        polygon = shape(geometry)
+    except Exception as exc:
+        raise SmapL4Error("SMAP farm geometry is invalid GeoJSON.") from exc
+    if polygon.is_empty or not polygon.is_valid or polygon.area <= 0:
+        raise SmapL4Error("SMAP farm geometry must be valid and non-empty.")
+    west, south, east, north = polygon.bounds
+    if west < -180 or east > 180 or south < -85.044 or north > 85.044:
+        raise SmapL4Error("SMAP farm geometry must use valid WGS84 coordinates.")
+
+    try:
+        with h5py.File(io.BytesIO(content), "r") as handle:
+            discovered = {}
+            def visit(name, item):
+                if isinstance(item, h5py.Dataset):
+                    discovered.setdefault(name.split("/")[-1].lower(), item)
+            handle.visititems(visit)
+            def find_dataset(paths, basename):
+                for path in paths:
+                    if path in handle:
+                        return handle[path]
+                return discovered.get(basename.lower())
+            lat_ds = find_dataset(("/cell_lat", "/Grid/lat", "/lat", "/latitude"), "cell_lat")
+            lon_ds = find_dataset(("/cell_lon", "/Grid/lon", "/lon", "/longitude"), "cell_lon")
+            root_ds = find_dataset(("/Geophysical_Data/sm_rootzone", "/sm_rootzone"), "sm_rootzone")
+            surface_ds = find_dataset(("/Geophysical_Data/sm_surface", "/sm_surface"), "sm_surface")
+            if any(ds is None for ds in (lat_ds, lon_ds, root_ds, surface_ds)):
+                raise SmapL4Error("SMAP polygon subset lacks required geophysical or geolocation datasets.")
+            lat = np.asarray(lat_ds[:], dtype="float64")
+            lon = np.asarray(lon_ds[:], dtype="float64")
+            if lat.ndim == lon.ndim == 1:
+                lat, lon = np.meshgrid(lat, lon, indexing="ij")
+            if lat.ndim != 2 or lat.shape != lon.shape:
+                raise SmapL4Error("SMAP polygon geolocation arrays have incompatible shapes.")
+            def value_at(dataset, row, col):
+                return _dataset_value(dataset, row, col)
+            centres = []
+            root_samples = []
+            surface_samples = []
+            for row in range(lat.shape[0]):
+                for col in range(lat.shape[1]):
+                    y, x = float(lat[row, col]), float(lon[row, col])
+                    if not math.isfinite(x) or not math.isfinite(y):
+                        continue
+                    if not polygon.covers(Point(x, y)):
+                        continue
+                    centres.append({"row": row, "column": col, "latitude": y, "longitude": x})
+                    root = value_at(root_ds, row, col)
+                    surface = value_at(surface_ds, row, col)
+                    if root is not None and 0 <= root <= 1:
+                        root_samples.append({**centres[-1], "value_m3_m3": root})
+                    if surface is not None and 0 <= surface <= 1:
+                        surface_samples.append({**centres[-1], "value_m3_m3": surface})
+
+            expected = len(centres)
+            root_values = np.asarray([item["value_m3_m3"] for item in root_samples], dtype="float64")
+            surface_values = np.asarray([item["value_m3_m3"] for item in surface_samples], dtype="float64")
+            result = {
+                "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
+                "granule_id": granule_id,
+                "spatial_support_status": "PARTIAL_SPATIAL_SUPPORT",
+                "spatial_method": "CELL_CENTRE_IN_POLYGON_UNWEIGHTED",
+                "expected_cell_centres_in_polygon": expected,
+                "root_zone_valid_cell_count": len(root_samples),
+                "root_zone_valid_fraction": (len(root_samples) / expected) if expected else 0.0,
+                "surface_valid_cell_count": len(surface_samples),
+                "surface_valid_fraction": (len(surface_samples) / expected) if expected else 0.0,
+                "valid_cell_count": len(root_samples),
+                "valid_fraction": (len(root_samples) / expected) if expected else 0.0,
+                "root_zone_mean_m3_m3": float(np.mean(root_values)) if len(root_values) else None,
+                "root_zone_median_m3_m3": float(np.median(root_values)) if len(root_values) else None,
+                "root_zone_min_m3_m3": float(np.min(root_values)) if len(root_values) else None,
+                "root_zone_max_m3_m3": float(np.max(root_values)) if len(root_values) else None,
+                "surface_mean_m3_m3": float(np.mean(surface_values)) if len(surface_values) else None,
+                "surface_median_m3_m3": float(np.median(surface_values)) if len(surface_values) else None,
+                "surface_min_m3_m3": float(np.min(surface_values)) if len(surface_values) else None,
+                "surface_max_m3_m3": float(np.max(surface_values)) if len(surface_values) else None,
+                "root_zone_cell_samples": root_samples,
+                "surface_cell_samples": surface_samples,
+                "cell_centres": centres,
+                "nominal_spatial_resolution_m": 9000,
+                "operational_recommendation_allowed": False,
+                "limitation": "Equal-weight cell-centre sample summaries only; not area-weighted cell-footprint integration or field measurement.",
+            }
+            if not expected:
+                result["limitation"] = "No native SMAP cell centre falls inside the farm polygon; no centroid proxy is promoted to a polygon mean."
+            return result
+    except OSError as exc:
+        raise SmapL4Error("SMAP polygon subset is not a readable HDF5/NetCDF file.") from exc
+
+
 def fetch_smap_l4_soil_moisture(
     latitude,
     longitude,
@@ -325,6 +430,7 @@ def fetch_smap_l4_soil_moisture(
         "nominal_spatial_resolution_m": 9000,
         "temporal_resolution_hours": 3,
         "evidence": evidence,
+        "polygon_evidence": None,
         "quality_flags": {
             "product_quality_flag_dataset_present": False,
             "note": "The selected SPL4SMGP geophysical granule does not expose a single universal per-pixel pass/fail flag in this adapter. Preserve dataset attributes and assess product QA documentation separately.",
@@ -456,8 +562,9 @@ def fetch_smap_l4_harmony_subset(
     earthdata_token: str | None = None,
     session=None,
     sleep=None,
+    geometry: dict | None = None,
 ):
-    """Fetch only the farm-neighbourhood SMAP L4 variables via NASA Harmony."""
+    """Fetch SMAP L4 for a farm point and, when supplied, summarize cell centres inside its polygon."""
     import time
 
     latitude = _coordinate(latitude, "latitude", -85.044, 85.044)
@@ -469,14 +576,33 @@ def fetch_smap_l4_harmony_subset(
     if not isinstance(token, str) or len(token.strip()) < 20:
         raise SmapL4Error("NASA_EARTHDATA_TOKEN_REQUIRED")
     start = end - timedelta(hours=lookback_hours)
-    # A non-zero CMR search envelope is more robust for gridded products;
-    # the subsequent Harmony subset remains spatially constrained to this
-    # small neighbourhood and the requested geophysical variables.
-    half = 0.05
-    south = max(-85.044, latitude - half)
-    north = min(85.044, latitude + half)
-    west = max(-180.0, longitude - half)
-    east = min(180.0, longitude + half)
+    # Request the farm polygon bounds when available, with a small margin
+    # for native cell centres. The polygon summary below remains explicitly
+    # unweighted and partial; the bounding box is not itself a farm average.
+    if geometry is not None:
+        from shapely.geometry import shape
+        if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+            raise SmapL4Error("SMAP farm geometry must be a GeoJSON Polygon or MultiPolygon.")
+        try:
+            polygon = shape(geometry)
+        except Exception as exc:
+            raise SmapL4Error("SMAP farm geometry is invalid GeoJSON.") from exc
+        if polygon.is_empty or not polygon.is_valid or polygon.area <= 0:
+            raise SmapL4Error("SMAP farm geometry must be valid and non-empty.")
+        west, south, east, north = polygon.bounds
+        if west < -180 or east > 180 or south < -85.044 or north > 85.044:
+            raise SmapL4Error("SMAP farm geometry must use valid WGS84 coordinates.")
+        margin = 0.05
+        south = max(-85.044, south - margin)
+        north = min(85.044, north + margin)
+        west = max(-180.0, west - margin)
+        east = min(180.0, east + margin)
+    else:
+        half = 0.05
+        south = max(-85.044, latitude - half)
+        north = min(85.044, latitude + half)
+        west = max(-180.0, longitude - half)
+        east = min(180.0, longitude + half)
     http = session or requests.Session()
     params = {
         "short_name": DATASET_SHORT_NAME,
@@ -564,6 +690,10 @@ def fetch_smap_l4_harmony_subset(
             f"content-type={content_type}; response={body_preview!r})."
         ) from exc
     evidence = _extract_hdf5(content, latitude, longitude, granule_name)
+    polygon_evidence = (
+        summarize_smap_l4_polygon_cells(content, geometry, granule_name)
+        if geometry is not None else None
+    )
     return {
         "source_id": "nasa_smap_l4_smgp_v8_harmony_subset",
         "provider": "NASA NSIDC DAAC / Harmony",
@@ -582,6 +712,7 @@ def fetch_smap_l4_harmony_subset(
         "nominal_spatial_resolution_m": 9000,
         "temporal_resolution_hours": 3,
         "evidence": evidence,
+        "polygon_evidence": polygon_evidence,
         "quality_flags": {
             "product_quality_flag_dataset_present": False,
             "note": "The selected geophysical variables preserve source attributes; product-specific diagnostics are not decoded as a universal pass/fail flag.",
