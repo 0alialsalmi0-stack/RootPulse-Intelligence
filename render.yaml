@@ -36,6 +36,16 @@ services:
         sync: false
       - key: ROOTPULSE_PROVIDER_CACHE_DATABASE_URL
         sync: false
+      - key: ROOTPULSE_EARTHDATA_TOKEN
+        sync: false
+      - key: ROOTPULSE_CDSE_CLIENT_ID
+        sync: false
+      - key: ROOTPULSE_CDSE_CLIENT_SECRET
+        sync: false
+      - key: ROOTPULSE_WAPOR_MAPSET_CODE
+        sync: false
+      - key: ROOTPULSE_WAPOR_RASTER_CODE
+        sync: false
       - key: CDSE_USERNAME
         sync: false
       - key: CDSE_PASSWORD

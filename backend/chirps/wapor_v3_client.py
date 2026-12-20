@@ -6,8 +6,10 @@ spatial coverage fail closed; no physical quantity is inferred from a label.
 """
 from __future__ import annotations
 
+import calendar
 import math
 import re
+from datetime import date
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -241,24 +243,85 @@ class WaPORV3Client:
             ))
         return sorted(output, key=lambda item: item.raster_code)
 
+    @staticmethod
+    def _raster_temporal_support(raster_code: str) -> dict[str, str] | None:
+        match = re.search(r"\.(\d{4})-(\d{2})-D([123])$", raster_code)
+        if not match:
+            return None
+        year, month, dekad = (int(value) for value in match.groups())
+        if not 1 <= month <= 12:
+            return None
+        start_day = {1: 1, 2: 11, 3: 21}[dekad]
+        end_day = {
+            1: 10,
+            2: 20,
+            3: calendar.monthrange(year, month)[1],
+        }[dekad]
+        return {
+            "start_date": date(year, month, start_day).isoformat(),
+            "end_date": date(year, month, end_day).isoformat(),
+            "period_code": f"{year:04d}-{month:02d}-D{dekad}",
+        }
+
+    @staticmethod
+    def _normalise_as_of_date(as_of_date: date | str | None) -> date | None:
+        if as_of_date is None:
+            return None
+        if isinstance(as_of_date, date):
+            return as_of_date
+        if isinstance(as_of_date, str):
+            try:
+                return date.fromisoformat(as_of_date)
+            except ValueError as exc:
+                raise ValueError("WaPOR as_of_date must be an ISO YYYY-MM-DD date.") from exc
+        raise ValueError("WaPOR as_of_date must be a date or ISO YYYY-MM-DD string.")
+
     def select_raster(
         self,
         mapset_code: str,
         raster_code: str | None = None,
+        *,
+        as_of_date: date | str | None = None,
     ) -> WaPORRaster:
         rasters = self.list_rasters(mapset_code)
         if not rasters:
             raise WaPORUnavailableError(
                 f"No public rasters are currently listed for {mapset_code}."
             )
-        if raster_code is None:
+        cutoff = self._normalise_as_of_date(as_of_date)
+        if raster_code is not None:
+            selected = next(
+                (item for item in rasters if item.raster_code == raster_code), None
+            )
+            if selected is None:
+                raise WaPORUnavailableError(
+                    "The requested WaPOR raster code is not available in this mapset."
+                )
+            if cutoff is not None:
+                support = self._raster_temporal_support(selected.raster_code)
+                if support is None:
+                    raise WaPORUnavailableError(
+                        "The selected WaPOR raster has no verifiable dekadal period."
+                    )
+                if date.fromisoformat(support["end_date"]) > cutoff:
+                    raise WaPORUnavailableError(
+                        "The selected WaPOR raster period ends after the assessment date."
+                    )
+            return selected
+
+        if cutoff is None:
             return rasters[-1]
-        for raster in rasters:
-            if raster.raster_code == raster_code:
-                return raster
-        raise WaPORUnavailableError(
-            "The requested WaPOR raster code is not available in this mapset."
-        )
+
+        eligible = []
+        for item in rasters:
+            support = self._raster_temporal_support(item.raster_code)
+            if support and date.fromisoformat(support["end_date"]) <= cutoff:
+                eligible.append((date.fromisoformat(support["end_date"]), item))
+        if not eligible:
+            raise WaPORUnavailableError(
+                f"No WaPOR raster period is complete on or before {cutoff.isoformat()}."
+            )
+        return max(eligible, key=lambda pair: pair[0])[1]
 
     def sample_point(
         self,
@@ -481,6 +544,8 @@ class WaPORV3Client:
         mapset_code: str,
         geometry_wgs84: dict[str, Any],
         raster_code: str | None = None,
+        *,
+        as_of_date: date | str | None = None,
     ) -> dict[str, Any]:
         if not isinstance(geometry_wgs84, dict):
             raise ValueError("A GeoJSON Polygon or MultiPolygon is required.")
@@ -496,7 +561,11 @@ class WaPORV3Client:
         if min_x < -180 or max_x > 180 or min_y < -90 or max_y > 90:
             raise ValueError("Farm geometry must use WGS84 longitude/latitude.")
 
-        raster = self.select_raster(mapset_code, raster_code)
+        raster = (
+            self.select_raster(mapset_code, raster_code)
+            if as_of_date is None
+            else self.select_raster(mapset_code, raster_code, as_of_date=as_of_date)
+        )
         raster_path = f"/vsicurl/{raster.download_url}"
 
         try:
