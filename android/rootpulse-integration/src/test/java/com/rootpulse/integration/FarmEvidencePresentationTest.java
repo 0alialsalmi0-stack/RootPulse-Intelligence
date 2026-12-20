@@ -99,7 +99,7 @@ public final class FarmEvidencePresentationTest {
                 + "\"root_zone_mean_m3_m3\":0.12,"
                 + "\"surface_mean_m3_m3\":0.10,"
                 + "\"operational_recommendation_allowed\":false,"
-                + "\"limitation\":\"Not an area-weighted parcel mean.\"}}}}}}")
+                + "\"limitation\":\"Not an area-weighted parcel mean.\"}}}}}")
                 .getAsJsonObject();
         FarmEvidencePresentation view = FarmEvidencePresentation.fromJson(response);
         assertEquals(FarmEvidencePresentation.State.PARTIAL, view.getState());
