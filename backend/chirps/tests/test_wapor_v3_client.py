@@ -257,6 +257,20 @@ def test_select_raster_rejects_explicit_future_or_unparseable_period(monkeypatch
             as_of_date=date(2026, 12, 17),
         )
 
+    unparseable = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.UNKNOWN",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {},
+    )
+    monkeypatch.setattr(client, "list_rasters", lambda _mapset: [unparseable])
+    with pytest.raises(WaPORUnavailableError, match="no verifiable dekadal period"):
+        client.select_raster(
+            "L1-RSM-D",
+            unparseable.raster_code,
+            as_of_date=date(2026, 12, 17),
+        )
+
 
 def test_sample_point_applies_scale_and_marks_result_as_context_only(
     tmp_path, monkeypatch
