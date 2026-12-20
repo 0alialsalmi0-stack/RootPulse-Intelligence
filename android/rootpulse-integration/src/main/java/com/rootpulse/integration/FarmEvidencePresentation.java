@@ -144,9 +144,13 @@ public final class FarmEvidencePresentation {
                         polygonEvidence, "root_zone_mean_m3_m3");
                 appendIfPresent(summary, "surface_sample_mean_m3_m3",
                         polygonEvidence, "surface_mean_m3_m3");
-                summary.append(" | operational_recommendation_allowed: ")
-                        .append(polygonEvidence.has("operational_recommendation_allowed")
-                                && polygonEvidence.get("operational_recommendation_allowed").getAsBoolean());
+                summary.append(" | operational_recommendation_allowed: ");
+                if (polygonEvidence.has("operational_recommendation_allowed")
+                        && polygonEvidence.get("operational_recommendation_allowed").isJsonPrimitive()) {
+                    summary.append(polygonEvidence.get("operational_recommendation_allowed").getAsBoolean());
+                } else {
+                    summary.append("غير محدد");
+                }
                 appendIfPresent(summary, "spatial_limitation", polygonEvidence, "limitation");
             }
             result.add(summary.toString());
