@@ -430,7 +430,7 @@ def fetch_smap_l4_soil_moisture(
         "nominal_spatial_resolution_m": 9000,
         "temporal_resolution_hours": 3,
         "evidence": evidence,
-        "polygon_evidence": polygon_evidence,
+        "polygon_evidence": None,
         "quality_flags": {
             "product_quality_flag_dataset_present": False,
             "note": "The selected SPL4SMGP geophysical granule does not expose a single universal per-pixel pass/fail flag in this adapter. Preserve dataset attributes and assess product QA documentation separately.",
@@ -712,6 +712,7 @@ def fetch_smap_l4_harmony_subset(
         "nominal_spatial_resolution_m": 9000,
         "temporal_resolution_hours": 3,
         "evidence": evidence,
+        "polygon_evidence": polygon_evidence,
         "quality_flags": {
             "product_quality_flag_dataset_present": False,
             "note": "The selected geophysical variables preserve source attributes; product-specific diagnostics are not decoded as a universal pass/fail flag.",
