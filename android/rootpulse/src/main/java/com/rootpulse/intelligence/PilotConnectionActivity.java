@@ -240,10 +240,21 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void loadPlots(FarmProfile farm) {
+        // Clear the previous farm's plots immediately; never allow a stale
+        // plot selection to be submitted with a newly selected farm.
+        plots.clear();
+        updatePlotSpinner();
+        evaluateButton.setEnabled(false);
         executor.execute(() -> {
             try {
                 List<PlotProfile> loaded = plotRepository.getByFarmId(farm.getFarmId());
                 runOnUiThread(() -> {
+                    int selectedFarmPosition = farmSpinner.getSelectedItemPosition();
+                    if (selectedFarmPosition < 0 || selectedFarmPosition >= farms.size()
+                            || !farms.get(selectedFarmPosition).getFarmId()
+                            .equals(farm.getFarmId())) {
+                        return;
+                    }
                     plots.clear();
                     plots.addAll(loaded);
                     updatePlotSpinner();
