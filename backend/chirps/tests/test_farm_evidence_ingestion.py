@@ -14,9 +14,11 @@ class FakeWaPOR:
         return [{"code": "L1-RSM-D", "caption": "Relative soil moisture"}]
 
     def summarize_polygon(self, mapset_code, geometry, raster_code=None):
-        self.summarized.append((mapset_code, geometry, raster_code))
+        selected_raster = raster_code or "L1-RSM-D.2026-12-15"
+        self.summarized.append((mapset_code, geometry, selected_raster))
         return {
             "source_id": "fao_wapor_v3_l1",
+            "raster_code": selected_raster,
             "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
             "not_direct_root_zone_measurement": True,
         }
@@ -577,6 +579,28 @@ def test_collection_processes_latest_suitable_sentinel_scene_and_wapor_polygon(m
     assert result["sources"]["sentinel2"]["status"] == "USABLE_SURFACE_INDICATORS"
     assert result["sources"]["wapor"]["status"] == "AVAILABLE"
     assert fake_wapor.summarized == [("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")]
+
+
+def test_wapor_uses_latest_raster_when_mapset_is_explicit_and_raster_is_unset(monkeypatch):
+    geometry = polygon()
+    fake_wapor = FakeWaPOR()
+    monkeypatch.setenv("ROOTPULSE_WAPOR_MAPSET_CODE", "L1-RSM-D")
+    monkeypatch.delenv("ROOTPULSE_WAPOR_RASTER_CODE", raising=False)
+
+    result = ingestion.collect_farm_evidence(
+        farm(geometry),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {"freshness": "FRESH", "records": []},
+        wapor_client_factory=lambda: fake_wapor,
+    )
+
+    source = result["sources"]["wapor"]
+    assert source["status"] == "AVAILABLE"
+    assert source["raster_selection"] == "LATEST_AVAILABLE"
+    assert source["polygon_summary"]["raster_code"] == "L1-RSM-D.2026-12-15"
+    assert fake_wapor.summarized == [
+        ("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")
+    ]
 
 
 def test_provider_failure_does_not_block_other_provider_results(monkeypatch):
