@@ -599,7 +599,7 @@ def test_wapor_uses_latest_raster_when_mapset_is_explicit_and_raster_is_unset(mo
     assert source["raster_selection"] == "LATEST_AVAILABLE_AT_OR_BEFORE_ASSESSMENT_DATE"
     assert source["polygon_summary"]["raster_code"] == "L1-RSM-D.2026-12-15"
     assert fake_wapor.summarized == [
-        ("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")
+        ("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15", date(2026, 12, 17))
     ]
 
 
