@@ -47,6 +47,7 @@ public final class PilotConnectionActivity extends Activity {
     private FarmRepository farmRepository;
     private PlotRepository plotRepository;
 
+    private EditText baseUrlInput;
     private EditText usernameInput;
     private EditText passwordInput;
     private Spinner farmSpinner;
@@ -60,6 +61,7 @@ public final class PilotConnectionActivity extends Activity {
     private final List<PlotProfile> plots = new ArrayList<>();
     private volatile String accessToken;
     private volatile long tokenExpiresAtMillis;
+    private volatile String sessionBaseUrl;
 
     private final AccessTokenProvider tokenProvider = () -> {
         String token = accessToken;
@@ -95,10 +97,18 @@ public final class PilotConnectionActivity extends Activity {
                         + "لا تستخدم رمز الخدمة السري داخل التطبيق.",
                 14, false));
 
-        String baseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
-        statusView = text(baseUrl.isEmpty()
-                ? "عنوان الخادم غير مضبوط. أضف ROOTPULSE_API_BASE_URL إلى إعدادات بناء Android ثم أعد إنشاء APK."
-                : "عنوان الخادم: " + baseUrl, 13, false);
+        String configuredBaseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        page.addView(text("عنوان خادم التجربة (HTTPS)", 14, true));
+        baseUrlInput = new EditText(this);
+        baseUrlInput.setSingleLine(true);
+        baseUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        baseUrlInput.setHint("https://YOUR-SERVICE.onrender.com");
+        if (!configuredBaseUrl.isEmpty()) baseUrlInput.setText(configuredBaseUrl);
+        page.addView(baseUrlInput);
+
+        statusView = text(configuredBaseUrl.isEmpty()
+                ? "أدخل عنوان HTTPS الذي تحصل عليه بعد نشر خدمة Render."
+                : "العنوان الافتراضي: " + configuredBaseUrl, 13, false);
         page.addView(statusView);
 
         page.addView(text("اسم المستخدم التجريبي", 14, true));
@@ -148,7 +158,7 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void login() {
-        String baseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        String baseUrl = baseUrlInput.getText().toString().trim();
         String username = usernameInput.getText().toString().trim();
         String password = passwordInput.getText().toString();
         if (baseUrl.isEmpty()) {
@@ -165,11 +175,12 @@ public final class PilotConnectionActivity extends Activity {
             try {
                 PilotAuthClient.Session session =
                         PilotAuthClient.login(baseUrl, username, password);
+                sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(baseUrl);
                 accessToken = session.getAccessToken();
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
 
                 RootPulseGatewayClient client =
-                        new RootPulseGatewayClient(baseUrl, tokenProvider);
+                        new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
                 RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
                 if (catalog.getStatusCode() < 200 || catalog.getStatusCode() >= 300) {
                     throw new IOException("فشل فحص فهرس البيانات (HTTP "
@@ -185,6 +196,7 @@ public final class PilotConnectionActivity extends Activity {
             } catch (Exception exception) {
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
+                sessionBaseUrl = null;
                 runOnUiThread(() -> {
                     statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "
                             + safeMessage(exception));
@@ -294,6 +306,22 @@ public final class PilotConnectionActivity extends Activity {
         }
         FarmProfile farm = farms.get(farmPosition);
         PlotProfile plot = plots.get(plotPosition);
+        final String selectedBaseUrl;
+        try {
+            selectedBaseUrl = PilotAuthClient.normalizeBaseUrl(
+                    baseUrlInput.getText().toString().trim());
+        } catch (IOException invalidUrl) {
+            resultView.setText(safeMessage(invalidUrl));
+            return;
+        }
+        if (sessionBaseUrl == null || !sessionBaseUrl.equals(selectedBaseUrl)) {
+            accessToken = null;
+            tokenExpiresAtMillis = 0L;
+            sessionBaseUrl = null;
+            evaluateButton.setEnabled(false);
+            statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
+            return;
+        }
         if (farm.getLatitude() == null || farm.getLongitude() == null) {
             resultView.setText("لا يوجد موقع للمزرعة. احفظ موقعها أولاً قبل جمع الأدلة.");
             return;
@@ -316,13 +344,14 @@ public final class PilotConnectionActivity extends Activity {
 
                 String assessmentDate = currentFarmDate();
                 RootPulseGatewayClient client = new RootPulseGatewayClient(
-                        BuildConfig.ROOTPULSE_API_BASE_URL.trim(), tokenProvider);
+                        selectedBaseUrl, tokenProvider);
                 RootPulseGatewayClient.GatewayResponse response = client.evaluateFarm(
                         farmContext, assessmentDate, 7, new JsonArray(), null);
 
                 if (response.getStatusCode() == 401) {
                     accessToken = null;
                     tokenExpiresAtMillis = 0L;
+                    sessionBaseUrl = null;
                     throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
                 }
                 if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
@@ -508,6 +537,7 @@ public final class PilotConnectionActivity extends Activity {
         executor.shutdown();
         accessToken = null;
         tokenExpiresAtMillis = 0L;
+        sessionBaseUrl = null;
         super.onDestroy();
     }
 }
