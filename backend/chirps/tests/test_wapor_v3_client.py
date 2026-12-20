@@ -1,3 +1,5 @@
+from datetime import date
+
 import numpy as np
 import pytest
 import rasterio
@@ -208,6 +210,52 @@ def test_missing_raster_selection_is_not_silently_replaced():
     client = WaPORV3Client(session=FakeSession([{"response": {"items": [], "links": []}}]))
     with pytest.raises(WaPORUnavailableError):
         client.select_raster("L1-RSM-D", "WAPOR-3.L1-RSM-D.2026-12-D1")
+
+
+def test_select_raster_never_uses_a_period_after_assessment_date(monkeypatch):
+    client = WaPORV3Client()
+    rasters = [
+        WaPORRaster(
+            "L1-RSM-D",
+            f"WAPOR-3.L1-RSM-D.2026-12-D{dekad}",
+            "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+            {},
+        )
+        for dekad in (1, 2, 3)
+    ]
+    monkeypatch.setattr(client, "list_rasters", lambda _mapset: rasters)
+
+    before_d2_complete = client.select_raster(
+        "L1-RSM-D", as_of_date=date(2026, 12, 17)
+    )
+    after_d2_complete = client.select_raster(
+        "L1-RSM-D", as_of_date="2026-12-21"
+    )
+    end_of_month = client.select_raster(
+        "L1-RSM-D", as_of_date=date(2026, 12, 31)
+    )
+
+    assert before_d2_complete.raster_code.endswith("D1")
+    assert after_d2_complete.raster_code.endswith("D2")
+    assert end_of_month.raster_code.endswith("D3")
+
+
+def test_select_raster_rejects_explicit_future_or_unparseable_period(monkeypatch):
+    client = WaPORV3Client()
+    future = WaPORRaster(
+        "L1-RSM-D",
+        "WAPOR-3.L1-RSM-D.2026-12-D2",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {},
+    )
+    monkeypatch.setattr(client, "list_rasters", lambda _mapset: [future])
+
+    with pytest.raises(WaPORUnavailableError, match="after the assessment date"):
+        client.select_raster(
+            "L1-RSM-D",
+            future.raster_code,
+            as_of_date=date(2026, 12, 17),
+        )
 
 
 def test_sample_point_applies_scale_and_marks_result_as_context_only(
