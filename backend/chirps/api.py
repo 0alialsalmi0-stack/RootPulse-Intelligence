@@ -12,6 +12,8 @@ import json
 import logging
 import math
 import os
+import threading
+import time
 from pathlib import Path
 from provider_resilience import provider_cache_status
 from pilot_auth import (
@@ -372,7 +374,7 @@ def authenticate(
                 supplied, os.getenv("ROOTPULSE_PILOT_JWT_SECRET", "")
             )
             configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
-            if hmac.compare_digest(claims.get("sub", ""), configured_username):
+            if hmac.compare_digest(claims.get("sub", "").encode("utf-8"), configured_username.encode("utf-8")):
                 return
         except PilotAuthError:
             pass
@@ -397,13 +399,13 @@ def authenticate(
 
 
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
-_LOGIN_ATTEMPTS_LOCK = __import__("threading").Lock()
+_LOGIN_ATTEMPTS_LOCK = threading.Lock()
 _LOGIN_WINDOW_SECONDS = 15 * 60
 _LOGIN_MAX_FAILURES = 5
 
 
 def _login_is_rate_limited(client_key: str, *, now: float | None = None) -> bool:
-    current = __import__("time").monotonic() if now is None else now
+    current = time.monotonic() if now is None else now
     with _LOGIN_ATTEMPTS_LOCK:
         failures = [
             value for value in _LOGIN_ATTEMPTS.get(client_key, [])
@@ -451,7 +453,7 @@ async def issue_pilot_session(payload: PilotLoginRequest, request: Request):
         )
     configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
     configured_hash = os.getenv("ROOTPULSE_PILOT_PASSWORD_HASH", "").strip()
-    username_ok = hmac.compare_digest(payload.username.strip(), configured_username)
+    username_ok = hmac.compare_digest(payload.username.strip().encode("utf-8"), configured_username.encode("utf-8"))
     password_ok = verify_password(payload.password, configured_hash)
     if not (username_ok and password_ok):
         _record_login_failure(client_key)
