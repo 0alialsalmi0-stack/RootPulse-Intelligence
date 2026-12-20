@@ -13,7 +13,7 @@ class FakeWaPOR:
     def list_mapsets(self):
         return [{"code": "L1-RSM-D", "caption": "Relative soil moisture"}]
 
-    def summarize_polygon(self, mapset_code, geometry, raster_code=None):
+    def summarize_polygon(self, mapset_code, geometry, raster_code=None, as_of_date=None):
         selected_raster = raster_code or "L1-RSM-D.2026-12-15"
         self.summarized.append((mapset_code, geometry, selected_raster))
         return {
@@ -596,7 +596,7 @@ def test_wapor_uses_latest_raster_when_mapset_is_explicit_and_raster_is_unset(mo
 
     source = result["sources"]["wapor"]
     assert source["status"] == "AVAILABLE"
-    assert source["raster_selection"] == "LATEST_AVAILABLE"
+    assert source["raster_selection"] == "LATEST_AVAILABLE_AT_OR_BEFORE_ASSESSMENT_DATE"
     assert source["polygon_summary"]["raster_code"] == "L1-RSM-D.2026-12-15"
     assert fake_wapor.summarized == [
         ("L1-RSM-D", geometry, "L1-RSM-D.2026-12-15")
