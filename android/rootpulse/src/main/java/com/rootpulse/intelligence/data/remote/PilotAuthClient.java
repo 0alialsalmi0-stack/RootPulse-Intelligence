@@ -89,7 +89,7 @@ public final class PilotAuthClient {
         }
     }
 
-    static String normalizeBaseUrl(String baseUrl) throws IOException {
+    public static String normalizeBaseUrl(String baseUrl) throws IOException {
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
             throw new IOException("لم يتم ضبط عنوان خادم RootPulse.");
         }
