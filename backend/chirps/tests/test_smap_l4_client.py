@@ -97,6 +97,7 @@ def test_smap_l4_returns_volumetric_root_and_surface_soil_moisture():
     assert result["evidence_class"] == "MODEL_ESTIMATE"
     assert result["evidence"]["root_zone_soil_moisture_m3_m3"] == pytest.approx(0.24)
     assert result["evidence"]["surface_soil_moisture_m3_m3"] == pytest.approx(0.20)
+    assert result["polygon_evidence"] is None
     assert result["evidence"]["root_zone_depth"] == "0-100 cm vertical average"
     assert result["nominal_spatial_resolution_m"] == 9000
     assert result["operational_recommendation_allowed"] is False
