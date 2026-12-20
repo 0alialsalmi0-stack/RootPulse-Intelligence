@@ -349,11 +349,7 @@ class WaPORV3Client:
         ):
             raise ValueError("Farm point must use finite WGS84 longitude/latitude.")
 
-        raster = (
-            self.select_raster(mapset_code, raster_code)
-            if as_of_date is None
-            else self.select_raster(mapset_code, raster_code, as_of_date=as_of_date)
-        )
+        raster = self.select_raster(mapset_code, raster_code)
         raster_path = f"/vsicurl/{raster.download_url}"
 
         try:
@@ -565,7 +561,11 @@ class WaPORV3Client:
         if min_x < -180 or max_x > 180 or min_y < -90 or max_y > 90:
             raise ValueError("Farm geometry must use WGS84 longitude/latitude.")
 
-        raster = self.select_raster(mapset_code, raster_code)
+        raster = (
+            self.select_raster(mapset_code, raster_code)
+            if as_of_date is None
+            else self.select_raster(mapset_code, raster_code, as_of_date=as_of_date)
+        )
         raster_path = f"/vsicurl/{raster.download_url}"
 
         try:
