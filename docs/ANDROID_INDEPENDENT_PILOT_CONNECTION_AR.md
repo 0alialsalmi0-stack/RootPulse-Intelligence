@@ -12,19 +12,23 @@
 - استدعاء مسار تقييم الأدلة وعرض حالة المصادر والمخرجات الجزئية/المؤجلة.
 - لا يتم عرض النتيجة كأمر ري أو كتحقق حقلي.
 
-## إعداد عنوان الخادم قبل بناء APK
+## إدخال عنوان الخادم في التطبيق
 
-في ملف `gradle.properties` المحلي غير المرفوع إلى Git، أضف:
+لا يلزم إعادة بناء APK لتغيير عنوان الخادم. افتح شاشة "تجربة الاتصال بالخادم وتحليل قطعة"، وأدخل عنوان HTTPS الذي تحصل عليه من Render في حقل عنوان الخادم.
 
-```properties
-ROOTPULSE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+مثال:
+
+```text
+https://YOUR-SERVICE.onrender.com
 ```
 
-يجب أن يكون العنوان HTTPS أساسياً فقط، دون مسار API أو query أو بيانات دخول. العميل يضيف المسارات بنفسه.
+يجب أن يكون العنوان أساسياً فقط، دون مسار API أو query أو بيانات دخول. التطبيق يضيف المسارات بنفسه ويتحقق من HTTPS.
 
-لا تضف `ROOTPULSE_API_TOKEN` أو `ROOTPULSE_PILOT_JWT_SECRET` أو كلمة المرور إلى Gradle أو BuildConfig. كلمة مرور الحساب تدخل يدوياً في شاشة التجربة، ورمز الخدمة يبقى في الخادم.
+يمكن تعيين عنوان افتراضي مسبقاً عبر `ROOTPULSE_API_BASE_URL` في `gradle.properties` المحلي، لكنه ليس شرطاً للتجربة.
 
-ثم ابنِ APK:
+لا تضف `ROOTPULSE_API_TOKEN` أو `ROOTPULSE_PILOT_JWT_SECRET` أو كلمة المرور إلى Gradle أو BuildConfig. كلمة المرور تدخل يدوياً في شاشة التجربة، ورمز الخدمة يبقى في الخادم.
+
+لبناء APK من بيئة التطوير:
 
 ```bash
 ./gradlew :android:rootpulse:assembleDebug
@@ -34,7 +38,7 @@ ROOTPULSE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
 
 1. نشر نسخة API التي تتضمن PR #99.
 2. تفعيل `ROOTPULSE_PILOT_AUTH_ENABLED=true` وإعداد اسم المستخدم وPBKDF2 hash وJWT secret في Render.
-3. ضبط `ROOTPULSE_API_BASE_URL` محلياً وبناء APK جديد.
+3. إدخال عنوان Render في حقل عنوان الخادم داخل شاشة التجربة؛ لا يلزم إعادة بناء APK.
 4. إنشاء مزرعة ذات إحداثيات صحيحة في التطبيق.
 5. إنشاء قطعة واحدة على الأقل بحدود Polygon أو MultiPolygon صحيحة ومحصول مسجل.
 6. فتح "تجربة الاتصال بالخادم وتحليل قطعة"، وتسجيل الدخول، ثم اختيار المزرعة والقطعة.
