@@ -61,12 +61,14 @@ public final class RootPulseGatewayClient {
     /** Create a farm using its stable local ID as the server idempotency identity. */
     public GatewayResponse createFarm(JsonObject request, String idempotencyKey)
             throws IOException {
+        requireNonEmptyString(request, "client_farm_id");
         return postIdempotent("farms", request, idempotencyKey);
     }
 
     /** Create a plot under a previously acknowledged remote farm ID. */
     public GatewayResponse createPlot(String farmId, JsonObject request, String idempotencyKey)
             throws IOException {
+        requireNonEmptyString(request, "client_plot_id");
         return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/plots",
                 request, idempotencyKey);
     }
@@ -74,8 +76,19 @@ public final class RootPulseGatewayClient {
     /** Create a field operation with a stable client_operation_id in its JSON body. */
     public GatewayResponse createFarmOperation(
             String farmId, JsonObject request, String idempotencyKey) throws IOException {
+        requireUuidPathSegment(requireNonEmptyString(request, "client_operation_id"));
         return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/operations",
                 request, idempotencyKey);
+    }
+
+    private static String requireNonEmptyString(JsonObject request, String field) {
+        if (request == null || !request.has(field) || request.get(field).isJsonNull()
+                || !request.get(field).isJsonPrimitive()
+                || !request.getAsJsonPrimitive(field).isString()
+                || request.get(field).getAsString().trim().isEmpty()) {
+            throw new IllegalArgumentException(field + " must be a non-empty string.");
+        }
+        return request.get(field).getAsString().trim();
     }
 
     private static String requireUuidPathSegment(String value) {
