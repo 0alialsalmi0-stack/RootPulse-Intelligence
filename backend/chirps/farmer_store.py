@@ -156,6 +156,13 @@ def create_plot(owner_subject: str, farm_id: UUID, *, name: str,
     plot_id = uuid4()
     try:
         with _connect() as conn:
+            active_farm = conn.execute(
+                """SELECT farm_id FROM rootpulse_farms
+                   WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL""",
+                (farm_id, owner_subject),
+            ).fetchone()
+            if active_farm is None:
+                raise FarmRecordNotFound("Farm was not found.")
             row = conn.execute(
                 """INSERT INTO rootpulse_plots
                      (plot_id, farm_id, owner_subject, client_plot_id, name,
@@ -209,8 +216,13 @@ def get_plot(owner_subject: str, farm_id: UUID, plot_id: UUID) -> dict[str, Any]
                           crop_code, planting_date, area_m2
                    FROM rootpulse_plots
                    WHERE plot_id = %s AND farm_id = %s
-                     AND owner_subject = %s AND archived_at IS NULL""",
-                (plot_id, farm_id, owner_subject),
+                     AND owner_subject = %s AND archived_at IS NULL
+                     AND EXISTS (
+                       SELECT 1 FROM rootpulse_farms f
+                       WHERE f.farm_id = rootpulse_plots.farm_id
+                         AND f.owner_subject = %s AND f.archived_at IS NULL
+                     )""",
+                (plot_id, farm_id, owner_subject, owner_subject),
             ).fetchone()
         if row is None:
             raise FarmRecordNotFound("Plot was not found.")
@@ -232,6 +244,22 @@ def create_operation(owner_subject: str, farm_id: UUID, *, plot_id: UUID | None,
         raise ValueError("Operation payload exceeds the 64 KB limit.")
     try:
         with _connect() as conn:
+            active_farm = conn.execute(
+                """SELECT farm_id FROM rootpulse_farms
+                   WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL""",
+                (farm_id, owner_subject),
+            ).fetchone()
+            if active_farm is None:
+                raise FarmRecordNotFound("Farm was not found.")
+            if plot_id is not None:
+                active_plot = conn.execute(
+                    """SELECT plot_id FROM rootpulse_plots
+                       WHERE plot_id = %s AND farm_id = %s
+                         AND owner_subject = %s AND archived_at IS NULL""",
+                    (plot_id, farm_id, owner_subject),
+                ).fetchone()
+                if active_plot is None:
+                    raise FarmRecordNotFound("Plot was not found.")
             row = conn.execute(
                 """INSERT INTO rootpulse_farm_operations
                      (operation_id, farm_id, plot_id, owner_subject,
@@ -305,6 +333,16 @@ def create_assessment(owner_subject: str, farm_id: UUID, plot_id: UUID, *,
         raise ValueError("Assessment status is invalid.")
     try:
         with _connect() as conn:
+            active_plot = conn.execute(
+                """SELECT p.plot_id FROM rootpulse_plots p
+                   JOIN rootpulse_farms f ON f.farm_id = p.farm_id
+                   WHERE p.plot_id = %s AND p.farm_id = %s
+                     AND p.owner_subject = %s AND p.archived_at IS NULL
+                     AND f.archived_at IS NULL""",
+                (plot_id, farm_id, owner_subject),
+            ).fetchone()
+            if active_plot is None:
+                raise FarmRecordNotFound("Farm or plot was not found.")
             row = conn.execute(
                 """INSERT INTO rootpulse_assessments
                      (assessment_id, farm_id, plot_id, owner_subject, assessment_date,
