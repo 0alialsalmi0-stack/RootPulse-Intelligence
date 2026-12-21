@@ -3080,6 +3080,18 @@ async def process_sentinel2_time_series(
 # functions and schemas as the canonical /v1 API; only the authentication
 # boundary differs. Keep them out of OpenAPI to avoid duplicate operation IDs.
 _PILOT_GATEWAY_ROUTES = (
+    ("POST", "/farms", create_farmer_farm),
+    ("GET", "/farms", get_farmer_farms),
+    ("PATCH", "/farms/{farm_id}", update_farmer_farm),
+    ("DELETE", "/farms/{farm_id}", archive_farmer_farm),
+    ("POST", "/farms/{farm_id}/plots", create_farmer_plot),
+    ("GET", "/farms/{farm_id}/plots", get_farmer_plots),
+    ("PATCH", "/farms/{farm_id}/plots/{plot_id}", update_farmer_plot),
+    ("DELETE", "/farms/{farm_id}/plots/{plot_id}", archive_farmer_plot),
+    ("POST", "/farms/{farm_id}/operations", create_farmer_operation),
+    ("GET", "/farms/{farm_id}/operations", get_farmer_operations),
+    ("POST", "/farms/{farm_id}/plots/{plot_id}/assessments/evaluate", evaluate_saved_farmer_plot),
+    ("GET", "/farms/{farm_id}/assessments", get_farmer_assessments),
     ("GET", "/data-sources", get_data_source_catalog),
     ("POST", "/plots/validate", validate_plot),
     ("POST", "/agronomy/farm-evidence/collect", collect_farm_evidence_endpoint),
