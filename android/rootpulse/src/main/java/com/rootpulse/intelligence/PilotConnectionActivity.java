@@ -406,6 +406,11 @@ public final class PilotConnectionActivity extends Activity {
             throws IOException, InterruptedException {
         SQLiteDatabase db = helper.getWritableDatabase();
         for (int attempt = 0; attempt < 20; attempt++) {
+            if (GatewaySyncOutbox.countByStatus(
+                    db, ownerScope, GatewaySyncOutbox.DEAD_LETTER) > 0) {
+                throw new IOException(
+                        "توجد سجلات مزامنة متعثرة تمنع اكتمال تسلسل المزرعة. راجع حالة المزامنة أولاً.");
+            }
             String remoteFarmId = GatewayRemoteIdMap.get(
                     db, ownerScope, "FARM", localFarmId);
             String remotePlotId = GatewayRemoteIdMap.get(
