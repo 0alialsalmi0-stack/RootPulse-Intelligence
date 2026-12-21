@@ -76,9 +76,19 @@ public final class RootPulseGatewayClient {
     /** Create a field operation with a stable client_operation_id in its JSON body. */
     public GatewayResponse createFarmOperation(
             String farmId, JsonObject request, String idempotencyKey) throws IOException {
+        return createFarmOperation(farmId, null, request, idempotencyKey);
+    }
+
+    /** Create a farm operation and retain its optional plot association. */
+    public GatewayResponse createFarmOperation(
+            String farmId, String plotId, JsonObject request, String idempotencyKey)
+            throws IOException {
         requireUuidPathSegment(requireNonEmptyString(request, "client_operation_id"));
-        return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/operations",
-                request, idempotencyKey);
+        String route = "farms/" + requireUuidPathSegment(farmId) + "/operations";
+        if (plotId != null && !plotId.trim().isEmpty()) {
+            route += "?plot_id=" + requireUuidPathSegment(plotId);
+        }
+        return postIdempotent(route, request, idempotencyKey);
     }
 
     private static String requireNonEmptyString(JsonObject request, String field) {
@@ -364,10 +374,14 @@ public final class RootPulseGatewayClient {
     private static boolean isSupportedRoute(String route) {
         if (route == null) return false;
         if (route.matches("farms/[0-9a-fA-F-]{36}/plots")
-                || route.matches("farms/[0-9a-fA-F-]{36}/operations")) {
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations")
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations\\\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
+                if (route.contains("?plot_id=")) {
+                    UUID.fromString(route.substring(route.indexOf("?plot_id=") + 9));
+                }
                 return true;
             } catch (IllegalArgumentException invalid) {
                 return false;
