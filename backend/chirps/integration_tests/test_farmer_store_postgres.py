@@ -1,0 +1,215 @@
+"""PostgreSQL integration tests for the farmer store API's persistence layer."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from urllib.parse import quote, urlsplit, urlunsplit
+from uuid import uuid4
+
+import psycopg
+import pytest
+
+import farmer_store
+
+
+@pytest.fixture
+def farmer_database(monkeypatch):
+    base_dsn = os.getenv("ROOTPULSE_TEST_POSTGRES_URL", "").strip()
+    if not base_dsn:
+        pytest.skip("ROOTPULSE_TEST_POSTGRES_URL is not configured.")
+
+    schema = "rp_store_test_" + uuid4().hex
+    migration = (
+        Path(__file__).resolve().parents[1]
+        / "migrations"
+        / "2026_12_21_001_persistent_farm_records.sql"
+    ).read_text(encoding="utf-8")
+
+    with psycopg.connect(base_dsn, autocommit=True, connect_timeout=5) as conn:
+        conn.execute(f'CREATE SCHEMA "{schema}"')
+        conn.execute(f'SET search_path TO "{schema}"')
+        try:
+            conn.execute(migration)
+            parts = urlsplit(base_dsn)
+            query = parts.query
+            if "options=" in query:
+                raise AssertionError("Test DSN must not predefine libpq options.")
+            options = quote(f"-c search_path={schema}", safe="")
+            query = f"{query}&options={options}" if query else f"options={options}"
+            isolated_dsn = urlunsplit((
+                parts.scheme, parts.netloc, parts.path, query, parts.fragment,
+            ))
+            monkeypatch.setenv("ROOTPULSE_FARM_DATABASE_URL", isolated_dsn)
+            yield
+        finally:
+            conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+
+
+POLYGON = {
+    "type": "Polygon",
+    "coordinates": [[
+        [44.0, 15.0],
+        [44.01, 15.0],
+        [44.01, 15.01],
+        [44.0, 15.01],
+        [44.0, 15.0],
+    ]],
+}
+
+
+def test_farm_upsert_is_idempotent_and_owner_scoped(farmer_database):
+    first = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="mobile-farm-1",
+    )
+    second = farmer_store.create_farm(
+        "owner-a", name="Farm A renamed", latitude=15.1, longitude=44.1,
+        timezone="Asia/Aden", client_farm_id="mobile-farm-1",
+    )
+    assert first["farm_id"] == second["farm_id"]
+    assert second["name"] == "Farm A renamed"
+    assert len(farmer_store.list_farms("owner-a")) == 1
+    assert farmer_store.list_farms("owner-b") == []
+
+
+def test_plot_persistence_and_cross_owner_reads_are_blocked(farmer_database):
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone=None, client_farm_id="farm-a",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="North plot",
+        geometry_geojson=POLYGON, crop_code="coffee",
+        planting_date=None, area_m2=1000.0, client_plot_id="plot-1",
+    )
+    assert plot["name"] == "North plot"
+    assert len(farmer_store.list_plots("owner-a", farm["farm_id"])) == 1
+
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.list_plots("owner-b", farm["farm_id"])
+
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.create_plot(
+            "owner-b", farm["farm_id"], name="Cross-owner plot",
+            geometry_geojson=POLYGON, crop_code=None,
+            planting_date=None, area_m2=None, client_plot_id="foreign-plot",
+        )
+
+
+def test_missing_farm_database_fails_closed(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+    with pytest.raises(farmer_store.FarmStoreNotConfigured):
+        farmer_store.list_farms("owner-a")
+
+
+def test_field_operations_and_assessment_history_are_persisted_and_owner_scoped(farmer_database):
+    from datetime import date, datetime, timezone
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-history",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Coffee plot",
+        geometry_geojson=POLYGON, crop_code="coffee",
+        planting_date=None, area_m2=1200.0, client_plot_id="plot-history",
+    )
+    operation = farmer_store.create_operation(
+        "owner-a", farm["farm_id"], plot_id=plot["plot_id"],
+        operation_type="IRRIGATION",
+        occurred_at=datetime(2026, 12, 20, 8, tzinfo=timezone.utc),
+        payload={"quantity_basis": "MEASURED", "water_depth_mm": 12.5},
+    )
+    assert operation["operation_type"] == "IRRIGATION"
+    operations = farmer_store.list_operations("owner-a", farm["farm_id"])
+    assert len(operations) == 1
+    assert operations[0]["operation_id"] == str(operation["operation_id"])
+    assert operations[0]["type"] == "IRRIGATION"
+    assert operations[0]["water_depth_mm"] == 12.5
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.list_operations("owner-b", farm["farm_id"])
+
+    saved = farmer_store.create_assessment(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 21), status="PARTIAL",
+        request_id="req-test-1",
+        result={"assessment_status": "DEFERRED", "operational_recommendation_allowed": False},
+        provenance={"source_statuses": {"weather": "AVAILABLE"}},
+    )
+    history = farmer_store.list_assessments("owner-a", farm["farm_id"], plot["plot_id"])
+    assert len(history) == 1
+    assert history[0]["assessment_id"] == saved["assessment_id"]
+    assert history[0]["status"] == "PARTIAL"
+    assert history[0]["result"]["operational_recommendation_allowed"] is False
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.list_assessments("owner-b", farm["farm_id"])
+
+
+def test_operation_and_assessment_payloads_reject_non_finite_values(farmer_database):
+    from datetime import date, datetime, timezone
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-invalid-payload",
+    )
+    with pytest.raises(ValueError, match="finite JSON"):
+        farmer_store.create_operation(
+            "owner-a", farm["farm_id"], plot_id=None,
+            operation_type="FIELD_OBSERVATION",
+            occurred_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+            payload={"reading": float("nan")},
+        )
+    with pytest.raises(ValueError, match="finite JSON"):
+        farmer_store.create_assessment(
+            "owner-a", farm["farm_id"], uuid4(),
+            assessment_date=date(2026, 12, 21), status="PARTIAL",
+            request_id=None, result={"value": float("inf")}, provenance={},
+        )
+
+
+def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_database):
+    from datetime import datetime, timezone
+    farm = farmer_store.create_farm(
+        "owner-a", name="Original name", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-update",
+    )
+    updated_farm = farmer_store.update_farm(
+        "owner-a", farm["farm_id"], {"name": "Updated name", "latitude": 15.2, "longitude": 44.2},
+    )
+    assert updated_farm["name"] == "Updated name"
+    assert updated_farm["latitude"] == pytest.approx(15.2)
+
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Original plot",
+        geometry_geojson=POLYGON, crop_code="coffee",
+        planting_date=None, area_m2=1000.0, client_plot_id="plot-update",
+    )
+    updated_plot = farmer_store.update_plot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        {"name": "Updated plot", "crop_code": "sorghum"},
+    )
+    assert updated_plot["name"] == "Updated plot"
+    assert updated_plot["crop_code"] == "sorghum"
+
+    farmer_store.archive_plot("owner-a", farm["farm_id"], plot["plot_id"])
+    assert farmer_store.list_plots("owner-a", farm["farm_id"]) == []
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.get_plot("owner-a", farm["farm_id"], plot["plot_id"])
+
+    farmer_store.archive_farm("owner-a", farm["farm_id"])
+    assert farmer_store.list_farms("owner-a") == []
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.get_farm("owner-a", farm["farm_id"])
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.create_plot(
+            "owner-a", farm["farm_id"], name="Blocked plot",
+            geometry_geojson=POLYGON, crop_code=None,
+            planting_date=None, area_m2=None, client_plot_id="blocked-plot",
+        )
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.create_operation(
+            "owner-a", farm["farm_id"], plot_id=None,
+            operation_type="FIELD_OBSERVATION",
+            occurred_at=datetime.now(timezone.utc),
+            payload={},
+        )

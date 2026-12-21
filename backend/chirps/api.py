@@ -23,10 +23,31 @@ from pilot_auth import (
     verify_access_token,
     verify_password,
 )
-from typing import Any
+from farmer_store import (
+    FarmRecordConflict,
+    FarmRecordNotFound,
+    FarmStoreNotConfigured,
+    FarmStoreUnavailable,
+    archive_farm,
+    archive_plot,
+    create_assessment,
+    create_farm,
+    create_operation,
+    create_plot,
+    get_farm,
+    get_plot,
+    list_assessments,
+    list_farms,
+    list_operations,
+    list_plots,
+    update_farm,
+    update_plot,
+)
+from typing import Any, Literal
 
 from datetime import date, datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import (
     Depends,
@@ -221,6 +242,160 @@ class FarmEvidenceIngestionRequest(BaseModel):
     forecast_days: int = Field(default=7, ge=1, le=7)
 
 
+class FarmCreateRequest(BaseModel):
+    """Create or idempotently update one farmer-owned farm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    client_farm_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_farm_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA time-zone name.") from exc
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def normalize_farm_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Farm name must not be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be supplied together.")
+        if self.latitude is not None and (
+            not math.isfinite(self.latitude) or not math.isfinite(self.longitude)
+        ):
+            raise ValueError("Farm coordinates must be finite.")
+        return self
+
+
+class PlotCreateRequest(BaseModel):
+    """Create or idempotently update a farmer-owned plot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+    geometry_geojson: dict[str, Any]
+    crop_code: str | None = Field(default=None, max_length=64)
+    planting_date: date | None = None
+    area_m2: float | None = Field(default=None, gt=0, le=1_000_000_000)
+    client_plot_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_plot_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Plot name must not be blank.")
+        return value
+
+
+class FarmUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_farm_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA time-zone name.") from exc
+        return value
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one farm field must be supplied.")
+        if ("latitude" in self.model_fields_set) != ("longitude" in self.model_fields_set):
+            raise ValueError("latitude and longitude must be updated together.")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Farm name must not be blank.")
+        return self
+
+
+class PlotUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    geometry_geojson: dict[str, Any] | None = None
+    crop_code: str | None = Field(default=None, max_length=64)
+    planting_date: date | None = None
+    area_m2: float | None = Field(default=None, gt=0, le=1_000_000_000)
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one plot field must be supplied.")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Plot name must not be blank.")
+        if "geometry_geojson" in self.model_fields_set and self.geometry_geojson is None:
+            raise ValueError("geometry_geojson cannot be cleared.")
+        return self
+
+
+class FarmOperationCreateRequest(BaseModel):
+    """Structured field event with explicit quantity semantics."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["IRRIGATION", "OBSERVED_RAINFALL", "FIELD_OBSERVATION"]
+    occurred_at: datetime
+    quantity_basis: Literal["MEASURED", "ESTIMATED", "NOT_QUANTIFIED"] | None = None
+    water_depth_mm: float | None = Field(default=None, gt=0, le=10000)
+    source_reference: str | None = Field(default=None, max_length=512)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_operation_semantics(self):
+        if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
+            raise ValueError("occurred_at must include a timezone offset.")
+        if self.type == "OBSERVED_RAINFALL":
+            if self.quantity_basis not in {"MEASURED", "ESTIMATED"}:
+                raise ValueError("Observed rainfall requires MEASURED or ESTIMATED quantity_basis.")
+            if self.water_depth_mm is None or self.water_depth_mm > 1000:
+                raise ValueError("Observed rainfall depth must be within (0, 1000] mm.")
+        elif self.type == "IRRIGATION":
+            if self.water_depth_mm is None:
+                if self.quantity_basis != "NOT_QUANTIFIED":
+                    raise ValueError("Unquantified irrigation requires NOT_QUANTIFIED quantity_basis.")
+            elif self.quantity_basis not in {"MEASURED", "ESTIMATED"}:
+                raise ValueError("Quantified irrigation requires MEASURED or ESTIMATED quantity_basis.")
+        return self
+
+
+class SavedFarmAssessmentRequest(BaseModel):
+    """Run evidence evaluation against an already persisted farm and plot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    assessment_date: date
+    forecast_days: int = Field(default=7, ge=1, le=7)
+    water_balance: dict[str, Any] | None = None
+
+
 class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
     """Collect and assess evidence in one protected request."""
 
@@ -358,14 +533,18 @@ class PilotLoginRequest(BaseModel):
 
 
 def authenticate(
+    request: Request,
     authorization: str | None = Header(default=None),
 ) -> None:
-    """Accept the server-to-server token or a short-lived pilot user token."""
+    """Authenticate service calls or bind a verified pilot JWT subject to this request."""
+    request.state.user_subject = None
     expected_token = os.getenv("ROOTPULSE_API_TOKEN", "").strip()
     scheme, separator, supplied_token = (authorization or "").partition(" ")
     supplied = supplied_token.strip() if separator and scheme.lower() == "bearer" else ""
 
+    # A service token authenticates server-to-server access, never a farmer identity.
     if supplied and expected_token and hmac.compare_digest(supplied, expected_token):
+        request.state.auth_kind = "service"
         return
 
     if supplied and pilot_auth_configured():
@@ -374,7 +553,12 @@ def authenticate(
                 supplied, os.getenv("ROOTPULSE_PILOT_JWT_SECRET", "")
             )
             configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
-            if hmac.compare_digest(claims.get("sub", "").encode("utf-8"), configured_username.encode("utf-8")):
+            subject = claims.get("sub")
+            if isinstance(subject, str) and hmac.compare_digest(
+                subject.encode("utf-8"), configured_username.encode("utf-8")
+            ):
+                request.state.user_subject = subject
+                request.state.auth_kind = "pilot_user"
                 return
         except PilotAuthError:
             pass
@@ -385,6 +569,7 @@ def authenticate(
             "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
         ).strip().lower() in {"1", "true", "yes"}
         if not production and allow_dev:
+            request.state.auth_kind = "development"
             return
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -396,6 +581,17 @@ def authenticate(
         detail="A valid Bearer token is required.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def require_farmer_subject(request: Request) -> str:
+    """Only a verified end-user JWT may access owner-scoped farmer records."""
+    subject = getattr(request.state, "user_subject", None)
+    if not isinstance(subject, str) or not subject.strip():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A verified farmer user session is required for persistent farm records.",
+        )
+    return subject
 
 
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
@@ -644,6 +840,291 @@ async def get_data_source_catalog(
             "operational_recommendations_require_quality_gates": True,
         },
     }
+
+
+@app.patch("/v1/farms/{farm_id}", tags=["farms"], dependencies=[Depends(authenticate)])
+async def update_farmer_farm(farm_id: UUID, payload: FarmUpdateRequest, request: Request):
+    owner = require_farmer_subject(request)
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("name") is not None:
+        updates["name"] = updates["name"].strip()
+    try:
+        row = await run_in_threadpool(update_farm, owner, farm_id, updates)
+        return {"data": row, "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete("/v1/farms/{farm_id}", tags=["farms"], dependencies=[Depends(authenticate)])
+async def archive_farmer_farm(farm_id: UUID, request: Request):
+    owner = require_farmer_subject(request)
+    try:
+        await run_in_threadpool(archive_farm, owner, farm_id)
+        return {"farm_id": str(farm_id), "archived": True, "history_retained": True}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.patch(
+    "/v1/farms/{farm_id}/plots/{plot_id}",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def update_farmer_plot(
+    farm_id: UUID, plot_id: UUID, payload: PlotUpdateRequest, request: Request,
+):
+    owner = require_farmer_subject(request)
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("name") is not None:
+        updates["name"] = updates["name"].strip()
+    try:
+        row = await run_in_threadpool(update_plot, owner, farm_id, plot_id, updates)
+        return {"data": row, "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete(
+    "/v1/farms/{farm_id}/plots/{plot_id}",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def archive_farmer_plot(farm_id: UUID, plot_id: UUID, request: Request):
+    owner = require_farmer_subject(request)
+    try:
+        await run_in_threadpool(archive_plot, owner, farm_id, plot_id)
+        return {"plot_id": str(plot_id), "archived": True, "history_retained": True}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.post("/v1/farms/{farm_id}/operations", tags=["farms"], dependencies=[Depends(authenticate)])
+async def create_farmer_operation(
+    farm_id: UUID, payload: FarmOperationCreateRequest, request: Request,
+    plot_id: UUID | None = None,
+):
+    """Persist one owner-scoped, timestamped field operation."""
+    owner = require_farmer_subject(request)
+    operation_payload = {
+        "quantity_basis": payload.quantity_basis,
+        "water_depth_mm": payload.water_depth_mm,
+        "source_reference": payload.source_reference,
+        "notes": payload.notes,
+    }
+    try:
+        row = await run_in_threadpool(
+            create_operation, owner, farm_id, plot_id=plot_id,
+            operation_type=payload.type, occurred_at=payload.occurred_at,
+            payload=operation_payload,
+        )
+        return {"data": row, "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/farms/{farm_id}/operations", tags=["farms"], dependencies=[Depends(authenticate)])
+async def get_farmer_operations(farm_id: UUID, request: Request):
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_operations, owner, farm_id)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.post(
+    "/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def evaluate_saved_farmer_plot(
+    farm_id: UUID, plot_id: UUID, payload: SavedFarmAssessmentRequest,
+    request: Request,
+):
+    """Collect, evaluate and persist a dated assessment from saved farmer records."""
+    owner = require_farmer_subject(request)
+    request_id = get_request_id(request)
+    try:
+        farm, plot = await run_in_threadpool(
+            lambda: (get_farm(owner, farm_id), get_plot(owner, farm_id, plot_id))
+        )
+        if farm["latitude"] is None or farm["longitude"] is None:
+            raise HTTPException(status_code=422, detail="Farm location must be saved before assessment.")
+        if not farm["timezone"]:
+            raise HTTPException(status_code=422, detail="Farm timezone must be saved before assessment.")
+        if not plot["crop_code"]:
+            raise HTTPException(status_code=422, detail="Plot crop_code must be saved before assessment.")
+
+        operations = await run_in_threadpool(list_operations, owner, farm_id)
+        water_balance = dict(payload.water_balance or {})
+        supplied_plot = water_balance.get("plot_id")
+        if supplied_plot not in (None, str(plot_id)):
+            raise HTTPException(status_code=422, detail="water_balance plot_id does not match the selected plot.")
+        # Bind operation replay to this persisted plot even when no prior
+        # water-balance state is supplied; otherwise plot-specific events
+        # would be excluded by the evaluator's farm-wide default.
+        water_balance["plot_id"] = str(plot_id)
+
+        farm_context = {
+            "farm_id": str(farm_id),
+            "latitude": farm["latitude"],
+            "longitude": farm["longitude"],
+            "timezone": farm["timezone"],
+            "crop_code": plot["crop_code"],
+            "planting_date_iso": plot["planting_date"].isoformat() if plot["planting_date"] else None,
+            "geometry": plot["geometry_geojson"],
+        }
+        result = await run_in_threadpool(
+            evaluate_farm_evidence, farm_context, payload.assessment_date,
+            payload.forecast_days, operations=operations, water_balance=water_balance,
+        )
+        assessment_status = "COMPLETE" if result.get("assessment_status") == "COMPLETED" else "PARTIAL"
+        collection = result.get("collection") if isinstance(result.get("collection"), dict) else {}
+        sources = collection.get("sources") if isinstance(collection.get("sources"), dict) else {}
+        provenance = {
+            "assessment_mapping": result.get("assessment_mapping") or {},
+            "source_statuses": {
+                key: value.get("status") for key, value in sources.items()
+                if isinstance(value, dict)
+            },
+            "assessment_status": result.get("assessment_status"),
+            "operational_recommendation_allowed": False,
+        }
+        saved = await run_in_threadpool(
+            create_assessment, owner, farm_id, plot_id,
+            assessment_date=payload.assessment_date, status=assessment_status,
+            request_id=request_id, result=result, provenance=provenance,
+        )
+        return {
+            "request_id": request_id,
+            "assessment_id": str(saved["assessment_id"]),
+            "status": assessment_status,
+            "data": result,
+            "operational_recommendation_allowed": False,
+            "persistence": "POSTGRESQL",
+        }
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except (FarmEvidenceCollectionError, FarmEvidenceEvaluationError, FarmEvidenceAssessmentError) as exc:
+        raise HTTPException(status_code=422, detail={"request_id": request_id, "error": "farm_assessment_failed", "detail": str(exc)}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/farms/{farm_id}/assessments", tags=["farms"], dependencies=[Depends(authenticate)])
+async def get_farmer_assessments(
+    farm_id: UUID, request: Request, plot_id: UUID | None = None,
+):
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_assessments, owner, farm_id, plot_id)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.post("/v1/farms", tags=["farms"], dependencies=[Depends(authenticate)])
+async def create_farmer_farm(payload: FarmCreateRequest, request: Request):
+    """Persist a farm under the subject established by a verified pilot JWT."""
+    owner = require_farmer_subject(request)
+    try:
+        farm = await run_in_threadpool(
+            create_farm, owner, name=payload.name.strip(),
+            latitude=payload.latitude, longitude=payload.longitude,
+            timezone=payload.timezone, client_farm_id=payload.client_farm_id,
+        )
+        return {"data": farm, "persistence": "POSTGRESQL"}
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except FarmRecordConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/v1/farms", tags=["farms"], dependencies=[Depends(authenticate)])
+async def get_farmer_farms(request: Request):
+    """List only farms owned by the verified pilot JWT subject."""
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_farms, owner)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.post("/v1/farms/{farm_id}/plots", tags=["farms"], dependencies=[Depends(authenticate)])
+async def create_farmer_plot(farm_id: UUID, payload: PlotCreateRequest, request: Request):
+    """Persist a validated WGS84 plot under an owned farm."""
+    owner = require_farmer_subject(request)
+    try:
+        plot = await run_in_threadpool(
+            create_plot, owner, farm_id, name=payload.name.strip(),
+            geometry_geojson=payload.geometry_geojson, crop_code=payload.crop_code,
+            planting_date=payload.planting_date, area_m2=payload.area_m2,
+            client_plot_id=payload.client_plot_id,
+        )
+        return {"data": plot, "persistence": "POSTGRESQL"}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.get("/v1/farms/{farm_id}/plots", tags=["farms"], dependencies=[Depends(authenticate)])
+async def get_farmer_plots(farm_id: UUID, request: Request):
+    """List plots only when the requested farm belongs to the verified user."""
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_plots, owner, farm_id)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
 @app.post(
@@ -2599,6 +3080,18 @@ async def process_sentinel2_time_series(
 # functions and schemas as the canonical /v1 API; only the authentication
 # boundary differs. Keep them out of OpenAPI to avoid duplicate operation IDs.
 _PILOT_GATEWAY_ROUTES = (
+    ("POST", "/farms", create_farmer_farm),
+    ("GET", "/farms", get_farmer_farms),
+    ("PATCH", "/farms/{farm_id}", update_farmer_farm),
+    ("DELETE", "/farms/{farm_id}", archive_farmer_farm),
+    ("POST", "/farms/{farm_id}/plots", create_farmer_plot),
+    ("GET", "/farms/{farm_id}/plots", get_farmer_plots),
+    ("PATCH", "/farms/{farm_id}/plots/{plot_id}", update_farmer_plot),
+    ("DELETE", "/farms/{farm_id}/plots/{plot_id}", archive_farmer_plot),
+    ("POST", "/farms/{farm_id}/operations", create_farmer_operation),
+    ("GET", "/farms/{farm_id}/operations", get_farmer_operations),
+    ("POST", "/farms/{farm_id}/plots/{plot_id}/assessments/evaluate", evaluate_saved_farmer_plot),
+    ("GET", "/farms/{farm_id}/assessments", get_farmer_assessments),
     ("GET", "/data-sources", get_data_source_catalog),
     ("POST", "/plots/validate", validate_plot),
     ("POST", "/agronomy/farm-evidence/collect", collect_farm_evidence_endpoint),

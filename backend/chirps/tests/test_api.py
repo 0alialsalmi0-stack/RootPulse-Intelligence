@@ -773,3 +773,108 @@ def test_sentinel2_monthly_time_series_rejects_invalid_scene_failures_without_hi
     assert body["summary"]["failed_scene_count"] == 1
     assert body["observations"][0]["status"] == "PROCESSING_FAILED"
     assert body["observations"][0]["data"] is None
+
+
+def _configure_pilot_identity(monkeypatch):
+    from pilot_auth import hash_password
+
+    monkeypatch.setenv("ROOTPULSE_PILOT_AUTH_ENABLED", "true")
+    monkeypatch.setenv("ROOTPULSE_PILOT_USERNAME", "pilot-owner")
+    monkeypatch.setenv("ROOTPULSE_PILOT_PASSWORD_HASH", hash_password("a-long-pilot-password-2026"))
+    monkeypatch.setenv("ROOTPULSE_PILOT_JWT_SECRET", "s" * 48)
+    return api.issue_access_token("pilot-owner", "s" * 48)
+
+
+def test_service_token_cannot_access_persistent_farmer_records(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_API_TOKEN", "service-secret")
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": "Bearer service-secret"},
+    )
+    assert response.status_code == 403
+
+
+def test_development_bypass_cannot_access_persistent_farmer_records():
+    response = client.get("/v1/farms")
+    assert response.status_code == 403
+
+
+def test_verified_pilot_subject_reaches_farm_store_but_database_is_required(monkeypatch):
+    token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
+def test_farmer_create_request_rejects_client_supplied_owner_identity(monkeypatch):
+    token = _configure_pilot_identity(monkeypatch)
+    response = client.post(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": "Test farm", "owner_subject": "attacker"},
+    )
+    assert response.status_code == 422
+
+
+def test_farmer_routes_reject_invalid_or_missing_user_token(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_API_TOKEN", "service-secret")
+    response = client.post(
+        "/v1/farms",
+        headers={"Authorization": "Bearer invalid-user-token"},
+        json={"name": "Test farm"},
+    )
+    assert response.status_code == 401
+
+
+def test_farm_input_requires_coordinate_pair_and_valid_timezone():
+    with pytest.raises(Exception):
+        api.FarmCreateRequest(name="Farm", latitude=15.0)
+    with pytest.raises(Exception):
+        api.FarmCreateRequest(name="Farm", timezone="Not/A_Real_Timezone")
+    valid = api.FarmCreateRequest(
+        name="  Farm A  ", latitude=15.0, longitude=44.0, timezone="Asia/Aden"
+    )
+    assert valid.name == "Farm A"
+    assert valid.timezone == "Asia/Aden"
+
+
+def test_field_operation_requires_timezone_aware_timestamp_and_valid_quantity():
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="IRRIGATION",
+            occurred_at="2026-12-20T08:00:00",
+            quantity_basis="MEASURED",
+            water_depth_mm=10,
+        )
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="OBSERVED_RAINFALL",
+            occurred_at="2026-12-20T08:00:00Z",
+            quantity_basis="NOT_QUANTIFIED",
+        )
+
+
+def test_farmer_persistence_routes_are_registered_on_host_gateway():
+    registered = {
+        (method, route.path)
+        for route in api.app.routes
+        for method in (getattr(route, "methods", None) or set())
+    }
+    expected = {
+        ("POST", "/api/rootpulse/v1/farms"),
+        ("GET", "/api/rootpulse/v1/farms"),
+        ("PATCH", "/api/rootpulse/v1/farms/{farm_id}"),
+        ("DELETE", "/api/rootpulse/v1/farms/{farm_id}"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/plots"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/plots"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/operations"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/operations"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/assessments"),
+    }
+    assert expected.issubset(registered)
