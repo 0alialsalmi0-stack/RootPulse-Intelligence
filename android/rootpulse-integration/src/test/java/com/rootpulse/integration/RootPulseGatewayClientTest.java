@@ -159,6 +159,61 @@ public final class RootPulseGatewayClientTest {
         }
     }
 
+    @Test
+    public void sendsFarmerCreateRequestsWithStableIdempotencyKeysAndUuidRoutes() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        FakeHttpsConnection farmResponse = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms"),
+                200, "{\"data\":{\"farm_id\":\"" + farmId + "\"}}");
+        RootPulseGatewayClient farmClient = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> farmResponse);
+        com.google.gson.JsonObject farm = new com.google.gson.JsonObject();
+        farm.addProperty("name", "Farm");
+        farm.addProperty("client_farm_id", "local-farm-001");
+        farmClient.createFarm(farm, "farm-event-00000001");
+        assertEquals("/api/rootpulse/v1/farms", farmResponse.getURL().getPath());
+        assertEquals("farm-event-00000001", farmResponse.headers.get("Idempotency-Key"));
+        assertTrue(farmResponse.requestBody.toString("UTF-8").contains("local-farm-001"));
+
+        FakeHttpsConnection plotResponse = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/" + farmId + "/plots"),
+                200, "{}");
+        RootPulseGatewayClient plotClient = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> plotResponse);
+        com.google.gson.JsonObject plot = new com.google.gson.JsonObject();
+        plot.addProperty("name", "Plot");
+        plot.addProperty("client_plot_id", "local-plot-001");
+        plot.add("geometry_geojson", new com.google.gson.JsonObject());
+        plotClient.createPlot(farmId, plot, "plot-event-00000001");
+        assertEquals("plot-event-00000001", plotResponse.headers.get("Idempotency-Key"));
+
+        FakeHttpsConnection operationResponse = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/" + farmId + "/operations"),
+                200, "{}");
+        RootPulseGatewayClient operationClient = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> operationResponse);
+        com.google.gson.JsonObject operation = new com.google.gson.JsonObject();
+        operation.addProperty("type", "FIELD_OBSERVATION");
+        operation.addProperty("client_operation_id", "123e4567-e89b-12d3-a456-426614174001");
+        operation.addProperty("occurred_at", "2026-12-21T08:00:00Z");
+        operationClient.createFarmOperation(farmId, operation, "operation-event-0001");
+        assertEquals("operation-event-0001", operationResponse.headers.get("Idempotency-Key"));
+        assertTrue(operationResponse.requestBody.toString("UTF-8")
+                .contains("123e4567-e89b-12d3-a456-426614174001"));
+    }
+
+    @Test
+    public void rejectsNonUuidFarmIdsBeforeOpeningConnection() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
+        assertThrows(IllegalArgumentException.class,
+                () -> client.createPlot("../admin", payload, "plot-event-0000001"));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.createFarmOperation("farm-1", payload, "operation-event-0001"));
+    }
+
     private static final class FakeHttpsConnection extends HttpsURLConnection {
         final Map<String, String> headers = new HashMap<>();
         final ByteArrayOutputStream requestBody = new ByteArrayOutputStream();
