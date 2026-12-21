@@ -99,6 +99,67 @@ paths:
           description: RootPulse upstream unavailable or returned an invalid response.
         '503':
           description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate:
+    post:
+      tags: [RootPulse]
+      operationId: post_farmer_plot_assessments_evaluate
+      summary: تقييم قطعة محفوظة باستخدام سجل عملياتها
+      description: >-
+        The host backend MUST validate the current user's session and verify
+        ownership of both farm_id and plot_id. Forward only to the matching
+        RootPulse route /v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate.
+        RootPulse loads the authenticated owner's persisted operation history
+        for the farm and plot, evaluates the dated evidence, and stores the
+        assessment in its farmer PostgreSQL database. Never expose the
+        RootPulse service token to Android.
+      parameters:
+        - in: path
+          name: farm_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: plot_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+          description: Unique request key for tracing and safe host-side replay policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assessment_date]
+              properties:
+                assessment_date: { type: string, format: date }
+                forecast_days: { type: integer, minimum: 1, maximum: 7, default: 7 }
+                water_balance:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+      responses:
+        '200':
+          description: Assessment response, including assessment_id, evidence status, persistence status and limitations.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RootPulseResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: The authenticated user does not own the farm or plot.
+        '404':
+          description: Farm or plot does not exist in the authenticated owner's scope.
+        '422':
+          description: Invalid assessment date, forecast window or water-balance input.
+        '429':
+          description: Host or upstream rate limit; include Retry-After when available.
+        '502':
+          description: RootPulse upstream unavailable or returned an invalid response.
+        '503':
+          description: Farmer PostgreSQL is unavailable or the required migration is not applied.
   /api/rootpulse/v1/plots/validate:
     post:
       tags: [RootPulse]
