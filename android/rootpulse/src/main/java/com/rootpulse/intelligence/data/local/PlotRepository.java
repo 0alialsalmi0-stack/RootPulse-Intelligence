@@ -92,11 +92,31 @@ public final class PlotRepository implements AutoCloseable {
         if (plotId == null || plotId.trim().isEmpty()) {
             throw new IllegalArgumentException("Plot ID is required.");
         }
-        return helper.getWritableDatabase().delete(
-                FarmDatabaseHelper.TABLE_PLOTS,
+        SQLiteDatabase db = helper.getWritableDatabase();
+        int deleted;
+        String farmId = null;
+        try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_PLOTS,
+                new String[]{FarmDatabaseHelper.COL_FARM_ID},
                 FarmDatabaseHelper.COL_PLOT_ID + " = ?",
-                new String[]{plotId.trim()}
-        );
+                new String[]{plotId.trim()}, null, null, null, "1")) {
+            if (cursor.moveToFirst()) farmId = cursor.getString(0);
+        }
+        if (farmId == null) return 0;
+        db.beginTransaction();
+        try {
+            StandaloneSyncOutbox.enqueuePlotArchive(
+                    db, applicationContext, farmId, plotId.trim());
+            deleted = db.delete(
+                    FarmDatabaseHelper.TABLE_PLOTS,
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plotId.trim()}
+            );
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (deleted == 1) StandaloneSyncScheduler.syncNow(applicationContext);
+        return deleted;
     }
 
     private void requireParent(PlotProfile plot) {
