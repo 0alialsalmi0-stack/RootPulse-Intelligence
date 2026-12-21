@@ -64,6 +64,7 @@ public final class PilotConnectionActivity extends Activity {
     private TextView resultView;
     private Button loginButton;
     private Button evaluateButton;
+    private Button historyButton;
 
     private final List<FarmProfile> farms = new ArrayList<>();
     private final List<PlotProfile> plots = new ArrayList<>();
@@ -153,6 +154,12 @@ public final class PilotConnectionActivity extends Activity {
         evaluateButton.setEnabled(false);
         evaluateButton.setOnClickListener(v -> evaluateSelectedPlot());
         page.addView(evaluateButton);
+
+        historyButton = new Button(this);
+        historyButton.setText("عرض سجل التحليلات المحفوظة");
+        historyButton.setEnabled(false);
+        historyButton.setOnClickListener(v -> loadSavedPlotAssessmentHistory());
+        page.addView(historyButton);
 
         resultView = text(
                 "ستظهر هنا حالة التقييم ومصادر الأدلة. لا يصدر هذا الاختبار أمراً بالري.",
@@ -307,6 +314,116 @@ public final class PilotConnectionActivity extends Activity {
         if (labels.isEmpty()) labels.add("لا توجد قطع محفوظة لهذه المزرعة");
         plotSpinner.setAdapter(new ArrayAdapter<>(
                 this, android.R.layout.simple_spinner_dropdown_item, labels));
+    }
+
+    private void loadSavedPlotAssessmentHistory() {
+        if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً لعرض السجل.");
+            accessToken = null;
+            evaluateButton.setEnabled(false);
+            return;
+        }
+        int farmPosition = farmSpinner.getSelectedItemPosition();
+        int plotPosition = plotSpinner.getSelectedItemPosition();
+        if (farmPosition < 0 || farmPosition >= farms.size()
+                || plotPosition < 0 || plotPosition >= plots.size()) {
+            resultView.setText("اختر مزرعة وقطعة محفوظتين لعرض سجل التحليلات.");
+            return;
+        }
+        FarmProfile farm = farms.get(farmPosition);
+        PlotProfile plot = plots.get(plotPosition);
+        final String selectedBaseUrl;
+        try {
+            selectedBaseUrl = PilotAuthClient.normalizeBaseUrl(
+                    baseUrlInput.getText().toString().trim());
+        } catch (IOException invalidUrl) {
+            resultView.setText(safeMessage(invalidUrl));
+            return;
+        }
+        if (sessionBaseUrl == null || !sessionBaseUrl.equals(selectedBaseUrl)) {
+            accessToken = null;
+            tokenExpiresAtMillis = 0L;
+            sessionBaseUrl = null;
+            sessionSubject = null;
+            evaluateButton.setEnabled(false);
+            statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
+            return;
+        }
+        final String ownerScope = sessionSubject;
+        if (ownerScope == null || ownerScope.trim().isEmpty()) {
+            resultView.setText("تعذر تحديد حساب الجلسة. سجل الدخول مجدداً.");
+            return;
+        }
+
+        setBusy(true, "جارٍ مزامنة السجلات وقراءة محفوظات التحليل...");
+        executor.execute(() -> {
+            FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
+            try {
+                RootPulseGatewayClient client =
+                        new RootPulseGatewayClient(selectedBaseUrl, tokenProvider);
+                String[] remoteIds = awaitRemoteFarmAndPlotIds(
+                        syncDatabase, client, ownerScope,
+                        farm.getFarmId(), plot.getPlotId());
+                RootPulseGatewayClient.GatewayResponse response =
+                        client.getSavedPlotAssessments(remoteIds[0], remoteIds[1]);
+                com.google.gson.JsonObject body =
+                        JsonParser.parseString(response.getBody()).getAsJsonObject();
+                com.google.gson.JsonArray rows = body.has("data")
+                        && body.get("data").isJsonArray()
+                        ? body.getAsJsonArray("data") : new com.google.gson.JsonArray();
+                StringBuilder message = new StringBuilder();
+                message.append("المزرعة: ").append(farm.getName()).append("\n")
+                        .append("القطعة: ").append(plot.getName()).append("\n")
+                        .append("عدد التحليلات المحفوظة: ").append(rows.size()).append("\n")
+                        .append("مصدر السجل: قاعدة بيانات RootPulse").append("\n\n");
+                if (rows.size() == 0) {
+                    message.append("لا توجد تحليلات محفوظة لهذه القطعة حتى الآن.");
+                } else {
+                    int limit = Math.min(rows.size(), 20);
+                    for (int index = 0; index < limit; index++) {
+                        com.google.gson.JsonObject row = rows.get(index).getAsJsonObject();
+                        message.append(index + 1).append(") ")
+                                .append(scalar(row, "assessment_date", "تاريخ غير محدد"))
+                                .append(" — ")
+                                .append(scalar(row, "status", "حالة غير محددة"))
+                                .append("\n");
+                        String assessmentId = scalar(row, "assessment_id", "");
+                        if (!assessmentId.isEmpty()) {
+                            message.append("المعرّف: ").append(assessmentId).append("\n");
+                        }
+                        message.append("\n");
+                    }
+                    if (rows.size() > limit) {
+                        message.append("يعرض التطبيق أحدث ").append(limit)
+                                .append(" تحليلاً من أصل ").append(rows.size()).append(".");
+                    }
+                }
+                final String rendered = message.toString();
+                runOnUiThread(() -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle("سجل التحليلات المحفوظة")
+                            .setMessage(rendered)
+                            .setPositiveButton("إغلاق", null)
+                            .show();
+                    setBusy(false, null);
+                });
+            } catch (Exception exception) {
+                if (exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
+                    accessToken = null;
+                    tokenExpiresAtMillis = 0L;
+                    sessionBaseUrl = null;
+                    sessionSubject = null;
+                    new PilotSessionStore(getApplicationContext()).clear();
+                }
+                runOnUiThread(() -> {
+                    resultView.setText("تعذر تحميل سجل التحليلات: " + safeMessage(exception));
+                    setBusy(false, null);
+                });
+            } finally {
+                syncDatabase.close();
+            }
+        });
     }
 
     private void evaluateSelectedPlot() {
@@ -602,8 +719,10 @@ public final class PilotConnectionActivity extends Activity {
 
     private void setBusy(boolean busy, String message) {
         loginButton.setEnabled(!busy);
-        evaluateButton.setEnabled(!busy && accessToken != null
-                && System.currentTimeMillis() < tokenExpiresAtMillis);
+        boolean sessionActive = accessToken != null
+                && System.currentTimeMillis() < tokenExpiresAtMillis;
+        evaluateButton.setEnabled(!busy && sessionActive);
+        if (historyButton != null) historyButton.setEnabled(!busy && sessionActive);
         if (message != null) statusView.setText(message);
     }
 

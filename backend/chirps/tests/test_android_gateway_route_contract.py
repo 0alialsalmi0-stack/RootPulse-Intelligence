@@ -33,6 +33,14 @@ def _android_gateway_routes(client_source: str) -> set[str]:
     if dynamic_saved_assessment:
         routes.discard("farms/")
         routes.add("farms/{farm_id}/plots/{plot_id}/assessments/evaluate")
+    dynamic_saved_history = re.search(
+        r'execute\("GET",\s*"farms/"\s*\+\s*farmId\s*\+\s*'
+        r'"/assessments\?plot_id="\s*\+\s*plotId',
+        client_source,
+    ) is not None
+    if dynamic_saved_history:
+        routes.discard("farms/")
+        routes.add("farms/{farm_id}/assessments")
     return routes
 
 

@@ -99,6 +99,40 @@ paths:
           description: RootPulse upstream unavailable or returned an invalid response.
         '503':
           description: Host identity, ownership repository or upstream configuration unavailable; fail closed.
+  /api/rootpulse/v1/farms/{farm_id}/assessments:
+    get:
+      tags: [RootPulse]
+      operationId: get_farmer_plot_assessment_history
+      summary: قراءة محفوظات تقييمات قطعة زراعية
+      description: >-
+        The host backend MUST authenticate the current user and verify ownership
+        of farm_id and plot_id before forwarding the request. RootPulse returns
+        only persisted assessments belonging to the authenticated owner and
+        selected farm/plot. Results are ordered newest first. The host must not
+        expose service credentials to Android.
+      parameters:
+        - in: path
+          name: farm_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: plot_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Saved assessment history for the selected plot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedPlotAssessmentHistoryResponse' }
+        '401':
+          description: Missing, expired or invalid host user session.
+        '403':
+          description: The authenticated user does not own the farm or plot.
+        '404':
+          description: Farm or plot does not exist in the authenticated owner's scope.
+        '503':
+          description: Farmer PostgreSQL is unavailable or the required migration is not applied.
   /api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate:
     post:
       tags: [RootPulse]
@@ -1059,6 +1093,30 @@ components:
       type: object
       description: Preserve the upstream JSON structure, including provenance, quality, coverage, freshness, limitations and blocked states.
       additionalProperties: true
+    SavedPlotAssessmentHistoryResponse:
+      type: object
+      required: [data, count, persistence]
+      properties:
+        count: { type: integer, minimum: 0 }
+        persistence:
+          type: string
+          enum: [POSTGRESQL]
+        data:
+          type: array
+          items:
+            type: object
+            required: [assessment_id, farm_id, plot_id, assessment_date, status]
+            properties:
+              assessment_id: { type: string, format: uuid }
+              farm_id: { type: string, format: uuid }
+              plot_id: { type: string, format: uuid }
+              assessment_date: { type: string, format: date }
+              status: { type: string }
+              request_id: { type: string }
+              result: { type: object, additionalProperties: true }
+              provenance: { type: object, additionalProperties: true }
+              created_at: { type: string, format: date-time }
+            additionalProperties: true
     SavedPlotAssessmentResponse:
       type: object
       required: [status, assessment_id, persistence, data, provenance, operational_recommendation_allowed]
