@@ -28,6 +28,8 @@ from farmer_store import (
     FarmRecordNotFound,
     FarmStoreNotConfigured,
     FarmStoreUnavailable,
+    archive_farm,
+    archive_plot,
     create_assessment,
     create_farm,
     create_operation,
@@ -38,6 +40,8 @@ from farmer_store import (
     list_farms,
     list_operations,
     list_plots,
+    update_farm,
+    update_plot,
 )
 from typing import Any, Literal
 
@@ -286,6 +290,45 @@ class PlotCreateRequest(BaseModel):
         if not value:
             raise ValueError("Plot name must not be blank.")
         return value
+
+
+class FarmUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one farm field must be supplied.")
+        if ("latitude" in self.model_fields_set) != ("longitude" in self.model_fields_set):
+            raise ValueError("latitude and longitude must be updated together.")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Farm name must not be blank.")
+        return self
+
+
+class PlotUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    geometry_geojson: dict[str, Any] | None = None
+    crop_code: str | None = Field(default=None, max_length=64)
+    planting_date: date | None = None
+    area_m2: float | None = Field(default=None, gt=0, le=1_000_000_000)
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one plot field must be supplied.")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Plot name must not be blank.")
+        if "geometry_geojson" in self.model_fields_set and self.geometry_geojson is None:
+            raise ValueError("geometry_geojson cannot be cleared.")
+        return self
 
 
 class FarmOperationCreateRequest(BaseModel):
@@ -772,6 +815,80 @@ async def get_data_source_catalog(
             "operational_recommendations_require_quality_gates": True,
         },
     }
+
+
+@app.patch("/v1/farms/{farm_id}", tags=["farms"], dependencies=[Depends(authenticate)])
+async def update_farmer_farm(farm_id: UUID, payload: FarmUpdateRequest, request: Request):
+    owner = require_farmer_subject(request)
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("name") is not None:
+        updates["name"] = updates["name"].strip()
+    try:
+        row = await run_in_threadpool(update_farm, owner, farm_id, updates)
+        return {"data": row, "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete("/v1/farms/{farm_id}", tags=["farms"], dependencies=[Depends(authenticate)])
+async def archive_farmer_farm(farm_id: UUID, request: Request):
+    owner = require_farmer_subject(request)
+    try:
+        await run_in_threadpool(archive_farm, owner, farm_id)
+        return {"farm_id": str(farm_id), "archived": True, "history_retained": True}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.patch(
+    "/v1/farms/{farm_id}/plots/{plot_id}",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def update_farmer_plot(
+    farm_id: UUID, plot_id: UUID, payload: PlotUpdateRequest, request: Request,
+):
+    owner = require_farmer_subject(request)
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("name") is not None:
+        updates["name"] = updates["name"].strip()
+    try:
+        row = await run_in_threadpool(update_plot, owner, farm_id, plot_id, updates)
+        return {"data": row, "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete(
+    "/v1/farms/{farm_id}/plots/{plot_id}",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def archive_farmer_plot(farm_id: UUID, plot_id: UUID, request: Request):
+    owner = require_farmer_subject(request)
+    try:
+        await run_in_threadpool(archive_plot, owner, farm_id, plot_id)
+        return {"plot_id": str(plot_id), "archived": True, "history_retained": True}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
 @app.post("/v1/farms/{farm_id}/operations", tags=["farms"], dependencies=[Depends(authenticate)])
