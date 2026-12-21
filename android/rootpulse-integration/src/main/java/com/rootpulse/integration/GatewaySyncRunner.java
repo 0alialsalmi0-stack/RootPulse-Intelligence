@@ -38,13 +38,13 @@ public final class GatewaySyncRunner {
         int retried = 0;
         int rejected = 0;
         boolean authenticationRequired = false;
+        boolean batchBlocked = false;
 
         for (int index = 0; index < events.size(); index++) {
             GatewaySyncOutbox.OutboxEvent event = events.get(index);
-            if (authenticationRequired) {
-                final long releaseTime = nowMs;
-                inTransaction(db, () -> GatewaySyncOutbox.releaseForAuthentication(
-                        db, ownerScope, event.eventId, releaseTime));
+            if (batchBlocked) {
+                inTransaction(db, () -> GatewaySyncOutbox.releaseUnprocessed(
+                        db, ownerScope, event.eventId, nowMs));
                 continue;
             }
             try {
@@ -52,8 +52,14 @@ public final class GatewaySyncRunner {
                 boolean acked = inTransaction(db, () -> GatewaySyncOutbox.acknowledge(
                         db, ownerScope, event.eventId, event.idempotencyKey,
                         remoteVersion, nowMs));
-                if (acked) acknowledged++;
-                else retried++;
+                if (acked) {
+                    acknowledged++;
+                } else {
+                    // The lease/status changed while the handler was running.
+                    // Do not send dependent events from a stale claimed batch.
+                    retried++;
+                    batchBlocked = true;
+                }
             } catch (RootPulseGatewayException failure) {
                 final String error = "HTTP_" + failure.getStatusCode();
                 if (failure.isAuthenticationFailure()) {
@@ -69,11 +75,22 @@ public final class GatewaySyncRunner {
                             db, ownerScope, event.eventId, error, nowMs, MAX_ATTEMPTS));
                     retried++;
                 }
+                // A failed event may be a parent FARM/PLOT record. Never send
+                // later dependent events until this event is resolved.
+                batchBlocked = true;
             } catch (IOException transientFailure) {
                 inTransaction(db, () -> GatewaySyncOutbox.retryLater(
                         db, ownerScope, event.eventId, "NETWORK_IO_FAILURE",
                         nowMs, MAX_ATTEMPTS));
                 retried++;
+                batchBlocked = true;
+            } catch (RuntimeException localFailure) {
+                // A malformed host event or failed local mapping is not safe
+                // to retry blindly. Quarantine it and stop dependent events.
+                inTransaction(db, () -> GatewaySyncOutbox.rejectPermanently(
+                        db, ownerScope, event.eventId, "LOCAL_HANDLER_FAILURE", nowMs));
+                rejected++;
+                batchBlocked = true;
             }
         }
         return new SyncResult(events.size(), acknowledged, retried, rejected,
