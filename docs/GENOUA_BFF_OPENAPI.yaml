@@ -145,7 +145,7 @@ paths:
           description: Assessment response, including assessment_id, evidence status, persistence status and limitations.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/RootPulseResponse' }
+              schema: { $ref: '#/components/schemas/SavedPlotAssessmentResponse' }
         '401':
           description: Missing, expired or invalid host user session.
         '403':
@@ -1059,6 +1059,27 @@ components:
       type: object
       description: Preserve the upstream JSON structure, including provenance, quality, coverage, freshness, limitations and blocked states.
       additionalProperties: true
+    SavedPlotAssessmentResponse:
+      type: object
+      required: [status, assessment_id, persistence, data, provenance, operational_recommendation_allowed]
+      properties:
+        status:
+          type: string
+          enum: [COMPLETE, PARTIAL]
+        assessment_id: { type: string, format: uuid }
+        persistence:
+          type: string
+          enum: [POSTGRESQL]
+        data:
+          type: object
+          additionalProperties: true
+        provenance:
+          type: object
+          additionalProperties: true
+        operational_recommendation_allowed:
+          type: boolean
+          enum: [false]
+        request_id: { type: string }
     ErrorResponse:
       type: object
       required: [code, message]
