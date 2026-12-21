@@ -101,6 +101,19 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void propagatesExpiredPilotSessionAsAuthenticationFailure() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example",
+                () -> { throw new RootPulseGatewayException(401, "session expired"); },
+                url -> { throw new AssertionError("Network must not be called"); });
+
+        RootPulseGatewayException failure = assertThrows(
+                RootPulseGatewayException.class, client::getDataSources);
+        assertEquals(401, failure.getStatusCode());
+        assertTrue(failure.isAuthenticationFailure());
+    }
+
+    @Test
     public void evaluatesPersistedFarmerPlotAndRequestsServerSideAssessmentHistory() throws Exception {
         String farmId = "123e4567-e89b-12d3-a456-426614174000";
         String plotId = "123e4567-e89b-12d3-a456-426614174001";
