@@ -168,6 +168,7 @@ def test_operation_and_assessment_payloads_reject_non_finite_values(farmer_datab
 
 
 def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_database):
+    from datetime import datetime, timezone
     farm = farmer_store.create_farm(
         "owner-a", name="Original name", latitude=15.0, longitude=44.0,
         timezone="Asia/Aden", client_farm_id="farm-update",
@@ -209,6 +210,6 @@ def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_databas
         farmer_store.create_operation(
             "owner-a", farm["farm_id"], plot_id=None,
             operation_type="FIELD_OBSERVATION",
-            occurred_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            occurred_at=datetime.now(timezone.utc),
             payload={},
         )
