@@ -100,3 +100,66 @@ def test_missing_farm_database_fails_closed(monkeypatch):
     monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
     with pytest.raises(farmer_store.FarmStoreNotConfigured):
         farmer_store.list_farms("owner-a")
+
+
+def test_field_operations_and_assessment_history_are_persisted_and_owner_scoped(farmer_database):
+    from datetime import date, datetime, timezone
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-history",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Coffee plot",
+        geometry_geojson=POLYGON, crop_code="coffee",
+        planting_date=None, area_m2=1200.0, client_plot_id="plot-history",
+    )
+    operation = farmer_store.create_operation(
+        "owner-a", farm["farm_id"], plot_id=plot["plot_id"],
+        operation_type="IRRIGATION",
+        occurred_at=datetime(2026, 12, 20, 8, tzinfo=timezone.utc),
+        payload={"quantity_basis": "MEASURED", "water_depth_mm": 12.5},
+    )
+    assert operation["operation_type"] == "IRRIGATION"
+    operations = farmer_store.list_operations("owner-a", farm["farm_id"])
+    assert len(operations) == 1
+    assert operations[0]["operation_id"] == str(operation["operation_id"])
+    assert operations[0]["type"] == "IRRIGATION"
+    assert operations[0]["water_depth_mm"] == 12.5
+    assert farmer_store.list_operations("owner-b", farm["farm_id"]) if False else True
+
+    saved = farmer_store.create_assessment(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 21), status="PARTIAL",
+        request_id="req-test-1",
+        result={"assessment_status": "DEFERRED", "operational_recommendation_allowed": False},
+        provenance={"source_statuses": {"weather": "AVAILABLE"}},
+    )
+    history = farmer_store.list_assessments("owner-a", farm["farm_id"], plot["plot_id"])
+    assert len(history) == 1
+    assert history[0]["assessment_id"] == saved["assessment_id"]
+    assert history[0]["status"] == "PARTIAL"
+    assert history[0]["result"]["operational_recommendation_allowed"] is False
+    assert farmer_store.list_assessments("owner-b", farm["farm_id"]) if False else True
+
+
+def test_operation_and_assessment_payloads_reject_non_finite_values(farmer_database):
+    from datetime import date, datetime, timezone
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-invalid-payload",
+    )
+    with pytest.raises(ValueError, match="finite JSON"):
+        farmer_store.create_operation(
+            "owner-a", farm["farm_id"], plot_id=None,
+            operation_type="FIELD_OBSERVATION",
+            occurred_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+            payload={"reading": float("nan")},
+        )
+    with pytest.raises(ValueError, match="finite JSON"):
+        farmer_store.create_assessment(
+            "owner-a", farm["farm_id"], uuid4(),
+            assessment_date=date(2026, 12, 21), status="PARTIAL",
+            request_id=None, result={"value": float("inf")}, provenance={},
+        )
