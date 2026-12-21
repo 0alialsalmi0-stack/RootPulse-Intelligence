@@ -224,6 +224,45 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void archivesFarmWithAuthenticatedDeleteAndStableIdempotencyKey() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/" + farmId),
+                200, "{\"farm_id\":\"" + farmId + "\",\"archived\":true}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        client.archiveFarm(farmId, "farm-archive-event-0001");
+
+        assertEquals("DELETE", fake.getRequestMethod());
+        assertEquals("/api/rootpulse/v1/farms/" + farmId, fake.getURL().getPath());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertEquals("farm-archive-event-0001", fake.headers.get("Idempotency-Key"));
+    }
+
+    @Test
+    public void archivesPlotAndTreatsAlreadyArchivedNotFoundAsIdempotentSuccess()
+            throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId),
+                404, "{\"detail\":\"not found\"}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.archivePlot(farmId, plotId, "plot-archive-event-0001");
+
+        assertEquals(404, response.getStatusCode());
+        assertEquals("DELETE", fake.getRequestMethod());
+        assertEquals("/api/rootpulse/v1/farms/" + farmId + "/plots/" + plotId,
+                fake.getURL().getPath());
+        assertEquals("plot-archive-event-0001", fake.headers.get("Idempotency-Key"));
+    }
+
+    @Test
     public void rejectsNonUuidFarmIdsBeforeOpeningConnection() {
         RootPulseGatewayClient client = new RootPulseGatewayClient(
                 "https://gateway.example", () -> "session-token",
