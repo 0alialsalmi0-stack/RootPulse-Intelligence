@@ -19,12 +19,14 @@ import java.util.Map;
 public final class FarmRepository implements AutoCloseable {
 
     private final FarmDatabaseHelper databaseHelper;
+    private final Context applicationContext;
 
     public FarmRepository(Context context) {
         if (context == null) {
             throw new IllegalArgumentException("Context is required.");
         }
-        this.databaseHelper = new FarmDatabaseHelper(context);
+        this.applicationContext = context.getApplicationContext();
+        this.databaseHelper = new FarmDatabaseHelper(applicationContext);
     }
 
     public String insert(FarmProfile farm) {
@@ -32,11 +34,19 @@ public final class FarmRepository implements AutoCloseable {
             throw new IllegalArgumentException("Farm profile is required.");
         }
         SQLiteDatabase db = databaseHelper.getWritableDatabase();
-        db.insertOrThrow(
-                FarmDatabaseHelper.TABLE_FARMS,
-                null,
-                toContentValues(farm)
-        );
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    null,
+                    toContentValues(farm)
+            );
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
         return farm.getFarmId();
     }
 
@@ -118,12 +128,24 @@ public final class FarmRepository implements AutoCloseable {
         if (farm == null) {
             throw new IllegalArgumentException("Farm profile is required.");
         }
-        return databaseHelper.getWritableDatabase().update(
-                FarmDatabaseHelper.TABLE_FARMS,
-                toContentValues(farm),
-                FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                new String[]{farm.getFarmId()}
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            int changed = db.update(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    toContentValues(farm),
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farm.getFarmId()}
+            );
+            if (changed == 1) {
+                String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+                if (ownerScope != null) StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
+            }
+            db.setTransactionSuccessful();
+            return changed;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public int delete(String farmId) {
@@ -144,11 +166,22 @@ public final class FarmRepository implements AutoCloseable {
         if (operation.getPlotId() != null) {
             requirePlotBelongsToFarm(operation.getPlotId(), operation.getFarmId());
         }
-        databaseHelper.getWritableDatabase().insertOrThrow(
-                FarmDatabaseHelper.TABLE_OPERATIONS,
-                null,
-                toOperationContentValues(operation)
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(
+                    FarmDatabaseHelper.TABLE_OPERATIONS,
+                    null,
+                    toOperationContentValues(operation)
+            );
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) {
+                StandaloneSyncOutbox.enqueueOperation(db, ownerScope, operation);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
         return operation.getOperationId();
     }
 
