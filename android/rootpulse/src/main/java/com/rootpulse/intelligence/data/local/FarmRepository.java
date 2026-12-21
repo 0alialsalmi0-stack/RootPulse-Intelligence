@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,6 +47,9 @@ public final class FarmRepository implements AutoCloseable {
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
+        }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
         }
         return farm.getFarmId();
     }
@@ -129,23 +133,25 @@ public final class FarmRepository implements AutoCloseable {
             throw new IllegalArgumentException("Farm profile is required.");
         }
         SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        int changed;
+        String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
         db.beginTransaction();
         try {
-            int changed = db.update(
+            changed = db.update(
                     FarmDatabaseHelper.TABLE_FARMS,
                     toContentValues(farm),
                     FarmDatabaseHelper.COL_FARM_ID + " = ?",
                     new String[]{farm.getFarmId()}
             );
-            if (changed == 1) {
-                String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
-                if (ownerScope != null) StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
+            if (changed == 1 && ownerScope != null) {
+                StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
             }
             db.setTransactionSuccessful();
-            return changed;
         } finally {
             db.endTransaction();
         }
+        if (changed == 1 && ownerScope != null) StandaloneSyncScheduler.syncNow(applicationContext);
+        return changed;
     }
 
     public int delete(String farmId) {
@@ -181,6 +187,9 @@ public final class FarmRepository implements AutoCloseable {
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
+        }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
         }
         return operation.getOperationId();
     }
