@@ -189,6 +189,8 @@ public final class PilotConnectionActivity extends Activity {
                             + catalog.getStatusCode() + ").");
                 }
                 new PilotSessionStore(getApplicationContext()).save(sessionBaseUrl, session);
+                com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
+                        getApplicationContext(), session.getSubject());
                 StandaloneSyncScheduler.ensurePeriodic(getApplicationContext());
                 StandaloneSyncScheduler.syncNow(getApplicationContext());
                 runOnUiThread(() -> {
