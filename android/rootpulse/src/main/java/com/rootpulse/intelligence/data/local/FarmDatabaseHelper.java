@@ -10,7 +10,7 @@ import com.rootpulse.integration.GatewaySyncOutbox;
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 6;
+    public static final int DATABASE_VERSION = 7;
 
     public static final String TABLE_FARMS = "farm_profiles";
     public static final String COL_FARM_ID = "farm_id";
@@ -353,7 +353,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         // Additive sync tables are installed for both fresh and upgraded local databases.
         GatewaySyncOutbox.installSchema(db);
         GatewayRemoteIdMap.installSchema(db);
-        if (newVersion > 6) {
+        if (newVersion > 7) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion
