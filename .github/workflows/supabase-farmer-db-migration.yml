@@ -1,0 +1,44 @@
+name: Supabase Farmer Database Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type APPLY to apply/verify the farmer database migration"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-farmer-db-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: ${{ inputs.confirm == 'APPLY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PostgreSQL driver
+        run: python -m pip install --disable-pip-version-check "psycopg[binary]==3.2.6"
+
+      - name: Apply or verify farmer database migration
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_FARM_DATABASE_URL }}
+        run: |
+          if [ -z "$ROOTPULSE_FARM_DATABASE_URL" ]; then
+            echo "::error::GitHub Actions secret ROOTPULSE_FARM_DATABASE_URL is missing."
+            exit 1
+          fi
+          python scripts/migrate_farmer_database.py
