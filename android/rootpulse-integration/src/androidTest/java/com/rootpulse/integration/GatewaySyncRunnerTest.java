@@ -71,6 +71,13 @@ public final class GatewaySyncRunnerTest {
         assertEquals(1, calls[0]);
         assertEquals(2, GatewaySyncOutbox.countByStatus(
                 database, "user-a", GatewaySyncOutbox.PENDING));
+
+        GatewaySyncRunner.SyncResult beforeRetryWindow = GatewaySyncRunner.runOnce(
+                database, "user-a", event -> {
+                    fail("A later event must not overtake a parent waiting for retry.");
+                    return null;
+                }, 21_000L, 10);
+        assertEquals(0, beforeRetryWindow.claimed);
     }
 
     @Test public void permanentParentFailureDeadLettersParentAndBlocksDependentEvents() {
@@ -94,6 +101,13 @@ public final class GatewaySyncRunnerTest {
                 database, "user-a", GatewaySyncOutbox.PENDING));
         assertEquals(1, GatewaySyncOutbox.countByStatus(
                 database, "user-a", GatewaySyncOutbox.DEAD_LETTER));
+
+        GatewaySyncRunner.SyncResult afterDeadLetter = GatewaySyncRunner.runOnce(
+                database, "user-a", event -> {
+                    fail("A later event must not overtake an unresolved dead letter.");
+                    return null;
+                }, 21_000L, 10);
+        assertEquals(0, afterDeadLetter.claimed);
     }
 
     @Test public void concurrentWorkerCannotClaimLaterEventsWhileEarlierLeaseIsActive() {
