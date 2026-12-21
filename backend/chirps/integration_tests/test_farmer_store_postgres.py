@@ -213,3 +213,43 @@ def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_databas
             occurred_at=datetime.now(timezone.utc),
             payload={},
         )
+
+
+
+def test_operation_replay_with_same_client_id_is_idempotent_and_conflicts_are_rejected(farmer_database):
+    from datetime import datetime, timezone
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-operation-idempotency",
+    )
+    client_id = uuid4()
+    occurred_at = datetime(2026, 12, 21, 8, tzinfo=timezone.utc)
+    payload = {"quantity_basis": "MEASURED", "water_depth_mm": 8.5}
+    first = farmer_store.create_operation(
+        "owner-a", farm["farm_id"], plot_id=None,
+        operation_type="IRRIGATION", occurred_at=occurred_at,
+        payload=payload, client_operation_id=client_id,
+    )
+    replay = farmer_store.create_operation(
+        "owner-a", farm["farm_id"], plot_id=None,
+        operation_type="IRRIGATION", occurred_at=occurred_at,
+        payload=payload, client_operation_id=client_id,
+    )
+    assert first["operation_id"] == replay["operation_id"] == client_id
+    assert len(farmer_store.list_operations("owner-a", farm["farm_id"])) == 1
+
+    with pytest.raises(farmer_store.FarmRecordConflict):
+        farmer_store.create_operation(
+            "owner-a", farm["farm_id"], plot_id=None,
+            operation_type="IRRIGATION", occurred_at=occurred_at,
+            payload={"quantity_basis": "MEASURED", "water_depth_mm": 9.0},
+            client_operation_id=client_id,
+        )
+
+    with pytest.raises(farmer_store.FarmRecordConflict):
+        farmer_store.create_operation(
+            "owner-b", farm["farm_id"], plot_id=None,
+            operation_type="IRRIGATION", occurred_at=occurred_at,
+            payload=payload, client_operation_id=client_id,
+        )
