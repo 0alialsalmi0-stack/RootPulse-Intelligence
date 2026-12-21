@@ -158,11 +158,22 @@ public final class FarmRepository implements AutoCloseable {
         if (farmId == null || farmId.trim().isEmpty()) {
             throw new IllegalArgumentException("Farm ID is required.");
         }
-        return databaseHelper.getWritableDatabase().delete(
-                FarmDatabaseHelper.TABLE_FARMS,
-                FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                new String[]{farmId.trim()}
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        int deleted;
+        db.beginTransaction();
+        try {
+            StandaloneSyncOutbox.enqueueFarmArchive(db, applicationContext, farmId.trim());
+            deleted = db.delete(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farmId.trim()}
+            );
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (deleted == 1) StandaloneSyncScheduler.syncNow(applicationContext);
+        return deleted;
     }
 
     public String insertOperation(FarmOperation operation) {
