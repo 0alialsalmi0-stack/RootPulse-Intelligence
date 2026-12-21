@@ -110,6 +110,7 @@ def fetch_daily_geometry(
                     raise ChirpsV3RemoteError(
                         "Unable to read CHIRPS v3 COG for "
                         f"{day.isoformat()} ({product}). "
+                        "Source host data.chc.ucsb.edu. "
                         f"Deepest raster/GDAL cause: {_root_cause_summary(exc)}"
                     ) from exc
 
