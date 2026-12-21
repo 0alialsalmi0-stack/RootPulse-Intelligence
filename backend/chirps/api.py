@@ -47,6 +47,7 @@ from typing import Any, Literal
 
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import (
     Depends,
@@ -252,6 +253,18 @@ class FarmCreateRequest(BaseModel):
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     client_farm_id: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @field_validator("timezone")
+    @classmethod
+    def validate_farm_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA time-zone name.") from exc
+        return value
+
     @field_validator("name")
     @classmethod
     def normalize_farm_name(cls, value: str) -> str:
@@ -299,6 +312,18 @@ class FarmUpdateRequest(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_farm_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone must be a valid IANA time-zone name.") from exc
+        return value
 
     @model_validator(mode="after")
     def validate_update(self):
