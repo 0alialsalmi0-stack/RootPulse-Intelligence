@@ -63,3 +63,16 @@ def test_json_safe_preserves_nested_arrays_and_dates():
         "records": [1, 2.0],
         "date": "2025-09-30",
     }
+
+
+
+def test_public_chirps_archive_http_403_is_classified_as_external_unavailability():
+    assert _is_external_transport_outage(
+        "RasterioIOError: HTTP response code: 403"
+    )
+
+
+def test_scientific_or_payload_validation_errors_are_not_external_outages():
+    assert not _is_external_transport_outage(
+        "AssertionError: CHIRPS v3 daily lineage was not preserved"
+    )
