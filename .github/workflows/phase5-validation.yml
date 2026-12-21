@@ -310,6 +310,9 @@ jobs:
       - name: Verify real PostgreSQL cache persistence, sharing and TTL
         working-directory: backend/chirps
         run: python -m pytest -q integration_tests/test_provider_cache_postgres.py
+      - name: Verify persistent farmer-data migration, ownership constraints and repeatability
+        working-directory: backend/chirps
+        run: python -m pytest -q integration_tests/test_persistent_farm_records_postgres.py
 
   release-gate:
     name: Phase 5 Acceptance Gate
