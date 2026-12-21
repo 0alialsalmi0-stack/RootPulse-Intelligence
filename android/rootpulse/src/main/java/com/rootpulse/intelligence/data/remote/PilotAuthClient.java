@@ -2,6 +2,7 @@ package com.rootpulse.intelligence.data.remote;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -81,7 +82,8 @@ public final class PilotAuthClient {
                     || nowMillis <= 0) {
                 throw new IOException("استجابة جلسة التجربة غير صالحة.");
             }
-            return new Session(token, nowMillis + expiresIn * 1000L);
+            String subject = subjectFromPilotToken(token, nowMillis, expiresIn);
+            return new Session(token, subject, nowMillis + expiresIn * 1000L);
         } catch (IOException exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -139,14 +141,17 @@ public final class PilotAuthClient {
 
     public static final class Session {
         private final String accessToken;
+        private final String subject;
         private final long expiresAtEpochMillis;
 
-        private Session(String accessToken, long expiresAtEpochMillis) {
+        private Session(String accessToken, String subject, long expiresAtEpochMillis) {
             this.accessToken = accessToken;
+            this.subject = subject;
             this.expiresAtEpochMillis = expiresAtEpochMillis;
         }
 
         public String getAccessToken() { return accessToken; }
+        public String getSubject() { return subject; }
         public long getExpiresAtEpochMillis() { return expiresAtEpochMillis; }
     }
 }
