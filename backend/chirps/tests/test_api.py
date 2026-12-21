@@ -773,3 +773,59 @@ def test_sentinel2_monthly_time_series_rejects_invalid_scene_failures_without_hi
     assert body["summary"]["failed_scene_count"] == 1
     assert body["observations"][0]["status"] == "PROCESSING_FAILED"
     assert body["observations"][0]["data"] is None
+
+
+def _configure_pilot_identity(monkeypatch):
+    from pilot_auth import hash_password
+
+    monkeypatch.setenv("ROOTPULSE_PILOT_AUTH_ENABLED", "true")
+    monkeypatch.setenv("ROOTPULSE_PILOT_USERNAME", "pilot-owner")
+    monkeypatch.setenv("ROOTPULSE_PILOT_PASSWORD_HASH", hash_password("a-long-pilot-password-2026"))
+    monkeypatch.setenv("ROOTPULSE_PILOT_JWT_SECRET", "s" * 48)
+    return api.issue_access_token("pilot-owner", "s" * 48)
+
+
+def test_service_token_cannot_access_persistent_farmer_records(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_API_TOKEN", "service-secret")
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": "Bearer service-secret"},
+    )
+    assert response.status_code == 403
+
+
+def test_development_bypass_cannot_access_persistent_farmer_records():
+    response = client.get("/v1/farms")
+    assert response.status_code == 403
+
+
+def test_verified_pilot_subject_reaches_farm_store_but_database_is_required(monkeypatch):
+    token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
+def test_farmer_create_request_rejects_client_supplied_owner_identity(monkeypatch):
+    token = _configure_pilot_identity(monkeypatch)
+    response = client.post(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": "Test farm", "owner_subject": "attacker"},
+    )
+    assert response.status_code == 422
+
+
+def test_farmer_routes_reject_invalid_or_missing_user_token(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_API_TOKEN", "service-secret")
+    response = client.post(
+        "/v1/farms",
+        headers={"Authorization": "Bearer invalid-user-token"},
+        json={"name": "Test farm"},
+    )
+    assert response.status_code == 401
