@@ -165,3 +165,37 @@ def test_operation_and_assessment_payloads_reject_non_finite_values(farmer_datab
             assessment_date=date(2026, 12, 21), status="PARTIAL",
             request_id=None, result={"value": float("inf")}, provenance={},
         )
+
+
+def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_database):
+    farm = farmer_store.create_farm(
+        "owner-a", name="Original name", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-update",
+    )
+    updated_farm = farmer_store.update_farm(
+        "owner-a", farm["farm_id"], {"name": "Updated name", "latitude": 15.2, "longitude": 44.2},
+    )
+    assert updated_farm["name"] == "Updated name"
+    assert updated_farm["latitude"] == pytest.approx(15.2)
+
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Original plot",
+        geometry_geojson=POLYGON, crop_code="coffee",
+        planting_date=None, area_m2=1000.0, client_plot_id="plot-update",
+    )
+    updated_plot = farmer_store.update_plot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        {"name": "Updated plot", "crop_code": "sorghum"},
+    )
+    assert updated_plot["name"] == "Updated plot"
+    assert updated_plot["crop_code"] == "sorghum"
+
+    farmer_store.archive_plot("owner-a", farm["farm_id"], plot["plot_id"])
+    assert farmer_store.list_plots("owner-a", farm["farm_id"]) == []
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.get_plot("owner-a", farm["farm_id"], plot["plot_id"])
+
+    farmer_store.archive_farm("owner-a", farm["farm_id"])
+    assert farmer_store.list_farms("owner-a") == []
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.get_farm("owner-a", farm["farm_id"])
