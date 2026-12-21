@@ -29,6 +29,14 @@ def test_android_gateway_routes_match_real_rootpulse_api_routes():
             client_source,
         )
     }
+    dynamic_saved_assessment = re.search(
+        r'post\("farms/"\s*\+\s*farmId\s*\+\s*"/plots/"\s*\+\s*plotId'
+        r'\s*\+\s*"/assessments/evaluate"',
+        client_source,
+    )
+    if dynamic_saved_assessment:
+        client_routes.discard("farms/")
+        client_routes.add("farms/{farm_id}/plots/{plot_id}/assessments/evaluate")
     backend_routes = set(re.findall(r'"/v1/([^"]+)"', backend_source))
 
     assert client_routes, "Android gateway must declare at least one API route."
