@@ -23,6 +23,16 @@ from pilot_auth import (
     verify_access_token,
     verify_password,
 )
+from farmer_store import (
+    FarmRecordConflict,
+    FarmRecordNotFound,
+    FarmStoreNotConfigured,
+    FarmStoreUnavailable,
+    create_farm,
+    create_plot,
+    list_farms,
+    list_plots,
+)
 from typing import Any
 
 from datetime import date, datetime, timedelta, timezone
@@ -221,6 +231,41 @@ class FarmEvidenceIngestionRequest(BaseModel):
     forecast_days: int = Field(default=7, ge=1, le=7)
 
 
+class FarmCreateRequest(BaseModel):
+    """Create or idempotently update one farmer-owned farm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    client_farm_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be supplied together.")
+        if self.latitude is not None and (
+            not math.isfinite(self.latitude) or not math.isfinite(self.longitude)
+        ):
+            raise ValueError("Farm coordinates must be finite.")
+        return self
+
+
+class PlotCreateRequest(BaseModel):
+    """Create or idempotently update a farmer-owned plot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+    geometry_geojson: dict[str, Any]
+    crop_code: str | None = Field(default=None, max_length=64)
+    planting_date: date | None = None
+    area_m2: float | None = Field(default=None, gt=0, le=1_000_000_000)
+    client_plot_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+
 class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
     """Collect and assess evidence in one protected request."""
 
@@ -358,14 +403,18 @@ class PilotLoginRequest(BaseModel):
 
 
 def authenticate(
+    request: Request,
     authorization: str | None = Header(default=None),
 ) -> None:
-    """Accept the server-to-server token or a short-lived pilot user token."""
+    """Authenticate service calls or bind a verified pilot JWT subject to this request."""
+    request.state.user_subject = None
     expected_token = os.getenv("ROOTPULSE_API_TOKEN", "").strip()
     scheme, separator, supplied_token = (authorization or "").partition(" ")
     supplied = supplied_token.strip() if separator and scheme.lower() == "bearer" else ""
 
+    # A service token authenticates server-to-server access, never a farmer identity.
     if supplied and expected_token and hmac.compare_digest(supplied, expected_token):
+        request.state.auth_kind = "service"
         return
 
     if supplied and pilot_auth_configured():
@@ -374,7 +423,12 @@ def authenticate(
                 supplied, os.getenv("ROOTPULSE_PILOT_JWT_SECRET", "")
             )
             configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
-            if hmac.compare_digest(claims.get("sub", "").encode("utf-8"), configured_username.encode("utf-8")):
+            subject = claims.get("sub")
+            if isinstance(subject, str) and hmac.compare_digest(
+                subject.encode("utf-8"), configured_username.encode("utf-8")
+            ):
+                request.state.user_subject = subject
+                request.state.auth_kind = "pilot_user"
                 return
         except PilotAuthError:
             pass
@@ -385,6 +439,7 @@ def authenticate(
             "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
         ).strip().lower() in {"1", "true", "yes"}
         if not production and allow_dev:
+            request.state.auth_kind = "development"
             return
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -396,6 +451,17 @@ def authenticate(
         detail="A valid Bearer token is required.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def require_farmer_subject(request: Request) -> str:
+    """Only a verified end-user JWT may access owner-scoped farmer records."""
+    subject = getattr(request.state, "user_subject", None)
+    if not isinstance(subject, str) or not subject.strip():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A verified farmer user session is required for persistent farm records.",
+        )
+    return subject
 
 
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
@@ -644,6 +710,75 @@ async def get_data_source_catalog(
             "operational_recommendations_require_quality_gates": True,
         },
     }
+
+
+@app.post("/v1/farms", tags=["farms"])
+async def create_farmer_farm(payload: FarmCreateRequest, request: Request):
+    """Persist a farm under the subject established by a verified pilot JWT."""
+    owner = require_farmer_subject(request)
+    try:
+        farm = await run_in_threadpool(
+            create_farm, owner, name=payload.name.strip(),
+            latitude=payload.latitude, longitude=payload.longitude,
+            timezone=payload.timezone, client_farm_id=payload.client_farm_id,
+        )
+        return {"data": farm, "persistence": "POSTGRESQL"}
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except FarmRecordConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/v1/farms", tags=["farms"])
+async def get_farmer_farms(request: Request):
+    """List only farms owned by the verified pilot JWT subject."""
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_farms, owner)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.post("/v1/farms/{farm_id}/plots", tags=["farms"])
+async def create_farmer_plot(farm_id: UUID, payload: PlotCreateRequest, request: Request):
+    """Persist a validated WGS84 plot under an owned farm."""
+    owner = require_farmer_subject(request)
+    try:
+        plot = await run_in_threadpool(
+            create_plot, owner, farm_id, name=payload.name.strip(),
+            geometry_geojson=payload.geometry_geojson, crop_code=payload.crop_code,
+            planting_date=payload.planting_date, area_m2=payload.area_m2,
+            client_plot_id=payload.client_plot_id,
+        )
+        return {"data": plot, "persistence": "POSTGRESQL"}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+
+
+@app.get("/v1/farms/{farm_id}/plots", tags=["farms"])
+async def get_farmer_plots(farm_id: UUID, request: Request):
+    """List plots only when the requested farm belongs to the verified user."""
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(list_plots, owner, farm_id)
+        return {"data": rows, "count": len(rows), "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
 @app.post(
