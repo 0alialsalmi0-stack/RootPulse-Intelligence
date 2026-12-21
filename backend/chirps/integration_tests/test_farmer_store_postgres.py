@@ -199,3 +199,16 @@ def test_farm_and_plot_updates_and_soft_archival_preserve_history(farmer_databas
     assert farmer_store.list_farms("owner-a") == []
     with pytest.raises(farmer_store.FarmRecordNotFound):
         farmer_store.get_farm("owner-a", farm["farm_id"])
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.create_plot(
+            "owner-a", farm["farm_id"], name="Blocked plot",
+            geometry_geojson=POLYGON, crop_code=None,
+            planting_date=None, area_m2=None, client_plot_id="blocked-plot",
+        )
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.create_operation(
+            "owner-a", farm["farm_id"], plot_id=None,
+            operation_type="FIELD_OBSERVATION",
+            occurred_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            payload={},
+        )
