@@ -273,7 +273,7 @@ def create_operation(owner_subject: str, farm_id: UUID, *, plot_id: UUID | None,
         if row is None:
             raise FarmStoreUnavailable("Operation insert returned no record.")
         return row
-    except (FarmStoreNotConfigured, FarmStoreUnavailable, ValueError):
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
         raise
     except psycopg.IntegrityError as exc:
         raise FarmRecordNotFound("Farm or plot was not found or is not owned by this user.") from exc
@@ -487,9 +487,14 @@ def update_plot(owner_subject: str, farm_id: UUID, plot_id: UUID,
                 f"""UPDATE rootpulse_plots SET {", ".join(assignments)}
                     WHERE plot_id = %s AND farm_id = %s AND owner_subject = %s
                       AND archived_at IS NULL
+                      AND EXISTS (
+                        SELECT 1 FROM rootpulse_farms f
+                        WHERE f.farm_id = rootpulse_plots.farm_id
+                          AND f.owner_subject = %s AND f.archived_at IS NULL
+                      )
                     RETURNING plot_id, farm_id, client_plot_id, name, geometry_geojson,
                               crop_code, planting_date, area_m2, created_at, updated_at""",
-                (*values, plot_id, farm_id, owner_subject),
+                (*values, plot_id, farm_id, owner_subject, owner_subject),
             ).fetchone()
         if row is None:
             raise FarmRecordNotFound("Plot was not found.")
@@ -507,8 +512,13 @@ def archive_plot(owner_subject: str, farm_id: UUID, plot_id: UUID) -> None:
                 """UPDATE rootpulse_plots SET archived_at = NOW(), updated_at = NOW()
                    WHERE plot_id = %s AND farm_id = %s AND owner_subject = %s
                      AND archived_at IS NULL
+                     AND EXISTS (
+                       SELECT 1 FROM rootpulse_farms f
+                       WHERE f.farm_id = rootpulse_plots.farm_id
+                         AND f.owner_subject = %s AND f.archived_at IS NULL
+                     )
                    RETURNING plot_id""",
-                (plot_id, farm_id, owner_subject),
+                (plot_id, farm_id, owner_subject, owner_subject),
             ).fetchone()
         if row is None:
             raise FarmRecordNotFound("Plot was not found.")
