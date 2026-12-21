@@ -907,6 +907,91 @@ def test_field_operation_rejects_invalid_client_operation_id():
 
 
 
+def test_saved_farmer_plot_assessment_replays_operations_and_persists_result(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id = uuid4()
+    plot_id = uuid4()
+    assessment_id = uuid4()
+    operations = [{
+        "operation_id": str(uuid4()),
+        "type": "IRRIGATION",
+        "occurred_at": "2026-12-20T08:00:00+00:00",
+        "water_depth_mm": 8.5,
+        "quantity_basis": "MEASURED",
+    }]
+    captured = {}
+
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": "TOMATO",
+        "planting_date": date(2026, 11, 1),
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]],
+            ],
+        },
+    })
+    monkeypatch.setattr(api, "list_operations", lambda owner, requested_farm: operations)
+
+    def fake_evaluate(farm_context, assessment_date, forecast_days, *, operations, water_balance):
+        captured.update({
+            "farm": farm_context,
+            "assessment_date": assessment_date,
+            "forecast_days": forecast_days,
+            "operations": operations,
+            "water_balance": water_balance,
+        })
+        return {
+            "assessment_status": "COMPLETED",
+            "collection": {"sources": {"weather": {"status": "AVAILABLE"}}},
+            "assessment": {"evidence": {"weather": {"status": "AVAILABLE"}}},
+        }
+
+    def fake_create_assessment(owner, requested_farm, requested_plot, **kwargs):
+        captured["persisted"] = {
+            "owner": owner,
+            "farm_id": requested_farm,
+            "plot_id": requested_plot,
+            **kwargs,
+        }
+        return {"assessment_id": assessment_id}
+
+    monkeypatch.setattr(api, "evaluate_farm_evidence", fake_evaluate)
+    monkeypatch.setattr(api, "create_assessment", fake_create_assessment)
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "assessment_date": "2026-12-21",
+            "forecast_days": 7,
+            "water_balance": {"initial_storage_mm": 30.0},
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["assessment_id"] == str(assessment_id)
+    assert body["persistence"] == "POSTGRESQL"
+    assert body["operational_recommendation_allowed"] is False
+    assert captured["operations"] == operations
+    assert captured["water_balance"]["plot_id"] == str(plot_id)
+    assert captured["water_balance"]["initial_storage_mm"] == 30.0
+    assert captured["farm"]["crop_code"] == "TOMATO"
+    assert captured["persisted"]["status"] == "COMPLETE"
+    assert captured["persisted"]["result"]["assessment_status"] == "COMPLETED"
+
+
 def test_farmer_operation_endpoint_forwards_client_operation_id(monkeypatch):
     from uuid import uuid4
 
