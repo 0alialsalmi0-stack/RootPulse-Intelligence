@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 from uuid import uuid4
 
 import psycopg
@@ -31,11 +31,13 @@ def farmer_database(monkeypatch):
         try:
             conn.execute(migration)
             parts = urlsplit(base_dsn)
-            query = dict(parse_qsl(parts.query, keep_blank_values=True))
-            query["options"] = f"-c search_path={schema}"
+            query = parts.query
+            if "options=" in query:
+                raise AssertionError("Test DSN must not predefine libpq options.")
+            options = quote(f"-c search_path={schema}", safe="")
+            query = f"{query}&options={options}" if query else f"options={options}"
             isolated_dsn = urlunsplit((
-                parts.scheme, parts.netloc, parts.path,
-                urlencode(query), parts.fragment,
+                parts.scheme, parts.netloc, parts.path, query, parts.fragment,
             ))
             monkeypatch.setenv("ROOTPULSE_FARM_DATABASE_URL", isolated_dsn)
             yield
