@@ -632,7 +632,7 @@ def _record_login_failure(client_key: str, *, now: float | None = None) -> None:
 @app.post(
     "/api/rootpulse/v1/auth/token",
     tags=["pilot-auth"],
-    include_in_schema=False,
+    include_in_schema=True,
 )
 async def issue_pilot_session(payload: PilotLoginRequest, request: Request):
     """Issue a short-lived user token for the private independent pilot."""
