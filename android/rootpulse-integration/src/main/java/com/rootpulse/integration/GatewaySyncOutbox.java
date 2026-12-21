@@ -143,13 +143,11 @@ public final class GatewaySyncOutbox {
                         + "AND NOT EXISTS (SELECT 1 FROM " + TABLE + " earlier "
                         + "WHERE earlier.owner_scope = " + TABLE + ".owner_scope "
                         + "AND earlier.status IN (?,?,?) "
-                        + "AND (earlier.created_at_ms < " + TABLE + ".created_at_ms "
-                        + "OR (earlier.created_at_ms = " + TABLE + ".created_at_ms "
-                        + "AND earlier.event_id < " + TABLE + ".event_id)))",
+                        + "AND earlier.rowid < " + TABLE + ".rowid)",
                 new String[]{ownerScope, PENDING, String.valueOf(nowMs),
                         IN_FLIGHT, String.valueOf(nowMs),
                         PENDING, IN_FLIGHT, DEAD_LETTER},
-                null, null, "created_at_ms ASC, event_id ASC", String.valueOf(limit))) {
+                null, null, "rowid ASC", String.valueOf(limit))) {
             while (cursor.moveToNext()) candidates.add(fromCursor(cursor));
         }
 
