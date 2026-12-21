@@ -362,6 +362,7 @@ class FarmOperationCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["IRRIGATION", "OBSERVED_RAINFALL", "FIELD_OBSERVATION"]
+    client_operation_id: UUID | None = None
     occurred_at: datetime
     quantity_basis: Literal["MEASURED", "ESTIMATED", "NOT_QUANTIFIED"] | None = None
     water_depth_mm: float | None = Field(default=None, gt=0, le=10000)
@@ -933,7 +934,7 @@ async def create_farmer_operation(
         row = await run_in_threadpool(
             create_operation, owner, farm_id, plot_id=plot_id,
             operation_type=payload.type, occurred_at=payload.occurred_at,
-            payload=operation_payload,
+            payload=operation_payload, client_operation_id=payload.client_operation_id,
         )
         return {"data": row, "persistence": "POSTGRESQL"}
     except FarmRecordNotFound as exc:
@@ -944,6 +945,8 @@ async def create_farmer_operation(
         raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FarmRecordConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/v1/farms/{farm_id}/operations", tags=["farms"], dependencies=[Depends(authenticate)])

@@ -58,6 +58,48 @@ public final class RootPulseGatewayClient {
         HttpURLConnection open(URL url) throws IOException;
     }
 
+    /** Create a farm using its stable local ID as the server idempotency identity. */
+    public GatewayResponse createFarm(JsonObject request, String idempotencyKey)
+            throws IOException {
+        requireNonEmptyString(request, "client_farm_id");
+        return postIdempotent("farms", request, idempotencyKey);
+    }
+
+    /** Create a plot under a previously acknowledged remote farm ID. */
+    public GatewayResponse createPlot(String farmId, JsonObject request, String idempotencyKey)
+            throws IOException {
+        requireNonEmptyString(request, "client_plot_id");
+        return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/plots",
+                request, idempotencyKey);
+    }
+
+    /** Create a field operation with a stable client_operation_id in its JSON body. */
+    public GatewayResponse createFarmOperation(
+            String farmId, JsonObject request, String idempotencyKey) throws IOException {
+        requireUuidPathSegment(requireNonEmptyString(request, "client_operation_id"));
+        return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/operations",
+                request, idempotencyKey);
+    }
+
+    private static String requireNonEmptyString(JsonObject request, String field) {
+        if (request == null || !request.has(field) || request.get(field).isJsonNull()
+                || !request.get(field).isJsonPrimitive()
+                || !request.getAsJsonPrimitive(field).isString()
+                || request.get(field).getAsString().trim().isEmpty()) {
+            throw new IllegalArgumentException(field + " must be a non-empty string.");
+        }
+        return request.get(field).getAsString().trim();
+    }
+
+    private static String requireUuidPathSegment(String value) {
+        if (value == null) throw new IllegalArgumentException("A remote UUID is required.");
+        try {
+            return UUID.fromString(value).toString();
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("Remote record ID must be a canonical UUID.", invalid);
+        }
+    }
+
     public GatewayResponse validatePlot(JsonObject request) throws IOException {
         return post("plots/validate", request);
     }
@@ -321,7 +363,18 @@ public final class RootPulseGatewayClient {
 
     private static boolean isSupportedRoute(String route) {
         if (route == null) return false;
+        if (route.matches("farms/[0-9a-fA-F-]{36}/plots")
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations")) {
+            String[] segments = route.split("/");
+            try {
+                UUID.fromString(segments[1]);
+                return true;
+            } catch (IllegalArgumentException invalid) {
+                return false;
+            }
+        }
         switch (route) {
+            case "farms":
             case "data-sources":
             case "plots/validate":
             case "agronomy/farm-evidence/collect":

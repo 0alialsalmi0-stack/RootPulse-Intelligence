@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -878,3 +878,68 @@ def test_farmer_persistence_routes_are_registered_on_host_gateway():
         ("GET", "/api/rootpulse/v1/farms/{farm_id}/assessments"),
     }
     assert expected.issubset(registered)
+
+
+
+def test_field_operation_accepts_optional_stable_client_operation_id():
+    from uuid import uuid4
+
+    client_id = uuid4()
+    request = api.FarmOperationCreateRequest(
+        type="IRRIGATION",
+        client_operation_id=str(client_id),
+        occurred_at="2026-12-21T08:00:00Z",
+        quantity_basis="MEASURED",
+        water_depth_mm=8.5,
+    )
+    assert request.client_operation_id == client_id
+
+
+def test_field_operation_rejects_invalid_client_operation_id():
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="IRRIGATION",
+            client_operation_id="not-a-uuid",
+            occurred_at="2026-12-21T08:00:00Z",
+            quantity_basis="MEASURED",
+            water_depth_mm=8.5,
+        )
+
+
+
+def test_farmer_operation_endpoint_forwards_client_operation_id(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id = uuid4()
+    operation_id = uuid4()
+    captured = {}
+
+    def fake_create_operation(owner, requested_farm_id, **kwargs):
+        captured.update({"owner": owner, "farm_id": requested_farm_id, **kwargs})
+        return {
+            "operation_id": operation_id,
+            "farm_id": requested_farm_id,
+            "plot_id": None,
+            "operation_type": kwargs["operation_type"],
+            "occurred_at": kwargs["occurred_at"],
+            "payload": kwargs["payload"],
+            "created_at": datetime(2026, 12, 21, tzinfo=timezone.utc),
+        }
+
+    monkeypatch.setattr(api, "create_operation", fake_create_operation)
+    response = client.post(
+        f"/v1/farms/{farm_id}/operations",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "type": "IRRIGATION",
+            "client_operation_id": str(operation_id),
+            "occurred_at": "2026-12-21T08:00:00Z",
+            "quantity_basis": "MEASURED",
+            "water_depth_mm": 8.5,
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured["client_operation_id"] == operation_id
+    assert response.json()["data"]["operation_id"] == str(operation_id)
