@@ -1,5 +1,6 @@
 package com.rootpulse.intelligence.data.local;
 
+import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.google.gson.JsonObject;
@@ -8,6 +9,7 @@ import com.rootpulse.integration.GatewaySyncOutbox;
 import com.rootpulse.intelligence.models.FarmOperation;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
+import com.rootpulse.intelligence.data.remote.PilotSessionStore;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -21,6 +23,16 @@ public final class StandaloneSyncOutbox {
     private static final String FARM_TIMEZONE = "Asia/Aden";
 
     private StandaloneSyncOutbox() { }
+
+    public static String currentOwnerScope(Context context) {
+        try {
+            PilotSessionStore.Session session = new PilotSessionStore(context).load();
+            return session != null && session.isValidAt(System.currentTimeMillis())
+                    ? session.getSubject() : null;
+        } catch (java.io.IOException unavailable) {
+            return null;
+        }
+    }
 
     public static void enqueueFarm(SQLiteDatabase db, String ownerScope, FarmProfile farm) {
         requireTransaction(db);
