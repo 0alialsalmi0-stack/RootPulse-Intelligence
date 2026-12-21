@@ -5,6 +5,8 @@ at import/startup. Provision the dedicated schema before enabling these routes.
 """
 from __future__ import annotations
 
+import json
+import math
 import os
 from typing import Any
 from uuid import UUID, uuid4
@@ -50,6 +52,12 @@ def _connect():
 def validate_plot_geojson(geometry: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
         raise ValueError("Plot geometry must be a GeoJSON Polygon or MultiPolygon.")
+    try:
+        encoded = json.dumps(geometry, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Plot geometry must contain finite JSON values only.") from exc
+    if len(encoded.encode("utf-8")) > 1_000_000:
+        raise ValueError("Plot geometry exceeds the 1 MB request limit.")
     try:
         geom = shape(geometry)
     except Exception as exc:
