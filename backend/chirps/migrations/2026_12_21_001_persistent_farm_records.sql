@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS rootpulse_plots (
     archived_at TIMESTAMPTZ,
     CONSTRAINT rootpulse_plots_name_nonempty CHECK (length(btrim(name)) > 0),
     CONSTRAINT rootpulse_plots_geometry_object CHECK (jsonb_typeof(geometry_geojson) = 'object'),
-    CONSTRAINT rootpulse_plots_area_positive CHECK (area_m2 IS NULL OR area_m2 > 0),
+    CONSTRAINT rootpulse_plots_area_positive CHECK (area_m2 IS NULL OR (area_m2 > 0 AND area_m2 < 'Infinity'::double precision)),
     CONSTRAINT rootpulse_plots_farm_owner_fk
         FOREIGN KEY (farm_id, owner_subject)
         REFERENCES rootpulse_farms (farm_id, owner_subject) ON DELETE RESTRICT,
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS rootpulse_farm_operations (
     occurred_at TIMESTAMPTZ NOT NULL,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT rootpulse_operations_type_nonempty CHECK (length(btrim(operation_type)) > 0),
+    CONSTRAINT rootpulse_operations_type_valid CHECK (operation_type IN ('IRRIGATION', 'OBSERVED_RAINFALL', 'FIELD_OBSERVATION')),
     CONSTRAINT rootpulse_operations_payload_object CHECK (jsonb_typeof(payload) = 'object'),
     CONSTRAINT rootpulse_operations_farm_owner_fk
         FOREIGN KEY (farm_id, owner_subject)
