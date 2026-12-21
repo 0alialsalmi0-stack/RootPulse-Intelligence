@@ -159,6 +159,7 @@ public final class PilotAuthClient {
             if (bits >= 8) {
                 bits -= 8;
                 output.write((accumulator >> bits) & 0xff);
+                accumulator &= (1 << bits) - 1;
             }
         }
         if (bits == 6 || (bits > 0 && (accumulator & ((1 << bits) - 1)) != 0)) {
