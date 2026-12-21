@@ -94,16 +94,19 @@ public final class PlotRepository implements AutoCloseable {
         }
         SQLiteDatabase db = helper.getWritableDatabase();
         int deleted;
-        String farmId = null;
-        try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_PLOTS,
-                new String[]{FarmDatabaseHelper.COL_FARM_ID},
-                FarmDatabaseHelper.COL_PLOT_ID + " = ?",
-                new String[]{plotId.trim()}, null, null, null, "1")) {
-            if (cursor.moveToFirst()) farmId = cursor.getString(0);
-        }
-        if (farmId == null) return 0;
         db.beginTransaction();
         try {
+            String farmId = null;
+            try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_PLOTS,
+                    new String[]{FarmDatabaseHelper.COL_FARM_ID},
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plotId.trim()}, null, null, null, "1")) {
+                if (cursor.moveToFirst()) farmId = cursor.getString(0);
+            }
+            if (farmId == null) {
+                db.setTransactionSuccessful();
+                return 0;
+            }
             StandaloneSyncOutbox.enqueuePlotArchive(
                     db, applicationContext, farmId, plotId.trim());
             deleted = db.delete(
