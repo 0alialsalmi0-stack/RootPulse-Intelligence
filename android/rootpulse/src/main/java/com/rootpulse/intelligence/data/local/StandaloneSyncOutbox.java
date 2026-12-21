@@ -121,6 +121,51 @@ public final class StandaloneSyncOutbox {
         enqueue(db, ownerScope, "PLOT", plot.getPlotId(), "PLOT_UPSERT", payload);
     }
 
+    /** Queue a farm archive for every account that has local/remote sync history. */
+    public static void enqueueFarmArchive(SQLiteDatabase db, Context context, String farmId) {
+        requireTransaction(db);
+        java.util.Set<String> owners = new java.util.LinkedHashSet<>(
+                GatewayRemoteIdMap.ownerScopesFor(db, "FARM", farmId));
+        collectOutboxOwners(db, owners, "FARM", farmId);
+        String activeOwner = currentOwnerScope(context);
+        if (activeOwner != null) owners.add(activeOwner);
+        for (String owner : owners) {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("local_farm_id", farmId);
+            enqueue(db, owner, "FARM", farmId, "FARM_ARCHIVE", payload);
+        }
+    }
+
+    /** Queue a plot archive for every account that has local/remote sync history. */
+    public static void enqueuePlotArchive(SQLiteDatabase db, Context context,
+            String farmId, String plotId) {
+        requireTransaction(db);
+        java.util.Set<String> owners = new java.util.LinkedHashSet<>(
+                GatewayRemoteIdMap.ownerScopesFor(db, "PLOT", plotId));
+        collectOutboxOwners(db, owners, "PLOT", plotId);
+        String activeOwner = currentOwnerScope(context);
+        if (activeOwner != null) owners.add(activeOwner);
+        for (String owner : owners) {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("local_farm_id", farmId);
+            payload.addProperty("local_plot_id", plotId);
+            enqueue(db, owner, "PLOT", plotId, "PLOT_ARCHIVE", payload);
+        }
+    }
+
+    private static void collectOutboxOwners(SQLiteDatabase db, java.util.Set<String> owners,
+            String entityType, String entityId) {
+        try (android.database.Cursor cursor = db.query(
+                GatewaySyncOutbox.TABLE, new String[]{"owner_scope"},
+                "entity_type = ? AND entity_id = ?",
+                new String[]{entityType, entityId}, null, null, "created_at_ms ASC")) {
+            while (cursor.moveToNext()) {
+                String owner = cursor.getString(0);
+                if (owner != null && !owner.trim().isEmpty()) owners.add(owner);
+            }
+        }
+    }
+
     public static void enqueueOperation(
             SQLiteDatabase db, String ownerScope, FarmOperation operation) {
         requireTransaction(db);
