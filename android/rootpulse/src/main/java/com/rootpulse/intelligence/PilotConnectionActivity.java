@@ -17,9 +17,15 @@ import android.widget.TextView;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import android.database.sqlite.SQLiteDatabase;
+
 import com.rootpulse.integration.AccessTokenProvider;
 import com.rootpulse.integration.FarmEvidencePresentation;
+import com.rootpulse.integration.GatewayRemoteIdMap;
+import com.rootpulse.integration.GatewaySyncOutbox;
+import com.rootpulse.integration.GatewaySyncRunner;
 import com.rootpulse.integration.RootPulseGatewayClient;
+import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.data.remote.PilotAuthClient;
@@ -64,6 +70,7 @@ public final class PilotConnectionActivity extends Activity {
     private volatile String accessToken;
     private volatile long tokenExpiresAtMillis;
     private volatile String sessionBaseUrl;
+    private volatile String sessionSubject;
 
     private final AccessTokenProvider tokenProvider = () -> {
         String token = accessToken;
@@ -180,6 +187,7 @@ public final class PilotConnectionActivity extends Activity {
                 sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(baseUrl);
                 accessToken = session.getAccessToken();
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
+                sessionSubject = session.getSubject();
 
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
@@ -204,6 +212,7 @@ public final class PilotConnectionActivity extends Activity {
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
+                sessionSubject = null;
                 new PilotSessionStore(getApplicationContext()).clear();
                 runOnUiThread(() -> {
                     passwordInput.setText("");
@@ -336,31 +345,30 @@ public final class PilotConnectionActivity extends Activity {
             return;
         }
 
-        setBusy(true, "جارٍ جمع الأدلة من الخادم...");
-        executor.execute(() -> {
-            try {
-                JsonObject farmContext = new JsonObject();
-                farmContext.addProperty("farm_id", farm.getFarmId());
-                farmContext.addProperty("latitude", farm.getLatitude());
-                farmContext.addProperty("longitude", farm.getLongitude());
-                farmContext.addProperty("timezone", FARM_TIMEZONE);
-                farmContext.addProperty("crop_code", plot.getCropCode());
-                if (!plot.getPlantingDateIso().isEmpty()) {
-                    farmContext.addProperty("planting_date_iso", plot.getPlantingDateIso());
-                }
-                farmContext.add("geometry",
-                        JsonParser.parseString(plot.getGeometryGeoJson()));
+        final String ownerScope = sessionSubject;
+        if (ownerScope == null || ownerScope.trim().isEmpty()) {
+            resultView.setText("تعذر تحديد حساب جلسة التجربة. سجل الدخول مجدداً.");
+            return;
+        }
 
-                String assessmentDate = currentFarmDate();
+        setBusy(true, "جارٍ مزامنة سجلات المزرعة والقطعة ثم جمع الأدلة...");
+        executor.execute(() -> {
+            FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
+            try {
                 RootPulseGatewayClient client = new RootPulseGatewayClient(
                         selectedBaseUrl, tokenProvider);
-                RootPulseGatewayClient.GatewayResponse response = client.evaluateFarm(
-                        farmContext, assessmentDate, 7, new JsonArray(), null);
+                String[] remoteIds = awaitRemoteFarmAndPlotIds(
+                        syncDatabase, client, ownerScope,
+                        farm.getFarmId(), plot.getPlotId());
+                String assessmentDate = currentFarmDate();
+                RootPulseGatewayClient.GatewayResponse response = client.evaluateSavedFarmPlot(
+                        remoteIds[0], remoteIds[1], assessmentDate, 7, null);
 
                 if (response.getStatusCode() == 401) {
                     accessToken = null;
                     tokenExpiresAtMillis = 0L;
                     sessionBaseUrl = null;
+                    sessionSubject = null;
                     throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
                 }
                 if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
@@ -387,8 +395,77 @@ public final class PilotConnectionActivity extends Activity {
                     resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
                     setBusy(false, null);
                 });
+            } finally {
+                syncDatabase.close();
             }
         });
+    }
+
+    private String[] awaitRemoteFarmAndPlotIds(
+            FarmDatabaseHelper helper, RootPulseGatewayClient client,
+            String ownerScope, String localFarmId, String localPlotId)
+            throws IOException, InterruptedException {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String remoteFarmId = GatewayRemoteIdMap.get(
+                    db, ownerScope, "FARM", localFarmId);
+            String remotePlotId = GatewayRemoteIdMap.get(
+                    db, ownerScope, "PLOT", localPlotId);
+            if (remoteFarmId != null && remotePlotId != null) {
+                int pending = GatewaySyncOutbox.countByStatus(
+                        db, ownerScope, GatewaySyncOutbox.PENDING);
+                int inFlight = GatewaySyncOutbox.countByStatus(
+                        db, ownerScope, GatewaySyncOutbox.IN_FLIGHT);
+                int deadLetter = GatewaySyncOutbox.countByStatus(
+                        db, ownerScope, GatewaySyncOutbox.DEAD_LETTER);
+                if (deadLetter > 0) {
+                    throw new IOException(
+                            "توجد سجلات مزامنة متعثرة. راجع حالة المزامنة قبل تقييم القطعة.");
+                }
+                if (pending == 0 && inFlight == 0) {
+                    return new String[]{remoteFarmId, remotePlotId};
+                }
+            }
+
+            if (System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                throw new IOException("انتهت جلسة الدخول أثناء مزامنة سجلات المزرعة.");
+            }
+            GatewaySyncRunner.SyncResult sync = GatewaySyncRunner.runOnce(
+                    db, ownerScope,
+                    new com.rootpulse.intelligence.data.remote.StandaloneSyncEventHandler(
+                            db, client, ownerScope),
+                    System.currentTimeMillis(), 100);
+            if (sync.authenticationRequired) {
+                throw new IOException("انتهت جلسة الدخول أثناء مزامنة السجلات. سجل الدخول مجدداً.");
+            }
+            if (sync.deadLettered > 0) {
+                throw new IOException(
+                        "تعذر حفظ بعض سجلات المزرعة أو القطعة. راجع حالة المزامنة قبل التقييم.");
+            }
+            if (sync.retryScheduled > 0) {
+                throw new IOException(
+                        "تأجلت المزامنة بسبب مشكلة اتصال. أعد المحاولة بعد استقرار الاتصال.");
+            }
+            int pending = GatewaySyncOutbox.countByStatus(
+                    db, ownerScope, GatewaySyncOutbox.PENDING);
+            int inFlight = GatewaySyncOutbox.countByStatus(
+                    db, ownerScope, GatewaySyncOutbox.IN_FLIGHT);
+            if (pending == 0 && inFlight == 0) break;
+            if (sync.claimed == 0) Thread.sleep(500L);
+        }
+
+        String remoteFarmId = GatewayRemoteIdMap.get(db, ownerScope, "FARM", localFarmId);
+        String remotePlotId = GatewayRemoteIdMap.get(db, ownerScope, "PLOT", localPlotId);
+        if (remoteFarmId == null || remotePlotId == null) {
+            throw new IOException(
+                    "لم يؤكد الخادم مزامنة المزرعة والقطعة بعد. تحقق من اتصال الخادم وقاعدة بيانات المزارعين ثم أعد المحاولة.");
+        }
+        if (GatewaySyncOutbox.countByStatus(db, ownerScope, GatewaySyncOutbox.PENDING) > 0
+                || GatewaySyncOutbox.countByStatus(db, ownerScope, GatewaySyncOutbox.IN_FLIGHT) > 0) {
+            throw new IOException(
+                    "ما زالت هناك سجلات عمليات تنتظر المزامنة. أعد المحاولة بعد اكتمال المزامنة.");
+        }
+        return new String[]{remoteFarmId, remotePlotId};
     }
 
     private static String currentFarmDate() {
@@ -406,8 +483,15 @@ public final class PilotConnectionActivity extends Activity {
         StringBuilder out = new StringBuilder();
         out.append("المزرعة: ").append(farm.getName()).append("\n");
         out.append("القطعة: ").append(plot.getName()).append("\n");
-        out.append("تاريخ التقييم: ").append(date).append("\n\n");
-        out.append(presentation.getMessageArabic()).append("\n");
+        out.append("تاريخ التقييم: ").append(date).append("\n");
+        String assessmentId = scalar(response, "assessment_id", "");
+        if (!assessmentId.isEmpty()) {
+            out.append("معرّف التقييم المحفوظ: ").append(assessmentId).append("\n");
+        }
+        if ("POSTGRESQL".equals(scalar(response, "persistence", ""))) {
+            out.append("حالة الحفظ: محفوظ في قاعدة بيانات RootPulse\n");
+        }
+        out.append("\n").append(presentation.getMessageArabic()).append("\n");
         out.append("حالة العرض: ").append(presentation.getState().name()).append("\n");
         out.append("المصادر المرتبطة: ").append(presentation.getMappedSourceCount()).append("\n");
         out.append("الأدلة غير المطبعة: ")
@@ -547,6 +631,7 @@ public final class PilotConnectionActivity extends Activity {
         accessToken = null;
         tokenExpiresAtMillis = 0L;
         sessionBaseUrl = null;
+        sessionSubject = null;
         super.onDestroy();
     }
 }
