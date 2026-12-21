@@ -365,3 +365,116 @@ def list_assessments(owner_subject: str, farm_id: UUID,
         raise
     except Exception as exc:
         raise FarmStoreUnavailable("Could not read assessment history.") from exc
+
+
+def update_farm(owner_subject: str, farm_id: UUID, updates: dict[str, Any]) -> dict[str, Any]:
+    allowed = {"name", "latitude", "longitude", "timezone"}
+    if not updates or not set(updates).issubset(allowed):
+        raise ValueError("Farm update fields are empty or unsupported.")
+    if "name" in updates and (not isinstance(updates["name"], str) or not updates["name"].strip()):
+        raise ValueError("Farm name must not be blank.")
+    if ("latitude" in updates) != ("longitude" in updates):
+        raise ValueError("latitude and longitude must be updated together.")
+    if "latitude" in updates:
+        lat, lon = updates["latitude"], updates["longitude"]
+        if (lat is None) != (lon is None):
+            raise ValueError("latitude and longitude must both be set or both be cleared.")
+        if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("Farm coordinates are outside WGS84 bounds.")
+    assignments = [f"{column} = %s" for column in updates]
+    values = [updates[column] for column in updates]
+    assignments.append("updated_at = NOW()")
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                f"""UPDATE rootpulse_farms SET {", ".join(assignments)}
+                    WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL
+                    RETURNING farm_id, client_farm_id, name, latitude, longitude, timezone,
+                              created_at, updated_at""",
+                (*values, farm_id, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Farm was not found.")
+        return row
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not update farm record.") from exc
+
+
+def archive_farm(owner_subject: str, farm_id: UUID) -> None:
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """UPDATE rootpulse_farms SET archived_at = NOW(), updated_at = NOW()
+                   WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL
+                   RETURNING farm_id""",
+                (farm_id, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Farm was not found.")
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not archive farm record.") from exc
+
+
+def update_plot(owner_subject: str, farm_id: UUID, plot_id: UUID,
+                updates: dict[str, Any]) -> dict[str, Any]:
+    allowed = {"name", "geometry_geojson", "crop_code", "planting_date", "area_m2"}
+    if not updates or not set(updates).issubset(allowed):
+        raise ValueError("Plot update fields are empty or unsupported.")
+    if "name" in updates and (not isinstance(updates["name"], str) or not updates["name"].strip()):
+        raise ValueError("Plot name must not be blank.")
+    if "geometry_geojson" in updates:
+        validate_plot_geojson(updates["geometry_geojson"])
+    if "area_m2" in updates and updates["area_m2"] is not None:
+        area = updates["area_m2"]
+        if isinstance(area, bool) or not isinstance(area, (int, float)) or not 0 < area < float("inf"):
+            raise ValueError("Plot area must be a finite positive number.")
+    assignments = [
+        f"{column} = %s::jsonb" if column == "geometry_geojson"
+        else f"{column} = %s"
+        for column in updates
+    ]
+    values = [
+        psycopg.types.json.Jsonb(updates[column]) if column == "geometry_geojson"
+        else updates[column]
+        for column in updates
+    ]
+    assignments.append("updated_at = NOW()")
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                f"""UPDATE rootpulse_plots SET {", ".join(assignments)}
+                    WHERE plot_id = %s AND farm_id = %s AND owner_subject = %s
+                      AND archived_at IS NULL
+                    RETURNING plot_id, farm_id, client_plot_id, name, geometry_geojson,
+                              crop_code, planting_date, area_m2, created_at, updated_at""",
+                (*values, plot_id, farm_id, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Plot was not found.")
+        return row
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not update plot record.") from exc
+
+
+def archive_plot(owner_subject: str, farm_id: UUID, plot_id: UUID) -> None:
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """UPDATE rootpulse_plots SET archived_at = NOW(), updated_at = NOW()
+                   WHERE plot_id = %s AND farm_id = %s AND owner_subject = %s
+                     AND archived_at IS NULL
+                   RETURNING plot_id""",
+                (plot_id, farm_id, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Plot was not found.")
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not archive plot record.") from exc
