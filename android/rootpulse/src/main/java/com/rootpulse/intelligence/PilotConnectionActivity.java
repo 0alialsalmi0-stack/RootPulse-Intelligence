@@ -157,6 +157,7 @@ public final class PilotConnectionActivity extends Activity {
 
         historyButton = new Button(this);
         historyButton.setText("عرض سجل التحليلات المحفوظة");
+        historyButton.setEnabled(false);
         historyButton.setOnClickListener(v -> loadSavedPlotAssessmentHistory());
         page.addView(historyButton);
 
