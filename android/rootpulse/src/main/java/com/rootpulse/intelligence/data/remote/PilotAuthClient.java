@@ -81,7 +81,8 @@ public final class PilotAuthClient {
                     || nowMillis <= 0) {
                 throw new IOException("استجابة جلسة التجربة غير صالحة.");
             }
-            return new Session(token, nowMillis + expiresIn * 1000L);
+            String subject = subjectFromPilotToken(token, expiresIn);
+            return new Session(token, subject, nowMillis + expiresIn * 1000L);
         } catch (IOException exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -108,6 +109,68 @@ public final class PilotAuthClient {
         } catch (IllegalArgumentException exception) {
             throw new IOException("عنوان خادم RootPulse غير صالح.", exception);
         }
+    }
+
+    private static String subjectFromPilotToken(String token, int expiresIn)
+            throws IOException {
+        String[] parts = token.split("\\.", -1);
+        if (parts.length != 3) throw new IOException("Pilot access token format is invalid.");
+        try {
+            byte[] payload = decodeBase64Url(parts[1]);
+            JsonObject claims = JsonParser.parseString(
+                    new String(payload, StandardCharsets.UTF_8)).getAsJsonObject();
+            String issuer = requiredString(claims, "iss");
+            String audience = requiredString(claims, "aud");
+            String scope = requiredString(claims, "scope");
+            String subject = requiredString(claims, "sub");
+            long issuedAtSeconds = claims.get("iat").getAsLong();
+            long notBeforeSeconds = claims.get("nbf").getAsLong();
+            long expirySeconds = claims.get("exp").getAsLong();
+            long tokenLifetimeSeconds = expirySeconds - issuedAtSeconds;
+            if (!"rootpulse-independent-pilot".equals(issuer)
+                    || !"rootpulse-android-pilot".equals(audience)
+                    || !"rootpulse:pilot".equals(scope)
+                    || issuedAtSeconds <= 0
+                    || notBeforeSeconds > issuedAtSeconds + 30
+                    || tokenLifetimeSeconds < 60
+                    || tokenLifetimeSeconds > 1800
+                    || Math.abs(tokenLifetimeSeconds - expiresIn) > 5
+                    || subject.length() > 128) {
+                throw new IOException("Pilot access token claims are not valid for this application.");
+            }
+            return subject;
+        } catch (IOException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new IOException("Could not read the pilot account identity from the session.", exception);
+        }
+    }
+
+    /** Small dependency-free base64url decoder so JWT parsing also works on API 23. */
+    private static byte[] decodeBase64Url(String value) throws IOException {
+        if (value == null || value.isEmpty() || value.length() > 8192
+                || !value.matches("[A-Za-z0-9_-]+")) {
+            throw new IOException("Pilot access token payload encoding is invalid.");
+        }
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        int accumulator = 0;
+        int bits = 0;
+        for (int i = 0; i < value.length(); i++) {
+            int digit = alphabet.indexOf(value.charAt(i));
+            if (digit < 0) throw new IOException("Pilot access token payload encoding is invalid.");
+            accumulator = (accumulator << 6) | digit;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                output.write((accumulator >> bits) & 0xff);
+                accumulator &= (1 << bits) - 1;
+            }
+        }
+        if (bits == 6 || (bits > 0 && (accumulator & ((1 << bits) - 1)) != 0)) {
+            throw new IOException("Pilot access token payload has invalid trailing bits.");
+        }
+        return output.toByteArray();
     }
 
     private static String requiredString(JsonObject root, String key)
@@ -139,14 +202,17 @@ public final class PilotAuthClient {
 
     public static final class Session {
         private final String accessToken;
+        private final String subject;
         private final long expiresAtEpochMillis;
 
-        private Session(String accessToken, long expiresAtEpochMillis) {
+        private Session(String accessToken, String subject, long expiresAtEpochMillis) {
             this.accessToken = accessToken;
+            this.subject = subject;
             this.expiresAtEpochMillis = expiresAtEpochMillis;
         }
 
         public String getAccessToken() { return accessToken; }
+        public String getSubject() { return subject; }
         public long getExpiresAtEpochMillis() { return expiresAtEpochMillis; }
     }
 }

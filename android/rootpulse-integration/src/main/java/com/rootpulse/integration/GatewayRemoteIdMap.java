@@ -5,6 +5,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Durable, account-scoped mapping between host-local farm/plot IDs and
@@ -75,6 +78,23 @@ public final class GatewayRemoteIdMap {
                 new String[]{ownerScope, type, localId}, null, null, null, "1")) {
             return cursor.moveToFirst() ? cursor.getString(0) : null;
         }
+    }
+
+    /** Return all account scopes that have ever mapped this local entity. */
+    public static List<String> ownerScopesFor(SQLiteDatabase db, String entityType, String localId) {
+        if (db == null) throw new IllegalArgumentException("SQLiteDatabase is required.");
+        requireText(localId, "localId");
+        String type = normalizeType(entityType);
+        List<String> owners = new ArrayList<>();
+        try (Cursor cursor = db.query(TABLE, new String[]{"owner_scope"},
+                "entity_type = ? AND local_entity_id = ?",
+                new String[]{type, localId}, null, null, "owner_scope ASC")) {
+            while (cursor.moveToNext()) {
+                String owner = cursor.getString(0);
+                if (owner != null && !owner.trim().isEmpty()) owners.add(owner);
+            }
+        }
+        return Collections.unmodifiableList(owners);
     }
 
     private static String normalizeType(String value) {

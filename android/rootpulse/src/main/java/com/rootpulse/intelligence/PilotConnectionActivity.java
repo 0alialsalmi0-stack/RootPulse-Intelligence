@@ -23,6 +23,8 @@ import com.rootpulse.integration.RootPulseGatewayClient;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.data.remote.PilotAuthClient;
+import com.rootpulse.intelligence.data.remote.PilotSessionStore;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 
@@ -186,6 +188,11 @@ public final class PilotConnectionActivity extends Activity {
                     throw new IOException("فشل فحص فهرس البيانات (HTTP "
                             + catalog.getStatusCode() + ").");
                 }
+                new PilotSessionStore(getApplicationContext()).save(sessionBaseUrl, session);
+                com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
+                        getApplicationContext(), session.getSubject());
+                StandaloneSyncScheduler.ensurePeriodic(getApplicationContext());
+                StandaloneSyncScheduler.syncNow(getApplicationContext());
                 runOnUiThread(() -> {
                     passwordInput.setText("");
                     statusView.setText("تم تسجيل الدخول. جلسة مؤقتة صالحة لمدة 30 دقيقة، "
@@ -197,6 +204,7 @@ public final class PilotConnectionActivity extends Activity {
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
+                new PilotSessionStore(getApplicationContext()).clear();
                 runOnUiThread(() -> {
                     passwordInput.setText("");
                     statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "

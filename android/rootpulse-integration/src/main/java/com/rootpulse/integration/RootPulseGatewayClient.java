@@ -58,6 +58,30 @@ public final class RootPulseGatewayClient {
         HttpURLConnection open(URL url) throws IOException;
     }
 
+    /** Archive a previously synchronized farm. A 404 is an idempotent terminal state. */
+    public GatewayResponse archiveFarm(String farmId, String idempotencyKey) throws IOException {
+        String route = "farms/" + requireUuidPathSegment(farmId);
+        try {
+            return execute("DELETE", route, null, validateIdempotencyKey(idempotencyKey));
+        } catch (RootPulseGatewayException missing) {
+            if (missing.getStatusCode() == 404) return new GatewayResponse(404, "{}");
+            throw missing;
+        }
+    }
+
+    /** Archive a previously synchronized plot. A 404 is an idempotent terminal state. */
+    public GatewayResponse archivePlot(String farmId, String plotId, String idempotencyKey)
+            throws IOException {
+        String route = "farms/" + requireUuidPathSegment(farmId)
+                + "/plots/" + requireUuidPathSegment(plotId);
+        try {
+            return execute("DELETE", route, null, validateIdempotencyKey(idempotencyKey));
+        } catch (RootPulseGatewayException missing) {
+            if (missing.getStatusCode() == 404) return new GatewayResponse(404, "{}");
+            throw missing;
+        }
+    }
+
     /** Create a farm using its stable local ID as the server idempotency identity. */
     public GatewayResponse createFarm(JsonObject request, String idempotencyKey)
             throws IOException {
@@ -76,9 +100,19 @@ public final class RootPulseGatewayClient {
     /** Create a field operation with a stable client_operation_id in its JSON body. */
     public GatewayResponse createFarmOperation(
             String farmId, JsonObject request, String idempotencyKey) throws IOException {
+        return createFarmOperation(farmId, null, request, idempotencyKey);
+    }
+
+    /** Create a farm operation and retain its optional plot association. */
+    public GatewayResponse createFarmOperation(
+            String farmId, String plotId, JsonObject request, String idempotencyKey)
+            throws IOException {
         requireUuidPathSegment(requireNonEmptyString(request, "client_operation_id"));
-        return postIdempotent("farms/" + requireUuidPathSegment(farmId) + "/operations",
-                request, idempotencyKey);
+        String route = "farms/" + requireUuidPathSegment(farmId) + "/operations";
+        if (plotId != null && !plotId.trim().isEmpty()) {
+            route += "?plot_id=" + requireUuidPathSegment(plotId);
+        }
+        return postIdempotent(route, request, idempotencyKey);
     }
 
     private static String requireNonEmptyString(JsonObject request, String field) {
@@ -236,7 +270,8 @@ public final class RootPulseGatewayClient {
             throws IOException {
         if (("GET".equals(method) && !isSupportedGetRoute(route))
                 || ("POST".equals(method) && !isSupportedPostRoute(route))
-                || (!"GET".equals(method) && !"POST".equals(method))) {
+                || ("DELETE".equals(method) && !isSupportedDeleteRoute(route))
+                || (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method))) {
             throw new IllegalArgumentException("Unsupported gateway method/route combination.");
         }
         String token = validateBearerToken(tokenProvider.getAccessToken());
@@ -255,7 +290,7 @@ public final class RootPulseGatewayClient {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setRequestProperty("X-Request-ID", UUID.randomUUID().toString());
-            if ("POST".equals(method)) {
+            if ("POST".equals(method) || "DELETE".equals(method)) {
                 connection.setRequestProperty("Idempotency-Key",
                         idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey);
             }
@@ -363,11 +398,17 @@ public final class RootPulseGatewayClient {
 
     private static boolean isSupportedRoute(String route) {
         if (route == null) return false;
-        if (route.matches("farms/[0-9a-fA-F-]{36}/plots")
-                || route.matches("farms/[0-9a-fA-F-]{36}/operations")) {
+        if (route.matches("farms/[0-9a-fA-F-]{36}")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots")
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations")
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
+                if (route.contains("?plot_id=")) {
+                    UUID.fromString(route.substring(route.indexOf("?plot_id=") + 9));
+                }
                 return true;
             } catch (IllegalArgumentException invalid) {
                 return false;
@@ -406,6 +447,11 @@ public final class RootPulseGatewayClient {
 
     private static boolean isSupportedPostRoute(String route) {
         return isSupportedRoute(route) && !isSupportedGetRoute(route);
+    }
+
+    private static boolean isSupportedDeleteRoute(String route) {
+        return route != null && (route.matches("farms/[0-9a-fA-F-]{36}")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}"));
     }
 
 

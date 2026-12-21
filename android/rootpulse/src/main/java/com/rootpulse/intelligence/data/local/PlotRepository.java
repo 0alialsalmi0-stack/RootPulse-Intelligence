@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.models.PlotProfile;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,28 +14,54 @@ import java.util.List;
 /** Offline-first CRUD repository for farm field polygons. */
 public final class PlotRepository implements AutoCloseable {
     private final FarmDatabaseHelper helper;
+    private final Context applicationContext;
 
     public PlotRepository(Context context) {
         if (context == null) throw new IllegalArgumentException("Context is required.");
-        helper = new FarmDatabaseHelper(context);
+        applicationContext = context.getApplicationContext();
+        helper = new FarmDatabaseHelper(applicationContext);
     }
 
     public String insert(PlotProfile plot) {
         requireParent(plot);
-        helper.getWritableDatabase().insertOrThrow(
-                FarmDatabaseHelper.TABLE_PLOTS, null, values(plot)
-        );
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(FarmDatabaseHelper.TABLE_PLOTS, null, values(plot));
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
+        }
         return plot.getPlotId();
     }
 
     public int update(PlotProfile plot) {
         requireParent(plot);
-        return helper.getWritableDatabase().update(
-                FarmDatabaseHelper.TABLE_PLOTS,
-                values(plot),
-                FarmDatabaseHelper.COL_PLOT_ID + " = ?",
-                new String[]{plot.getPlotId()}
-        );
+        SQLiteDatabase db = helper.getWritableDatabase();
+        int changed;
+        String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+        db.beginTransaction();
+        try {
+            changed = db.update(
+                    FarmDatabaseHelper.TABLE_PLOTS,
+                    values(plot),
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plot.getPlotId()}
+            );
+            if (changed == 1 && ownerScope != null) {
+                StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (changed == 1 && ownerScope != null) StandaloneSyncScheduler.syncNow(applicationContext);
+        return changed;
     }
 
     public PlotProfile getById(String plotId) {
@@ -65,11 +92,34 @@ public final class PlotRepository implements AutoCloseable {
         if (plotId == null || plotId.trim().isEmpty()) {
             throw new IllegalArgumentException("Plot ID is required.");
         }
-        return helper.getWritableDatabase().delete(
-                FarmDatabaseHelper.TABLE_PLOTS,
-                FarmDatabaseHelper.COL_PLOT_ID + " = ?",
-                new String[]{plotId.trim()}
-        );
+        SQLiteDatabase db = helper.getWritableDatabase();
+        int deleted;
+        db.beginTransaction();
+        try {
+            String farmId = null;
+            try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_PLOTS,
+                    new String[]{FarmDatabaseHelper.COL_FARM_ID},
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plotId.trim()}, null, null, null, "1")) {
+                if (cursor.moveToFirst()) farmId = cursor.getString(0);
+            }
+            if (farmId == null) {
+                db.setTransactionSuccessful();
+                return 0;
+            }
+            StandaloneSyncOutbox.enqueuePlotArchive(
+                    db, applicationContext, farmId, plotId.trim());
+            deleted = db.delete(
+                    FarmDatabaseHelper.TABLE_PLOTS,
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plotId.trim()}
+            );
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (deleted == 1) StandaloneSyncScheduler.syncNow(applicationContext);
+        return deleted;
     }
 
     private void requireParent(PlotProfile plot) {

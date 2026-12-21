@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.FarmOperation;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,12 +20,14 @@ import java.util.Map;
 public final class FarmRepository implements AutoCloseable {
 
     private final FarmDatabaseHelper databaseHelper;
+    private final Context applicationContext;
 
     public FarmRepository(Context context) {
         if (context == null) {
             throw new IllegalArgumentException("Context is required.");
         }
-        this.databaseHelper = new FarmDatabaseHelper(context);
+        this.applicationContext = context.getApplicationContext();
+        this.databaseHelper = new FarmDatabaseHelper(applicationContext);
     }
 
     public String insert(FarmProfile farm) {
@@ -32,11 +35,22 @@ public final class FarmRepository implements AutoCloseable {
             throw new IllegalArgumentException("Farm profile is required.");
         }
         SQLiteDatabase db = databaseHelper.getWritableDatabase();
-        db.insertOrThrow(
-                FarmDatabaseHelper.TABLE_FARMS,
-                null,
-                toContentValues(farm)
-        );
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    null,
+                    toContentValues(farm)
+            );
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
+        }
         return farm.getFarmId();
     }
 
@@ -118,23 +132,57 @@ public final class FarmRepository implements AutoCloseable {
         if (farm == null) {
             throw new IllegalArgumentException("Farm profile is required.");
         }
-        return databaseHelper.getWritableDatabase().update(
-                FarmDatabaseHelper.TABLE_FARMS,
-                toContentValues(farm),
-                FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                new String[]{farm.getFarmId()}
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        int changed;
+        String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+        db.beginTransaction();
+        try {
+            changed = db.update(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    toContentValues(farm),
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farm.getFarmId()}
+            );
+            if (changed == 1 && ownerScope != null) {
+                StandaloneSyncOutbox.enqueueFarm(db, ownerScope, farm);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (changed == 1 && ownerScope != null) StandaloneSyncScheduler.syncNow(applicationContext);
+        return changed;
     }
 
     public int delete(String farmId) {
         if (farmId == null || farmId.trim().isEmpty()) {
             throw new IllegalArgumentException("Farm ID is required.");
         }
-        return databaseHelper.getWritableDatabase().delete(
-                FarmDatabaseHelper.TABLE_FARMS,
-                FarmDatabaseHelper.COL_FARM_ID + " = ?",
-                new String[]{farmId.trim()}
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        int deleted;
+        db.beginTransaction();
+        try {
+            boolean exists;
+            try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_FARMS,
+                    new String[]{FarmDatabaseHelper.COL_FARM_ID},
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farmId.trim()}, null, null, null, "1")) {
+                exists = cursor.moveToFirst();
+            }
+            if (exists) {
+                StandaloneSyncOutbox.enqueueFarmArchive(db, applicationContext, farmId.trim());
+            }
+            deleted = db.delete(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farmId.trim()}
+            );
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (deleted == 1) StandaloneSyncScheduler.syncNow(applicationContext);
+        return deleted;
     }
 
     public String insertOperation(FarmOperation operation) {
@@ -144,12 +192,38 @@ public final class FarmRepository implements AutoCloseable {
         if (operation.getPlotId() != null) {
             requirePlotBelongsToFarm(operation.getPlotId(), operation.getFarmId());
         }
-        databaseHelper.getWritableDatabase().insertOrThrow(
-                FarmDatabaseHelper.TABLE_OPERATIONS,
-                null,
-                toOperationContentValues(operation)
-        );
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(
+                    FarmDatabaseHelper.TABLE_OPERATIONS,
+                    null,
+                    toOperationContentValues(operation)
+            );
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) {
+                StandaloneSyncOutbox.enqueueOperation(db, ownerScope, operation);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
+        }
         return operation.getOperationId();
+    }
+
+    /** Returns all locally saved operations in stable creation order for first-login sync. */
+    public List<FarmOperation> getAllOperations() {
+        List<FarmOperation> result = new ArrayList<>();
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_OPERATIONS, null, null, null,
+                null, null, FarmDatabaseHelper.COL_OPERATION_CREATED_AT + " ASC"
+        )) {
+            while (cursor.moveToNext()) result.add(operationFromCursor(cursor));
+        }
+        return result;
     }
 
     public List<FarmOperation> getRecentOperationsForFarm(

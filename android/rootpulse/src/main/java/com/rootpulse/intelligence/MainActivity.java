@@ -25,6 +25,10 @@ import android.widget.Spinner;
 import android.widget.Toast;
 import android.widget.TextView;
 
+import com.rootpulse.integration.GatewaySyncOutbox;
+import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
+import com.rootpulse.intelligence.data.remote.PilotSessionStore;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.FarmWeatherSnapshotStore;
 import com.rootpulse.intelligence.data.local.PlotRepository;
@@ -77,6 +81,8 @@ public final class MainActivity extends Activity {
     private LinearLayout farmListContainer;
     private TextView emptyState;
     private TextView apiStatus;
+    private TextView syncStatus;
+    private Button syncNowButton;
     private final Map<String, Long> automaticWeatherFetchAt = new HashMap<>();
     private static final long AUTOMATIC_WEATHER_REFRESH_INTERVAL_MILLIS =
             30L * 60L * 1000L;
@@ -99,6 +105,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshFarmList();
+        refreshSyncStatus();
     }
 
     @Override
@@ -220,6 +227,31 @@ public final class MainActivity extends Activity {
         );
         page.addView(pilotConnection);
 
+        LinearLayout syncCard = card();
+        syncCard.addView(text("مزامنة بيانات المزارع", 16, COLOR_PRIMARY, true));
+        syncStatus = text(
+                "البيانات محفوظة على الهاتف. سجّل الدخول لربطها بحسابك ومزامنتها.",
+                13, COLOR_MUTED, false);
+        syncCard.addView(syncStatus);
+        syncNowButton = new Button(this);
+        syncNowButton.setText("تسجيل الدخول / تحديث المزامنة");
+        syncNowButton.setOnClickListener(v -> {
+            try {
+                PilotSessionStore.Session session =
+                        new PilotSessionStore(getApplicationContext()).load();
+                if (session == null || !session.isValidAt(System.currentTimeMillis())) {
+                    startActivity(new Intent(this, PilotConnectionActivity.class));
+                } else {
+                    StandaloneSyncScheduler.syncNow(getApplicationContext());
+                    refreshSyncStatus();
+                }
+            } catch (java.io.IOException unavailable) {
+                startActivity(new Intent(this, PilotConnectionActivity.class));
+            }
+        });
+        syncCard.addView(syncNowButton);
+        page.addView(syncCard);
+
         emptyState = text(
                 "لا توجد مزارع محفوظة حتى الآن. أضف مزرعتك الأولى للبدء.",
                 14, COLOR_MUTED, false);
@@ -244,6 +276,52 @@ public final class MainActivity extends Activity {
         page.addView(footer);
 
         return scrollView;
+    }
+
+    private void refreshSyncStatus() {
+        if (activityDestroyed || syncStatus == null || syncNowButton == null) return;
+        try {
+            databaseExecutor.execute(() -> {
+                String message;
+                boolean sessionActive = false;
+                try {
+                    PilotSessionStore.Session session =
+                            new PilotSessionStore(getApplicationContext()).load();
+                    if (session == null || !session.isValidAt(System.currentTimeMillis())) {
+                        message = "البيانات محفوظة على الهاتف. سجّل الدخول لمزامنتها مع الخادم.";
+                    } else {
+                        sessionActive = true;
+                        FarmDatabaseHelper helper = new FarmDatabaseHelper(getApplicationContext());
+                        try {
+                            android.database.sqlite.SQLiteDatabase db = helper.getReadableDatabase();
+                            int pending = GatewaySyncOutbox.countByStatus(
+                                    db, session.getSubject(), GatewaySyncOutbox.PENDING);
+                            int dead = GatewaySyncOutbox.countByStatus(
+                                    db, session.getSubject(), GatewaySyncOutbox.DEAD_LETTER);
+                            int acknowledged = GatewaySyncOutbox.countByStatus(
+                                    db, session.getSubject(), GatewaySyncOutbox.ACKNOWLEDGED);
+                            message = "المزامنة مرتبطة بحسابك. المؤكد: " + acknowledged
+                                    + " • بانتظار الإرسال: " + pending
+                                    + " • يحتاج مراجعة: " + dead;
+                        } finally {
+                            helper.close();
+                        }
+                    }
+                } catch (Exception failure) {
+                    message = "تعذر قراءة حالة المزامنة حالياً. ستظل بيانات المزرعة محفوظة على الهاتف.";
+                }
+                final String result = message;
+                final boolean active = sessionActive;
+                mainHandler.post(() -> {
+                    if (activityDestroyed || isFinishing() || isDestroyed()
+                            || syncStatus == null || syncNowButton == null) return;
+                    syncStatus.setText(result);
+                    syncNowButton.setText(active ? "مزامنة البيانات الآن" : "تسجيل الدخول للمزامنة");
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Activity is already shutting down.
+        }
     }
 
     private void refreshFarmList() {
