@@ -1,95 +1,80 @@
-# نشر RootPulse Rainfall API على Render
+# نشر خادم RootPulse المستقل على Render
 
-## 1. وصف الخدمة
+## نطاق الخدمة
 
-هذه الخدمة توفر واجهة REST API للوصول إلى موصلي الأمطار الموجودين في المشروع:
+ملف `render.yaml` ينشر FastAPI باسم `rootpulse-rainfall-api`، ويضم واجهات بيانات الطقس والأقمار والتقييم الزراعي ومصادقة حساب التجربة المستقل. اسم الخدمة تاريخي؛ ليست الخدمة محصورة في المطر.
 
-- ClimateSERV: بيانات الأمطار ذات سلالة CHIRPS v2.0.
-- Open-Meteo Historical: مصدر مستقل للمقارنة.
-- Health endpoint: فحص حالة الخدمة.
-- Providers endpoint: تعريف مصادر البيانات.
+نشر API وحده لا ينشئ قاعدة بيانات المزارعين ولا يفعّل حساب التجربة تلقائياً. لا تُعلن المزامنة السحابية جاهزة قبل توفير قاعدة PostgreSQL الدائمة وتطبيق الترحيل وإعداد المصادقة.
 
-لا تقوم الخدمة بحساب المطر الفعال أو احتياجات الري.
+## 1. نشر API
 
-لا تمرر الأمطار الخام مباشرة إلى effectiveRainfallMm في محرك الري.
+1. افتح https://dashboard.render.com/blueprints.
+2. أنشئ Blueprint واربط مستودع GitHub `0alialsalmi0-stack/RootPulse-Intelligence`.
+3. اختر الفرع `main` وراجع إعدادات `render.yaml`.
+4. أنشئ الخدمة وانتظر نجاح البناء وفحص `/healthz`.
+5. احتفظ بقيمة `ROOTPULSE_API_TOKEN` داخل إعدادات الخادم فقط. لا توضع في APK أو Git أو محادثة.
 
-## 2. متطلبات المستودع
+الخطة المجانية قد توقف الخدمة بعد الخمول، ولذلك لا تعتبر عنواناً دائماً عالي التوافر.
 
-يجب أن يحتوي المستودع على:
+## 2. توفير قاعدة بيانات المزارعين
 
-- render.yaml في الجذر.
-- backend/chirps/api.py
-- backend/chirps/requirements.txt
-- backend/chirps/climateserv_client.py
-- backend/chirps/open_meteo_rainfall.py
+يلزم PostgreSQL دائم منفصل، يدعم TLS والنسخ الاحتياطي. يمكن أن يكون من Render PostgreSQL أو مزود PostgreSQL موثوق آخر.
 
-## 3. النشر باستخدام Blueprint
+اضبط متغير الخادم:
 
-1. افتح:
-   https://dashboard.render.com/blueprints
+- `ROOTPULSE_FARM_DATABASE_URL`: رابط اتصال PostgreSQL الخاص بسجلات المزارعين.
 
-2. اختر إنشاء Blueprint جديد.
+هذا المتغير **ليس** `ROOTPULSE_PROVIDER_CACHE_DATABASE_URL`. ذاكرة provider cache منفصلة ولا تخزن المزارع أو القطع أو العمليات.
 
-3. اربط حساب GitHub.
+لا تضع رابط قاعدة البيانات في APK أو Git أو المحادثة. استخدم متغيراً سرياً في لوحة الاستضافة.
 
-4. اختر المستودع:
-   0alialsalmi0-stack/RootPulse-Intelligence
+### تطبيق الترحيل
 
-5. اختر الفرع main.
+الترحيل لا يعمل تلقائياً عند بدء API. بعد إنشاء قاعدة البيانات وضبط `ROOTPULSE_FARM_DATABASE_URL` في بيئة آمنة تحتوي نسخة المستودع ومتطلبات Python، نفّذ من مجلد `backend/chirps`:
 
-6. سيقرأ Render ملف render.yaml من جذر المستودع.
+```bash
+python scripts/migrate_farmer_database.py
+```
 
-7. راجع اسم الخدمة:
-   rootpulse-rainfall-api
+يطبق البرنامج الترحيل `2026_12_21_001` مع قفل PostgreSQL استشاري، ثم يتحقق من وجود سجل الترحيل. لا تشغّل SQL يدوياً بالتوازي مع الأداة. أعد تشغيل الأداة بأمان للتحقق؛ الترحيل يستخدم `IF NOT EXISTS` وسجل إصدار.
 
-8. أنشئ الخدمة.
+## 3. إعداد حساب التجربة المستقل
 
-9. يقوم Render بإنشاء ROOTPULSE_API_TOKEN تلقائياً.
+في Render Environment اضبط:
 
-10. بعد النشر، افتح إعدادات Environment واحتفظ بالرمز السري في مكان آمن.
+| المتغير | القيمة |
+|---|---|
+| `ROOTPULSE_PILOT_AUTH_ENABLED` | `true` |
+| `ROOTPULSE_PILOT_USERNAME` | اسم مستخدم تجريبي تختاره |
+| `ROOTPULSE_PILOT_PASSWORD_HASH` | PBKDF2 hash مولد بالأداة |
+| `ROOTPULSE_PILOT_JWT_SECRET` | سر عشوائي قوي لا يقل عن 32 بايت |
 
-لا تضع الرمز في GitHub أو داخل الكود أو داخل تطبيق Android.
+لتوليد hash، استخدم `backend/chirps/scripts/generate_pilot_password_hash.py` في بيئة آمنة. لا تحفظ كلمة المرور الأصلية في Git. أنشئ JWT secret بمولد أسرار موثوق واحفظه مباشرة في مدير أسرار Render.
 
-## 4. فحص الخدمة
+لا تشارك أي كلمة مرور أو hash أو secret أو access token. صلاحية جلسة التطبيق 30 دقيقة، وبعد انتهائها يلزم تسجيل الدخول مجدداً.
 
-بعد النشر سيظهر عنوان شبيه بالتالي:
+## 4. مصادر البيانات
 
-https://rootpulse-rainfall-api.onrender.com
+اضبط أسرار NASA Earthdata وCopernicus CDSE فقط عند الحاجة إلى المصادر التي تتطلبها. متغيرات `ROOTPULSE_EARTHDATA_TOKEN` و`ROOTPULSE_CDSE_CLIENT_ID` و`ROOTPULSE_CDSE_CLIENT_SECRET` تبقى في الخادم. لا تضمّنها في APK.
 
-اختبر:
+يمكن ضبط `ROOTPULSE_WAPOR_MAPSET_CODE` و`ROOTPULSE_WAPOR_RASTER_CODE` حسب مصدر WaPOR المعتمد. غياب مصدر أو تعذر الوصول إليه يجب أن يظهر كدليل غير متاح/جزئي، وليس كقيمة صفرية.
 
-GET /healthz
+## 5. التحقق بعد النشر
 
-يجب أن تعود استجابة JSON تحتوي على:
+1. افتح `/healthz` وتحقق من حالة API وإعداد المصادقة.
+2. سجّل الدخول عبر `POST /api/rootpulse/v1/auth/token`.
+3. استخدم رمز Bearer القصير للوصول إلى `GET /api/rootpulse/v1/data-sources`.
+4. من تطبيق Android المستقل، أدخل عنوان HTTPS الأساسي للخادم وسجّل الدخول.
+5. أنشئ مزرعة وقطعة داخل التطبيق، ثم تحقق من ظهور أحداث المزامنة مؤكدة بعد استجابة الخادم.
+6. تحقق من سجلات PostgreSQL بوسيلة آمنة للتأكد من حفظ السجلات تحت مالك الحساب الصحيح.
 
-- status = ok
-- service = rootpulse-rainfall-api
-- authentication_configured = true
-- effective_rainfall_calculated = false
+نجاح `/healthz` وحده لا يثبت أن قاعدة بيانات المزارعين مهيأة أو أن المزامنة نجحت.
 
-## 5. اختبار المصادقة
+## 6. حدود النسخة التجريبية
 
-المسارات /v1/* تتطلب:
-
-Authorization: Bearer ROOTPULSE_API_TOKEN
-
-لا ترسل الرمز السري في المحادثة.
-
-## 6. نقاط النهاية
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | /healthz | فحص الخدمة |
-| GET | /v1/providers | تعريف مصادر البيانات |
-| POST | /v1/rainfall/climateserv | أمطار ClimateSERV |
-| POST | /v1/rainfall/open-meteo | أمطار Open-Meteo |
-
-## 7. نموذج الطلب
-
-```json
-{
-  "longitude": 49.124,
-  "latitude": 14.543,
-  "start_date": "2025-11-01",
-  "end_date": "2025-11-03"
-}
+- المصادقة حساب تجريبي واحد؛ ليست إدارة حسابات إنتاجية متعددة المستخدمين.
+- بيانات المزرعة تحفظ محلياً أولاً في SQLite، وتزامن عند وجود اتصال وجلسة صالحة.
+- لا تحفظ أحداث المزامنة مؤكدة قبل رد الخادم؛ والأخطاء تبقى قابلة لإعادة المحاولة أو تتطلب معالجة.
+- نتائج التحليل ليست معايرة حقلياً ولا تعد أمراً تلقائياً بالري.
+- لا يوجد تكامل فعلي مع تطبيق جنوة المضيف في هذا المسار.
+- لا تعتبر نشر API أو نجاح الاختبارات الآلية بديلاً عن التحقق الميداني.
