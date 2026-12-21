@@ -76,7 +76,8 @@ public final class PilotConnectionActivity extends Activity {
         String token = accessToken;
         if (token == null || token.trim().isEmpty()
                 || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            throw new IOException("انتهت جلسة التجربة. سجل الدخول مجدداً.");
+            throw new RootPulseGatewayException(
+                    401, "انتهت جلسة التجربة. سجل الدخول مجدداً.");
         }
         return token;
     };
