@@ -76,3 +76,12 @@ CHIRPS v3 اليومي ليس منتجاً يومياً مستقلاً ممزو�
 - CHIRPS v3 COG archive: https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/final/
 - CHIRPS v3 methodology: https://doi.org/10.1038/s41597-026-07096-4
 
+
+
+### توضيح فشل الوصول الخارجي في CI
+
+إذا أعاد خادم أرشيف CHC العام استجابة HTTP 403 لبيئة GitHub Actions، يسجل الاختبار حالة
+`unavailable_external_transport` ويصنف التشغيل `degraded_external_provider_unavailable`.
+هذا لا يعني أن CHIRPS v3 نجح، ولا يسمح باستبداله صامتاً بـ CHIRPS v2 أو Open-Meteo.
+تبقى هوية كل مصدر مستقلة، ويجب إعادة اختبار COG عند توفر وصول مباشر ناجح.
+أما أخطاء التحقق من البيانات أو الحسابات فتظل فشلاً فعلياً في الاختبار.
