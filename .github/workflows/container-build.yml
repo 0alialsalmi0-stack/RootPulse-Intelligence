@@ -1,0 +1,35 @@
+name: RootPulse Container Build
+
+on:
+  pull_request:
+    paths:
+      - "backend/chirps/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - ".github/workflows/container-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/chirps/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - ".github/workflows/container-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build RootPulse API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/chirps/Dockerfile
+          push: false
+          tags: rootpulse-api:ci

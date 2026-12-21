@@ -8,10 +8,12 @@
   "portsAttributes": {
     "8000": {
       "label": "RootPulse FastAPI",
-      "onAutoForward": "notify"
+      "onAutoForward": "notify",
+      "visibility": "private"
     }
   },
   "postCreateCommand": "python -m pip install --upgrade pip && python -m pip install -r backend/chirps/requirements.txt",
+  "postStartCommand": "bash .devcontainer/start-rootpulse.sh",
   "customizations": {
     "vscode": {
       "extensions": [
