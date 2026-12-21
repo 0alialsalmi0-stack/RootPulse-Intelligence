@@ -712,7 +712,7 @@ async def get_data_source_catalog(
     }
 
 
-@app.post("/v1/farms", tags=["farms"])
+@app.post("/v1/farms", tags=["farms", dependencies=[Depends(authenticate)])
 async def create_farmer_farm(payload: FarmCreateRequest, request: Request):
     """Persist a farm under the subject established by a verified pilot JWT."""
     owner = require_farmer_subject(request)
@@ -731,7 +731,7 @@ async def create_farmer_farm(payload: FarmCreateRequest, request: Request):
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@app.get("/v1/farms", tags=["farms"])
+@app.get("/v1/farms", tags=["farms", dependencies=[Depends(authenticate)])
 async def get_farmer_farms(request: Request):
     """List only farms owned by the verified pilot JWT subject."""
     owner = require_farmer_subject(request)
@@ -744,7 +744,7 @@ async def get_farmer_farms(request: Request):
         raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
-@app.post("/v1/farms/{farm_id}/plots", tags=["farms"])
+@app.post("/v1/farms/{farm_id}/plots", tags=["farms", dependencies=[Depends(authenticate)])
 async def create_farmer_plot(farm_id: UUID, payload: PlotCreateRequest, request: Request):
     """Persist a validated WGS84 plot under an owned farm."""
     owner = require_farmer_subject(request)
@@ -766,7 +766,7 @@ async def create_farmer_plot(farm_id: UUID, payload: PlotCreateRequest, request:
         raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
-@app.get("/v1/farms/{farm_id}/plots", tags=["farms"])
+@app.get("/v1/farms/{farm_id}/plots", tags=["farms", dependencies=[Depends(authenticate)])
 async def get_farmer_plots(farm_id: UUID, request: Request):
     """List plots only when the requested farm belongs to the verified user."""
     owner = require_farmer_subject(request)
