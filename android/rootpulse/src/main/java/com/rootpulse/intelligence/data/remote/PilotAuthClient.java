@@ -114,7 +114,7 @@ public final class PilotAuthClient {
 
     private static String subjectFromPilotToken(String token, long nowMillis, int expiresIn)
             throws IOException {
-        String[] parts = token.split("\\\\.", -1);
+        String[] parts = token.split("\\.", -1);
         if (parts.length != 3) throw new IOException("Pilot access token format is invalid.");
         try {
             byte[] payload = Base64.decode(parts[1],
