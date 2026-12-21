@@ -718,8 +718,10 @@ public final class PilotConnectionActivity extends Activity {
 
     private void setBusy(boolean busy, String message) {
         loginButton.setEnabled(!busy);
-        evaluateButton.setEnabled(!busy && accessToken != null
-                && System.currentTimeMillis() < tokenExpiresAtMillis);
+        boolean sessionActive = accessToken != null
+                && System.currentTimeMillis() < tokenExpiresAtMillis;
+        evaluateButton.setEnabled(!busy && sessionActive);
+        if (historyButton != null) historyButton.setEnabled(!busy && sessionActive);
         if (message != null) statusView.setText(message);
     }
 
