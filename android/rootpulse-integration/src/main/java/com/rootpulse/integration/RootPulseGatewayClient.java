@@ -269,7 +269,8 @@ public final class RootPulseGatewayClient {
             String method, String route, String body, String idempotencyKey)
             throws IOException {
         if (("GET".equals(method) && !isSupportedGetRoute(route))
-                || ("POST".equals(method) && !isSupportedPostRoute(route))\n                || ("DELETE".equals(method) && !isSupportedDeleteRoute(route))
+                || ("POST".equals(method) && !isSupportedPostRoute(route))
+                || ("DELETE".equals(method) && !isSupportedDeleteRoute(route))
                 || (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method))) {
             throw new IllegalArgumentException("Unsupported gateway method/route combination.");
         }
