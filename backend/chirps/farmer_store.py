@@ -344,14 +344,22 @@ def list_assessments(owner_subject: str, farm_id: UUID,
                 ).fetchone()
                 if plot is None:
                     raise FarmRecordNotFound("Plot was not found.")
+            if plot_id is None:
+                return conn.execute(
+                    """SELECT assessment_id, farm_id, plot_id, assessment_date,
+                              status, request_id, result, provenance, created_at
+                       FROM rootpulse_assessments
+                       WHERE farm_id = %s AND owner_subject = %s
+                       ORDER BY assessment_date DESC, created_at DESC""",
+                    (farm_id, owner_subject),
+                ).fetchall()
             return conn.execute(
                 """SELECT assessment_id, farm_id, plot_id, assessment_date,
                           status, request_id, result, provenance, created_at
                    FROM rootpulse_assessments
-                   WHERE farm_id = %s AND owner_subject = %s
-                     AND (%s IS NULL OR plot_id = %s)
+                   WHERE farm_id = %s AND owner_subject = %s AND plot_id = %s
                    ORDER BY assessment_date DESC, created_at DESC""",
-                (farm_id, owner_subject, plot_id, plot_id),
+                (farm_id, owner_subject, plot_id),
             ).fetchall()
     except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
         raise
