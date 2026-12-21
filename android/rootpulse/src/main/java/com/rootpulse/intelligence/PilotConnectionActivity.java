@@ -24,6 +24,7 @@ import com.rootpulse.integration.GatewayRemoteIdMap;
 import com.rootpulse.integration.GatewaySyncOutbox;
 import com.rootpulse.integration.GatewaySyncRunner;
 import com.rootpulse.integration.RootPulseGatewayClient;
+import com.rootpulse.integration.RootPulseGatewayException;
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
@@ -390,6 +391,14 @@ public final class PilotConnectionActivity extends Activity {
                     }
                 });
             } catch (Exception exception) {
+                if (exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
+                    accessToken = null;
+                    tokenExpiresAtMillis = 0L;
+                    sessionBaseUrl = null;
+                    sessionSubject = null;
+                    new PilotSessionStore(getApplicationContext()).clear();
+                }
                 runOnUiThread(() -> {
                     resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
                     setBusy(false, null);
@@ -440,6 +449,11 @@ public final class PilotConnectionActivity extends Activity {
                             db, client, ownerScope),
                     System.currentTimeMillis(), 100);
             if (sync.authenticationRequired) {
+                accessToken = null;
+                tokenExpiresAtMillis = 0L;
+                sessionBaseUrl = null;
+                sessionSubject = null;
+                new PilotSessionStore(getApplicationContext()).clear();
                 throw new IOException("انتهت جلسة الدخول أثناء مزامنة السجلات. سجل الدخول مجدداً.");
             }
             if (sync.deadLettered > 0) {
