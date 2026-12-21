@@ -64,6 +64,7 @@ public final class PilotConnectionActivity extends Activity {
     private TextView resultView;
     private Button loginButton;
     private Button evaluateButton;
+    private Button historyButton;
 
     private final List<FarmProfile> farms = new ArrayList<>();
     private final List<PlotProfile> plots = new ArrayList<>();
@@ -154,7 +155,7 @@ public final class PilotConnectionActivity extends Activity {
         evaluateButton.setOnClickListener(v -> evaluateSelectedPlot());
         page.addView(evaluateButton);
 
-        Button historyButton = new Button(this);
+        historyButton = new Button(this);
         historyButton.setText("عرض سجل التحليلات المحفوظة");
         historyButton.setOnClickListener(v -> loadSavedPlotAssessmentHistory());
         page.addView(historyButton);
@@ -370,10 +371,10 @@ public final class PilotConnectionActivity extends Activity {
                         && body.get("data").isJsonArray()
                         ? body.getAsJsonArray("data") : new com.google.gson.JsonArray();
                 StringBuilder message = new StringBuilder();
-                message.append("المزرعة: ").append(farm.getName()).append("\\n")
-                        .append("القطعة: ").append(plot.getName()).append("\\n")
-                        .append("عدد التحليلات المحفوظة: ").append(rows.size()).append("\\n")
-                        .append("مصدر السجل: قاعدة بيانات RootPulse").append("\\n\\n");
+                message.append("المزرعة: ").append(farm.getName()).append("\n")
+                        .append("القطعة: ").append(plot.getName()).append("\n")
+                        .append("عدد التحليلات المحفوظة: ").append(rows.size()).append("\n")
+                        .append("مصدر السجل: قاعدة بيانات RootPulse").append("\n\n");
                 if (rows.size() == 0) {
                     message.append("لا توجد تحليلات محفوظة لهذه القطعة حتى الآن.");
                 } else {
@@ -384,12 +385,12 @@ public final class PilotConnectionActivity extends Activity {
                                 .append(scalar(row, "assessment_date", "تاريخ غير محدد"))
                                 .append(" — ")
                                 .append(scalar(row, "status", "حالة غير محددة"))
-                                .append("\\n");
+                                .append("\n");
                         String assessmentId = scalar(row, "assessment_id", "");
                         if (!assessmentId.isEmpty()) {
-                            message.append("المعرّف: ").append(assessmentId).append("\\n");
+                            message.append("المعرّف: ").append(assessmentId).append("\n");
                         }
-                        message.append("\\n");
+                        message.append("\n");
                     }
                     if (rows.size() > limit) {
                         message.append("يعرض التطبيق أحدث ").append(limit)
