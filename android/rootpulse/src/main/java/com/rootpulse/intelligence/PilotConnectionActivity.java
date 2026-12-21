@@ -2,6 +2,7 @@ package com.rootpulse.intelligence;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -14,10 +15,8 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.integration.AccessTokenProvider;
 import com.rootpulse.integration.FarmEvidencePresentation;
