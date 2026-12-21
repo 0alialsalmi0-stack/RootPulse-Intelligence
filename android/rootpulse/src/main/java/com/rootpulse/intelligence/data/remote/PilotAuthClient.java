@@ -2,7 +2,6 @@ package com.rootpulse.intelligence.data.remote;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -117,8 +116,7 @@ public final class PilotAuthClient {
         String[] parts = token.split("\\.", -1);
         if (parts.length != 3) throw new IOException("Pilot access token format is invalid.");
         try {
-            byte[] payload = Base64.decode(parts[1],
-                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            byte[] payload = decodeBase64Url(parts[1]);
             JsonObject claims = JsonParser.parseString(
                     new String(payload, StandardCharsets.UTF_8)).getAsJsonObject();
             String issuer = requiredString(claims, "iss");
@@ -141,6 +139,32 @@ public final class PilotAuthClient {
         } catch (RuntimeException exception) {
             throw new IOException("Could not read the pilot account identity from the session.", exception);
         }
+    }
+
+    /** Small dependency-free base64url decoder so JWT parsing also works on API 23. */
+    private static byte[] decodeBase64Url(String value) throws IOException {
+        if (value == null || value.isEmpty() || value.length() > 8192
+                || !value.matches("[A-Za-z0-9_-]+")) {
+            throw new IOException("Pilot access token payload encoding is invalid.");
+        }
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        int accumulator = 0;
+        int bits = 0;
+        for (int i = 0; i < value.length(); i++) {
+            int digit = alphabet.indexOf(value.charAt(i));
+            if (digit < 0) throw new IOException("Pilot access token payload encoding is invalid.");
+            accumulator = (accumulator << 6) | digit;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                output.write((accumulator >> bits) & 0xff);
+            }
+        }
+        if (bits == 6 || (bits > 0 && (accumulator & ((1 << bits) - 1)) != 0)) {
+            throw new IOException("Pilot access token payload has invalid trailing bits.");
+        }
+        return output.toByteArray();
     }
 
     private static String requiredString(JsonObject root, String key)
