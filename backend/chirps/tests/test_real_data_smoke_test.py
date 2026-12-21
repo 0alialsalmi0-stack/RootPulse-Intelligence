@@ -20,6 +20,9 @@ def test_data_validation_and_authentication_failures_are_not_misclassified_as_ou
     assert not _is_external_transport_outage(
         "HTTP response code: 403 Forbidden"
     )
+    assert _is_external_transport_outage(
+        "Source host data.chc.ucsb.edu. RasterioIOError: HTTP response code: 403"
+    )
     assert not _is_external_transport_outage(
         "SMAP root-zone value is outside physical range"
     )
@@ -68,7 +71,7 @@ def test_json_safe_preserves_nested_arrays_and_dates():
 
 def test_public_chirps_archive_http_403_is_classified_as_external_unavailability():
     assert _is_external_transport_outage(
-        "RasterioIOError: HTTP response code: 403"
+        "Source host data.chc.ucsb.edu. RasterioIOError: HTTP response code: 403"
     )
 
 
