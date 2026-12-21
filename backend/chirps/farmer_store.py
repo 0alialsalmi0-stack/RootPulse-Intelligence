@@ -65,16 +65,20 @@ def validate_plot_geojson(geometry: dict[str, Any]) -> dict[str, Any]:
 
 
 def list_farms(owner_subject: str) -> list[dict[str, Any]]:
-    with _connect() as conn:
-        rows = conn.execute(
-            """SELECT farm_id, client_farm_id, name, latitude, longitude, timezone,
-                      created_at, updated_at
-               FROM rootpulse_farms
-               WHERE owner_subject = %s AND archived_at IS NULL
-               ORDER BY updated_at DESC, farm_id""",
-            (owner_subject,),
-        ).fetchall()
-    return rows
+    try:
+        with _connect() as conn:
+            return conn.execute(
+                """SELECT farm_id, client_farm_id, name, latitude, longitude, timezone,
+                          created_at, updated_at
+                   FROM rootpulse_farms
+                   WHERE owner_subject = %s AND archived_at IS NULL
+                   ORDER BY updated_at DESC, farm_id""",
+                (owner_subject,),
+            ).fetchall()
+    except (FarmStoreNotConfigured, FarmStoreUnavailable):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not read farmer records.") from exc
 
 
 def create_farm(owner_subject: str, *, name: str, latitude: float | None,
@@ -114,21 +118,26 @@ def create_farm(owner_subject: str, *, name: str, latitude: float | None,
 
 
 def list_plots(owner_subject: str, farm_id: UUID) -> list[dict[str, Any]]:
-    with _connect() as conn:
-        farm = conn.execute(
-            "SELECT farm_id FROM rootpulse_farms WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL",
-            (farm_id, owner_subject),
-        ).fetchone()
-        if farm is None:
-            raise FarmRecordNotFound("Farm was not found.")
-        return conn.execute(
-            """SELECT plot_id, farm_id, client_plot_id, name, geometry_geojson,
-                      crop_code, planting_date, area_m2, created_at, updated_at
-               FROM rootpulse_plots
-               WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL
-               ORDER BY updated_at DESC, plot_id""",
-            (farm_id, owner_subject),
-        ).fetchall()
+    try:
+        with _connect() as conn:
+            farm = conn.execute(
+                "SELECT farm_id FROM rootpulse_farms WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL",
+                (farm_id, owner_subject),
+            ).fetchone()
+            if farm is None:
+                raise FarmRecordNotFound("Farm was not found.")
+            return conn.execute(
+                """SELECT plot_id, farm_id, client_plot_id, name, geometry_geojson,
+                          crop_code, planting_date, area_m2, created_at, updated_at
+                   FROM rootpulse_plots
+                   WHERE farm_id = %s AND owner_subject = %s AND archived_at IS NULL
+                   ORDER BY updated_at DESC, plot_id""",
+                (farm_id, owner_subject),
+            ).fetchall()
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not read plot records.") from exc
 
 
 def create_plot(owner_subject: str, farm_id: UUID, *, name: str,
