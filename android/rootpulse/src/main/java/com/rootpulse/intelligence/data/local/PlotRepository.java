@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.rootpulse.intelligence.models.PlotProfile;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,29 +34,34 @@ public final class PlotRepository implements AutoCloseable {
         } finally {
             db.endTransaction();
         }
+        if (StandaloneSyncOutbox.currentOwnerScope(applicationContext) != null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
+        }
         return plot.getPlotId();
     }
 
     public int update(PlotProfile plot) {
         requireParent(plot);
         SQLiteDatabase db = helper.getWritableDatabase();
+        int changed;
+        String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
         db.beginTransaction();
         try {
-            int changed = db.update(
+            changed = db.update(
                     FarmDatabaseHelper.TABLE_PLOTS,
                     values(plot),
                     FarmDatabaseHelper.COL_PLOT_ID + " = ?",
                     new String[]{plot.getPlotId()}
             );
-            if (changed == 1) {
-                String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
-                if (ownerScope != null) StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            if (changed == 1 && ownerScope != null) {
+                StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
             }
             db.setTransactionSuccessful();
-            return changed;
         } finally {
             db.endTransaction();
         }
+        if (changed == 1 && ownerScope != null) StandaloneSyncScheduler.syncNow(applicationContext);
+        return changed;
     }
 
     public PlotProfile getById(String plotId) {
