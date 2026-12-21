@@ -8,8 +8,10 @@
 
 - `POST /v1/farms` إنشاء مزرعة أو تحديثها تكرارياً باستخدام `client_farm_id` اختياري.
 - `GET /v1/farms` استرجاع مزارع المستخدم الحالي فقط.
+- `PATCH /v1/farms/{farm_id}` تحديث بيانات المزرعة، و`DELETE` لأرشفتها دون حذف تاريخها.
 - `POST /v1/farms/{farm_id}/plots` إنشاء قطعة داخل مزرعة يملكها المستخدم.
 - `GET /v1/farms/{farm_id}/plots` استرجاع قطع مزرعة يملكها المستخدم فقط.
+- `PATCH /v1/farms/{farm_id}/plots/{plot_id}` تحديث بيانات القطعة، و`DELETE` لأرشفتها.
 - `POST /v1/farms/{farm_id}/operations` تسجيل عملية زراعية مؤرخة، مع نوع العملية ومرجع القياس ووحدته.
 - `GET /v1/farms/{farm_id}/operations` استرجاع سجل العمليات بصيغة متوافقة مع محرك تقييم الأدلة.
 - `POST /v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate` جمع الأدلة وتقييم قطعة محفوظة، ثم حفظ لقطة التقييم ومصدر البيانات.
