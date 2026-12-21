@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.rootpulse.integration.GatewayRemoteIdMap;
 import com.rootpulse.integration.GatewaySyncOutbox;
 import com.rootpulse.intelligence.models.FarmOperation;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -31,6 +32,59 @@ public final class StandaloneSyncOutbox {
                     ? session.getSubject() : null;
         } catch (java.io.IOException unavailable) {
             return null;
+        }
+    }
+
+    /** Queue pre-login local records once, preserving FARM -> PLOT -> OPERATION dependencies. */
+    public static void enqueueExistingRecords(Context context, String ownerScope) {
+        if (context == null || ownerScope == null || ownerScope.trim().isEmpty()) {
+            throw new IllegalArgumentException("Context and authenticated owner scope are required.");
+        }
+        FarmRepository farms = new FarmRepository(context);
+        PlotRepository plots = new PlotRepository(context);
+        FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
+        try {
+            java.util.List<FarmProfile> farmRows = farms.getAll();
+            java.util.List<PlotProfile> plotRows = plots.getAll();
+            java.util.List<FarmOperation> operationRows = farms.getAllOperations();
+            SQLiteDatabase db = helper.getWritableDatabase();
+            db.beginTransaction();
+            try {
+                for (FarmProfile farm : farmRows) {
+                    if (GatewayRemoteIdMap.get(db, ownerScope, "FARM", farm.getFarmId()) == null
+                            && !hasEvent(db, ownerScope, "FARM", farm.getFarmId())) {
+                        enqueueFarm(db, ownerScope, farm);
+                    }
+                }
+                for (PlotProfile plot : plotRows) {
+                    if (GatewayRemoteIdMap.get(db, ownerScope, "PLOT", plot.getPlotId()) == null
+                            && !hasEvent(db, ownerScope, "PLOT", plot.getPlotId())) {
+                        enqueuePlot(db, ownerScope, plot);
+                    }
+                }
+                for (FarmOperation operation : operationRows) {
+                    if (!hasEvent(db, ownerScope, "OPERATION", operation.getOperationId())) {
+                        enqueueOperation(db, ownerScope, operation);
+                    }
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        } finally {
+            farms.close();
+            plots.close();
+            helper.close();
+        }
+    }
+
+    private static boolean hasEvent(SQLiteDatabase db, String ownerScope,
+            String entityType, String entityId) {
+        try (android.database.Cursor cursor = db.rawQuery(
+                "SELECT 1 FROM " + GatewaySyncOutbox.TABLE
+                        + " WHERE owner_scope = ? AND entity_type = ? AND entity_id = ? LIMIT 1",
+                new String[]{ownerScope, entityType, entityId})) {
+            return cursor.moveToFirst();
         }
     }
 
