@@ -51,7 +51,7 @@ public final class StandaloneSyncWorker extends Worker {
             // A periodic run will pick up delayed or larger pending queues.
             int pending = GatewaySyncOutbox.countByStatus(
                     database, session.getSubject(), GatewaySyncOutbox.PENDING);
-            return pending > 0 ? Result.retry() : Result.success();
+            return pending > 0 && result.claimed > 0 ? Result.retry() : Result.success();
         } catch (RuntimeException failure) {
             return Result.retry();
         } finally {
