@@ -70,6 +70,7 @@ public final class StandaloneSyncOutbox {
         if (operation == null) throw new IllegalArgumentException("Farm operation is required.");
         JsonObject payload = new JsonObject();
         payload.addProperty("client_operation_id", operation.getOperationId());
+        payload.addProperty("local_farm_id", operation.getFarmId());
         payload.addProperty("type", operation.getType().name());
         payload.addProperty("occurred_at", Instant.ofEpochMilli(
                 operation.getOccurredAtEpochMillis()).toString());
