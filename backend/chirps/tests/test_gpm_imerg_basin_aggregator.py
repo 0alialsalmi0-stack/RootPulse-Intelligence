@@ -109,8 +109,9 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self, content):
+    def __init__(self, content, download_status=200):
         self.content = content
+        self.download_status = download_status
         self.calls = []
 
     def get(self, url, **kwargs):
@@ -124,7 +125,7 @@ class FakeSession:
                     "href": "https://data.gesdisc.earthdata.nasa.gov/data/GPM_L3/GPM_3IMERGHH.07/sample.HDF5",
                 }],
             }]}})
-        return FakeResponse(content=self.content)
+        return FakeResponse(content=self.content, status=self.download_status)
 
 
 def test_fetch_basin_uses_exact_final_granule_and_preserves_area_support():
@@ -145,6 +146,22 @@ def test_fetch_basin_uses_exact_final_granule_and_preserves_area_support():
     assert session.calls[0][1]["params"]["bounding_box"] == "49.0,14.7,49.2,14.9"
     assert session.calls[0][1]["params"]["page_size"] == 20
     assert session.calls[1][1]["headers"]["Authorization"] == "Bearer " + "x" * 32
+
+
+def test_fetch_basin_reports_upstream_http_status_for_download_failures():
+    session = FakeSession(make_granule(), download_status=404)
+    with pytest.raises(
+        GpmImergBasinAggregationError,
+        match=r"granule download failed \(HTTPError, HTTP 404\)",
+    ):
+        fetch_gpm_imerg_basin_half_hourly(
+            BASIN,
+            catchment_id="WADI_01",
+            target_start=datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc),
+            run_type="FINAL",
+            earthdata_token="x" * 32,
+            session=session,
+        )
 
 
 def test_fetch_basin_rejects_granule_from_wrong_processing_run():
