@@ -857,3 +857,24 @@ def test_field_operation_requires_timezone_aware_timestamp_and_valid_quantity():
             occurred_at="2026-12-20T08:00:00Z",
             quantity_basis="NOT_QUANTIFIED",
         )
+
+
+def test_farmer_persistence_routes_are_registered_on_host_gateway():
+    registered = {
+        (method, route.path)
+        for route in api.app.routes
+        for method in (getattr(route, "methods", None) or set())
+    }
+    expected = {
+        ("POST", "/api/rootpulse/v1/farms"),
+        ("GET", "/api/rootpulse/v1/farms"),
+        ("PATCH", "/api/rootpulse/v1/farms/{farm_id}"),
+        ("DELETE", "/api/rootpulse/v1/farms/{farm_id}"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/plots"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/plots"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/operations"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/operations"),
+        ("POST", "/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/assessments"),
+    }
+    assert expected.issubset(registered)
