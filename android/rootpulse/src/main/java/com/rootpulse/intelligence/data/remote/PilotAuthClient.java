@@ -81,7 +81,7 @@ public final class PilotAuthClient {
                     || nowMillis <= 0) {
                 throw new IOException("استجابة جلسة التجربة غير صالحة.");
             }
-            String subject = subjectFromPilotToken(token, nowMillis, expiresIn);
+            String subject = subjectFromPilotToken(token, expiresIn);
             return new Session(token, subject, nowMillis + expiresIn * 1000L);
         } catch (IOException exception) {
             throw exception;
@@ -111,7 +111,7 @@ public final class PilotAuthClient {
         }
     }
 
-    private static String subjectFromPilotToken(String token, long nowMillis, int expiresIn)
+    private static String subjectFromPilotToken(String token, int expiresIn)
             throws IOException {
         String[] parts = token.split("\\.", -1);
         if (parts.length != 3) throw new IOException("Pilot access token format is invalid.");
@@ -123,13 +123,18 @@ public final class PilotAuthClient {
             String audience = requiredString(claims, "aud");
             String scope = requiredString(claims, "scope");
             String subject = requiredString(claims, "sub");
+            long issuedAtSeconds = claims.get("iat").getAsLong();
+            long notBeforeSeconds = claims.get("nbf").getAsLong();
             long expirySeconds = claims.get("exp").getAsLong();
-            long nowSeconds = nowMillis / 1000L;
+            long tokenLifetimeSeconds = expirySeconds - issuedAtSeconds;
             if (!"rootpulse-independent-pilot".equals(issuer)
                     || !"rootpulse-android-pilot".equals(audience)
                     || !"rootpulse:pilot".equals(scope)
-                    || expirySeconds <= nowSeconds
-                    || Math.abs(expirySeconds - (nowSeconds + expiresIn)) > 5
+                    || issuedAtSeconds <= 0
+                    || notBeforeSeconds > issuedAtSeconds + 30
+                    || tokenLifetimeSeconds < 60
+                    || tokenLifetimeSeconds > 1800
+                    || Math.abs(tokenLifetimeSeconds - expiresIn) > 5
                     || subject.length() > 128) {
                 throw new IOException("Pilot access token claims are not valid for this application.");
             }
