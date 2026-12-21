@@ -12,7 +12,10 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.data.remote.PilotSessionStore;
 
-import java.time.Instant;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.UUID;
 
 /**
@@ -126,8 +129,11 @@ public final class StandaloneSyncOutbox {
         payload.addProperty("client_operation_id", operation.getOperationId());
         payload.addProperty("local_farm_id", operation.getFarmId());
         payload.addProperty("type", operation.getType().name());
-        payload.addProperty("occurred_at", Instant.ofEpochMilli(
-                operation.getOccurredAtEpochMillis()).toString());
+        SimpleDateFormat occurredAt = new SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT);
+        occurredAt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        payload.addProperty("occurred_at",
+                occurredAt.format(new Date(operation.getOccurredAtEpochMillis())));
         payload.addProperty("quantity_basis", operation.getQuantityBasis().name());
         if (operation.getWaterDepthMm() != null) {
             payload.addProperty("water_depth_mm", operation.getWaterDepthMm());
