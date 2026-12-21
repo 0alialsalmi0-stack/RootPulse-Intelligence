@@ -247,9 +247,13 @@ def test_operation_replay_with_same_client_id_is_idempotent_and_conflicts_are_re
             client_operation_id=client_id,
         )
 
+    other_farm = farmer_store.create_farm(
+        "owner-b", name="Farm B", latitude=15.1, longitude=44.1,
+        timezone="Asia/Aden", client_farm_id="farm-operation-owner-b",
+    )
     with pytest.raises(farmer_store.FarmRecordConflict):
         farmer_store.create_operation(
-            "owner-b", farm["farm_id"], plot_id=None,
+            "owner-b", other_farm["farm_id"], plot_id=None,
             operation_type="IRRIGATION", occurred_at=occurred_at,
             payload=payload, client_operation_id=client_id,
         )
