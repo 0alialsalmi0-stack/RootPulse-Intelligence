@@ -220,6 +220,23 @@ public final class GatewaySyncOutbox {
                 new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
     }
 
+    /** Release claimed but unprocessed events when an earlier ordered event blocks the batch. */
+    public static boolean releaseUnprocessed(
+            SQLiteDatabase db, String ownerScope, String eventId, long nowMs) {
+        requireTransaction(db);
+        requireText(ownerScope, "ownerScope", 128);
+        requireText(eventId, "eventId", 128);
+        ContentValues update = new ContentValues();
+        update.put("status", PENDING);
+        update.put("next_attempt_at_ms", nowMs);
+        update.putNull("lease_until_ms");
+        update.put("updated_at_ms", nowMs);
+        update.put("last_error", "BLOCKED_BY_PREVIOUS_EVENT");
+        return db.update(TABLE, update,
+                "event_id = ? AND owner_scope = ? AND status = ?",
+                new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
+    }
+
     /** Release events after 401 only; a 403 is an authorization failure, not an expired session. */
     public static boolean releaseForAuthentication(
             SQLiteDatabase db, String ownerScope, String eventId, long nowMs) {
