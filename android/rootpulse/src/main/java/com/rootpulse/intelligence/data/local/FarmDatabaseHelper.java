@@ -4,6 +4,9 @@ import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import com.rootpulse.integration.GatewayRemoteIdMap;
+import com.rootpulse.integration.GatewaySyncOutbox;
+
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
@@ -137,6 +140,8 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         createPlotsTable(db);
         createOperationsTable(db);
         createPlotWaterBalanceStatesTable(db);
+        GatewaySyncOutbox.installSchema(db);
+        GatewayRemoteIdMap.installSchema(db);
     }
 
     private static void createOperationsTable(SQLiteDatabase db) {
@@ -345,6 +350,9 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 6) {
             createPlotWaterBalanceStatesTable(db);
         }
+        // Additive sync tables are installed for both fresh and upgraded local databases.
+        GatewaySyncOutbox.installSchema(db);
+        GatewayRemoteIdMap.installSchema(db);
         if (newVersion > 6) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
