@@ -45,6 +45,10 @@ public final class StandaloneSyncEventHandler implements com.rootpulse.integrati
                 return dispatchPlot(event, payload);
             case "OPERATION_CREATE":
                 return dispatchOperation(event, payload);
+            case "FARM_ARCHIVE":
+                return dispatchFarmArchive(event, payload);
+            case "PLOT_ARCHIVE":
+                return dispatchPlotArchive(event, payload);
             default:
                 throw new IllegalArgumentException("Unsupported standalone sync event type.");
         }
@@ -101,6 +105,26 @@ public final class StandaloneSyncEventHandler implements com.rootpulse.integrati
         JsonObject data = responseData(response.getBody());
         return optionalString(data, "operation_id") == null
                 ? event.entityId : optionalString(data, "operation_id");
+    }
+
+    private String dispatchFarmArchive(GatewaySyncOutbox.OutboxEvent event, JsonObject payload)
+            throws IOException {
+        String localFarmId = requiredString(payload, "local_farm_id");
+        String remoteFarmId = GatewayRemoteIdMap.get(database, ownerScope, "FARM", localFarmId);
+        if (remoteFarmId == null) return "NOT_REMOTE";
+        client.archiveFarm(remoteFarmId, event.idempotencyKey);
+        return remoteFarmId;
+    }
+
+    private String dispatchPlotArchive(GatewaySyncOutbox.OutboxEvent event, JsonObject payload)
+            throws IOException {
+        String localFarmId = requiredString(payload, "local_farm_id");
+        String localPlotId = requiredString(payload, "local_plot_id");
+        String remoteFarmId = GatewayRemoteIdMap.get(database, ownerScope, "FARM", localFarmId);
+        String remotePlotId = GatewayRemoteIdMap.get(database, ownerScope, "PLOT", localPlotId);
+        if (remoteFarmId == null || remotePlotId == null) return "NOT_REMOTE";
+        client.archivePlot(remoteFarmId, remotePlotId, event.idempotencyKey);
+        return remotePlotId;
     }
 
     private String mapped(String entityType, String localId) {
