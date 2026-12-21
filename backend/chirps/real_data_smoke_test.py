@@ -152,6 +152,11 @@ def _is_external_transport_outage(error_text):
         "server returned 503",
         "server returned 504",
     )
+    if "http response code: 403" in message:
+        # A 403 is not generically a network outage: it may be a credential or
+        # authorization failure. Only the explicitly identified public CHC
+        # archive response is classified as provider-side access availability.
+        return "data.chc.ucsb.edu" in message
     return any(marker in message for marker in transport_markers)
 
 
