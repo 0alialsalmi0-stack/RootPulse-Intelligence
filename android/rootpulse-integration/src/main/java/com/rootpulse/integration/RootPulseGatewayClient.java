@@ -375,7 +375,7 @@ public final class RootPulseGatewayClient {
         if (route == null) return false;
         if (route.matches("farms/[0-9a-fA-F-]{36}/plots")
                 || route.matches("farms/[0-9a-fA-F-]{36}/operations")
-                || route.matches("farms/[0-9a-fA-F-]{36}/operations\\\\?plot_id=[0-9a-fA-F-]{36}")) {
+                || route.matches("farms/[0-9a-fA-F-]{36}/operations\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
