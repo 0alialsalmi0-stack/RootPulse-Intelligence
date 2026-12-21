@@ -52,7 +52,7 @@ public final class GatewaySyncRunnerTest {
                 database, "user-a", GatewaySyncOutbox.PENDING));
     }
 
-    @Test public void runnerRetriesTransientErrorsAndDeadLettersForbidden() {
+    @Test public void transientParentFailureBlocksDependentEventsAndReleasesThem() {
         enqueue("user-a", "farm-event-key-00111", "FARM_UPSERT", 10_001L);
         enqueue("user-a", "farm-event-key-00112", "PLOT_UPSERT", 10_002L);
 
@@ -60,15 +60,36 @@ public final class GatewaySyncRunnerTest {
         GatewaySyncRunner.SyncResult result = GatewaySyncRunner.runOnce(
                 database, "user-a", event -> {
                     calls[0]++;
-                    if (calls[0] == 1) throw new IOException("network");
-                    throw new RootPulseGatewayException(403, "forbidden");
+                    throw new IOException("network");
                 }, 20_000L, 10);
 
         assertEquals(2, result.claimed);
         assertEquals(0, result.acknowledged);
         assertEquals(1, result.retryScheduled);
+        assertEquals(0, result.deadLettered);
+        assertFalse(result.authenticationRequired);
+        assertEquals(1, calls[0]);
+        assertEquals(2, GatewaySyncOutbox.countByStatus(
+                database, "user-a", GatewaySyncOutbox.PENDING));
+    }
+
+    @Test public void permanentParentFailureDeadLettersParentAndBlocksDependentEvents() {
+        enqueue("user-a", "farm-event-key-00121", "FARM_UPSERT", 10_001L);
+        enqueue("user-a", "farm-event-key-00122", "PLOT_UPSERT", 10_002L);
+
+        final int[] calls = {0};
+        GatewaySyncRunner.SyncResult result = GatewaySyncRunner.runOnce(
+                database, "user-a", event -> {
+                    calls[0]++;
+                    throw new RootPulseGatewayException(403, "forbidden");
+                }, 20_000L, 10);
+
+        assertEquals(2, result.claimed);
+        assertEquals(0, result.acknowledged);
+        assertEquals(0, result.retryScheduled);
         assertEquals(1, result.deadLettered);
         assertFalse(result.authenticationRequired);
+        assertEquals(1, calls[0]);
         assertEquals(1, GatewaySyncOutbox.countByStatus(
                 database, "user-a", GatewaySyncOutbox.PENDING));
         assertEquals(1, GatewaySyncOutbox.countByStatus(
