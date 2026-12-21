@@ -33,6 +33,12 @@ def _android_gateway_routes(client_source: str) -> set[str]:
     if dynamic_saved_assessment:
         routes.discard("farms/")
         routes.add("farms/{farm_id}/plots/{plot_id}/assessments/evaluate")
+    dynamic_saved_history = (
+        'execute("GET", "farms/" + farmId + "/assessments?plot_id=" + plotId' in client_source
+    )
+    if dynamic_saved_history:
+        routes.discard("farms/")
+        routes.add("farms/{farm_id}/assessments")
     return routes
 
 
