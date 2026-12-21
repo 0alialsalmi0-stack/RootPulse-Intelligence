@@ -114,7 +114,7 @@ def test_owner_scoped_relations_reject_cross_owner_references(isolated_database)
                 INSERT INTO rootpulse_farm_operations(
                     operation_id, farm_id, plot_id, owner_subject,
                     operation_type, occurred_at
-                ) VALUES (%s, %s, %s, 'owner-b', 'irrigation', NOW())
+                ) VALUES (%s, %s, %s, 'owner-b', 'IRRIGATION', NOW())
                 """,
                 (uuid4(), farm_b, plot_a),
             )
