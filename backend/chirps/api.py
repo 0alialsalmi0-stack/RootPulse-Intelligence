@@ -242,6 +242,14 @@ class FarmCreateRequest(BaseModel):
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     client_farm_id: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @field_validator("name")
+    @classmethod
+    def normalize_farm_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Farm name must not be blank.")
+        return value
+
     @model_validator(mode="after")
     def coordinate_pair(self):
         if (self.latitude is None) != (self.longitude is None):
@@ -264,6 +272,14 @@ class PlotCreateRequest(BaseModel):
     planting_date: date | None = None
     area_m2: float | None = Field(default=None, gt=0, le=1_000_000_000)
     client_plot_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_plot_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Plot name must not be blank.")
+        return value
 
 
 class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
