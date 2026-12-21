@@ -141,6 +141,33 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void getsSavedPlotAssessmentHistoryWithAuthenticatedFarmAndPlotScope() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/assessments?plot_id=" + plotId),
+                200, "{\\"count\\":1,\\"persistence\\":\\"POSTGRESQL\\","
+                        + "\\"data\\":[{\\"assessment_id\\":\\"a1\\","
+                        + "\\"assessment_date\\":\\"2026-12-21\\","
+                        + "\\"status\\":\\"PARTIAL\\"}]}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.getSavedPlotAssessments(farmId, plotId);
+
+        assertEquals(200, response.getStatusCode());
+        assertTrue(fake.getURL().getPath().endsWith(
+                "/farms/" + farmId + "/assessments"));
+        assertTrue(fake.getURL().getQuery().contains("plot_id=" + plotId));
+        assertEquals("GET", fake.getRequestMethod());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertNull(fake.headers.get("Idempotency-Key"));
+        assertTrue(response.getBody().contains("\\"assessment_id\\":\\"a1\\""));
+    }
+
+    @Test
     public void rejectsInvalidPersistedFarmPlotAssessmentInputsBeforeNetworkCall() {
         RootPulseGatewayClient client = new RootPulseGatewayClient(
                 "https://gateway.example", () -> "session-token",
