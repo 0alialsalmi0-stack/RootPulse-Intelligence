@@ -126,6 +126,16 @@ public final class GatewaySyncOutbox {
         }
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("Batch limit must be 1..100.");
 
+        // A live lease for this account means another worker owns the
+        // ordered stream. Do not let a concurrent worker skip ahead to later
+        // PENDING events while an earlier event is being dispatched.
+        try (Cursor cursor = db.query(TABLE, new String[]{"event_id"},
+                "owner_scope = ? AND status = ? AND lease_until_ms > ?",
+                new String[]{ownerScope, IN_FLIGHT, String.valueOf(nowMs)},
+                null, null, "created_at_ms ASC", "1")) {
+            if (cursor.moveToFirst()) return Collections.emptyList();
+        }
+
         List<OutboxEvent> candidates = new ArrayList<>();
         try (Cursor cursor = db.query(TABLE, null,
                 "owner_scope = ? AND ((status = ? AND next_attempt_at_ms <= ?) "
