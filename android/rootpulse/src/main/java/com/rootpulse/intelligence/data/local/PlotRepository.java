@@ -13,28 +13,49 @@ import java.util.List;
 /** Offline-first CRUD repository for farm field polygons. */
 public final class PlotRepository implements AutoCloseable {
     private final FarmDatabaseHelper helper;
+    private final Context applicationContext;
 
     public PlotRepository(Context context) {
         if (context == null) throw new IllegalArgumentException("Context is required.");
-        helper = new FarmDatabaseHelper(context);
+        applicationContext = context.getApplicationContext();
+        helper = new FarmDatabaseHelper(applicationContext);
     }
 
     public String insert(PlotProfile plot) {
         requireParent(plot);
-        helper.getWritableDatabase().insertOrThrow(
-                FarmDatabaseHelper.TABLE_PLOTS, null, values(plot)
-        );
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.insertOrThrow(FarmDatabaseHelper.TABLE_PLOTS, null, values(plot));
+            String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+            if (ownerScope != null) StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
         return plot.getPlotId();
     }
 
     public int update(PlotProfile plot) {
         requireParent(plot);
-        return helper.getWritableDatabase().update(
-                FarmDatabaseHelper.TABLE_PLOTS,
-                values(plot),
-                FarmDatabaseHelper.COL_PLOT_ID + " = ?",
-                new String[]{plot.getPlotId()}
-        );
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            int changed = db.update(
+                    FarmDatabaseHelper.TABLE_PLOTS,
+                    values(plot),
+                    FarmDatabaseHelper.COL_PLOT_ID + " = ?",
+                    new String[]{plot.getPlotId()}
+            );
+            if (changed == 1) {
+                String ownerScope = StandaloneSyncOutbox.currentOwnerScope(applicationContext);
+                if (ownerScope != null) StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            }
+            db.setTransactionSuccessful();
+            return changed;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public PlotProfile getById(String plotId) {
