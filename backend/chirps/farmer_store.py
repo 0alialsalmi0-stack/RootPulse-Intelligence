@@ -355,7 +355,7 @@ def create_assessment(owner_subject: str, farm_id: UUID, plot_id: UUID, *,
                  psycopg.types.json.Jsonb(provenance)),
             ).fetchone()
         return row
-    except (FarmStoreNotConfigured, FarmStoreUnavailable, ValueError):
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
         raise
     except psycopg.IntegrityError as exc:
         raise FarmRecordNotFound("Farm or plot was not found or is not owned by this user.") from exc
