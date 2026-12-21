@@ -71,7 +71,7 @@ public final class FarmHistoryActivity extends Activity {
         TextView title = text("سجل المزرعة والقطع", 24, Color.rgb(32, 91, 66), true);
         page.addView(title);
         TextView note = text(
-                "السجل محفوظ محليًا ويظل قابلًا للقراءة دون اتصال. المزامنة مع خادم جنوة لم تُفعّل بعد.",
+                "السجل محفوظ محليًا ويظل قابلًا للقراءة دون اتصال. تُزامن السجلات إلى خادم RootPulse المستقل عند إعداد حساب التجربة وتوفر الاتصال.",
                 13, Color.rgb(102, 113, 106), false);
         note.setPadding(0, 12, 0, 18);
         page.addView(note);
