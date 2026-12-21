@@ -841,12 +841,14 @@ async def evaluate_saved_farmer_plot(
             raise HTTPException(status_code=422, detail="Plot crop_code must be saved before assessment.")
 
         operations = await run_in_threadpool(list_operations, owner, farm_id)
-        water_balance = dict(payload.water_balance) if payload.water_balance is not None else None
-        if water_balance is not None:
-            supplied_plot = water_balance.get("plot_id")
-            if supplied_plot not in (None, str(plot_id)):
-                raise HTTPException(status_code=422, detail="water_balance plot_id does not match the selected plot.")
-            water_balance["plot_id"] = str(plot_id)
+        water_balance = dict(payload.water_balance or {})
+        supplied_plot = water_balance.get("plot_id")
+        if supplied_plot not in (None, str(plot_id)):
+            raise HTTPException(status_code=422, detail="water_balance plot_id does not match the selected plot.")
+        # Bind operation replay to this persisted plot even when no prior
+        # water-balance state is supplied; otherwise plot-specific events
+        # would be excluded by the evaluator's farm-wide default.
+        water_balance["plot_id"] = str(plot_id)
 
         farm_context = {
             "farm_id": str(farm_id),
