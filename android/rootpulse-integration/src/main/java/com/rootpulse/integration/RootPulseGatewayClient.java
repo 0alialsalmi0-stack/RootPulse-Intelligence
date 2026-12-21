@@ -17,11 +17,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Android client for the host application's authenticated backend-for-frontend.
+ * Android client for the authenticated RootPulse gateway.
  *
- * The Android app must call its own/Jinoh backend. That backend proxies the
- * protected RootPulse service-to-service API and keeps ROOTPULSE_API_TOKEN on
- * the server. No RootPulse service secret is accepted or stored here.
+ * The standalone pilot uses RootPulse's short-lived pilot JWT routes. A future
+ * Genoua host integration may proxy the same contract through its own BFF.
+ * ROOTPULSE_API_TOKEN remains server-side and is never accepted or stored here.
  *
  * Call methods from a worker thread, never the Android main thread.
  */
