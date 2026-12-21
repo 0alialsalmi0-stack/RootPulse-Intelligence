@@ -289,7 +289,7 @@ def create_operation(owner_subject: str, farm_id: UUID, *, plot_id: UUID | None,
                     )
         if row is None:
             raise FarmStoreUnavailable("Operation insert returned no record.")
-        return row
+        return {key: value for key, value in row.items() if key != "owner_subject"}
     except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound,
             FarmRecordConflict, ValueError):
         raise
