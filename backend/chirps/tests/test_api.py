@@ -878,3 +878,29 @@ def test_farmer_persistence_routes_are_registered_on_host_gateway():
         ("GET", "/api/rootpulse/v1/farms/{farm_id}/assessments"),
     }
     assert expected.issubset(registered)
+
+
+
+def test_field_operation_accepts_optional_stable_client_operation_id():
+    from uuid import uuid4
+
+    client_id = uuid4()
+    request = api.FarmOperationCreateRequest(
+        type="IRRIGATION",
+        client_operation_id=str(client_id),
+        occurred_at="2026-12-21T08:00:00Z",
+        quantity_basis="MEASURED",
+        water_depth_mm=8.5,
+    )
+    assert request.client_operation_id == client_id
+
+
+def test_field_operation_rejects_invalid_client_operation_id():
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="IRRIGATION",
+            client_operation_id="not-a-uuid",
+            occurred_at="2026-12-21T08:00:00Z",
+            quantity_basis="MEASURED",
+            water_depth_mm=8.5,
+        )
