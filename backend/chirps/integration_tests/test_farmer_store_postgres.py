@@ -126,7 +126,8 @@ def test_field_operations_and_assessment_history_are_persisted_and_owner_scoped(
     assert operations[0]["operation_id"] == str(operation["operation_id"])
     assert operations[0]["type"] == "IRRIGATION"
     assert operations[0]["water_depth_mm"] == 12.5
-    assert farmer_store.list_operations("owner-b", farm["farm_id"]) if False else True
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.list_operations("owner-b", farm["farm_id"])
 
     saved = farmer_store.create_assessment(
         "owner-a", farm["farm_id"], plot["plot_id"],
@@ -140,7 +141,8 @@ def test_field_operations_and_assessment_history_are_persisted_and_owner_scoped(
     assert history[0]["assessment_id"] == saved["assessment_id"]
     assert history[0]["status"] == "PARTIAL"
     assert history[0]["result"]["operational_recommendation_allowed"] is False
-    assert farmer_store.list_assessments("owner-b", farm["farm_id"]) if False else True
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.list_assessments("owner-b", farm["farm_id"])
 
 
 def test_operation_and_assessment_payloads_reject_non_finite_values(farmer_database):
