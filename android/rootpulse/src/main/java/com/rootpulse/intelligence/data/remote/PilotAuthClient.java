@@ -112,6 +112,37 @@ public final class PilotAuthClient {
         }
     }
 
+    private static String subjectFromPilotToken(String token, long nowMillis, int expiresIn)
+            throws IOException {
+        String[] parts = token.split("\\\\.", -1);
+        if (parts.length != 3) throw new IOException("Pilot access token format is invalid.");
+        try {
+            byte[] payload = Base64.decode(parts[1],
+                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            JsonObject claims = JsonParser.parseString(
+                    new String(payload, StandardCharsets.UTF_8)).getAsJsonObject();
+            String issuer = requiredString(claims, "iss");
+            String audience = requiredString(claims, "aud");
+            String scope = requiredString(claims, "scope");
+            String subject = requiredString(claims, "sub");
+            long expirySeconds = claims.get("exp").getAsLong();
+            long nowSeconds = nowMillis / 1000L;
+            if (!"rootpulse-independent-pilot".equals(issuer)
+                    || !"rootpulse-android-pilot".equals(audience)
+                    || !"rootpulse:pilot".equals(scope)
+                    || expirySeconds <= nowSeconds
+                    || Math.abs(expirySeconds - (nowSeconds + expiresIn)) > 5
+                    || subject.length() > 128) {
+                throw new IOException("Pilot access token claims are not valid for this application.");
+            }
+            return subject;
+        } catch (IOException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new IOException("Could not read the pilot account identity from the session.", exception);
+        }
+    }
+
     private static String requiredString(JsonObject root, String key)
             throws IOException {
         if (root == null || !root.has(key) || root.get(key).isJsonNull()
