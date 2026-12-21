@@ -126,13 +126,29 @@ public final class GatewaySyncOutbox {
         }
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("Batch limit must be 1..100.");
 
+        // A live lease for this account means another worker owns the
+        // ordered stream. Do not let a concurrent worker skip ahead to later
+        // PENDING events while an earlier event is being dispatched.
+        try (Cursor cursor = db.query(TABLE, new String[]{"event_id"},
+                "owner_scope = ? AND status = ? AND lease_until_ms > ?",
+                new String[]{ownerScope, IN_FLIGHT, String.valueOf(nowMs)},
+                null, null, "created_at_ms ASC", "1")) {
+            if (cursor.moveToFirst()) return Collections.emptyList();
+        }
+
         List<OutboxEvent> candidates = new ArrayList<>();
         try (Cursor cursor = db.query(TABLE, null,
                 "owner_scope = ? AND ((status = ? AND next_attempt_at_ms <= ?) "
-                        + "OR (status = ? AND lease_until_ms <= ?))",
+                        + "OR (status = ? AND lease_until_ms <= ?)) "
+                        + "AND NOT EXISTS (SELECT 1 FROM " + TABLE + " earlier "
+                        + "WHERE earlier.owner_scope = " + TABLE + ".owner_scope "
+                        + "AND earlier.rowid < " + TABLE + ".rowid "
+                        + "AND (earlier.status IN (?,?) "
+                        + "OR (earlier.status = ? AND earlier.next_attempt_at_ms > ?)))",
                 new String[]{ownerScope, PENDING, String.valueOf(nowMs),
-                        IN_FLIGHT, String.valueOf(nowMs)},
-                null, null, "created_at_ms ASC", String.valueOf(limit))) {
+                        IN_FLIGHT, String.valueOf(nowMs),
+                        IN_FLIGHT, DEAD_LETTER, PENDING, String.valueOf(nowMs)},
+                null, null, "rowid ASC", String.valueOf(limit))) {
             while (cursor.moveToNext()) candidates.add(fromCursor(cursor));
         }
 
@@ -215,6 +231,23 @@ public final class GatewaySyncOutbox {
         update.putNull("lease_until_ms");
         update.put("updated_at_ms", nowMs);
         update.put("last_error", safeErrorCode(error));
+        return db.update(TABLE, update,
+                "event_id = ? AND owner_scope = ? AND status = ?",
+                new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
+    }
+
+    /** Release claimed but unprocessed events when an earlier ordered event blocks the batch. */
+    public static boolean releaseUnprocessed(
+            SQLiteDatabase db, String ownerScope, String eventId, long nowMs) {
+        requireTransaction(db);
+        requireText(ownerScope, "ownerScope", 128);
+        requireText(eventId, "eventId", 128);
+        ContentValues update = new ContentValues();
+        update.put("status", PENDING);
+        update.put("next_attempt_at_ms", nowMs);
+        update.putNull("lease_until_ms");
+        update.put("updated_at_ms", nowMs);
+        update.put("last_error", "BLOCKED_BY_PREVIOUS_EVENT");
         return db.update(TABLE, update,
                 "event_id = ? AND owner_scope = ? AND status = ?",
                 new String[]{eventId, ownerScope, IN_FLIGHT}) == 1;
