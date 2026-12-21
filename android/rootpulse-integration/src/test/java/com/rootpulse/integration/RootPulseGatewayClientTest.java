@@ -107,9 +107,9 @@ public final class RootPulseGatewayClientTest {
         FakeHttpsConnection fake = new FakeHttpsConnection(
                 new URL("https://gateway.example/api/rootpulse/v1/farms/"
                         + farmId + "/plots/" + plotId + "/assessments/evaluate"),
-                200, "{\\"assessment_id\\":\\"assessment-1\\","
-                        + "\\"status\\":\\"PARTIAL\\",\\"persistence\\":\\"POSTGRESQL\\","
-                        + "\\"data\\":{\\"assessment_status\\":\\"DEFERRED\\"}}");
+                200, "{\"assessment_id\":\"assessment-1\","
+                        + "\"status\":\"PARTIAL\",\"persistence\":\"POSTGRESQL\","
+                        + "\"data\":{\"assessment_status\":\"DEFERRED\"}}");
         RootPulseGatewayClient client = new RootPulseGatewayClient(
                 "https://gateway.example", () -> "session-token", url -> fake);
 
@@ -122,9 +122,9 @@ public final class RootPulseGatewayClientTest {
         assertEquals("Bearer session-token", fake.headers.get("Authorization"));
         assertNotNull(fake.headers.get("Idempotency-Key"));
         String payload = fake.requestBody.toString("UTF-8");
-        assertTrue(payload.contains("\\"assessment_date\\":\\"2026-12-21\\""));
-        assertTrue(payload.contains("\\"forecast_days\\":7"));
-        assertFalse(payload.contains("\\"operations\\""));
+        assertTrue(payload.contains("\"assessment_date\":\"2026-12-21\""));
+        assertTrue(payload.contains("\"forecast_days\":7"));
+        assertFalse(payload.contains("\"operations\""));
     }
 
     @Test
