@@ -84,7 +84,7 @@ public final class FarmHistoryActivityTest {
                     loaded.get());
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
-                assertNotNull(findText(root, "السجل محفوظ محليًا ويظل قابلًا للقراءة دون اتصال. المزامنة مع خادم جنوة لم تُفعّل بعد."));
+                assertNotNull(findText(root, "السجل محفوظ محليًا ويظل قابلًا للقراءة دون اتصال. تُزامن السجلات إلى خادم RootPulse المستقل عند إعداد حساب التجربة وتوفر الاتصال."));
                 assertNotNull(findText(root, "الكمية: 12.00 مم (قياس)"));
             });
         }
