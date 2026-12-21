@@ -185,6 +185,18 @@ public final class FarmRepository implements AutoCloseable {
         return operation.getOperationId();
     }
 
+    /** Returns all locally saved operations in stable creation order for first-login sync. */
+    public List<FarmOperation> getAllOperations() {
+        List<FarmOperation> result = new ArrayList<>();
+        try (Cursor cursor = databaseHelper.getReadableDatabase().query(
+                FarmDatabaseHelper.TABLE_OPERATIONS, null, null, null,
+                null, null, FarmDatabaseHelper.COL_OPERATION_CREATED_AT + " ASC"
+        )) {
+            while (cursor.moveToNext()) result.add(operationFromCursor(cursor));
+        }
+        return result;
+    }
+
     public List<FarmOperation> getRecentOperationsForFarm(
             String farmId,
             int limit
