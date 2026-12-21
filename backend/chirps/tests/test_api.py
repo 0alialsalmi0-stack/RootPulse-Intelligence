@@ -829,3 +829,31 @@ def test_farmer_routes_reject_invalid_or_missing_user_token(monkeypatch):
         json={"name": "Test farm"},
     )
     assert response.status_code == 401
+
+
+def test_farm_input_requires_coordinate_pair_and_valid_timezone():
+    with pytest.raises(Exception):
+        api.FarmCreateRequest(name="Farm", latitude=15.0)
+    with pytest.raises(Exception):
+        api.FarmCreateRequest(name="Farm", timezone="Not/A_Real_Timezone")
+    valid = api.FarmCreateRequest(
+        name="  Farm A  ", latitude=15.0, longitude=44.0, timezone="Asia/Aden"
+    )
+    assert valid.name == "Farm A"
+    assert valid.timezone == "Asia/Aden"
+
+
+def test_field_operation_requires_timezone_aware_timestamp_and_valid_quantity():
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="IRRIGATION",
+            occurred_at="2026-12-20T08:00:00",
+            quantity_basis="MEASURED",
+            water_depth_mm=10,
+        )
+    with pytest.raises(Exception):
+        api.FarmOperationCreateRequest(
+            type="OBSERVED_RAINFALL",
+            occurred_at="2026-12-20T08:00:00Z",
+            quantity_basis="NOT_QUANTIFIED",
+        )
