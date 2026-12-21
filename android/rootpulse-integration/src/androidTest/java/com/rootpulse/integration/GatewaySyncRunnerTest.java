@@ -96,6 +96,32 @@ public final class GatewaySyncRunnerTest {
                 database, "user-a", GatewaySyncOutbox.DEAD_LETTER));
     }
 
+    @Test public void concurrentWorkerCannotClaimLaterEventsWhileEarlierLeaseIsActive() {
+        enqueue("user-a", "farm-event-key-00131", "FARM_UPSERT", 10_001L);
+        enqueue("user-a", "farm-event-key-00132", "PLOT_UPSERT", 10_002L);
+
+        database.beginTransaction();
+        try {
+            assertEquals(1, GatewaySyncOutbox.claimBatch(
+                    database, "user-a", 20_000L, 300_000L, 1).size());
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
+
+        GatewaySyncRunner.SyncResult secondWorker = GatewaySyncRunner.runOnce(
+                database, "user-a", event -> {
+                    fail("A concurrent worker must not overtake the active lease.");
+                    return null;
+                }, 21_000L, 10);
+
+        assertEquals(0, secondWorker.claimed);
+        assertEquals(1, GatewaySyncOutbox.countByStatus(
+                database, "user-a", GatewaySyncOutbox.IN_FLIGHT));
+        assertEquals(1, GatewaySyncOutbox.countByStatus(
+                database, "user-a", GatewaySyncOutbox.PENDING));
+    }
+
     @Test public void remoteIdMappingIsDurableAndOwnerScoped() {
         String remoteFarm = "123e4567-e89b-12d3-a456-426614174000";
         database.beginTransaction();
