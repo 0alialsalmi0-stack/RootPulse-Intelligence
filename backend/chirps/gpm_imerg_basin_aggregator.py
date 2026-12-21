@@ -364,8 +364,9 @@ def fetch_gpm_imerg_basin_half_hourly(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise GpmImergBasinAggregationError("NASA_EARTHDATA_TOKEN_REJECTED_OR_NOT_AUTHORIZED") from exc
+        status_detail = f", HTTP {status}" if status is not None else ""
         raise GpmImergBasinAggregationError(
-            f"IMERG basin granule download failed ({type(exc).__name__})."
+            f"IMERG basin granule download failed ({type(exc).__name__}{status_detail})."
         ) from exc
     evidence = aggregate_imerg_basin_half_hourly(
         content, basin_geometry, catchment_id=catchment_id

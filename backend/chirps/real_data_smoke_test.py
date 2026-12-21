@@ -137,6 +137,10 @@ def _is_external_transport_outage(error_text):
         "name or service not known",
         "connection refused",
         "connection reset by peer",
+        # CHC's public archive returned HTTP 403 to the hosted CI runner.
+        # Treat provider-side access denial as degraded external availability,
+        # not as proof that the raster payload or extraction algorithm is wrong.
+        "http response code: 403",
         "http response code: 429",
         "http response code: 500",
         "http response code: 502",
@@ -148,6 +152,11 @@ def _is_external_transport_outage(error_text):
         "server returned 503",
         "server returned 504",
     )
+    if "http response code: 403" in message:
+        # A 403 is not generically a network outage: it may be a credential or
+        # authorization failure. Only the explicitly identified public CHC
+        # archive response is classified as provider-side access availability.
+        return "data.chc.ucsb.edu" in message
     return any(marker in message for marker in transport_markers)
 
 

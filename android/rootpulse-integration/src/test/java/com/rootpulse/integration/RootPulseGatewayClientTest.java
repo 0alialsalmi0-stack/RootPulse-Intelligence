@@ -101,6 +101,63 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void propagatesExpiredPilotSessionAsAuthenticationFailure() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example",
+                () -> { throw new RootPulseGatewayException(401, "session expired"); },
+                url -> { throw new AssertionError("Network must not be called"); });
+
+        RootPulseGatewayException failure = assertThrows(
+                RootPulseGatewayException.class, client::getDataSources);
+        assertEquals(401, failure.getStatusCode());
+        assertTrue(failure.isAuthenticationFailure());
+    }
+
+    @Test
+    public void evaluatesPersistedFarmerPlotAndRequestsServerSideAssessmentHistory() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/assessments/evaluate"),
+                200, "{\"assessment_id\":\"assessment-1\","
+                        + "\"status\":\"PARTIAL\",\"persistence\":\"POSTGRESQL\","
+                        + "\"data\":{\"assessment_status\":\"DEFERRED\"}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response = client.evaluateSavedFarmPlot(
+                farmId, plotId, "2026-12-21", 7, null);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("/api/rootpulse/v1/farms/" + farmId + "/plots/" + plotId
+                + "/assessments/evaluate", fake.getURL().getPath());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertNotNull(fake.headers.get("Idempotency-Key"));
+        String payload = fake.requestBody.toString("UTF-8");
+        assertTrue(payload.contains("\"assessment_date\":\"2026-12-21\""));
+        assertTrue(payload.contains("\"forecast_days\":7"));
+        assertFalse(payload.contains("\"operations\""));
+    }
+
+    @Test
+    public void rejectsInvalidPersistedFarmPlotAssessmentInputsBeforeNetworkCall() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateSavedFarmPlot("farm-1", plotId, "2026-12-21", 7, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateSavedFarmPlot(farmId, "plot-1", "2026-12-21", 7, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateSavedFarmPlot(farmId, plotId, "2026-02-30", 7, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.evaluateSavedFarmPlot(farmId, plotId, "2026-12-21", 8, null));
+    }
+
+    @Test
     public void rejectsInvalidFarmEvaluationInputsBeforeNetworkCall() {
         RootPulseGatewayClient client = new RootPulseGatewayClient(
                 "https://gateway.example", () -> "session-token",

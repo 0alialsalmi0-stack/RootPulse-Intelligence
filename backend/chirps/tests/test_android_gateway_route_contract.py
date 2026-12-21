@@ -18,17 +18,29 @@ ANDROID_GATEWAY = (
 BACKEND_API = REPOSITORY_ROOT / "backend" / "chirps" / "api.py"
 
 
-def test_android_gateway_routes_match_real_rootpulse_api_routes():
-    client_source = ANDROID_GATEWAY.read_text(encoding="utf-8")
-    backend_source = BACKEND_API.read_text(encoding="utf-8")
-
-    client_routes = {
+def _android_gateway_routes(client_source: str) -> set[str]:
+    routes = {
         first or second
         for first, second in re.findall(
             r'(?:post\("([^"]+)"|execute\("GET", "([^"]+)")',
             client_source,
         )
     }
+    dynamic_saved_assessment = (
+        'post("farms/" + farmId + "/plots/" + plotId' in client_source
+        and '"/assessments/evaluate", request)' in client_source
+    )
+    if dynamic_saved_assessment:
+        routes.discard("farms/")
+        routes.add("farms/{farm_id}/plots/{plot_id}/assessments/evaluate")
+    return routes
+
+
+def test_android_gateway_routes_match_real_rootpulse_api_routes():
+    client_source = ANDROID_GATEWAY.read_text(encoding="utf-8")
+    backend_source = BACKEND_API.read_text(encoding="utf-8")
+
+    client_routes = _android_gateway_routes(client_source)
     backend_routes = set(re.findall(r'"/v1/([^"]+)"', backend_source))
 
     assert client_routes, "Android gateway must declare at least one API route."
@@ -44,13 +56,7 @@ def test_proposed_janwah_bff_openapi_matches_android_gateway_routes():
         REPOSITORY_ROOT / "docs" / "GENOUA_BFF_OPENAPI.yaml"
     ).read_text(encoding="utf-8")
 
-    client_routes = {
-        first or second
-        for first, second in re.findall(
-            r'(?:post\("([^"]+)"|execute\("GET", "([^"]+)")',
-            client_source,
-        )
-    }
+    client_routes = _android_gateway_routes(client_source)
     contract_routes = set(re.findall(
         r"^  /api/rootpulse/v1/([^:]+):$",
         contract_source,

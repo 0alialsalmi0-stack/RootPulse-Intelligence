@@ -20,6 +20,9 @@ def test_data_validation_and_authentication_failures_are_not_misclassified_as_ou
     assert not _is_external_transport_outage(
         "HTTP response code: 403 Forbidden"
     )
+    assert _is_external_transport_outage(
+        "Source host data.chc.ucsb.edu. RasterioIOError: HTTP response code: 403"
+    )
     assert not _is_external_transport_outage(
         "SMAP root-zone value is outside physical range"
     )
@@ -63,3 +66,16 @@ def test_json_safe_preserves_nested_arrays_and_dates():
         "records": [1, 2.0],
         "date": "2025-09-30",
     }
+
+
+
+def test_public_chirps_archive_http_403_is_classified_as_external_unavailability():
+    assert _is_external_transport_outage(
+        "Source host data.chc.ucsb.edu. RasterioIOError: HTTP response code: 403"
+    )
+
+
+def test_scientific_or_payload_validation_errors_are_not_external_outages():
+    assert not _is_external_transport_outage(
+        "AssertionError: CHIRPS v3 daily lineage was not preserved"
+    )
