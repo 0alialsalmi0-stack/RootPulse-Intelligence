@@ -184,6 +184,15 @@ public final class RootPulseGatewayClient {
      * Evaluate a previously synchronized farm/plot pair. The server loads the
      * persisted field-operation history and stores the dated assessment.
      */
+    /** Read persisted assessments for one synchronized plot, newest first. */
+    public GatewayResponse getSavedPlotAssessments(
+            String remoteFarmId, String remotePlotId) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        return execute("GET", "farms/" + farmId
+                + "/assessments?plot_id=" + plotId, null);
+    }
+
     public GatewayResponse evaluateSavedFarmPlot(
             String remoteFarmId, String remotePlotId,
             String assessmentDate, int forecastDays, JsonObject waterBalance)
@@ -428,7 +437,8 @@ public final class RootPulseGatewayClient {
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots")
                 || route.matches("farms/[0-9a-fA-F-]{36}/operations")
                 || route.matches("farms/[0-9a-fA-F-]{36}/operations\\?plot_id=[0-9a-fA-F-]{36}")
-                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/assessments/evaluate")) {
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/assessments/evaluate")
+                || route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
@@ -469,7 +479,9 @@ public final class RootPulseGatewayClient {
     }
     private static boolean isSupportedGetRoute(String route) {
         return "data-sources".equals(route)
-                || "earth-observation/wapor/mapsets".equals(route);
+                || "earth-observation/wapor/mapsets".equals(route)
+                || (route != null
+                    && route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}"));
     }
 
     private static boolean isSupportedPostRoute(String route) {
