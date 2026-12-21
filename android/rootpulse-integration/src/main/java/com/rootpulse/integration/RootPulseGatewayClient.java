@@ -361,6 +361,7 @@ public final class RootPulseGatewayClient {
             }
         }
         switch (route) {
+            case "farms":
             case "data-sources":
             case "plots/validate":
             case "agronomy/farm-evidence/collect":
