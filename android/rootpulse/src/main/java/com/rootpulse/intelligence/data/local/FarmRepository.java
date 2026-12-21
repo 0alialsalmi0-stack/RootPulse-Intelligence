@@ -162,7 +162,16 @@ public final class FarmRepository implements AutoCloseable {
         int deleted;
         db.beginTransaction();
         try {
-            StandaloneSyncOutbox.enqueueFarmArchive(db, applicationContext, farmId.trim());
+            boolean exists;
+            try (Cursor cursor = db.query(FarmDatabaseHelper.TABLE_FARMS,
+                    new String[]{FarmDatabaseHelper.COL_FARM_ID},
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{farmId.trim()}, null, null, null, "1")) {
+                exists = cursor.moveToFirst();
+            }
+            if (exists) {
+                StandaloneSyncOutbox.enqueueFarmArchive(db, applicationContext, farmId.trim());
+            }
             deleted = db.delete(
                     FarmDatabaseHelper.TABLE_FARMS,
                     FarmDatabaseHelper.COL_FARM_ID + " = ?",
