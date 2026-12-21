@@ -1,34 +1,53 @@
-# RootPulse persistent farm data — migration foundation
+# قاعدة البيانات الدائمة للمزارع في RootPulse
 
-## Purpose
+## ما الذي أصبح موجوداً
 
-This migration establishes a durable PostgreSQL data model for farmer-owned records. It is deliberately separate from `rootpulse_provider_payload_cache`, which is a temporary provider-response cache and must never be treated as the system of record.
+تُنشأ قاعدة بيانات PostgreSQL مستقلة عن ذاكرة استجابات مزودي البيانات. تشمل الجداول سجلات الحسابات والمزارع والقطع والعمليات الزراعية والتقييمات المؤرخة وسجل الترحيلات.
 
-## Objects
+أضيفت طبقة التخزين `farmer_store.py` وأربع واجهات:
 
-- `rootpulse_accounts`: stable authenticated subject identifier.
-- `rootpulse_farms`: owner-scoped farm records and optional location anchor.
-- `rootpulse_plots`: owner-scoped plot records and GeoJSON boundaries.
-- `rootpulse_farm_operations`: immutable field-operation/event history.
-- `rootpulse_assessments`: dated analysis snapshots with status and provenance.
-- `rootpulse_schema_migrations`: applied migration ledger.
+- `POST /v1/farms` إنشاء مزرعة أو تحديثها تكرارياً باستخدام `client_farm_id` اختياري.
+- `GET /v1/farms` استرجاع مزارع المستخدم الحالي فقط.
+- `POST /v1/farms/{farm_id}/plots` إنشاء قطعة داخل مزرعة يملكها المستخدم.
+- `GET /v1/farms/{farm_id}/plots` استرجاع قطع مزرعة يملكها المستخدم فقط.
 
-## Security and integrity properties
+لا يقبل أي مسار هوية المالك من جسم الطلب. تُستخرج الهوية من مطالبة `sub` في JWT تجريبي موثّق. رمز الخدمة `ROOTPULSE_API_TOKEN` لا يمثل هوية مزارع ولا يسمح بالوصول إلى هذه المسارات. تجاوز المصادقة التطويري لا يمنح هوية مستخدم.
 
-- Every farm, plot, operation and assessment is scoped to `owner_subject`.
-- Composite foreign keys ensure a plot, operation or assessment cannot be attached to another owner's farm/plot by supplying an unrelated identifier.
-- No public registration, shared API token, or client-supplied owner identity is introduced by this migration.
-- UUIDs are supplied by the application; this migration does not require privileged database extensions.
-- Geometry is stored as JSONB. API-layer validation must enforce GeoJSON Polygon/MultiPolygon, WGS84 coordinate ranges, topology validity, and size limits before insert/update. JSONB type checks alone do not validate geometry.
-- Farm/plot archival is soft deletion. Historical operations and assessments remain linked and are not silently erased.
-- Assessment results and provenance are immutable snapshots by application policy; corrections should create a new assessment.
+## التحقق والحدود الأمنية
 
-## Deployment contract
+- الاستعلامات تقيد النتائج بـ `owner_subject`، وتستخدم المفاتيح الأجنبية المركبة في PostgreSQL لمنع ربط القطع أو العمليات بسجلات مالك آخر.
+- يجب أن تكون حدود القطعة GeoJSON من نوع Polygon أو MultiPolygon، صالحة طوبولوجياً، وبإحداثيات WGS84 ضمن النطاقات الجغرافية.
+- قاعدة بيانات المزارع لا تستخدم ذاكرة بديلة عند تعطل PostgreSQL. تعاد حالة خدمة غير متاحة بدلاً من الإيهام بأن البيانات حُفظت.
+- أخطاء عدم الملكية لا تكشف وجود سجل يخص مستخدماً آخر.
+- لا تُنفذ الترحيلات تلقائياً عند بدء API.
 
-Use a dedicated database URL named `ROOTPULSE_FARM_DATABASE_URL`. Do not reuse `ROOTPULSE_PROVIDER_CACHE_DATABASE_URL` unless an operator intentionally provisions a separate database/schema and accepts the operational coupling. Never put either DSN in Android, source control, logs, or chat.
+## إعداد قاعدة البيانات
 
-This migration is not auto-applied by API startup. Apply it through a controlled deployment migration step, then verify the migration ledger and table/index presence. The API must remain fail-closed if persistent storage is required but unavailable; it must not silently fall back to process memory for farmer records.
+أضف متغير البيئة `ROOTPULSE_FARM_DATABASE_URL` إلى بيئة الخادم، واجعله يشير إلى قاعدة PostgreSQL مخصصة أو قاعدة منفصلة منطقياً ذات صلاحيات مقيدة. لا تستخدم `ROOTPULSE_PROVIDER_CACHE_DATABASE_URL` لهذا الغرض؛ ذلك المتغير مخصص لذاكرة مزودي البيانات فقط.
 
-## Not implemented by this schema alone
+من مجلد `backend/chirps` شغّل أمر الترحيل الصريح:
 
-This is the storage foundation only. It does not yet add CRUD endpoints, authenticated subject propagation, conflict resolution, offline outbox synchronization, retention/export workflows, or production backup/restore. Those are separate implementation and acceptance gates. In particular, the current pilot JWT is a single configured account; do not claim multi-user readiness until a real account/identity provider and per-user authorization tests exist.
+```bash
+python scripts/migrate_farmer_database.py
+```
+
+يتطلب الأمر `ROOTPULSE_FARM_DATABASE_URL`، ويستخدم قفل PostgreSQL استشارياً لمنع تشغيل ترحيلين متزامنين، ويتحقق من وجود سجل الترحيل. لا تضع DSN في تطبيق Android أو المستودع أو السجلات.
+
+في Render أضف قيمة `ROOTPULSE_FARM_DATABASE_URL` من لوحة الأسرار بعد توفير PostgreSQL. وجود المتغير في مخطط Render لا ينشئ قاعدة البيانات ولا يطبق الترحيل تلقائياً.
+
+## حدود الإصدار الحالي
+
+- مصادقة التجربة ما زالت حساباً تجريبياً واحداً. هذه ليست منصة متعددة المستخدمين ولا يوجد تسجيل حسابات عام أو ربط بمزود هوية جنوة.
+- نقاط إنشاء/قراءة المزارع والقطع جاهزة من ناحية تصميم الواجهة، لكنها تتطلب قاعدة PostgreSQL مُهيأة ومتصلة قبل الاستخدام.
+- لم تُستكمل بعد واجهات تعديل/أرشفة المزارع والقطع، وتسجيل العمليات الزراعية، وحفظ نتائج التقييم واسترجاعها، ولا مزامنة Android Offline Outbox.
+- لا تزال واجهات جمع الأدلة والتحليل الحالية تستقبل سياق المزرعة ضمن الطلب؛ لم يُستكمل بعد تحويلها إلى سير عمل يسترجع المزرعة والقطعة من قاعدة البيانات تلقائياً.
+- لا تعني اختبارات CI أو بيانات AOI الاختبارية تحققاً حقلياً أو معايرة للمزرعة.
+
+## بوابات القبول قبل الدمج
+
+1. نجاح مجموعة اختبارات Backend وAPI Contract.
+2. نجاح اختبار PostgreSQL الفعلي للترحيل وإعادة تطبيقه والقيود والفهارس.
+3. اختبار CRUD على PostgreSQL مع عزل مالكين اثنين، بما يشمل كل المسارات.
+4. اختبار أن رمز الخدمة والتجاوز التطويري لا يمنحان صلاحية مالك.
+5. اختبار فشل مغلق عند غياب قاعدة البيانات أو انقطاعها.
+6. إكمال ربط التقييمات والعمليات قبل إعلان اكتمال دورة بيانات المزرعة.
