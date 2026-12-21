@@ -235,13 +235,15 @@ def get_plot(owner_subject: str, farm_id: UUID, plot_id: UUID) -> dict[str, Any]
 
 def create_operation(owner_subject: str, farm_id: UUID, *, plot_id: UUID | None,
                      operation_type: str, occurred_at: Any,
-                     payload: dict[str, Any]) -> dict[str, Any]:
+                     payload: dict[str, Any],
+                     client_operation_id: UUID | None = None) -> dict[str, Any]:
     try:
         encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError("Operation payload must contain finite JSON values.") from exc
     if len(encoded.encode("utf-8")) > 65536:
         raise ValueError("Operation payload exceeds the 64 KB limit.")
+    operation_id = client_operation_id or uuid4()
     try:
         with _connect() as conn:
             active_farm = conn.execute(
@@ -265,15 +267,31 @@ def create_operation(owner_subject: str, farm_id: UUID, *, plot_id: UUID | None,
                      (operation_id, farm_id, plot_id, owner_subject,
                       operation_type, occurred_at, payload)
                    VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
-                   RETURNING operation_id, farm_id, plot_id, operation_type,
-                             occurred_at, payload, created_at""",
-                (uuid4(), farm_id, plot_id, owner_subject, operation_type,
+                   ON CONFLICT (operation_id) DO NOTHING
+                   RETURNING operation_id, farm_id, plot_id, owner_subject,
+                             operation_type, occurred_at, payload, created_at""",
+                (operation_id, farm_id, plot_id, owner_subject, operation_type,
                  occurred_at, psycopg.types.json.Jsonb(payload)),
             ).fetchone()
+            if row is None:
+                row = conn.execute(
+                    """SELECT operation_id, farm_id, plot_id, owner_subject,
+                              operation_type, occurred_at, payload, created_at
+                       FROM rootpulse_farm_operations WHERE operation_id = %s""",
+                    (operation_id,),
+                ).fetchone()
+                if row is None or row["owner_subject"] != owner_subject \
+                        or row["farm_id"] != farm_id or row["plot_id"] != plot_id \
+                        or row["operation_type"] != operation_type \
+                        or row["occurred_at"] != occurred_at or row["payload"] != payload:
+                    raise FarmRecordConflict(
+                        "Client operation ID already belongs to a different operation."
+                    )
         if row is None:
             raise FarmStoreUnavailable("Operation insert returned no record.")
         return row
-    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound,
+            FarmRecordConflict, ValueError):
         raise
     except psycopg.IntegrityError as exc:
         raise FarmRecordNotFound("Farm or plot was not found or is not owned by this user.") from exc
