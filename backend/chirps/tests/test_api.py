@@ -869,6 +869,35 @@ def test_pilot_authentication_logs_subject_mismatch_without_logging_identity(mon
     assert token not in caplog.text
 
 
+def test_pilot_login_token_authenticates_farmer_route_end_to_end(monkeypatch):
+    # Exercise the actual login endpoint, then pass its returned token through
+    # the same HTTPBearer dependency used by persistent farmer endpoints.
+    _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+
+    login = client.post(
+        "/api/rootpulse/v1/auth/token",
+        json={
+            "username": "pilot-owner",
+            "password": "a-long-pilot-password-2026",
+        },
+    )
+    assert login.status_code == 200
+    issued = login.json()
+    assert issued["token_type"] == "Bearer"
+    assert issued["expires_in"] == 1800
+    assert issued["scope"] == "rootpulse:pilot"
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {issued['access_token']}"},
+    )
+    # 503 proves authentication succeeded and the request reached the
+    # persistence layer; 401 would mean the login-issued token was rejected.
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
 def test_pilot_authentication_accepts_swagger_double_bearer_prefix(monkeypatch):
     # Swagger UI adds "Bearer " automatically. Accept one duplicated scheme
     # prefix when the caller also pasted it, while still verifying the JWT.
