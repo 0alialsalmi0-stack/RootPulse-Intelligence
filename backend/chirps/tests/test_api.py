@@ -1102,3 +1102,10 @@ def test_protected_endpoints_publish_swagger_bearer_authorization():
     assert scheme["scheme"] == "bearer"
     operation = schema["paths"]["/v1/agronomy/farm-evidence/collect"]["post"]
     assert {"RootPulseBearer": []} in operation["security"]
+
+    # Farmer persistence routes must expose the same bearer scheme in Swagger;
+    # otherwise Swagger's Authorize dialog cannot attach the token to these calls.
+    farm_list = schema["paths"]["/v1/farms"]["get"]
+    farm_update = schema["paths"]["/v1/farms/{farm_id}"]["patch"]
+    assert {"RootPulseBearer": []} in farm_list["security"]
+    assert {"RootPulseBearer": []} in farm_update["security"]
