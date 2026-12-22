@@ -541,25 +541,47 @@ def authenticate(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Security(_bearer_scheme),
 ) -> None:
-    """Authenticate service calls or bind a verified pilot JWT subject to this request."""
+    """Authenticate service calls or bind a verified pilot JWT subject to this request.
+
+    Rejections are classified in logs without ever recording credentials, JWTs,
+    usernames, or configured secrets. This makes deployment/authentication
+    failures diagnosable while keeping the public response deliberately generic.
+    """
     request.state.user_subject = None
     expected_token = os.getenv("ROOTPULSE_API_TOKEN", "").strip()
+    pilot_configured = pilot_auth_configured()
+    authorization_header = request.headers.get("authorization", "")
     supplied = (
         credentials.credentials
         if credentials is not None and credentials.scheme.lower() == "bearer"
         else ""
     )
+    request_id = getattr(request.state, "request_id", "unavailable")
 
     # A service token authenticates server-to-server access, never a farmer identity.
     if supplied and expected_token and hmac.compare_digest(supplied, expected_token):
         request.state.auth_kind = "service"
         return
 
-    if supplied and pilot_auth_configured():
+    rejection_reason = "missing_bearer"
+    if authorization_header and not supplied:
+        rejection_reason = "unsupported_authorization_scheme"
+    elif supplied and not pilot_configured:
+        rejection_reason = "pilot_auth_not_configured"
+    elif supplied and pilot_configured:
         try:
             claims = verify_access_token(
                 supplied, os.getenv("ROOTPULSE_PILOT_JWT_SECRET", "")
             )
+        except PilotAuthError as exc:
+            # PilotAuthError messages are fixed validation descriptions; never log
+            # the supplied token or any decoded claim values.
+            rejection_reason = "pilot_jwt_rejected"
+            logger.warning(
+                "Authentication rejected request_id=%s path=%s reason=%s validation=%s",
+                request_id, request.url.path, rejection_reason, str(exc),
+            )
+        else:
             configured_username = os.getenv("ROOTPULSE_PILOT_USERNAME", "").strip()
             subject = claims.get("sub")
             if isinstance(subject, str) and hmac.compare_digest(
@@ -568,10 +590,13 @@ def authenticate(
                 request.state.user_subject = subject
                 request.state.auth_kind = "pilot_user"
                 return
-        except PilotAuthError:
-            pass
+            rejection_reason = "pilot_subject_mismatch"
+            logger.warning(
+                "Authentication rejected request_id=%s path=%s reason=%s",
+                request_id, request.url.path, rejection_reason,
+            )
 
-    if not expected_token and not pilot_auth_configured():
+    if not expected_token and not pilot_configured:
         production = os.getenv("APP_ENV", "").strip().lower() == "production"
         allow_dev = os.getenv(
             "ROOTPULSE_ALLOW_UNAUTHENTICATED_DEV", ""
@@ -579,11 +604,20 @@ def authenticate(
         if not production and allow_dev:
             request.state.auth_kind = "development"
             return
+        logger.error(
+            "Authentication unavailable request_id=%s path=%s reason=auth_not_configured",
+            request_id, request.url.path,
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="API authentication is not configured.",
         )
 
+    if rejection_reason in {"missing_bearer", "unsupported_authorization_scheme"}:
+        logger.warning(
+            "Authentication rejected request_id=%s path=%s reason=%s",
+            request_id, request.url.path, rejection_reason,
+        )
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="A valid Bearer token is required.",
