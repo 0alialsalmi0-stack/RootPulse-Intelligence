@@ -1,0 +1,49 @@
+name: RootPulse FastAPI Cloud Manual Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-fastapi-cloud-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy existing RootPulse API
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend/chirps
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Validate deployment credentials are configured
+        shell: bash
+        env:
+          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
+          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FASTAPI_CLOUD_TOKEN" || -z "$FASTAPI_CLOUD_APP_ID" ]]; then
+            echo "::error::Configure FASTAPI_CLOUD_TOKEN and FASTAPI_CLOUD_APP_ID in GitHub Actions secrets before running this workflow."
+            exit 1
+          fi
+
+      - name: Deploy to the explicitly selected existing app
+        shell: bash
+        env:
+          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
+          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+        run: |
+          set -euo pipefail
+          uvx --from fastapi-cloud-cli fastapi deploy --app-id "$FASTAPI_CLOUD_APP_ID"
