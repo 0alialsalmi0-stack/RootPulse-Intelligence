@@ -534,7 +534,13 @@ class PilotLoginRequest(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 
-_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="RootPulseBearer")
+_bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="RootPulseBearer",
+    description=(
+        "Paste only the raw access_token value. Swagger UI adds the Bearer prefix automatically."
+    ),
+)
 
 
 def authenticate(
