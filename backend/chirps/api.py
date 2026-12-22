@@ -52,7 +52,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import (
     Depends,
     FastAPI,
-    Header,
     HTTPException,
     Request,
     Security,
