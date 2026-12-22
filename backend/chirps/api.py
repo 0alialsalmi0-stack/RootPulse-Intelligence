@@ -55,8 +55,10 @@ from fastapi import (
     Header,
     HTTPException,
     Request,
+    Security,
     status,
 )
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -533,15 +535,21 @@ class PilotLoginRequest(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 
+_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="RootPulseBearer")
+
+
 def authenticate(
     request: Request,
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Security(_bearer_scheme),
 ) -> None:
     """Authenticate service calls or bind a verified pilot JWT subject to this request."""
     request.state.user_subject = None
     expected_token = os.getenv("ROOTPULSE_API_TOKEN", "").strip()
-    scheme, separator, supplied_token = (authorization or "").partition(" ")
-    supplied = supplied_token.strip() if separator and scheme.lower() == "bearer" else ""
+    supplied = (
+        credentials.credentials
+        if credentials is not None and credentials.scheme.lower() == "bearer"
+        else ""
+    )
 
     # A service token authenticates server-to-server access, never a farmer identity.
     if supplied and expected_token and hmac.compare_digest(supplied, expected_token):
