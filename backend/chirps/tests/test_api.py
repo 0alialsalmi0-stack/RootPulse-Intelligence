@@ -831,6 +831,56 @@ def test_farmer_routes_reject_invalid_or_missing_user_token(monkeypatch):
     assert response.status_code == 401
 
 
+def test_pilot_authentication_logs_signature_failure_without_logging_token(monkeypatch, caplog):
+    import logging
+
+    token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.setenv("ROOTPULSE_PILOT_JWT_SECRET", "different-secret-value-" + "x" * 32)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert "reason=pilot_jwt_rejected" in caplog.text
+    assert "Invalid pilot access token signature." in caplog.text
+    assert token not in caplog.text
+
+
+def test_pilot_authentication_logs_subject_mismatch_without_logging_identity(monkeypatch, caplog):
+    import logging
+
+    from pilot_auth import issue_access_token
+
+    _configure_pilot_identity(monkeypatch)
+    token = issue_access_token("unexpected-subject", "s" * 48)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert "reason=pilot_subject_mismatch" in caplog.text
+    assert "unexpected-subject" not in caplog.text
+    assert token not in caplog.text
+
+
+def test_pilot_authentication_logs_missing_bearer(monkeypatch, caplog):
+    import logging
+
+    _configure_pilot_identity(monkeypatch)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get("/v1/farms")
+
+    assert response.status_code == 401
+    assert "reason=missing_bearer" in caplog.text
+
+
 def test_farm_input_requires_coordinate_pair_and_valid_timezone():
     with pytest.raises(Exception):
         api.FarmCreateRequest(name="Farm", latitude=15.0)
