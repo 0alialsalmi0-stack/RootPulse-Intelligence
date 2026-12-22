@@ -869,6 +869,22 @@ def test_pilot_authentication_logs_subject_mismatch_without_logging_identity(mon
     assert token not in caplog.text
 
 
+def test_pilot_authentication_accepts_swagger_double_bearer_prefix(monkeypatch):
+    # Swagger UI adds "Bearer " automatically. Accept one duplicated scheme
+    # prefix when the caller also pasted it, while still verifying the JWT.
+    token = _configure_pilot_identity(monkeypatch)
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer Bearer {token}"},
+    )
+
+    # Authentication must succeed and reach the farmer store. With no
+    # database configured by this test, the correct downstream result is 503,
+    # not 401.
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
 def test_pilot_authentication_logs_missing_bearer(monkeypatch, caplog):
     import logging
 
