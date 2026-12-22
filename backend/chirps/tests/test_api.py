@@ -873,6 +873,7 @@ def test_pilot_authentication_accepts_swagger_double_bearer_prefix(monkeypatch):
     # Swagger UI adds "Bearer " automatically. Accept one duplicated scheme
     # prefix when the caller also pasted it, while still verifying the JWT.
     token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
     response = client.get(
         "/v1/farms",
         headers={"Authorization": f"Bearer Bearer {token}"},
