@@ -831,6 +831,102 @@ def test_farmer_routes_reject_invalid_or_missing_user_token(monkeypatch):
     assert response.status_code == 401
 
 
+def test_pilot_authentication_logs_signature_failure_without_logging_token(monkeypatch, caplog):
+    import logging
+
+    token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.setenv("ROOTPULSE_PILOT_JWT_SECRET", "different-secret-value-" + "x" * 32)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert "reason=pilot_jwt_rejected" in caplog.text
+    assert "Invalid pilot access token signature." in caplog.text
+    assert token not in caplog.text
+
+
+def test_pilot_authentication_logs_subject_mismatch_without_logging_identity(monkeypatch, caplog):
+    import logging
+
+    from pilot_auth import issue_access_token
+
+    _configure_pilot_identity(monkeypatch)
+    token = issue_access_token("unexpected-subject", "s" * 48)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert "reason=pilot_subject_mismatch" in caplog.text
+    assert "unexpected-subject" not in caplog.text
+    assert token not in caplog.text
+
+
+def test_pilot_login_token_authenticates_farmer_route_end_to_end(monkeypatch):
+    # Exercise the actual login endpoint, then pass its returned token through
+    # the same HTTPBearer dependency used by persistent farmer endpoints.
+    _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+
+    login = client.post(
+        "/api/rootpulse/v1/auth/token",
+        json={
+            "username": "pilot-owner",
+            "password": "a-long-pilot-password-2026",
+        },
+    )
+    assert login.status_code == 200
+    issued = login.json()
+    assert issued["token_type"] == "Bearer"
+    assert issued["expires_in"] == 1800
+    assert issued["scope"] == "rootpulse:pilot"
+
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer {issued['access_token']}"},
+    )
+    # 503 proves authentication succeeded and the request reached the
+    # persistence layer; 401 would mean the login-issued token was rejected.
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
+def test_pilot_authentication_accepts_swagger_double_bearer_prefix(monkeypatch):
+    # Swagger UI adds "Bearer " automatically. Accept one duplicated scheme
+    # prefix when the caller also pasted it, while still verifying the JWT.
+    token = _configure_pilot_identity(monkeypatch)
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+    response = client.get(
+        "/v1/farms",
+        headers={"Authorization": f"Bearer Bearer {token}"},
+    )
+
+    # Authentication must succeed and reach the farmer store. With no
+    # database configured by this test, the correct downstream result is 503,
+    # not 401.
+    assert response.status_code == 503
+    assert "database" in response.json()["detail"].lower()
+
+
+def test_pilot_authentication_logs_missing_bearer(monkeypatch, caplog):
+    import logging
+
+    _configure_pilot_identity(monkeypatch)
+    caplog.set_level(logging.WARNING, logger="rootpulse.api")
+
+    response = client.get("/v1/farms")
+
+    assert response.status_code == 401
+    assert "reason=missing_bearer" in caplog.text
+
+
 def test_farm_input_requires_coordinate_pair_and_valid_timezone():
     with pytest.raises(Exception):
         api.FarmCreateRequest(name="Farm", latitude=15.0)
@@ -1036,3 +1132,10 @@ def test_protected_endpoints_publish_swagger_bearer_authorization():
     assert scheme["scheme"] == "bearer"
     operation = schema["paths"]["/v1/agronomy/farm-evidence/collect"]["post"]
     assert {"RootPulseBearer": []} in operation["security"]
+
+    # Farmer persistence routes must expose the same bearer scheme in Swagger;
+    # otherwise Swagger's Authorize dialog cannot attach the token to these calls.
+    farm_list = schema["paths"]["/v1/farms"]["get"]
+    farm_update = schema["paths"]["/v1/farms/{farm_id}"]["patch"]
+    assert {"RootPulseBearer": []} in farm_list["security"]
+    assert {"RootPulseBearer": []} in farm_update["security"]
