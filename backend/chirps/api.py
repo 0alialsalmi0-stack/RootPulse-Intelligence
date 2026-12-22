@@ -552,10 +552,18 @@ def authenticate(
     pilot_configured = pilot_auth_configured()
     authorization_header = request.headers.get("authorization", "")
     supplied = (
-        credentials.credentials
+        credentials.credentials.strip()
         if credentials is not None and credentials.scheme.lower() == "bearer"
         else ""
     )
+    # Swagger UI's HTTP Bearer dialog expects the raw JWT and adds the
+    # "Bearer " scheme itself. Some clients/users paste the scheme as well,
+    # producing "Bearer Bearer <JWT>". Normalize exactly one duplicated
+    # scheme so this harmless formatting mistake does not invalidate a good
+    # signed token. Never relax JWT signature, issuer, audience, expiry or
+    # subject validation.
+    if supplied[:7].lower() == "bearer ":
+        supplied = supplied[7:].strip()
     request_id = getattr(request.state, "request_id", "unavailable")
 
     # A service token authenticates server-to-server access, never a farmer identity.
