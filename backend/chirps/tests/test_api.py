@@ -1028,3 +1028,11 @@ def test_farmer_operation_endpoint_forwards_client_operation_id(monkeypatch):
     assert response.status_code == 200
     assert captured["client_operation_id"] == operation_id
     assert response.json()["data"]["operation_id"] == str(operation_id)
+
+def test_protected_endpoints_publish_swagger_bearer_authorization():
+    schema = api.app.openapi()
+    scheme = schema["components"]["securitySchemes"]["RootPulseBearer"]
+    assert scheme["type"] == "http"
+    assert scheme["scheme"] == "bearer"
+    operation = schema["paths"]["/v1/agronomy/farm-evidence/collect"]["post"]
+    assert {"RootPulseBearer": []} in operation["security"]
