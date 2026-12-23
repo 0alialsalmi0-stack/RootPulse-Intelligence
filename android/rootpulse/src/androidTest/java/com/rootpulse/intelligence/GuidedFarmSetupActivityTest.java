@@ -459,8 +459,11 @@ public class GuidedFarmSetupActivityTest {
     }
 
     private static EditText findEditTextByHint(View root, String hint) {
-        if (root instanceof EditText && hint.contentEquals(((EditText) root).getHint())) {
-            return (EditText) root;
+        if (root instanceof EditText) {
+            CharSequence actualHint = ((EditText) root).getHint();
+            if (actualHint != null && hint.contentEquals(actualHint)) {
+                return (EditText) root;
+            }
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
