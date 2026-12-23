@@ -239,6 +239,8 @@ public class GuidedFarmSetupActivityTest {
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
 
+                // The test is explicitly verifying the no-location path.
+                findButton(root, "تخطي / مسح الموقع").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
