@@ -536,6 +536,10 @@ public final class PilotConnectionActivity extends Activity {
             invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض سجل التحليلات.");
             return;
         }
+        if (!farmerDatabaseReady) {
+            showReadinessBlocked("أعد فحص جاهزية قاعدة المزارع قبل فتح السجل.");
+            return;
+        }
         int farmPosition = farmSpinner.getSelectedItemPosition();
         int plotPosition = plotSpinner.getSelectedItemPosition();
         if (farmPosition < 0 || farmPosition >= farms.size()
@@ -554,11 +558,15 @@ public final class PilotConnectionActivity extends Activity {
             return;
         }
         if (sessionBaseUrl == null || !sessionBaseUrl.equals(selectedBaseUrl)) {
+            farmerDatabaseReady = false;
             accessToken = null;
             tokenExpiresAtMillis = 0L;
             sessionBaseUrl = null;
             sessionSubject = null;
+            new PilotSessionStore(getApplicationContext()).clear();
             evaluateButton.setEnabled(false);
+            historyButton.setEnabled(false);
+            showLoginPanel();
             statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
             return;
         }
@@ -653,6 +661,10 @@ public final class PilotConnectionActivity extends Activity {
     private void evaluateSelectedPlot() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
             invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لإجراء التقييم.");
+            return;
+        }
+        if (!farmerDatabaseReady) {
+            showReadinessBlocked("أعد فحص جاهزية قاعدة المزارع قبل جمع الأدلة.");
             return;
         }
         int farmPosition = farmSpinner.getSelectedItemPosition();
