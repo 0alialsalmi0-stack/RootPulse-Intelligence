@@ -45,20 +45,21 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void automaticVoiceGuidanceCanBeMutedAndReenabled() {
+    public void automaticVoiceGuidanceIsOffByDefaultAndCanBeEnabledExplicitly() {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
-                Button voice = findButton(activity.getWindow().getDecorView(),
-                        "🔊 الشرح الصوتي التلقائي: يعمل");
+                View root = activity.getWindow().getDecorView();
+                Button voice = findButton(root, "🔇 الشرح الصوتي التلقائي: متوقف");
                 assertNotNull(voice);
+                assertNotNull(findButton(root, "🔊 استمع إلى الشرح"));
+
                 voice.performClick();
-                assertNotNull(findButton(activity.getWindow().getDecorView(),
-                        "🔇 الشرح الصوتي التلقائي: متوقف"));
-                findButton(activity.getWindow().getDecorView(),
-                        "🔇 الشرح الصوتي التلقائي: متوقف").performClick();
-                assertNotNull(findButton(activity.getWindow().getDecorView(),
-                        "🔊 الشرح الصوتي التلقائي: يعمل"));
+                Button enabled = findButton(root, "🔊 الشرح الصوتي التلقائي: يعمل");
+                assertNotNull(enabled);
+                enabled.performClick();
+
+                assertNotNull(findButton(root, "🔇 الشرح الصوتي التلقائي: متوقف"));
             });
         }
     }
