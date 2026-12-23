@@ -572,6 +572,19 @@ public final class PilotConnectionActivity extends Activity {
         executor.execute(() -> {
             FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
             try {
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(selectedBaseUrl);
+                    farmerDatabaseReady = true;
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        showReadinessBlocked(safeMessage(notReady));
+                        resultView.setText("توقفت المزامنة لأن قاعدة بيانات المزارع غير جاهزة: "
+                                + safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(selectedBaseUrl, tokenProvider);
                 String[] remoteIds = awaitRemoteFarmAndPlotIds(
@@ -682,6 +695,19 @@ public final class PilotConnectionActivity extends Activity {
         executor.execute(() -> {
             FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
             try {
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(selectedBaseUrl);
+                    farmerDatabaseReady = true;
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        showReadinessBlocked(safeMessage(notReady));
+                        resultView.setText("توقف فحص القطعة لأن قاعدة بيانات المزارع غير جاهزة: "
+                                + safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
                 RootPulseGatewayClient client = new RootPulseGatewayClient(
                         selectedBaseUrl, tokenProvider);
                 String[] remoteIds = awaitRemoteFarmAndPlotIds(
