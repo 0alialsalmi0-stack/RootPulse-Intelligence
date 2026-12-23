@@ -661,13 +661,11 @@ public final class PilotConnectionActivity extends Activity {
                     }
                 });
             } catch (Exception exception) {
-                if (exception instanceof RootPulseGatewayException
-                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
-                    new PilotSessionStore(getApplicationContext()).clear();
+                if ((exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure())
+                        || accessToken == null
+                        || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
                     resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
