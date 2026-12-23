@@ -91,7 +91,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private final List<String> waterSourceValues = new ArrayList<>();
     private final List<String> irrigationMethodValues = new ArrayList<>();
     private Button speechToggle;
-    private boolean speechEnabled = true;
+    private boolean speechEnabled = false;
     private int lastSpokenStep = -1;
     private EditText cultivarField;
     private EditText plantingDateField;
@@ -247,7 +247,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         locationSource = state.getString("location_source",
                 FarmProfile.LOCATION_UNKNOWN);
-        speechEnabled = state.getBoolean("speech_enabled", true);
+        speechEnabled = state.getBoolean("speech_enabled", false);
         lastSpokenStep = state.getInt("last_spoken_step", -1);
         if (waterSourceSelector != null) {
             int position = state.getInt("water_source_position", 0);
@@ -349,7 +349,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         intro.setPadding(0, dp(8), 0, dp(14));
         page.addView(intro);
 
-        speechToggle = actionButton("🔊 الشرح الصوتي التلقائي: يعمل", false);
+        speechToggle = actionButton("🔇 الشرح الصوتي التلقائي: متوقف", false);
         speechToggle.setOnClickListener(v -> {
             speechEnabled = !speechEnabled;
             if (!speechEnabled && textToSpeech != null) {
@@ -941,7 +941,7 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void speak(String message) {
         if (message == null || message.trim().isEmpty()) return;
-        if (speechEnabled && speechReady && textToSpeech != null) {
+        if (speechReady && textToSpeech != null) {
             textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "rootpulse-guide");
         }
     }
