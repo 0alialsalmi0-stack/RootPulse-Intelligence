@@ -143,6 +143,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals("Updated farm", updated.getName());
             assertEquals(original.getFarmId(), updated.getFarmId());
             assertEquals(original.getCreatedAtEpochMillis(), updated.getCreatedAtEpochMillis());
+            assertEquals("2026-03-10", updated.getPlantingDateIso());
             assertEquals("WELL", updated.getWaterSource());
         } finally {
             verifyRepository.close();
@@ -230,6 +231,7 @@ public class GuidedFarmSetupActivityTest {
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
                 findSpinnerAt(root, 2).setSelection(1);
+                assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
                 assertNotNull(findButton(root, "📍 حدّد موقعي داخل المزرعة"));
@@ -251,6 +253,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             FarmProfile saved = verifyRepository.getAll().get(0);
             assertEquals("Simple farm", saved.getName());
+            assertEquals("", saved.getPlantingDateIso());
             assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
             assertEquals("WELL", saved.getWaterSource());
             assertEquals("DRIP", saved.getIrrigationMethod());
