@@ -64,6 +64,89 @@ public final class PilotAuthClient {
         }
     }
 
+    /**
+     * Verify the persistent farmer database before enabling cloud synchronization.
+     * This read-only liveness/readiness probe does not send credentials or a JWT.
+     */
+    public static void checkFarmerDatabaseReadiness(String baseUrl) throws IOException {
+        String normalized = normalizeBaseUrl(baseUrl);
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(normalized + "/readyz").openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(15000);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Accept", "application/json");
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            assertFarmerDatabaseReady(readBounded(stream), status);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    /** Validate the safe, credential-free /readyz response. */
+    public static void assertFarmerDatabaseReady(String json, int httpStatus)
+            throws IOException {
+        JsonObject root;
+        try {
+            root = JsonParser.parseString(json == null ? "" : json).getAsJsonObject();
+        } catch (RuntimeException invalid) {
+            throw new IOException(httpStatus == 404
+                    ? "نسخة الخادم لا تتضمن فحص جاهزية قاعدة المزارع بعد."
+                    : "استجابة فحص قاعدة بيانات المزارع غير مفهومة.");
+        }
+
+        if (httpStatus == 200) {
+            JsonObject checks = object(root, "checks");
+            JsonObject database = object(checks, "farmer_database");
+            if ("ready".equals(string(root, "status"))
+                    && database != null
+                    && database.has("ready")
+                    && database.get("ready").isJsonPrimitive()
+                    && database.get("ready").getAsBoolean()
+                    && "2026_12_21_001".equals(string(database, "migration_version"))) {
+                return;
+            }
+            throw new IOException("الخادم استجاب، لكن فحص قاعدة بيانات المزارع لم يؤكد اكتمال المخطط.");
+        }
+
+        JsonObject detail = object(root, "detail");
+        JsonObject readiness = object(detail, "readiness");
+        String state = string(readiness, "status");
+        switch (state) {
+            case "NOT_CONFIGURED":
+                throw new IOException("قاعدة بيانات المزارع غير مربوطة بالخادم بعد.");
+            case "UNAVAILABLE":
+                throw new IOException("الخادم لا يستطيع الاتصال بقاعدة بيانات المزارع.");
+            case "SCHEMA_INCOMPLETE":
+                throw new IOException("جداول قاعدة بيانات المزارع غير مكتملة.");
+            case "MIGRATION_MISSING":
+                throw new IOException("لم يطبق ترحيل جداول المزارع على قاعدة البيانات.");
+            default:
+                if (httpStatus == 404) {
+                    throw new IOException("نسخة الخادم لا تتضمن فحص جاهزية قاعدة المزارع بعد.");
+                }
+                throw new IOException("تعذر تأكيد جاهزية قاعدة بيانات المزارع (HTTP "
+                        + httpStatus + ").");
+        }
+    }
+
+    private static JsonObject object(JsonObject parent, String key) {
+        if (parent == null || !parent.has(key) || !parent.get(key).isJsonObject()) return null;
+        return parent.getAsJsonObject(key);
+    }
+
+    private static String string(JsonObject parent, String key) {
+        if (parent == null || !parent.has(key) || parent.get(key).isJsonNull()
+                || !parent.get(key).isJsonPrimitive()) return "";
+        try { return parent.get(key).getAsString(); }
+        catch (RuntimeException ignored) { return ""; }
+    }
+
     public static Session parseSessionResponse(String json, long nowMillis)
             throws IOException {
         if (json == null || json.trim().isEmpty()) {
