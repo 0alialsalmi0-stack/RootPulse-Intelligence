@@ -220,7 +220,7 @@ public final class MainActivity extends Activity {
         page.addView(addFarm);
 
         Button pilotConnection = new Button(this);
-        pilotConnection.setText("تجربة الاتصال بالخادم وتحليل قطعة");
+        pilotConnection.setText("الدخول إلى حساب المزرعة / تحديث المزامنة");
         pilotConnection.setTextSize(14);
         pilotConnection.setOnClickListener(v ->
                 startActivity(new Intent(this, PilotConnectionActivity.class))
@@ -471,6 +471,17 @@ public final class MainActivity extends Activity {
             loadFarmWeather(farm, weatherResult, weatherButton, phenologyResult);
         }
         layout.addView(weatherButton);
+
+        Button assessmentButton = new Button(this);
+        assessmentButton.setText("فحص حالة هذه المزرعة");
+        assessmentButton.setTextSize(14);
+        assessmentButton.setOnClickListener(v -> {
+            Intent assessmentIntent = new Intent(this, PilotConnectionActivity.class);
+            assessmentIntent.putExtra(PilotConnectionActivity.EXTRA_FARM_ID, farm.getFarmId());
+            startActivity(assessmentIntent);
+        });
+        layout.addView(assessmentButton);
+
         Button calendarButton = new Button(this);
         calendarButton.setText("التقويم الزراعي الموسمي");
         calendarButton.setOnClickListener(v -> {
@@ -1132,7 +1143,7 @@ public final class MainActivity extends Activity {
         } else {
             updated = "آخر تحديث: منذ عدة أيام — البيانات قديمة";
         }
-        return condition + "\\n" + updated + "\\nالمصدر: Open-Meteo.";
+        return condition + "\n" + updated + "\nالمصدر: Open-Meteo • CC BY 4.0.";
     }
 
     private String resolveCropNameArabic(String cropCode) {

@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.rule.GrantPermissionRule;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
@@ -23,6 +24,7 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
@@ -31,6 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
+    @Rule
+    public GrantPermissionRule locationPermissions = GrantPermissionRule.grant(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+    );
+
     private Context context;
 
     @Before
@@ -135,6 +143,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals("Updated farm", updated.getName());
             assertEquals(original.getFarmId(), updated.getFarmId());
             assertEquals(original.getCreatedAtEpochMillis(), updated.getCreatedAtEpochMillis());
+            assertEquals("2026-03-10", updated.getPlantingDateIso());
             assertEquals("WELL", updated.getWaterSource());
         } finally {
             verifyRepository.close();
@@ -222,6 +231,7 @@ public class GuidedFarmSetupActivityTest {
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
                 findSpinnerAt(root, 2).setSelection(1);
+                assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
                 assertNotNull(findButton(root, "📍 حدّد موقعي داخل المزرعة"));
@@ -231,6 +241,8 @@ public class GuidedFarmSetupActivityTest {
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
 
+                // The test is explicitly verifying the no-location path.
+                findButton(root, "تخطي / مسح الموقع").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
@@ -241,6 +253,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             FarmProfile saved = verifyRepository.getAll().get(0);
             assertEquals("Simple farm", saved.getName());
+            assertEquals("", saved.getPlantingDateIso());
             assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
             assertEquals("WELL", saved.getWaterSource());
             assertEquals("DRIP", saved.getIrrigationMethod());
@@ -307,28 +320,13 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void permissionDenialLeavesManualAndNoLocationPathsAvailable() {
-        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
-                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
-            scenario.onActivity(activity -> {
-                activity.onRequestPermissionsResult(
-                        741,
-                        new String[]{
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                        },
-                        new int[]{
-                                PackageManager.PERMISSION_DENIED,
-                                PackageManager.PERMISSION_DENIED
-                        }
-                );
-                View root = activity.getWindow().getDecorView();
-                assertNotNull(findTextContaining(root,
-                        "لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده."));
-                assertNotNull(findButton(root, "تخطي / مسح الموقع"));
-                assertNull(findEditTextByHint(root, "مثال: 15.3694"));
-            });
-        }
+    public void locationPermissionRequiresAtLeastOneGrantedPermission() {
+        assertTrue(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(
+                new int[]{PackageManager.PERMISSION_GRANTED, PackageManager.PERMISSION_DENIED}));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(
+                new int[]{PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED}));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(new int[0]));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(null));
     }
 
     @Test
@@ -461,8 +459,11 @@ public class GuidedFarmSetupActivityTest {
     }
 
     private static EditText findEditTextByHint(View root, String hint) {
-        if (root instanceof EditText && hint.contentEquals(((EditText) root).getHint())) {
-            return (EditText) root;
+        if (root instanceof EditText) {
+            CharSequence actualHint = ((EditText) root).getHint();
+            if (actualHint != null && hint.contentEquals(actualHint)) {
+                return (EditText) root;
+            }
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;

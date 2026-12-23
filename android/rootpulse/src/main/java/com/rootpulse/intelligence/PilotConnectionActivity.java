@@ -49,6 +49,8 @@ import java.util.concurrent.Executors;
  * The user token exists only in process memory and expires after 30 minutes.
  */
 public final class PilotConnectionActivity extends Activity {
+    public static final String EXTRA_FARM_ID =
+            "com.rootpulse.intelligence.EXTRA_ASSESSMENT_FARM_ID";
     private static final String FARM_TIMEZONE = "Asia/Aden";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -65,6 +67,14 @@ public final class PilotConnectionActivity extends Activity {
     private Button loginButton;
     private Button evaluateButton;
     private Button historyButton;
+    private Button detailsButton;
+    private Button retryReadinessButton;
+    private Button logoutButton;
+    private LinearLayout loginPanel;
+    private LinearLayout sessionPanel;
+    private TextView sessionSummary;
+    private String requestedFarmId;
+    private String lastTechnicalDetails = "";
 
     private final List<FarmProfile> farms = new ArrayList<>();
     private final List<PlotProfile> plots = new ArrayList<>();
@@ -72,6 +82,7 @@ public final class PilotConnectionActivity extends Activity {
     private volatile long tokenExpiresAtMillis;
     private volatile String sessionBaseUrl;
     private volatile String sessionSubject;
+    private volatile boolean farmerDatabaseReady;
 
     private final AccessTokenProvider tokenProvider = () -> {
         String token = accessToken;
@@ -90,8 +101,10 @@ public final class PilotConnectionActivity extends Activity {
         getWindow().setNavigationBarColor(0xFF16402F);
         farmRepository = new FarmRepository(this);
         plotRepository = new PlotRepository(this);
+        requestedFarmId = getIntent().getStringExtra(EXTRA_FARM_ID);
         setContentView(createContent());
         loadFarms();
+        restoreSavedSession();
     }
 
     private View createContent() {
@@ -102,47 +115,72 @@ public final class PilotConnectionActivity extends Activity {
         page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         scroll.addView(page);
 
-        page.addView(text("الاتصال التجريبي بخادم RootPulse", 22, true));
+        page.addView(text("حالة المزرعة والأدلة الزراعية", 22, true));
         page.addView(text(
-                "هذه جلسة خاصة لاختبار جمع الأدلة من الخادم قبل دمج التطبيق مع جنوة. "
-                        + "لا تستخدم رمز الخدمة السري داخل التطبيق.",
+                "اختر مزرعتك وقطعتها لفحص الأدلة الزراعية المتاحة. لا يعرض التطبيق كمية ري أو مدة تشغيل ما لم تجتز الأدلة بوابات الاعتماد.",
                 14, false));
 
         String configuredBaseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
         if (configuredBaseUrl.isEmpty()) {
             configuredBaseUrl = "https://rootpulse-intelligence.fastapicloud.dev";
         }
-        page.addView(text("عنوان خادم التجربة (HTTPS)", 14, true));
+        statusView = text("جارٍ التحقق من جلسة الحساب وقاعدة البيانات...", 13, false);
+        statusView.setPadding(0, dp(8), 0, dp(10));
+        page.addView(statusView);
+
+        loginPanel = new LinearLayout(this);
+        loginPanel.setOrientation(LinearLayout.VERTICAL);
+        loginPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        loginPanel.addView(text("إعداد الاتصال بالحساب (أول مرة فقط)", 16, true));
+
+        loginPanel.addView(text("عنوان خادم RootPulse", 14, true));
         baseUrlInput = new EditText(this);
         baseUrlInput.setSingleLine(true);
         baseUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         baseUrlInput.setHint("https://rootpulse-intelligence.fastapicloud.dev");
-        if (!configuredBaseUrl.isEmpty()) baseUrlInput.setText(configuredBaseUrl);
-        page.addView(baseUrlInput);
+        baseUrlInput.setText(configuredBaseUrl);
+        loginPanel.addView(baseUrlInput);
 
-        statusView = text(configuredBaseUrl.isEmpty()
-                ? "أدخل عنوان HTTPS الأساسي لخادم RootPulse."
-                : "خادم RootPulse الحالي. يمكنك تغيير العنوان عند استخدام خادم آخر.", 13, false);
-        page.addView(statusView);
-
-        page.addView(text("اسم المستخدم التجريبي", 14, true));
+        loginPanel.addView(text("اسم المستخدم", 14, true));
         usernameInput = new EditText(this);
         usernameInput.setSingleLine(true);
-        usernameInput.setHint("pilot-owner");
-        page.addView(usernameInput);
+        usernameInput.setHint("اسم مستخدم حساب التجربة");
+        loginPanel.addView(usernameInput);
 
-        page.addView(text("كلمة مرور حساب التجربة", 14, true));
+        loginPanel.addView(text("كلمة مرور حساب التجربة", 14, true));
         passwordInput = new EditText(this);
         passwordInput.setSingleLine(true);
         passwordInput.setInputType(
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setHint("كلمة مرور حساب التجربة الذي أعددته للخادم");
-        page.addView(passwordInput);
+        passwordInput.setHint("أدخل كلمة المرور التي أُعدت للخادم");
+        loginPanel.addView(passwordInput);
 
         loginButton = new Button(this);
-        loginButton.setText("تسجيل الدخول وفحص بوابة البيانات");
+        loginButton.setText("تسجيل الدخول والتحقق من قاعدة المزارع");
         loginButton.setOnClickListener(v -> login());
-        page.addView(loginButton);
+        loginPanel.addView(loginButton);
+        page.addView(loginPanel);
+
+        sessionPanel = new LinearLayout(this);
+        sessionPanel.setOrientation(LinearLayout.VERTICAL);
+        sessionPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        sessionPanel.setVisibility(View.GONE);
+        sessionSummary = text("", 14, true);
+        sessionPanel.addView(sessionSummary);
+        retryReadinessButton = new Button(this);
+        retryReadinessButton.setText("إعادة فحص قاعدة بيانات المزارع");
+        retryReadinessButton.setOnClickListener(v -> {
+            retryReadinessButton.setEnabled(false);
+            statusView.setText("جارٍ إعادة فحص قاعدة بيانات المزارع...");
+            restoreSavedSession();
+        });
+        retryReadinessButton.setVisibility(View.GONE);
+        sessionPanel.addView(retryReadinessButton);
+        logoutButton = new Button(this);
+        logoutButton.setText("تسجيل الخروج من هذا الجهاز");
+        logoutButton.setOnClickListener(v -> logout());
+        sessionPanel.addView(logoutButton);
+        page.addView(sessionPanel);
 
         page.addView(text("المزرعة", 16, true));
         farmSpinner = new Spinner(this);
@@ -169,6 +207,20 @@ public final class PilotConnectionActivity extends Activity {
                 14, false);
         resultView.setPadding(0, dp(16), 0, 0);
         page.addView(resultView);
+
+        detailsButton = new Button(this);
+        detailsButton.setText("تفاصيل مصادر البيانات (اختياري)");
+        detailsButton.setEnabled(false);
+        detailsButton.setOnClickListener(v -> {
+            if (!lastTechnicalDetails.isEmpty()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("تفاصيل الفحص الفني")
+                        .setMessage(lastTechnicalDetails)
+                        .setPositiveButton("إغلاق", null)
+                        .show();
+            }
+        });
+        page.addView(detailsButton);
 
         Button close = new Button(this);
         close.setText("العودة إلى المزارع");
@@ -199,6 +251,20 @@ public final class PilotConnectionActivity extends Activity {
                 accessToken = session.getAccessToken();
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
                 sessionSubject = session.getSubject();
+                new PilotSessionStore(getApplicationContext()).save(sessionBaseUrl, session);
+
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        passwordInput.setText("");
+                        showReadinessBlocked(safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
+                farmerDatabaseReady = true;
 
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
@@ -214,12 +280,14 @@ public final class PilotConnectionActivity extends Activity {
                 StandaloneSyncScheduler.syncNow(getApplicationContext());
                 runOnUiThread(() -> {
                     passwordInput.setText("");
-                    statusView.setText("تم تسجيل الدخول. جلسة مؤقتة صالحة لمدة 30 دقيقة، "
-                            + "واتصال بوابة مصادر البيانات ناجح.");
+                    showAuthenticatedSession("تم التحقق من قاعدة المزارع ومصادر البيانات. "
+                            + "ستُستعاد هذه الجلسة تلقائياً حتى انتهاء صلاحيتها.");
                     evaluateButton.setEnabled(true);
+                    historyButton.setEnabled(true);
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
+                farmerDatabaseReady = false;
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
@@ -227,12 +295,148 @@ public final class PilotConnectionActivity extends Activity {
                 new PilotSessionStore(getApplicationContext()).clear();
                 runOnUiThread(() -> {
                     passwordInput.setText("");
-                    statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "
-                            + safeMessage(exception));
+                    showLoginPanel();
+                    statusView.setText("تعذر إكمال التحقق: " + safeMessage(exception));
+                    evaluateButton.setEnabled(false);
+                    historyButton.setEnabled(false);
                     setBusy(false, null);
                 });
             }
         });
+    }
+
+    private void restoreSavedSession() {
+        executor.execute(() -> {
+            try {
+                PilotSessionStore.Session saved =
+                        new PilotSessionStore(getApplicationContext()).load();
+                if (saved == null) {
+                    runOnUiThread(() -> {
+                        showLoginPanel();
+                        statusView.setText("سجل الدخول مرة واحدة لربط المزارع بالخادم. ستُحفظ الجلسة بأمان على هذا الجهاز.");
+                    });
+                    return;
+                }
+
+                sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(saved.getBaseUrl());
+                accessToken = saved.getAccessToken();
+                tokenExpiresAtMillis = saved.getExpiresAtEpochMillis();
+                sessionSubject = saved.getSubject();
+
+                RootPulseGatewayClient client =
+                        new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
+                RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
+                if (catalog.getStatusCode() < 200 || catalog.getStatusCode() >= 300) {
+                    throw new IOException("تعذر التحقق من جلسة الخادم (HTTP "
+                            + catalog.getStatusCode() + ").");
+                }
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        baseUrlInput.setText(sessionBaseUrl);
+                        showReadinessBlocked(safeMessage(notReady));
+                    });
+                    return;
+                }
+                farmerDatabaseReady = true;
+
+                com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
+                        getApplicationContext(), saved.getSubject());
+                StandaloneSyncScheduler.ensurePeriodic(getApplicationContext());
+                StandaloneSyncScheduler.syncNow(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    baseUrlInput.setText(sessionBaseUrl);
+                    showAuthenticatedSession("تم استعادة جلسة حسابك المحفوظة والتحقق من قاعدة المزارع.");
+                    evaluateButton.setEnabled(true);
+                    historyButton.setEnabled(true);
+                });
+            } catch (Exception exception) {
+                farmerDatabaseReady = false;
+                accessToken = null;
+                tokenExpiresAtMillis = 0L;
+                sessionBaseUrl = null;
+                sessionSubject = null;
+                new PilotSessionStore(getApplicationContext()).clear();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    showLoginPanel();
+                    statusView.setText("تعذر استعادة الجلسة أو جاهزية قاعدة المزارع: "
+                            + safeMessage(exception));
+                    evaluateButton.setEnabled(false);
+                    historyButton.setEnabled(false);
+                });
+            }
+        });
+    }
+
+    private void showAuthenticatedSession(String message) {
+        if (loginPanel != null) loginPanel.setVisibility(View.GONE);
+        if (sessionPanel != null) sessionPanel.setVisibility(View.VISIBLE);
+        if (sessionSummary != null) {
+            long remainingMinutes = Math.max(0L,
+                    (tokenExpiresAtMillis - System.currentTimeMillis() + 59999L) / 60000L);
+            sessionSummary.setText("الحساب: " + (sessionSubject == null
+                    ? "جلسة التجربة" : sessionSubject)
+                    + " — الجلسة محفوظة بأمان على هذا الجهاز، والوقت المتبقي نحو "
+                    + remainingMinutes + " دقيقة.");
+        }
+        if (retryReadinessButton != null) {
+            retryReadinessButton.setVisibility(View.GONE);
+            retryReadinessButton.setEnabled(true);
+        }
+        if (statusView != null) statusView.setText(message);
+    }
+
+    private void showReadinessBlocked(String message) {
+        farmerDatabaseReady = false;
+        showAuthenticatedSession("تم تسجيل الدخول، لكن لا يمكن مزامنة المزارع بعد: " + message);
+        if (retryReadinessButton != null) {
+            retryReadinessButton.setEnabled(true);
+            retryReadinessButton.setVisibility(View.VISIBLE);
+        }
+        evaluateButton.setEnabled(false);
+        historyButton.setEnabled(false);
+    }
+
+    private void showLoginPanel() {
+        if (loginPanel != null) loginPanel.setVisibility(View.VISIBLE);
+        if (sessionPanel != null) sessionPanel.setVisibility(View.GONE);
+        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.GONE);
+    }
+
+    private void invalidateSession(String message) {
+        farmerDatabaseReady = false;
+        accessToken = null;
+        tokenExpiresAtMillis = 0L;
+        sessionBaseUrl = null;
+        sessionSubject = null;
+        new PilotSessionStore(getApplicationContext()).clear();
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            showLoginPanel();
+            statusView.setText(message);
+            evaluateButton.setEnabled(false);
+            historyButton.setEnabled(false);
+        });
+    }
+
+    private void logout() {
+        farmerDatabaseReady = false;
+        accessToken = null;
+        tokenExpiresAtMillis = 0L;
+        sessionBaseUrl = null;
+        sessionSubject = null;
+        new PilotSessionStore(getApplicationContext()).clear();
+        showLoginPanel();
+        statusView.setText("تم تسجيل الخروج من هذا الجهاز.");
+        evaluateButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        detailsButton.setEnabled(false);
+        lastTechnicalDetails = "";
     }
 
     private void loadFarms() {
@@ -268,6 +472,14 @@ public final class PilotConnectionActivity extends Activity {
                             updatePlotSpinner();
                         }
                     });
+                    if (requestedFarmId != null && !requestedFarmId.trim().isEmpty()) {
+                        for (int index = 0; index < farms.size(); index++) {
+                            if (requestedFarmId.equals(farms.get(index).getFarmId())) {
+                                farmSpinner.setSelection(index);
+                                break;
+                            }
+                        }
+                    }
                     if (farms.isEmpty()) {
                         statusView.setText(statusView.getText()
                                 + "\nأضف مزرعة ثم احفظ حدود قطعة قبل إجراء التحليل.");
@@ -321,9 +533,11 @@ public final class PilotConnectionActivity extends Activity {
 
     private void loadSavedPlotAssessmentHistory() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً لعرض السجل.");
-            accessToken = null;
-            evaluateButton.setEnabled(false);
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض سجل التحليلات.");
+            return;
+        }
+        if (!farmerDatabaseReady) {
+            showReadinessBlocked("أعد فحص جاهزية قاعدة المزارع قبل فتح السجل.");
             return;
         }
         int farmPosition = farmSpinner.getSelectedItemPosition();
@@ -344,11 +558,15 @@ public final class PilotConnectionActivity extends Activity {
             return;
         }
         if (sessionBaseUrl == null || !sessionBaseUrl.equals(selectedBaseUrl)) {
+            farmerDatabaseReady = false;
             accessToken = null;
             tokenExpiresAtMillis = 0L;
             sessionBaseUrl = null;
             sessionSubject = null;
+            new PilotSessionStore(getApplicationContext()).clear();
             evaluateButton.setEnabled(false);
+            historyButton.setEnabled(false);
+            showLoginPanel();
             statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
             return;
         }
@@ -362,6 +580,19 @@ public final class PilotConnectionActivity extends Activity {
         executor.execute(() -> {
             FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
             try {
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(selectedBaseUrl);
+                    farmerDatabaseReady = true;
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        showReadinessBlocked(safeMessage(notReady));
+                        resultView.setText("توقفت المزامنة لأن قاعدة بيانات المزارع غير جاهزة: "
+                                + safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(selectedBaseUrl, tokenProvider);
                 String[] remoteIds = awaitRemoteFarmAndPlotIds(
@@ -411,13 +642,11 @@ public final class PilotConnectionActivity extends Activity {
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
-                if (exception instanceof RootPulseGatewayException
-                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
-                    new PilotSessionStore(getApplicationContext()).clear();
+                if ((exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure())
+                        || accessToken == null
+                        || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
                     resultView.setText("تعذر تحميل سجل التحليلات: " + safeMessage(exception));
@@ -431,9 +660,11 @@ public final class PilotConnectionActivity extends Activity {
 
     private void evaluateSelectedPlot() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً.");
-            accessToken = null;
-            evaluateButton.setEnabled(false);
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لإجراء التقييم.");
+            return;
+        }
+        if (!farmerDatabaseReady) {
+            showReadinessBlocked("أعد فحص جاهزية قاعدة المزارع قبل جمع الأدلة.");
             return;
         }
         int farmPosition = farmSpinner.getSelectedItemPosition();
@@ -476,6 +707,19 @@ public final class PilotConnectionActivity extends Activity {
         executor.execute(() -> {
             FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
             try {
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(selectedBaseUrl);
+                    farmerDatabaseReady = true;
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        showReadinessBlocked(safeMessage(notReady));
+                        resultView.setText("توقف فحص القطعة لأن قاعدة بيانات المزارع غير جاهزة: "
+                                + safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
                 RootPulseGatewayClient client = new RootPulseGatewayClient(
                         selectedBaseUrl, tokenProvider);
                 String[] remoteIds = awaitRemoteFarmAndPlotIds(
@@ -486,10 +730,7 @@ public final class PilotConnectionActivity extends Activity {
                         remoteIds[0], remoteIds[1], assessmentDate, 7, null);
 
                 if (response.getStatusCode() == 401) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                     throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
                 }
                 if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
@@ -500,8 +741,12 @@ public final class PilotConnectionActivity extends Activity {
                 JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
                 FarmEvidencePresentation presentation = FarmEvidencePresentation.fromJson(json);
                 String rendered = renderPresentation(presentation, json, farm, plot, assessmentDate);
+                String technicalDetails =
+                        renderTechnicalPresentation(presentation, json, farm, plot, assessmentDate);
                 runOnUiThread(() -> {
                     resultView.setText(rendered);
+                    lastTechnicalDetails = technicalDetails;
+                    detailsButton.setEnabled(!technicalDetails.isEmpty());
                     setBusy(false, null);
                     if (presentation.getState() == FarmEvidencePresentation.State.INVALID_RESPONSE) {
                         new AlertDialog.Builder(this)
@@ -512,13 +757,11 @@ public final class PilotConnectionActivity extends Activity {
                     }
                 });
             } catch (Exception exception) {
-                if (exception instanceof RootPulseGatewayException
-                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
-                    new PilotSessionStore(getApplicationContext()).clear();
+                if ((exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure())
+                        || accessToken == null
+                        || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
                     resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
@@ -614,6 +857,42 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private static String renderPresentation(
+            FarmEvidencePresentation presentation,
+            JsonObject response,
+            FarmProfile farm,
+            PlotProfile plot,
+            String date) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n");
+        out.append("تاريخ الفحص: ").append(date).append("\n\n");
+
+        switch (presentation.getState()) {
+            case COMPLETED:
+                out.append("اكتمل فحص الأدلة المتاحة لهذه القطعة.");
+                break;
+            case PARTIAL:
+                out.append("اكتمل الفحص جزئياً. بعض مصادر البيانات غير متاحة أو لا تغطي القطعة بالدقة الكافية.");
+                break;
+            case DEFERRED:
+                out.append("تم جمع بعض البيانات، لكن تعذر إكمال التقييم بسبب نقص أو عدم تطابق الأدلة.");
+                break;
+            default:
+                out.append("تعذر قراءة نتيجة الفحص بشكل موثوق. لم يتم إصدار أي تعليمات ري.");
+                break;
+        }
+
+        String assessmentId = scalar(response, "assessment_id", "");
+        if (!assessmentId.isEmpty()) {
+            out.append("\n\nتم حفظ نتيجة الفحص في سجل المزرعة.");
+        }
+        out.append("\n\nحالة الري: لا توجد حالياً كمية أو مدة ري معتمدة من هذا الفحص.");
+        out.append("\nلا تشغّل المضخة اعتماداً على هذه الشاشة وحدها. تعتمد التوصية الكمية على تحقق التربة وعمق الجذور والمطر الفعّال واستمرارية ميزان الماء ونظام الري واعتماد الأدلة.");
+        out.append("\n\nيمكنك تسجيل عمليات الري والمطر والملاحظات الحقلية لتحسين سجل المزرعة والتقييمات اللاحقة.");
+        return out.toString();
+    }
+
+    private static String renderTechnicalPresentation(
             FarmEvidencePresentation presentation,
             JsonObject response,
             FarmProfile farm,
@@ -723,7 +1002,8 @@ public final class PilotConnectionActivity extends Activity {
     private void setBusy(boolean busy, String message) {
         loginButton.setEnabled(!busy);
         boolean sessionActive = accessToken != null
-                && System.currentTimeMillis() < tokenExpiresAtMillis;
+                && System.currentTimeMillis() < tokenExpiresAtMillis
+                && farmerDatabaseReady;
         evaluateButton.setEnabled(!busy && sessionActive);
         if (historyButton != null) historyButton.setEnabled(!busy && sessionActive);
         if (message != null) statusView.setText(message);

@@ -45,6 +45,58 @@ public final class PilotAuthClientTest {
         assertInvalidUrl("https://example.test?token=secret");
     }
 
+    @Test
+    public void acceptsOnlyCompleteFarmerDatabaseReadiness() throws Exception {
+        String ready = "{\"status\":\"ready\",\"checks\":{\"farmer_database\":{"
+                + "\"ready\":true,\"configured\":true,\"reachable\":true,"
+                + "\"schema_ready\":true,\"status\":\"READY\","
+                + "\"migration_version\":\"2026_12_21_001\"}}}";
+        PilotAuthClient.assertFarmerDatabaseReady(ready, 200);
+    }
+
+    @Test
+    public void explainsMissingFarmerDatabaseWithoutLeakingConnectionDetails() throws Exception {
+        String missing = "{\"detail\":{\"message\":\"not ready\",\"readiness\":{"
+                + "\"ready\":false,\"configured\":false,\"reachable\":false,"
+                + "\"schema_ready\":false,\"status\":\"NOT_CONFIGURED\"}}}";
+        try {
+            PilotAuthClient.assertFarmerDatabaseReady(missing, 503);
+            fail("Expected missing farmer database to block cloud sync.");
+        } catch (IOException expected) {
+            assertEquals("قاعدة بيانات المزارع غير مربوطة بالخادم بعد.", expected.getMessage());
+        }
+    }
+
+    @Test
+    public void explainsSchemaMigrationAndUnavailableDatabaseStates() throws Exception {
+        String migrationMissing = "{\"detail\":{\"readiness\":{\"status\":\"MIGRATION_MISSING\"}}}";
+        String unavailable = "{\"detail\":{\"readiness\":{\"status\":\"UNAVAILABLE\"}}}";
+        assertReadinessBlocked(migrationMissing,
+                "لم يطبق ترحيل جداول المزارع على قاعدة البيانات.");
+        assertReadinessBlocked(unavailable,
+                "الخادم لا يستطيع الاتصال بقاعدة بيانات المزارع.");
+    }
+
+    @Test
+    public void explainsOldServerWithoutReadinessEndpoint() throws Exception {
+        try {
+            PilotAuthClient.assertFarmerDatabaseReady("{\"detail\":\"Not Found\"}", 404);
+            fail("Expected a server without /readyz to be rejected.");
+        } catch (IOException expected) {
+            assertEquals("نسخة الخادم لا تتضمن فحص جاهزية قاعدة المزارع بعد.",
+                    expected.getMessage());
+        }
+    }
+
+    private static void assertReadinessBlocked(String body, String message) throws Exception {
+        try {
+            PilotAuthClient.assertFarmerDatabaseReady(body, 503);
+            fail("Expected readiness to be blocked.");
+        } catch (IOException expected) {
+            assertEquals(message, expected.getMessage());
+        }
+    }
+
     private static String pilotToken(String subject, long expiresAt, String scope) {
         String header = encode("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
         String payload = encode("{\"iss\":\"rootpulse-independent-pilot\","

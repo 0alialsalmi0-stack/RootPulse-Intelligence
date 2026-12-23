@@ -141,6 +141,7 @@ public class MainActivityWeatherRefreshTest {
                 Button weatherButton = findButton(root, "تحديث الطقس");
                 assertNotNull(weatherButton);
                 assertFalse(weatherButton.isEnabled());
+                assertNotNull(findButton(root, "فحص حالة هذه المزرعة"));
             });
         }
     }
