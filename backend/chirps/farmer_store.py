@@ -49,6 +49,86 @@ def _connect():
         raise FarmStoreUnavailable("Persistent farm database is unavailable.") from exc
 
 
+def farmer_database_readiness() -> dict[str, Any]:
+    """Check farmer-store connectivity and the required migration without exposing secrets."""
+    if not os.getenv("ROOTPULSE_FARM_DATABASE_URL", "").strip():
+        return {
+            "ready": False,
+            "configured": False,
+            "reachable": False,
+            "schema_ready": False,
+            "status": "NOT_CONFIGURED",
+            "migration_version": None,
+        }
+
+    required_tables = (
+        "rootpulse_schema_migrations",
+        "rootpulse_accounts",
+        "rootpulse_farms",
+        "rootpulse_plots",
+        "rootpulse_farm_operations",
+        "rootpulse_assessments",
+    )
+    try:
+        with _connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT table_name, to_regclass(table_name) IS NOT NULL AS present
+                FROM unnest(%s::text[]) AS required(table_name)
+                """,
+                (list(required_tables),),
+            ).fetchall()
+            missing_tables = [
+                row["table_name"] for row in rows if not row["present"]
+            ]
+            if missing_tables:
+                return {
+                    "ready": False,
+                    "configured": True,
+                    "reachable": True,
+                    "schema_ready": False,
+                    "status": "SCHEMA_INCOMPLETE",
+                    "migration_version": None,
+                }
+
+            migration = connection.execute(
+                """
+                SELECT version
+                FROM rootpulse_schema_migrations
+                WHERE version = %s
+                """,
+                ("2026_12_21_001",),
+            ).fetchone()
+            if migration is None:
+                return {
+                    "ready": False,
+                    "configured": True,
+                    "reachable": True,
+                    "schema_ready": False,
+                    "status": "MIGRATION_MISSING",
+                    "migration_version": None,
+                }
+        return {
+            "ready": True,
+            "configured": True,
+            "reachable": True,
+            "schema_ready": True,
+            "status": "READY",
+            "migration_version": "2026_12_21_001",
+        }
+    except Exception as exc:
+        # Only the exception class is returned; never expose a DSN or driver message.
+        return {
+            "ready": False,
+            "configured": True,
+            "reachable": False,
+            "schema_ready": False,
+            "status": "UNAVAILABLE",
+            "error_type": type(exc).__name__,
+            "migration_version": None,
+        }
+
+
 def validate_plot_geojson(geometry: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(geometry, dict) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
         raise ValueError("Plot geometry must be a GeoJSON Polygon or MultiPolygon.")

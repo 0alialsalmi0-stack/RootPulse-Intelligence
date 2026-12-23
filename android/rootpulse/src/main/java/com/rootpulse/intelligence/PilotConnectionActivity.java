@@ -109,17 +109,20 @@ public final class PilotConnectionActivity extends Activity {
                 14, false));
 
         String configuredBaseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
+        if (configuredBaseUrl.isEmpty()) {
+            configuredBaseUrl = "https://rootpulse-intelligence.fastapicloud.dev";
+        }
         page.addView(text("عنوان خادم التجربة (HTTPS)", 14, true));
         baseUrlInput = new EditText(this);
         baseUrlInput.setSingleLine(true);
         baseUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        baseUrlInput.setHint("https://YOUR-SERVICE.onrender.com");
+        baseUrlInput.setHint("https://rootpulse-intelligence.fastapicloud.dev");
         if (!configuredBaseUrl.isEmpty()) baseUrlInput.setText(configuredBaseUrl);
         page.addView(baseUrlInput);
 
         statusView = text(configuredBaseUrl.isEmpty()
-                ? "أدخل عنوان HTTPS الذي تحصل عليه بعد نشر خدمة Render."
-                : "العنوان الافتراضي: " + configuredBaseUrl, 13, false);
+                ? "أدخل عنوان HTTPS الأساسي لخادم RootPulse."
+                : "خادم RootPulse الحالي. يمكنك تغيير العنوان عند استخدام خادم آخر.", 13, false);
         page.addView(statusView);
 
         page.addView(text("اسم المستخدم التجريبي", 14, true));
@@ -133,7 +136,7 @@ public final class PilotConnectionActivity extends Activity {
         passwordInput.setSingleLine(true);
         passwordInput.setInputType(
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setHint("كلمة المرور التي أعددتها في Render");
+        passwordInput.setHint("كلمة مرور حساب التجربة الذي أعددته للخادم");
         page.addView(passwordInput);
 
         loginButton = new Button(this);

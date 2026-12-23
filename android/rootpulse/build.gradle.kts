@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
 }
 
-val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("").get()
+val rootPulseApiBaseUrl = providers.gradleProperty("ROOTPULSE_API_BASE_URL").orElse("https://rootpulse-intelligence.fastapicloud.dev").get()
 val escapedRootPulseApiBaseUrl = rootPulseApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 val openMeteoDirectAccessMode = providers.gradleProperty("ROOTPULSE_OPEN_METEO_DIRECT_ACCESS_MODE").orElse("NON_COMMERCIAL").get().trim().uppercase()
 if (openMeteoDirectAccessMode !in setOf("DISABLED", "NON_COMMERCIAL")) {
@@ -22,8 +22,8 @@ android {
         applicationId = "com.rootpulse.intelligence"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ROOTPULSE_API_BASE_URL", "\"$escapedRootPulseApiBaseUrl\"")
         buildConfigField("String", "OPEN_METEO_DIRECT_ACCESS_MODE", "\"$escapedOpenMeteoDirectAccessMode\"")
