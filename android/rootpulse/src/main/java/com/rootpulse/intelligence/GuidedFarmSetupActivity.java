@@ -443,6 +443,12 @@ public final class GuidedFarmSetupActivity extends Activity {
                 15, COLOR_MUTED, false);
         locationStatus.setPadding(0, dp(10), 0, dp(12));
         panel.addView(locationStatus);
+        Button openLocationSettings = actionButton("فتح إعدادات GPS", false);
+        openLocationSettings.setOnClickListener(v -> {
+            pendingLocationSettingsReturn = true;
+            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        });
+        panel.addView(openLocationSettings);
         Button clearLocation = actionButton("تخطي / مسح الموقع", false);
         clearLocation.setOnClickListener(v -> {
             latitude = null;
