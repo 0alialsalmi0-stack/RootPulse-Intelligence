@@ -82,6 +82,7 @@ public final class PilotConnectionActivity extends Activity {
     private volatile long tokenExpiresAtMillis;
     private volatile String sessionBaseUrl;
     private volatile String sessionSubject;
+    private volatile boolean farmerDatabaseReady;
 
     private final AccessTokenProvider tokenProvider = () -> {
         String token = accessToken;
@@ -255,6 +256,7 @@ public final class PilotConnectionActivity extends Activity {
                 try {
                     PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
                 } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
                     runOnUiThread(() -> {
                         passwordInput.setText("");
                         showReadinessBlocked(safeMessage(notReady));
@@ -262,6 +264,7 @@ public final class PilotConnectionActivity extends Activity {
                     });
                     return;
                 }
+                farmerDatabaseReady = true;
 
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
@@ -284,6 +287,7 @@ public final class PilotConnectionActivity extends Activity {
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
+                farmerDatabaseReady = false;
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
@@ -329,6 +333,7 @@ public final class PilotConnectionActivity extends Activity {
                 try {
                     PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
                 } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         baseUrlInput.setText(sessionBaseUrl);
@@ -336,6 +341,7 @@ public final class PilotConnectionActivity extends Activity {
                     });
                     return;
                 }
+                farmerDatabaseReady = true;
 
                 com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
                         getApplicationContext(), saved.getSubject());
@@ -349,6 +355,7 @@ public final class PilotConnectionActivity extends Activity {
                     historyButton.setEnabled(true);
                 });
             } catch (Exception exception) {
+                farmerDatabaseReady = false;
                 accessToken = null;
                 tokenExpiresAtMillis = 0L;
                 sessionBaseUrl = null;
@@ -385,6 +392,7 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void showReadinessBlocked(String message) {
+        farmerDatabaseReady = false;
         showAuthenticatedSession("تم تسجيل الدخول، لكن لا يمكن مزامنة المزارع بعد: " + message);
         if (retryReadinessButton != null) {
             retryReadinessButton.setEnabled(true);
@@ -401,6 +409,7 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void invalidateSession(String message) {
+        farmerDatabaseReady = false;
         accessToken = null;
         tokenExpiresAtMillis = 0L;
         sessionBaseUrl = null;
@@ -416,6 +425,7 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void logout() {
+        farmerDatabaseReady = false;
         accessToken = null;
         tokenExpiresAtMillis = 0L;
         sessionBaseUrl = null;
@@ -954,7 +964,8 @@ public final class PilotConnectionActivity extends Activity {
     private void setBusy(boolean busy, String message) {
         loginButton.setEnabled(!busy);
         boolean sessionActive = accessToken != null
-                && System.currentTimeMillis() < tokenExpiresAtMillis;
+                && System.currentTimeMillis() < tokenExpiresAtMillis
+                && farmerDatabaseReady;
         evaluateButton.setEnabled(!busy && sessionActive);
         if (historyButton != null) historyButton.setEnabled(!busy && sessionActive);
         if (message != null) statusView.setText(message);
