@@ -28,6 +28,7 @@ from farmer_store import (
     FarmRecordNotFound,
     FarmStoreNotConfigured,
     FarmStoreUnavailable,
+    farmer_database_readiness,
     archive_farm,
     archive_plot,
     create_assessment,
@@ -779,6 +780,27 @@ async def health_check():
         "timestamp_utc": datetime.now(
             timezone.utc
         ).isoformat(),
+    }
+
+
+@app.get(
+    "/readyz",
+    tags=["operations"],
+)
+async def readiness_check():
+    """Report whether persistent farmer records are ready without exposing credentials."""
+    readiness = await run_in_threadpool(farmer_database_readiness)
+    if not readiness["ready"]:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "message": "Persistent farmer database is not ready.",
+                "readiness": readiness,
+            },
+        )
+    return {
+        "status": "ready",
+        "checks": {"farmer_database": readiness},
     }
 
 
