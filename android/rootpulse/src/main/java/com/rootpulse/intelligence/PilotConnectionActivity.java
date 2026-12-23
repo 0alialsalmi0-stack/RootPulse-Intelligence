@@ -639,8 +639,12 @@ public final class PilotConnectionActivity extends Activity {
                 JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
                 FarmEvidencePresentation presentation = FarmEvidencePresentation.fromJson(json);
                 String rendered = renderPresentation(presentation, json, farm, plot, assessmentDate);
+                String technicalDetails =
+                        renderTechnicalPresentation(presentation, json, farm, plot, assessmentDate);
                 runOnUiThread(() -> {
                     resultView.setText(rendered);
+                    lastTechnicalDetails = technicalDetails;
+                    detailsButton.setEnabled(!technicalDetails.isEmpty());
                     setBusy(false, null);
                     if (presentation.getState() == FarmEvidencePresentation.State.INVALID_RESPONSE) {
                         new AlertDialog.Builder(this)
@@ -753,6 +757,42 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private static String renderPresentation(
+            FarmEvidencePresentation presentation,
+            JsonObject response,
+            FarmProfile farm,
+            PlotProfile plot,
+            String date) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\\n");
+        out.append("القطعة: ").append(plot.getName()).append("\\n");
+        out.append("تاريخ الفحص: ").append(date).append("\\n\\n");
+
+        switch (presentation.getState()) {
+            case COMPLETED:
+                out.append("اكتمل فحص الأدلة المتاحة لهذه القطعة.");
+                break;
+            case PARTIAL:
+                out.append("اكتمل الفحص جزئياً. بعض مصادر البيانات غير متاحة أو لا تغطي القطعة بالدقة الكافية.");
+                break;
+            case DEFERRED:
+                out.append("تم جمع بعض البيانات، لكن تعذر إكمال التقييم بسبب نقص أو عدم تطابق الأدلة.");
+                break;
+            default:
+                out.append("تعذر قراءة نتيجة الفحص بشكل موثوق. لم يتم إصدار أي تعليمات ري.");
+                break;
+        }
+
+        String assessmentId = scalar(response, "assessment_id", "");
+        if (!assessmentId.isEmpty()) {
+            out.append("\\n\\nتم حفظ نتيجة الفحص في سجل المزرعة.");
+        }
+        out.append("\\n\\nحالة الري: لا توجد حالياً كمية أو مدة ري معتمدة من هذا الفحص.");
+        out.append("\\nلا تشغّل المضخة اعتماداً على هذه الشاشة وحدها. تعتمد التوصية الكمية على تحقق التربة وعمق الجذور والمطر الفعّال واستمرارية ميزان الماء ونظام الري واعتماد الأدلة.");
+        out.append("\\n\\nيمكنك تسجيل عمليات الري والمطر والملاحظات الحقلية لتحسين سجل المزرعة والتقييمات اللاحقة.");
+        return out.toString();
+    }
+
+    private static String renderTechnicalPresentation(
             FarmEvidencePresentation presentation,
             JsonObject response,
             FarmProfile farm,
