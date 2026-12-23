@@ -451,6 +451,11 @@ public final class GuidedFarmSetupActivity extends Activity {
         panel.addView(openLocationSettings);
         Button clearLocation = actionButton("تخطي / مسح الموقع", false);
         clearLocation.setOnClickListener(v -> {
+            // An in-flight GPS fix must not silently overwrite the farmer's
+            // explicit decision to skip or clear the location.
+            removePendingLocationUpdate();
+            resumeLocationOnForeground = false;
+            locationPermissionPromptAttempted = true;
             latitude = null;
             longitude = null;
             locationSource = FarmProfile.LOCATION_UNKNOWN;
