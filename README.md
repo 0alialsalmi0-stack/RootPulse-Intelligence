@@ -6,6 +6,33 @@ RootPulse is an independent, Arabic-first agricultural intelligence application.
 
 The application is not yet a field-validated irrigation advisory service. Software tests, successful data retrieval, scientific reference values, and field validation are distinct forms of evidence and must never be conflated.
 
+## Current verified state — 2026-12-23
+
+The current `main` baseline is merge commit `edb1adcb97caac8ee1f7f7ef049796e0f67e8541` (PR #122). The merged release candidate is Android `0.4.0` / versionCode `4`.
+
+The merged baseline adds:
+- A read-only `/readyz` probe that verifies the separate farmer PostgreSQL store, required tables, and migration `2026_12_21_001` without exposing connection details.
+- A FastAPI Cloud URL default for the independent Android pilot; the server URL remains editable at runtime.
+- Automatic spoken guidance disabled by default, with manual listening still available.
+- Arabic operational documentation for FastAPI Cloud and Supabase.
+
+Main-branch CI on `edb1adcb` passed on 2026-12-23:
+- Android unit tests, APK/AAR build, and emulator instrumentation.
+- Container build.
+- Rainfall/API/raster tests.
+- Direct CHIRPS v3, ClimateSERV, and Open-Meteo integration.
+
+The PR #122 Phase 5 full-system validation also passed on its exact reviewed head, including Backend (756 tests), PostgreSQL integration, live-source smoke tests, Android instrumentation, deliverable builds, and the Phase 5 acceptance gate.
+
+**This is verified software and integration-test status, not proof that the FastAPI Cloud deployment currently serves this commit, that the farmer database is configured in that live deployment, or that the scientific models have been calibrated in farms.** The independent pilot must pass `/readyz`, login, create/sync farm and plot, persist operations, and save/retrieve an assessment before it is declared ready for the owner's field trial.
+
+The model remains fail-closed: the evidence assessment endpoint does not release operational irrigation quantities. The separate FAO-56 daily advisory requires complete, locally verified inputs and a trusted server-side evidence attestation. No field calibration or local agronomic approval is claimed. The original Genoua application and its BFF are not present in this repository; the AAR and host sandbox are integration preparation only.
+
+See:
+- `docs/ANDROID_INDEPENDENT_PILOT_CONNECTION_AR.md` for the independent pilot workflow.
+- `docs/FASTAPI_CLOUD_SUPABASE_READINESS_AR.md` for server/database readiness.
+- `docs/IMPLEMENTATION_GAP_REGISTER_AR.md` for remaining technical and field-validation gaps.
+
 ## Latest verified repository state — 2026-12-16
 
 The cumulative implementation from PR #13 (offline farm operation history), PR #14 (guided Arabic onboarding and evidence-state safeguards), and PR #15 (farmer-owned plot boundaries and the initial Sentinel-2 L2A processing pipeline) is now included in `main` through merge commit `103fa657e280ab6c2c0bda15ea8c68fdfa9cd7b4`. PR #15 carried the ancestry of the earlier stacked work; PR #13 is recognized by GitHub as merged through the resulting mainline history, while PR #14 was closed after its changes were included in PR #15. They were not independently merged a second time.
