@@ -805,16 +805,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             return;
         }
         if (enabledProviders.isEmpty()) {
-            locationStatus.setText("خدمة الموقع مغلقة. فعّل الموقع في الهاتف ثم أعد المحاولة، أو تابع دون موقع.");
-            new AlertDialog.Builder(this)
-                    .setTitle("تشغيل خدمة الموقع")
-                    .setMessage("يحتاج RootPulse إلى موقع أثناء الاستخدام لربط المزرعة بالطقس. يمكنك تفعيل الخدمة الآن أو المتابعة دونها.")
-                    .setPositiveButton("فتح إعدادات الموقع", (dialog, which) -> {
-                            pendingLocationSettingsReturn = true;
-                            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-                    })
-                    .setNegativeButton("المتابعة دون موقع", null)
-                    .show();
+            locationStatus.setText("خدمة الموقع في الهاتف مغلقة. فعّل GPS ثم اضغط «حدّد موقعي»، أو تابع دون موقع.");
             return;
         }
 
@@ -918,15 +909,21 @@ public final class GuidedFarmSetupActivity extends Activity {
         pendingLocationListener = null;
     }
 
+    static boolean hasLocationPermissionGrantResult(int[] grantResults) {
+        if (grantResults == null) return false;
+        for (int result : grantResults) {
+            if (result == PackageManager.PERMISSION_GRANTED) return true;
+        }
+        return false;
+    }
+
     @Override
     public void onRequestPermissionsResult(
             int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_LOCATION) {
-            boolean granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED
-                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED;
+            boolean granted = hasAnyLocationPermission()
+                    || hasLocationPermissionGrantResult(grantResults);
             if (granted) {
                 acquireFarmLocation();
             } else {
