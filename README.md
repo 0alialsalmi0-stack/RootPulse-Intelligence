@@ -8,29 +8,33 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Current verified state — 2026-12-23
 
-The current `main` baseline is merge commit `edb1adcb97caac8ee1f7f7ef049796e0f67e8541` (PR #122). The merged release candidate is Android `0.4.0` / versionCode `4`.
+The current `main` baseline includes PR #122 and PR #123, with merge commit `1fa3359c0f3ef6618581423f7808bd32f28cc343`. The standalone Android pilot is version `0.5.0` / versionCode `5`.
 
-The merged baseline adds:
-- A read-only `/readyz` probe that verifies the separate farmer PostgreSQL store, required tables, and migration `2026_12_21_001` without exposing connection details.
-- A FastAPI Cloud URL default for the independent Android pilot; the server URL remains editable at runtime.
-- Automatic spoken guidance disabled by default, with manual listening still available.
-- Arabic operational documentation for FastAPI Cloud and Supabase.
+The farmer-first pilot flow now includes:
+- Arabic three-step farm onboarding; the app requests foreground GPS permission once when the location step is reached, and lets the farmer continue without location if permission is denied.
+- Direct access to GPS settings, map-based plot drawing/editing, GPS perimeter walking, and atomic local plot/weather-anchor persistence.
+- Optional planting-date selection from the device calendar; blank is allowed, and existing dates are preserved unless the farmer changes them.
+- Automatic voice guidance disabled by default, with manual listening available.
+- A per-farm assessment entry point, encrypted short-lived pilot-session restoration, and readiness checks before cloud sync, assessment-history reads, or evidence assessment.
+- A read-only `/readyz` endpoint that checks the separate farmer PostgreSQL store, required tables, and migration `2026_12_21_001` without exposing connection details.
+- Arabic farmer-facing evidence results with optional technical-source details. Evidence collection does not itself release a numeric irrigation instruction.
 
-Main-branch CI on `edb1adcb` passed on 2026-12-23:
-- Android unit tests, APK/AAR build, and emulator instrumentation.
-- Container build.
-- Rainfall/API/raster tests.
-- Direct CHIRPS v3, ClimateSERV, and Open-Meteo integration.
+PR #123 passed the full Phase 5 validation on its exact reviewed head `ab33a7f6661dfe81164d62a29ed4561c3d865220` before merge:
+- Backend/API/Raster: 756 tests passed.
+- Android emulator instrumentation: 55 tests, 0 failures, 0 skipped.
+- PostgreSQL shared-cache and persistent farmer-store create/read/idempotency/owner-isolation integration passed.
+- Live-source and independent geospatial acceptance passed, including WaPOR L1/L2 polygon statistics against Rasterio, live Sentinel-2 L2A parcel indicators, and Sentinel-1 GRD terrain-corrected Gamma0.
+- APK/AAR builds, container build, and Phase 5 acceptance gate passed.
 
-The PR #122 Phase 5 full-system validation also passed on its exact reviewed head, including Backend (756 tests), PostgreSQL integration, live-source smoke tests, Android instrumentation, deliverable builds, and the Phase 5 acceptance gate.
+**This verifies software, API contracts, database integration tests, and the tested data-processing pipelines. It does not prove the live FastAPI Cloud deployment currently has the correct `ROOTPULSE_FARM_DATABASE_URL`, that the deployed instance serves this commit, or that the agronomic models are calibrated in farms.** The first owner trial must pass the app's live `/readyz` preflight, pilot login, farm/plot sync, operation persistence, and assessment save/read cycle.
 
-**This is verified software and integration-test status, not proof that the FastAPI Cloud deployment currently serves this commit, that the farmer database is configured in that live deployment, or that the scientific models have been calibrated in farms.** The independent pilot must pass `/readyz`, login, create/sync farm and plot, persist operations, and save/retrieve an assessment before it is declared ready for the owner's field trial.
+The application remains fail-closed for operational irrigation quantities. ET0/ETc, root-zone balance, and remote-sensing outputs are not locally field-calibrated irrigation instructions. SMAP daily values from the NASA POWER pathway had no valid Yemen days in the live probe and must remain unavailable rather than being filled or inferred. No independent Hadramaut field-validation dataset or local agronomic approval is claimed.
 
-The model remains fail-closed: the evidence assessment endpoint does not release operational irrigation quantities. The separate FAO-56 daily advisory requires complete, locally verified inputs and a trusted server-side evidence attestation. No field calibration or local agronomic approval is claimed. The original Genoua application and its BFF are not present in this repository; the AAR and host sandbox are integration preparation only.
+The original Genoua application and its BFF are not present in this repository. The integration AAR and host sandbox are handoff assets, not proof of a live Genoua integration.
 
 See:
-- `docs/ANDROID_INDEPENDENT_PILOT_CONNECTION_AR.md` for the independent pilot workflow.
-- `docs/FASTAPI_CLOUD_SUPABASE_READINESS_AR.md` for server/database readiness.
+- `docs/ANDROID_INDEPENDENT_PILOT_CONNECTION_AR.md` for the standalone owner-test workflow.
+- `docs/FASTAPI_CLOUD_SUPABASE_READINESS_AR.md` for the live server/database readiness checks.
 - `docs/IMPLEMENTATION_GAP_REGISTER_AR.md` for remaining technical and field-validation gaps.
 
 ## Latest verified repository state — 2026-12-16
