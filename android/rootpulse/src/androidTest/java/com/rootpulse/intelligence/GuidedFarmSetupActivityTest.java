@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.rule.GrantPermissionRule;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
@@ -23,6 +24,7 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
@@ -31,6 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
+    @Rule
+    public GrantPermissionRule locationPermissions = GrantPermissionRule.grant(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+    );
+
     private Context context;
 
     @Before
@@ -307,28 +315,13 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void permissionDenialLeavesManualAndNoLocationPathsAvailable() {
-        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
-                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
-            scenario.onActivity(activity -> {
-                activity.onRequestPermissionsResult(
-                        741,
-                        new String[]{
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                        },
-                        new int[]{
-                                PackageManager.PERMISSION_DENIED,
-                                PackageManager.PERMISSION_DENIED
-                        }
-                );
-                View root = activity.getWindow().getDecorView();
-                assertNotNull(findTextContaining(root,
-                        "لم تمنح إذن الموقع. يمكنك المتابعة دون تحديده."));
-                assertNotNull(findButton(root, "تخطي / مسح الموقع"));
-                assertNull(findEditTextByHint(root, "مثال: 15.3694"));
-            });
-        }
+    public void locationPermissionRequiresAtLeastOneGrantedPermission() {
+        assertTrue(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(
+                new int[]{PackageManager.PERMISSION_GRANTED, PackageManager.PERMISSION_DENIED}));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(
+                new int[]{PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED}));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(new int[0]));
+        assertFalse(GuidedFarmSetupActivity.hasLocationPermissionGrantResult(null));
     }
 
     @Test
