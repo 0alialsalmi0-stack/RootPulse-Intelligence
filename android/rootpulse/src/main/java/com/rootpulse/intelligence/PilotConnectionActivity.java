@@ -168,7 +168,11 @@ public final class PilotConnectionActivity extends Activity {
         sessionPanel.addView(sessionSummary);
         retryReadinessButton = new Button(this);
         retryReadinessButton.setText("إعادة فحص قاعدة بيانات المزارع");
-        retryReadinessButton.setOnClickListener(v -> restoreSavedSession());
+        retryReadinessButton.setOnClickListener(v -> {
+            retryReadinessButton.setEnabled(false);
+            statusView.setText("جارٍ إعادة فحص قاعدة بيانات المزارع...");
+            restoreSavedSession();
+        });
         retryReadinessButton.setVisibility(View.GONE);
         sessionPanel.addView(retryReadinessButton);
         logoutButton = new Button(this);
@@ -373,13 +377,19 @@ public final class PilotConnectionActivity extends Activity {
                     + " — الجلسة محفوظة بأمان على هذا الجهاز، والوقت المتبقي نحو "
                     + remainingMinutes + " دقيقة.");
         }
-        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.GONE);
+        if (retryReadinessButton != null) {
+            retryReadinessButton.setVisibility(View.GONE);
+            retryReadinessButton.setEnabled(true);
+        }
         if (statusView != null) statusView.setText(message);
     }
 
     private void showReadinessBlocked(String message) {
         showAuthenticatedSession("تم تسجيل الدخول، لكن لا يمكن مزامنة المزارع بعد: " + message);
-        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.VISIBLE);
+        if (retryReadinessButton != null) {
+            retryReadinessButton.setEnabled(true);
+            retryReadinessButton.setVisibility(View.VISIBLE);
+        }
         evaluateButton.setEnabled(false);
         historyButton.setEnabled(false);
     }
