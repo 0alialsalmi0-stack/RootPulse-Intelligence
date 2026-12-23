@@ -1143,7 +1143,7 @@ public final class MainActivity extends Activity {
         } else {
             updated = "آخر تحديث: منذ عدة أيام — البيانات قديمة";
         }
-        return condition + "\\n" + updated + "\\nالمصدر: Open-Meteo.";
+        return condition + "\n" + updated + "\nالمصدر: Open-Meteo • CC BY 4.0.";
     }
 
     private String resolveCropNameArabic(String cropCode) {
