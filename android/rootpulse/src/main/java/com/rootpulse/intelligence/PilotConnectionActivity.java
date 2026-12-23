@@ -49,6 +49,8 @@ import java.util.concurrent.Executors;
  * The user token exists only in process memory and expires after 30 minutes.
  */
 public final class PilotConnectionActivity extends Activity {
+    public static final String EXTRA_FARM_ID =
+            "com.rootpulse.intelligence.EXTRA_ASSESSMENT_FARM_ID";
     private static final String FARM_TIMEZONE = "Asia/Aden";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -65,6 +67,13 @@ public final class PilotConnectionActivity extends Activity {
     private Button loginButton;
     private Button evaluateButton;
     private Button historyButton;
+    private Button detailsButton;
+    private Button logoutButton;
+    private LinearLayout loginPanel;
+    private LinearLayout sessionPanel;
+    private TextView sessionSummary;
+    private String requestedFarmId;
+    private String lastTechnicalDetails = "";
 
     private final List<FarmProfile> farms = new ArrayList<>();
     private final List<PlotProfile> plots = new ArrayList<>();
@@ -90,8 +99,10 @@ public final class PilotConnectionActivity extends Activity {
         getWindow().setNavigationBarColor(0xFF16402F);
         farmRepository = new FarmRepository(this);
         plotRepository = new PlotRepository(this);
+        requestedFarmId = getIntent().getStringExtra(EXTRA_FARM_ID);
         setContentView(createContent());
         loadFarms();
+        restoreSavedSession();
     }
 
     private View createContent() {
@@ -102,47 +113,63 @@ public final class PilotConnectionActivity extends Activity {
         page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         scroll.addView(page);
 
-        page.addView(text("الاتصال التجريبي بخادم RootPulse", 22, true));
+        page.addView(text("حالة المزرعة والأدلة الزراعية", 22, true));
         page.addView(text(
-                "هذه جلسة خاصة لاختبار جمع الأدلة من الخادم قبل دمج التطبيق مع جنوة. "
-                        + "لا تستخدم رمز الخدمة السري داخل التطبيق.",
+                "اختر مزرعتك وقطعتها لفحص الأدلة الزراعية المتاحة. لا يعرض التطبيق كمية ري أو مدة تشغيل ما لم تجتز الأدلة بوابات الاعتماد.",
                 14, false));
 
         String configuredBaseUrl = BuildConfig.ROOTPULSE_API_BASE_URL.trim();
         if (configuredBaseUrl.isEmpty()) {
             configuredBaseUrl = "https://rootpulse-intelligence.fastapicloud.dev";
         }
-        page.addView(text("عنوان خادم التجربة (HTTPS)", 14, true));
+        statusView = text("جارٍ التحقق من جلسة الحساب وقاعدة البيانات...", 13, false);
+        statusView.setPadding(0, dp(8), 0, dp(10));
+        page.addView(statusView);
+
+        loginPanel = new LinearLayout(this);
+        loginPanel.setOrientation(LinearLayout.VERTICAL);
+        loginPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        loginPanel.addView(text("إعداد الاتصال بالحساب (أول مرة فقط)", 16, true));
+
+        loginPanel.addView(text("عنوان خادم RootPulse", 14, true));
         baseUrlInput = new EditText(this);
         baseUrlInput.setSingleLine(true);
         baseUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         baseUrlInput.setHint("https://rootpulse-intelligence.fastapicloud.dev");
-        if (!configuredBaseUrl.isEmpty()) baseUrlInput.setText(configuredBaseUrl);
-        page.addView(baseUrlInput);
+        baseUrlInput.setText(configuredBaseUrl);
+        loginPanel.addView(baseUrlInput);
 
-        statusView = text(configuredBaseUrl.isEmpty()
-                ? "أدخل عنوان HTTPS الأساسي لخادم RootPulse."
-                : "خادم RootPulse الحالي. يمكنك تغيير العنوان عند استخدام خادم آخر.", 13, false);
-        page.addView(statusView);
-
-        page.addView(text("اسم المستخدم التجريبي", 14, true));
+        loginPanel.addView(text("اسم المستخدم", 14, true));
         usernameInput = new EditText(this);
         usernameInput.setSingleLine(true);
-        usernameInput.setHint("pilot-owner");
-        page.addView(usernameInput);
+        usernameInput.setHint("اسم مستخدم حساب التجربة");
+        loginPanel.addView(usernameInput);
 
-        page.addView(text("كلمة مرور حساب التجربة", 14, true));
+        loginPanel.addView(text("كلمة مرور حساب التجربة", 14, true));
         passwordInput = new EditText(this);
         passwordInput.setSingleLine(true);
         passwordInput.setInputType(
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setHint("كلمة مرور حساب التجربة الذي أعددته للخادم");
-        page.addView(passwordInput);
+        passwordInput.setHint("أدخل كلمة المرور التي أُعدت للخادم");
+        loginPanel.addView(passwordInput);
 
         loginButton = new Button(this);
-        loginButton.setText("تسجيل الدخول وفحص بوابة البيانات");
+        loginButton.setText("تسجيل الدخول والتحقق من قاعدة المزارع");
         loginButton.setOnClickListener(v -> login());
-        page.addView(loginButton);
+        loginPanel.addView(loginButton);
+        page.addView(loginPanel);
+
+        sessionPanel = new LinearLayout(this);
+        sessionPanel.setOrientation(LinearLayout.VERTICAL);
+        sessionPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        sessionPanel.setVisibility(View.GONE);
+        sessionSummary = text("", 14, true);
+        sessionPanel.addView(sessionSummary);
+        logoutButton = new Button(this);
+        logoutButton.setText("تسجيل الخروج من هذا الجهاز");
+        logoutButton.setOnClickListener(v -> logout());
+        sessionPanel.addView(logoutButton);
+        page.addView(sessionPanel);
 
         page.addView(text("المزرعة", 16, true));
         farmSpinner = new Spinner(this);
@@ -169,6 +196,20 @@ public final class PilotConnectionActivity extends Activity {
                 14, false);
         resultView.setPadding(0, dp(16), 0, 0);
         page.addView(resultView);
+
+        detailsButton = new Button(this);
+        detailsButton.setText("تفاصيل مصادر البيانات (اختياري)");
+        detailsButton.setEnabled(false);
+        detailsButton.setOnClickListener(v -> {
+            if (!lastTechnicalDetails.isEmpty()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("تفاصيل الفحص الفني")
+                        .setMessage(lastTechnicalDetails)
+                        .setPositiveButton("إغلاق", null)
+                        .show();
+            }
+        });
+        page.addView(detailsButton);
 
         Button close = new Button(this);
         close.setText("العودة إلى المزارع");
@@ -200,6 +241,7 @@ public final class PilotConnectionActivity extends Activity {
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
                 sessionSubject = session.getSubject();
 
+                PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
                 RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
@@ -214,9 +256,10 @@ public final class PilotConnectionActivity extends Activity {
                 StandaloneSyncScheduler.syncNow(getApplicationContext());
                 runOnUiThread(() -> {
                     passwordInput.setText("");
-                    statusView.setText("تم تسجيل الدخول. جلسة مؤقتة صالحة لمدة 30 دقيقة، "
-                            + "واتصال بوابة مصادر البيانات ناجح.");
+                    showAuthenticatedSession("تم التحقق من قاعدة المزارع ومصادر البيانات. "
+                            + "ستُستعاد هذه الجلسة تلقائياً حتى انتهاء صلاحيتها.");
                     evaluateButton.setEnabled(true);
+                    historyButton.setEnabled(true);
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
@@ -227,8 +270,10 @@ public final class PilotConnectionActivity extends Activity {
                 new PilotSessionStore(getApplicationContext()).clear();
                 runOnUiThread(() -> {
                     passwordInput.setText("");
-                    statusView.setText("تعذر تسجيل الدخول أو فحص البوابة: "
-                            + safeMessage(exception));
+                    showLoginPanel();
+                    statusView.setText("تعذر إكمال التحقق: " + safeMessage(exception));
+                    evaluateButton.setEnabled(false);
+                    historyButton.setEnabled(false);
                     setBusy(false, null);
                 });
             }
