@@ -3,6 +3,7 @@ package com.rootpulse.intelligence;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -37,6 +38,7 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -96,6 +98,8 @@ public final class GuidedFarmSetupActivity extends Activity {
     private int lastSpokenStep = -1;
     private EditText cultivarField;
     private EditText plantingDateField;
+    private Button plantingDateButton;
+    private boolean plantingDateChanged;
     private TextView locationStatus;
     private EditText soilTypeField;
     private EditText fieldCapacityField;
@@ -191,6 +195,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         saveField(outState, "longitude", longitudeField);
         saveField(outState, "cultivar", cultivarField);
         saveField(outState, "planting_date", plantingDateField);
+        outState.putBoolean("planting_date_changed", plantingDateChanged);
         saveField(outState, "soil_type", soilTypeField);
         saveField(outState, "field_capacity", fieldCapacityField);
         saveField(outState, "wilting_point", wiltingPointField);
@@ -228,6 +233,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         restoreField(state, "longitude", longitudeField);
         restoreField(state, "cultivar", cultivarField);
         restoreField(state, "planting_date", plantingDateField);
+        plantingDateChanged = state.getBoolean("planting_date_changed", false);
+        updatePlantingDateButton();
         restoreField(state, "soil_type", soilTypeField);
         restoreField(state, "field_capacity", fieldCapacityField);
         restoreField(state, "wilting_point", wiltingPointField);
@@ -291,6 +298,11 @@ public final class GuidedFarmSetupActivity extends Activity {
                 editingFarm.getWaterSource());
         selectSpinnerValue(irrigationMethodSelector, irrigationMethodValues,
                 editingFarm.getIrrigationMethod());
+        if (plantingDateField != null) {
+            plantingDateField.setText(editingFarm.getPlantingDateIso());
+            plantingDateChanged = false;
+            updatePlantingDateButton();
+        }
         latitude = editingFarm.getLatitude();
         longitude = editingFarm.getLongitude();
         locationSource = editingFarm.getLocationSource();
@@ -428,8 +440,56 @@ public final class GuidedFarmSetupActivity extends Activity {
                 new String[]{"اختر طريقة الري", "تنقيط", "غمر", "رش", "طريقة أخرى"},
                 new String[]{"", "DRIP", "FLOOD", "SPRINKLER", "OTHER"},
                 irrigationMethodValues);
+
+        plantingDateField = new EditText(this);
+        plantingDateField.setVisibility(View.GONE);
+        panel.addView(plantingDateField);
+        plantingDateButton = actionButton("تاريخ الزراعة (اختياري)", false);
+        plantingDateButton.setOnClickListener(v -> showPlantingDatePicker());
+        panel.addView(plantingDateButton);
+
         addSpeakButton(panel,
-                "اختر المحصول، ثم مصدر المياه وطريقة الري. إذا لم تعرف أحد الاختيارات، اتركه دون تحديد.");
+                "اختر المحصول ومصدر المياه وطريقة الري. ويمكنك اختيار تاريخ الزراعة إن كنت تتذكره؛ هذا يساعد على تقدير مرحلة النمو، ويمكنك تخطيه.");
+    }
+
+    private void showPlantingDatePicker() {
+        Calendar calendar = Calendar.getInstance();
+        String existing = value(plantingDateField).trim();
+        if (existing.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            try {
+                SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+                iso.setLenient(false);
+                java.util.Date parsed = iso.parse(existing);
+                if (parsed != null) calendar.setTime(parsed);
+            } catch (java.text.ParseException ignored) {
+                // Ignore an invalid legacy value and start from today.
+            }
+        }
+        DatePickerDialog dialog = new DatePickerDialog(
+                this,
+                (view, year, month, dayOfMonth) -> {
+                    plantingDateField.setText(String.format(Locale.ROOT,
+                            "%04d-%02d-%02d", year, month + 1, dayOfMonth));
+                    plantingDateChanged = true;
+                    updatePlantingDateButton();
+                },
+                calendar.get(Calendar.YEAR),
+                calendar.get(Calendar.MONTH),
+                calendar.get(Calendar.DAY_OF_MONTH));
+        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "مسح التاريخ", (window, which) -> {
+            plantingDateField.setText("");
+            plantingDateChanged = true;
+            updatePlantingDateButton();
+        });
+        dialog.show();
+    }
+
+    private void updatePlantingDateButton() {
+        if (plantingDateButton == null || plantingDateField == null) return;
+        String date = value(plantingDateField).trim();
+        plantingDateButton.setText(date.isEmpty()
+                ? "تاريخ الزراعة (اختياري)"
+                : "تاريخ الزراعة: " + date);
     }
 
     private void buildStepThree(LinearLayout panel) {
@@ -640,6 +700,9 @@ public final class GuidedFarmSetupActivity extends Activity {
                 throw new IllegalArgumentException("المساحة يجب ألا تتجاوز 100,000 هكتار.");
             }
             String cropCode = selectedCropCode();
+            String plantingDate = editingFarm == null || plantingDateChanged
+                    ? value(plantingDateField).trim()
+                    : editingFarm.getPlantingDateIso();
             Double savedLatitude = latitude;
             Double savedLongitude = longitude;
             String savedLocationSource = locationSource;
@@ -647,7 +710,6 @@ public final class GuidedFarmSetupActivity extends Activity {
             // Preserve legacy scientific metadata on edits. The farmer-facing
             // onboarding no longer asks for laboratory or engineering values.
             String cultivar = editingFarm == null ? "" : editingFarm.getCultivar();
-            String plantingDate = editingFarm == null ? "" : editingFarm.getPlantingDateIso();
             String soilType = editingFarm == null ? "" : editingFarm.getSoilType();
             Double fieldCapacity = editingFarm == null ? null : editingFarm.getFieldCapacity();
             Double wiltingPoint = editingFarm == null ? null : editingFarm.getWiltingPoint();
