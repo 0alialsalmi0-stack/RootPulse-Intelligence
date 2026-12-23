@@ -68,6 +68,7 @@ public final class PilotConnectionActivity extends Activity {
     private Button evaluateButton;
     private Button historyButton;
     private Button detailsButton;
+    private Button retryReadinessButton;
     private Button logoutButton;
     private LinearLayout loginPanel;
     private LinearLayout sessionPanel;
@@ -165,6 +166,11 @@ public final class PilotConnectionActivity extends Activity {
         sessionPanel.setVisibility(View.GONE);
         sessionSummary = text("", 14, true);
         sessionPanel.addView(sessionSummary);
+        retryReadinessButton = new Button(this);
+        retryReadinessButton.setText("إعادة فحص قاعدة بيانات المزارع");
+        retryReadinessButton.setOnClickListener(v -> restoreSavedSession());
+        retryReadinessButton.setVisibility(View.GONE);
+        sessionPanel.addView(retryReadinessButton);
         logoutButton = new Button(this);
         logoutButton.setText("تسجيل الخروج من هذا الجهاز");
         logoutButton.setOnClickListener(v -> logout());
@@ -240,8 +246,19 @@ public final class PilotConnectionActivity extends Activity {
                 accessToken = session.getAccessToken();
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
                 sessionSubject = session.getSubject();
+                new PilotSessionStore(getApplicationContext()).save(sessionBaseUrl, session);
 
-                PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                } catch (IOException notReady) {
+                    runOnUiThread(() -> {
+                        passwordInput.setText("");
+                        showReadinessBlocked(safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
+
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
                 RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
@@ -298,13 +315,22 @@ public final class PilotConnectionActivity extends Activity {
                 tokenExpiresAtMillis = saved.getExpiresAtEpochMillis();
                 sessionSubject = saved.getSubject();
 
-                PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
                 RootPulseGatewayClient client =
                         new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
                 RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
                 if (catalog.getStatusCode() < 200 || catalog.getStatusCode() >= 300) {
                     throw new IOException("تعذر التحقق من جلسة الخادم (HTTP "
                             + catalog.getStatusCode() + ").");
+                }
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                } catch (IOException notReady) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        baseUrlInput.setText(sessionBaseUrl);
+                        showReadinessBlocked(safeMessage(notReady));
+                    });
+                    return;
                 }
 
                 com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
@@ -340,16 +366,28 @@ public final class PilotConnectionActivity extends Activity {
         if (loginPanel != null) loginPanel.setVisibility(View.GONE);
         if (sessionPanel != null) sessionPanel.setVisibility(View.VISIBLE);
         if (sessionSummary != null) {
+            long remainingMinutes = Math.max(0L,
+                    (tokenExpiresAtMillis - System.currentTimeMillis() + 59999L) / 60000L);
             sessionSummary.setText("الحساب: " + (sessionSubject == null
                     ? "جلسة التجربة" : sessionSubject)
-                    + " — الجلسة محفوظة بأمان على هذا الجهاز، وتنتهي خلال 30 دقيقة من تسجيل الدخول.");
+                    + " — الجلسة محفوظة بأمان على هذا الجهاز، والوقت المتبقي نحو "
+                    + remainingMinutes + " دقيقة.");
         }
+        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.GONE);
         if (statusView != null) statusView.setText(message);
+    }
+
+    private void showReadinessBlocked(String message) {
+        showAuthenticatedSession("تم تسجيل الدخول، لكن لا يمكن مزامنة المزارع بعد: " + message);
+        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.VISIBLE);
+        evaluateButton.setEnabled(false);
+        historyButton.setEnabled(false);
     }
 
     private void showLoginPanel() {
         if (loginPanel != null) loginPanel.setVisibility(View.VISIBLE);
         if (sessionPanel != null) sessionPanel.setVisibility(View.GONE);
+        if (retryReadinessButton != null) retryReadinessButton.setVisibility(View.GONE);
     }
 
     private void invalidateSession(String message) {
