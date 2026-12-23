@@ -73,6 +73,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private boolean saving;
     private boolean pendingLocationSettingsReturn;
     private boolean resumeLocationOnForeground;
+    private boolean locationPermissionPromptAttempted;
     private int step = 0;
 
     private LinearLayout page;
@@ -206,6 +207,8 @@ public final class GuidedFarmSetupActivity extends Activity {
             outState.putDouble("longitude", longitude);
         }
         outState.putString("location_source", locationSource);
+        outState.putBoolean("location_permission_prompt_attempted",
+                locationPermissionPromptAttempted);
         outState.putBoolean("speech_enabled", speechEnabled);
         outState.putInt("last_spoken_step", lastSpokenStep);
         outState.putInt("water_source_position",
@@ -247,6 +250,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         locationSource = state.getString("location_source",
                 FarmProfile.LOCATION_UNKNOWN);
+        locationPermissionPromptAttempted =
+                state.getBoolean("location_permission_prompt_attempted", false);
         speechEnabled = state.getBoolean("speech_enabled", false);
         lastSpokenStep = state.getInt("last_spoken_step", -1);
         if (waterSourceSelector != null) {
@@ -572,6 +577,24 @@ public final class GuidedFarmSetupActivity extends Activity {
                 : "التالي");
         errorText.setText("");
         speakCurrentStepIfNeeded();
+        if (step == 2) maybeStartLocationCapture();
+    }
+
+    private void maybeStartLocationCapture() {
+        if (activityDestroyed || locationPermissionPromptAttempted
+                || latitude != null || locationStatus == null) return;
+        locationPermissionPromptAttempted = true;
+        if (hasAnyLocationPermission()) {
+            locationStatus.setText("جارٍ تحديد موقع المزرعة تلقائياً...");
+            mainHandler.post(this::acquireFarmLocation);
+            return;
+        }
+        locationStatus.setText(
+                "نحتاج إذن الموقع مرة واحدة لتحديد مكان المزرعة. اسمح بالوصول أثناء الاستخدام، أو تخطَّ هذه الخطوة.");
+        requestPermissions(new String[]{
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+        }, REQUEST_LOCATION);
     }
 
     private void advance() {
