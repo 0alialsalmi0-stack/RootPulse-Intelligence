@@ -50,6 +50,44 @@ def test_health_check_does_not_call_provider():
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_readyz_reports_missing_farmer_database_without_disclosing_dsn(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_FARM_DATABASE_URL", raising=False)
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    readiness = response.json()["detail"]["readiness"]
+    assert readiness == {
+        "ready": False,
+        "configured": False,
+        "reachable": False,
+        "schema_ready": False,
+        "status": "NOT_CONFIGURED",
+        "migration_version": None,
+    }
+
+
+def test_readyz_reports_ready_when_farmer_database_is_verified(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "farmer_database_readiness",
+        lambda: {
+            "ready": True,
+            "configured": True,
+            "reachable": True,
+            "schema_ready": True,
+            "status": "READY",
+            "migration_version": "2026_12_21_001",
+        },
+    )
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+    assert response.json()["checks"]["farmer_database"]["migration_version"] == "2026_12_21_001"
+
+
 def test_production_without_token_disables_protected_endpoints(
     monkeypatch,
 ):
