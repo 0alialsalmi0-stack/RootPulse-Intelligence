@@ -352,6 +352,21 @@ public final class PilotConnectionActivity extends Activity {
         if (sessionPanel != null) sessionPanel.setVisibility(View.GONE);
     }
 
+    private void invalidateSession(String message) {
+        accessToken = null;
+        tokenExpiresAtMillis = 0L;
+        sessionBaseUrl = null;
+        sessionSubject = null;
+        new PilotSessionStore(getApplicationContext()).clear();
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            showLoginPanel();
+            statusView.setText(message);
+            evaluateButton.setEnabled(false);
+            historyButton.setEnabled(false);
+        });
+    }
+
     private void logout() {
         accessToken = null;
         tokenExpiresAtMillis = 0L;
@@ -460,9 +475,7 @@ public final class PilotConnectionActivity extends Activity {
 
     private void loadSavedPlotAssessmentHistory() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً لعرض السجل.");
-            accessToken = null;
-            evaluateButton.setEnabled(false);
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض سجل التحليلات.");
             return;
         }
         int farmPosition = farmSpinner.getSelectedItemPosition();
@@ -550,13 +563,11 @@ public final class PilotConnectionActivity extends Activity {
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
-                if (exception instanceof RootPulseGatewayException
-                        && ((RootPulseGatewayException) exception).isAuthenticationFailure()) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
-                    new PilotSessionStore(getApplicationContext()).clear();
+                if ((exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure())
+                        || accessToken == null
+                        || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
                     resultView.setText("تعذر تحميل سجل التحليلات: " + safeMessage(exception));
@@ -570,9 +581,7 @@ public final class PilotConnectionActivity extends Activity {
 
     private void evaluateSelectedPlot() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            statusView.setText("انتهت جلسة التجربة. سجل الدخول مجدداً.");
-            accessToken = null;
-            evaluateButton.setEnabled(false);
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لإجراء التقييم.");
             return;
         }
         int farmPosition = farmSpinner.getSelectedItemPosition();
@@ -625,10 +634,7 @@ public final class PilotConnectionActivity extends Activity {
                         remoteIds[0], remoteIds[1], assessmentDate, 7, null);
 
                 if (response.getStatusCode() == 401) {
-                    accessToken = null;
-                    tokenExpiresAtMillis = 0L;
-                    sessionBaseUrl = null;
-                    sessionSubject = null;
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                     throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
                 }
                 if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
@@ -763,9 +769,9 @@ public final class PilotConnectionActivity extends Activity {
             PlotProfile plot,
             String date) {
         StringBuilder out = new StringBuilder();
-        out.append("المزرعة: ").append(farm.getName()).append("\\n");
-        out.append("القطعة: ").append(plot.getName()).append("\\n");
-        out.append("تاريخ الفحص: ").append(date).append("\\n\\n");
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n");
+        out.append("تاريخ الفحص: ").append(date).append("\n\n");
 
         switch (presentation.getState()) {
             case COMPLETED:
@@ -784,11 +790,11 @@ public final class PilotConnectionActivity extends Activity {
 
         String assessmentId = scalar(response, "assessment_id", "");
         if (!assessmentId.isEmpty()) {
-            out.append("\\n\\nتم حفظ نتيجة الفحص في سجل المزرعة.");
+            out.append("\n\nتم حفظ نتيجة الفحص في سجل المزرعة.");
         }
-        out.append("\\n\\nحالة الري: لا توجد حالياً كمية أو مدة ري معتمدة من هذا الفحص.");
-        out.append("\\nلا تشغّل المضخة اعتماداً على هذه الشاشة وحدها. تعتمد التوصية الكمية على تحقق التربة وعمق الجذور والمطر الفعّال واستمرارية ميزان الماء ونظام الري واعتماد الأدلة.");
-        out.append("\\n\\nيمكنك تسجيل عمليات الري والمطر والملاحظات الحقلية لتحسين سجل المزرعة والتقييمات اللاحقة.");
+        out.append("\n\nحالة الري: لا توجد حالياً كمية أو مدة ري معتمدة من هذا الفحص.");
+        out.append("\nلا تشغّل المضخة اعتماداً على هذه الشاشة وحدها. تعتمد التوصية الكمية على تحقق التربة وعمق الجذور والمطر الفعّال واستمرارية ميزان الماء ونظام الري واعتماد الأدلة.");
+        out.append("\n\nيمكنك تسجيل عمليات الري والمطر والملاحظات الحقلية لتحسين سجل المزرعة والتقييمات اللاحقة.");
         return out.toString();
     }
 
