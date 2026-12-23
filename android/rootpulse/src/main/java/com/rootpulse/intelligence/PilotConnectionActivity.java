@@ -280,6 +280,92 @@ public final class PilotConnectionActivity extends Activity {
         });
     }
 
+    private void restoreSavedSession() {
+        executor.execute(() -> {
+            try {
+                PilotSessionStore.Session saved =
+                        new PilotSessionStore(getApplicationContext()).load();
+                if (saved == null) {
+                    runOnUiThread(() -> {
+                        showLoginPanel();
+                        statusView.setText("سجل الدخول مرة واحدة لربط المزارع بالخادم. ستُحفظ الجلسة بأمان على هذا الجهاز.");
+                    });
+                    return;
+                }
+
+                sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(saved.getBaseUrl());
+                accessToken = saved.getAccessToken();
+                tokenExpiresAtMillis = saved.getExpiresAtEpochMillis();
+                sessionSubject = saved.getSubject();
+
+                PilotAuthClient.checkFarmerDatabaseReadiness(sessionBaseUrl);
+                RootPulseGatewayClient client =
+                        new RootPulseGatewayClient(sessionBaseUrl, tokenProvider);
+                RootPulseGatewayClient.GatewayResponse catalog = client.getDataSources();
+                if (catalog.getStatusCode() < 200 || catalog.getStatusCode() >= 300) {
+                    throw new IOException("تعذر التحقق من جلسة الخادم (HTTP "
+                            + catalog.getStatusCode() + ").");
+                }
+
+                com.rootpulse.intelligence.data.local.StandaloneSyncOutbox.enqueueExistingRecords(
+                        getApplicationContext(), saved.getSubject());
+                StandaloneSyncScheduler.ensurePeriodic(getApplicationContext());
+                StandaloneSyncScheduler.syncNow(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    baseUrlInput.setText(sessionBaseUrl);
+                    showAuthenticatedSession("تم استعادة جلسة حسابك المحفوظة والتحقق من قاعدة المزارع.");
+                    evaluateButton.setEnabled(true);
+                    historyButton.setEnabled(true);
+                });
+            } catch (Exception exception) {
+                accessToken = null;
+                tokenExpiresAtMillis = 0L;
+                sessionBaseUrl = null;
+                sessionSubject = null;
+                new PilotSessionStore(getApplicationContext()).clear();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    showLoginPanel();
+                    statusView.setText("تعذر استعادة الجلسة أو جاهزية قاعدة المزارع: "
+                            + safeMessage(exception));
+                    evaluateButton.setEnabled(false);
+                    historyButton.setEnabled(false);
+                });
+            }
+        });
+    }
+
+    private void showAuthenticatedSession(String message) {
+        if (loginPanel != null) loginPanel.setVisibility(View.GONE);
+        if (sessionPanel != null) sessionPanel.setVisibility(View.VISIBLE);
+        if (sessionSummary != null) {
+            sessionSummary.setText("الحساب: " + (sessionSubject == null
+                    ? "جلسة التجربة" : sessionSubject)
+                    + " — الجلسة محفوظة بأمان على هذا الجهاز، وتنتهي خلال 30 دقيقة من تسجيل الدخول.");
+        }
+        if (statusView != null) statusView.setText(message);
+    }
+
+    private void showLoginPanel() {
+        if (loginPanel != null) loginPanel.setVisibility(View.VISIBLE);
+        if (sessionPanel != null) sessionPanel.setVisibility(View.GONE);
+    }
+
+    private void logout() {
+        accessToken = null;
+        tokenExpiresAtMillis = 0L;
+        sessionBaseUrl = null;
+        sessionSubject = null;
+        new PilotSessionStore(getApplicationContext()).clear();
+        showLoginPanel();
+        statusView.setText("تم تسجيل الخروج من هذا الجهاز.");
+        evaluateButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        detailsButton.setEnabled(false);
+        lastTechnicalDetails = "";
+    }
+
     private void loadFarms() {
         statusView.setText(statusView.getText() + "\nجارٍ تحميل المزارع المحفوظة محلياً...");
         executor.execute(() -> {
@@ -313,6 +399,14 @@ public final class PilotConnectionActivity extends Activity {
                             updatePlotSpinner();
                         }
                     });
+                    if (requestedFarmId != null && !requestedFarmId.trim().isEmpty()) {
+                        for (int index = 0; index < farms.size(); index++) {
+                            if (requestedFarmId.equals(farms.get(index).getFarmId())) {
+                                farmSpinner.setSelection(index);
+                                break;
+                            }
+                        }
+                    }
                     if (farms.isEmpty()) {
                         statusView.setText(statusView.getText()
                                 + "\nأضف مزرعة ثم احفظ حدود قطعة قبل إجراء التحليل.");
