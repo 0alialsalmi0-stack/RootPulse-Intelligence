@@ -2,7 +2,7 @@ name: Scheduled farm evidence refresh
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -49,4 +49,4 @@ jobs:
 
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
 
-          curl             --fail-with-body             --silent             --show-error             --connect-timeout 10             --max-time 900             --request POST             --header "Content-Type: application/json"             --header "Accept: application/json"             --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}"             --data '{"limit":5,"min_interval_hours":24}'             --output /dev/null             --write-out "Evidence refresh endpoint returned HTTP %{http_code}\n"             "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh"
+          curl             --fail-with-body             --silent             --show-error             --connect-timeout 10             --max-time 900             --request POST             --header "Content-Type: application/json"             --header "Accept: application/json"             --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}"             --data '{"limit":1,"min_interval_hours":24}'             --output /dev/null             --write-out "Evidence refresh endpoint returned HTTP %{http_code}\n"             "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh"
