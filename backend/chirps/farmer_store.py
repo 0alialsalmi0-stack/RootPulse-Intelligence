@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 import math
 import os
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from uuid import UUID, uuid4
 
 import psycopg
@@ -780,15 +782,22 @@ def claim_due_evidence_refresh_targets(
             claimed = []
             for row in rows:
                 snapshot_id = uuid4()
+                timezone_name = row.get("timezone") or "UTC"
+                try:
+                    local_zone = ZoneInfo(timezone_name)
+                except (ZoneInfoNotFoundError, ValueError):
+                    local_zone = timezone.utc
+                assessment_date = datetime.now(local_zone).date()
                 conn.execute(
                     """INSERT INTO rootpulse_evidence_snapshots
                          (snapshot_id, farm_id, plot_id, owner_subject,
                           assessment_date, trigger_type, status)
                        VALUES (%s, %s, %s, %s, %s, 'SCHEDULED', 'RUNNING')""",
-                    (snapshot_id, row["farm_id"], row["plot_id"],
-                     row["owner_subject"], __import__("datetime").date.today()),
+                    (snapshot_id, row["farm_id"], row["plot_id"], 
+                     row["owner_subject"], assessment_date),
                 )
                 target = dict(row)
+                target["assessment_date"] = assessment_date
                 target["snapshot_id"] = snapshot_id
                 claimed.append(target)
         return claimed
