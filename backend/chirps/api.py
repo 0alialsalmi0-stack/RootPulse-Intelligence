@@ -1257,6 +1257,8 @@ async def collect_saved_plot_evidence(
             "operational_recommendation_allowed": False,
             "persistence": "POSTGRESQL",
         }
+    except FarmRecordConflict as exc:
+        raise HTTPException(status_code=409, detail="Evidence collection is already running for this plot.") from exc
     except FarmRecordNotFound as exc:
         raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
     except FarmStoreNotConfigured as exc:
