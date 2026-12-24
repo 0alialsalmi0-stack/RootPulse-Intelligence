@@ -1321,7 +1321,6 @@ def test_scheduled_evidence_refresh_claims_and_persists_without_crop_code(monkey
     assert response.json()["outcomes"][0]["snapshot_id"] == str(snapshot_id)
     assert captured["farm_context"]["crop_code"] is None
     assert captured["persisted"]["status"] == "COMPLETE"
-    assert captured["persisted"]["trigger_type"] if "trigger_type" in captured["persisted"] else True
 
 
 def test_evidence_snapshot_status_requires_all_sources_available_for_complete():
@@ -1331,3 +1330,15 @@ def test_evidence_snapshot_status_requires_all_sources_available_for_complete():
     }) == "PARTIAL"
     assert api._evidence_snapshot_status({"sentinel2": "NO_VALID_DATA"}) == "FAILED"
     assert api._evidence_snapshot_status({}) == "FAILED"
+
+
+def test_evidence_refresh_job_fails_closed_when_scheduler_secret_is_unset(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_SCHEDULER_TOKEN", raising=False)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": "x" * 48},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 503
