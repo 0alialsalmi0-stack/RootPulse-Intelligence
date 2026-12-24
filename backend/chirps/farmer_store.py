@@ -774,7 +774,13 @@ def claim_due_evidence_refresh_targets(
                          WHERE recent.plot_id = p.plot_id
                            AND recent.started_at > NOW() - make_interval(hours => %s)
                      )
-                   ORDER BY p.updated_at ASC, p.plot_id
+                   ORDER BY (
+                       SELECT MAX(previous.started_at)
+                       FROM rootpulse_evidence_snapshots previous
+                       WHERE previous.plot_id = p.plot_id
+                   ) ASC NULLS FIRST,
+                   p.updated_at ASC,
+                   p.plot_id
                    LIMIT %s
                    FOR UPDATE OF p SKIP LOCKED""",
                 (min_interval_hours, limit),
