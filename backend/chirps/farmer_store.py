@@ -815,6 +815,47 @@ def claim_due_evidence_refresh_targets(
         raise FarmStoreUnavailable("Could not claim evidence refresh targets.") from exc
 
 
+
+def get_evidence_snapshot(
+    owner_subject: str,
+    farm_id: UUID,
+    plot_id: UUID,
+    snapshot_id: UUID,
+) -> dict[str, Any]:
+    """Return one complete evidence snapshot only to its authenticated farm owner."""
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """SELECT snapshot_id, farm_id, plot_id, assessment_date,
+                          trigger_type, status, request_id, result,
+                          source_statuses, error_code, started_at, completed_at
+                   FROM rootpulse_evidence_snapshots
+                   WHERE snapshot_id = %s
+                     AND farm_id = %s
+                     AND plot_id = %s
+                     AND owner_subject = %s
+                     AND EXISTS (
+                         SELECT 1
+                         FROM rootpulse_farms f
+                         JOIN rootpulse_plots p ON p.farm_id = f.farm_id
+                         WHERE f.farm_id = rootpulse_evidence_snapshots.farm_id
+                           AND p.plot_id = rootpulse_evidence_snapshots.plot_id
+                           AND f.owner_subject = %s
+                           AND p.owner_subject = %s
+                           AND f.archived_at IS NULL
+                           AND p.archived_at IS NULL
+                     )""",
+                (snapshot_id, farm_id, plot_id, owner_subject,
+                 owner_subject, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Evidence snapshot was not found.")
+        return row
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not read evidence snapshot.") from exc
+
 def list_evidence_snapshots(
     owner_subject: str,
     farm_id: UUID,
