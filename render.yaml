@@ -38,6 +38,8 @@ services:
         sync: false
       - key: ROOTPULSE_FARM_DATABASE_URL
         sync: false
+      - key: ROOTPULSE_SCHEDULER_TOKEN
+        sync: false
       - key: ROOTPULSE_EARTHDATA_TOKEN
         sync: false
       - key: ROOTPULSE_CDSE_CLIENT_ID
