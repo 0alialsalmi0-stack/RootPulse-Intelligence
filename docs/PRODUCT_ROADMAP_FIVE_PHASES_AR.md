@@ -103,7 +103,7 @@
 
 ## 5. حالة المرحلة الأولى في هذا الفرع — مراجعة مرشح PR #126
 
-**الحالة: التنفيذ البرمجي متقدم، لكن المرحلة الأولى لم تُغلق بعد.**  
+**الحالة: اجتاز المرشح بوابة CI الشاملة، لكن المرحلة الأولى لم تُغلق بعد بسبب بوابات staging والتغطية المكانية والاتصال الفعلي.**  
 **مرجع التغيير:** PR #126 — `phase-01/complete-evidence-and-master-plan-2026-12-24`.  
 **الفرع لا يغيّر main، ولا يطبق migration على قاعدة بيانات حية، ولا ينشر الخدمة.**
 
@@ -126,11 +126,12 @@
 | CHIRPS/real-data workflow | ناجح | نجحت الاختبارات المحددة لـCHIRPS وClimateSERV وOpen-Meteo وNASA POWER وSRTM وIMERG وSoilGrids وكتالوج Sentinel |
 | Live-source provenance | ناجح في التشغيل الشامل | اجتازت اختبارات WaPOR L1/L2 المحددة ومؤشرات Sentinel-1/2 ضمن مضلع الاختبار |
 | Android unit/build | ناجح | اجتياز اختبارات الوحدة والبناء بعد إصلاح الاستدعاء الثابت الخاطئ |
-| Android instrumentation | **قيد التشغيل وقت التوثيق** | لا تُعلن النتيجة قبل انتهاء المحاكي |
+| Android instrumentation | **55 اختباراً ناجحاً، 0 إخفاق، 0 تخطٍ** | محاكي API 30؛ لا يحل محل اختبار هاتف فعلي |
+| Phase 5 Acceptance Gate | ناجح | بوابة CI الشاملة اكتملت بنجاح على الالتزام المذكور أدناه |
 | Container build | ناجح | نجاح بناء صورة الحاوية |
 
 روابط التشغيل:
-- [Backend / PostgreSQL / live-source / Phase 5 run #51479700161](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700161)
+- [Backend / PostgreSQL / live-source / Phase 5 run #51479700161 — اكتمل بنجاح، بما في ذلك Phase 5 Acceptance Gate](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700161)
 - [CHIRPS and rainfall real-data run #51479700170](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700170)
 - [Android build and tests run #51479700178](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700178)
 - [Rainfall and API run #51479700152](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700152)
