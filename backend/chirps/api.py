@@ -32,7 +32,6 @@ from farmer_store import (
     archive_farm,
     archive_plot,
     create_assessment,
-    create_evidence_snapshot,
     complete_evidence_snapshot,
     claim_due_evidence_refresh_targets,
     list_evidence_snapshots,
@@ -1346,8 +1345,11 @@ async def scheduled_farm_evidence_refresh(
                     source_statuses={"_collection": "FAILED"},
                     error_code=error_code or "COLLECTION_FAILED",
                 )
-            except FarmStoreErrorFallback:
-                pass
+            except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound) as store_error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Could not persist scheduled evidence refresh status.",
+                ) from store_error
             outcomes.append({
                 "snapshot_id": str(snapshot_id),
                 "status": "FAILED",
