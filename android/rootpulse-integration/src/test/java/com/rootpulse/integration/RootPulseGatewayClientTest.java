@@ -223,6 +223,31 @@ public final class RootPulseGatewayClientTest {
         assertTrue(response.getBody().contains("PARTIAL"));
     }
 
+
+    @Test
+    public void readsOneSavedPlotEvidenceSnapshotWithAuthenticatedOwnerScopedPath() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        String snapshotId = "123e4567-e89b-12d3-a456-426614174002";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/evidence/" + snapshotId),
+                200, "{\"data\":{\"snapshot_id\":\"" + snapshotId
+                        + "\",\"result\":{\"sources\":{}}}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.getSavedPlotEvidenceSnapshot(farmId, plotId, snapshotId);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("GET", fake.getRequestMethod());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertTrue(fake.getURL().getPath().endsWith("/evidence/" + snapshotId));
+        assertNull(fake.headers.get("Idempotency-Key"));
+        assertTrue(response.getBody().contains(snapshotId));
+    }
+
     @Test
     public void rejectsInvalidCropIndependentEvidenceRequestBeforeNetworkCall() {
         RootPulseGatewayClient client = new RootPulseGatewayClient(
