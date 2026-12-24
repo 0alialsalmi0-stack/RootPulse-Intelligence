@@ -68,6 +68,7 @@ def farmer_database_readiness() -> dict[str, Any]:
         "rootpulse_plots",
         "rootpulse_farm_operations",
         "rootpulse_assessments",
+        "rootpulse_evidence_snapshots",
     )
     try:
         with _connect() as connection:
@@ -97,7 +98,7 @@ def farmer_database_readiness() -> dict[str, Any]:
                 FROM rootpulse_schema_migrations
                 WHERE version = %s
                 """,
-                ("2026_12_21_001",),
+                ("2026_12_24_001",),
             ).fetchone()
             if migration is None:
                 return {
@@ -114,7 +115,7 @@ def farmer_database_readiness() -> dict[str, Any]:
             "reachable": True,
             "schema_ready": True,
             "status": "READY",
-            "migration_version": "2026_12_21_001",
+            "migration_version": "2026_12_24_001",
         }
     except Exception as exc:
         # Only the exception class is returned; never expose a DSN or driver message.
@@ -624,3 +625,215 @@ def archive_plot(owner_subject: str, farm_id: UUID, plot_id: UUID) -> None:
         raise
     except Exception as exc:
         raise FarmStoreUnavailable("Could not archive plot record.") from exc
+
+
+def start_evidence_snapshot(
+    owner_subject: str,
+    farm_id: UUID,
+    plot_id: UUID,
+    *,
+    assessment_date: Any,
+    trigger_type: str,
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    """Create an owner-scoped evidence collection attempt without requiring crop_code."""
+    if trigger_type not in {"ON_DEMAND", "SCHEDULED"}:
+        raise ValueError("Evidence snapshot trigger type is invalid.")
+    if request_id is not None and (
+        not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 128
+    ):
+        raise ValueError("Evidence snapshot request ID is invalid.")
+    snapshot_id = uuid4()
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """INSERT INTO rootpulse_evidence_snapshots
+                     (snapshot_id, farm_id, plot_id, owner_subject, assessment_date,
+                      trigger_type, status, request_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, 'RUNNING', %s)
+                   RETURNING snapshot_id, farm_id, plot_id, assessment_date,
+                             trigger_type, status, request_id, started_at""",
+                (snapshot_id, farm_id, plot_id, owner_subject, assessment_date,
+                 trigger_type, request_id),
+            ).fetchone()
+        if row is None:
+            raise FarmStoreUnavailable("Evidence snapshot insert returned no record.")
+        return row
+    except (FarmStoreNotConfigured, FarmStoreUnavailable):
+        raise
+    except psycopg.IntegrityError as exc:
+        raise FarmRecordNotFound("Farm or plot was not found or is not owned by this user.") from exc
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not start evidence collection.") from exc
+
+
+def complete_evidence_snapshot(
+    owner_subject: str,
+    snapshot_id: UUID,
+    *,
+    status: str,
+    result: dict[str, Any],
+    source_statuses: dict[str, Any],
+    error_code: str | None = None,
+) -> dict[str, Any]:
+    """Finalize a collection attempt and persist raw evidence plus per-source states."""
+    if status not in {"COMPLETE", "PARTIAL", "FAILED", "SKIPPED"}:
+        raise ValueError("Evidence snapshot status is invalid.")
+    if not isinstance(result, dict) or not isinstance(source_statuses, dict):
+        raise ValueError("Evidence snapshot result and source statuses must be objects.")
+    for label, value, maximum in (
+        ("result", result, 5_000_000),
+        ("source statuses", source_statuses, 200_000),
+    ):
+        try:
+            encoded = json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Evidence snapshot {label} must contain finite JSON values.") from exc
+        if len(encoded.encode("utf-8")) > maximum:
+            raise ValueError(f"Evidence snapshot {label} exceeds the storage limit.")
+    if error_code is not None and (
+        not isinstance(error_code, str)
+        or not 1 <= len(error_code) <= 80
+        or any(not (character.isupper() or character.isdigit() or character == "_")
+               for character in error_code)
+    ):
+        raise ValueError("Evidence snapshot error code is invalid.")
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """UPDATE rootpulse_evidence_snapshots
+                   SET status = %s,
+                       result = %s::jsonb,
+                       source_statuses = %s::jsonb,
+                       error_code = %s,
+                       completed_at = NOW()
+                   WHERE snapshot_id = %s
+                     AND owner_subject = %s
+                     AND status = 'RUNNING'
+                   RETURNING snapshot_id, farm_id, plot_id, assessment_date,
+                             trigger_type, status, source_statuses,
+                             error_code, started_at, completed_at""",
+                (status, psycopg.types.json.Jsonb(result),
+                 psycopg.types.json.Jsonb(source_statuses), error_code,
+                 snapshot_id, owner_subject),
+            ).fetchone()
+        if row is None:
+            raise FarmRecordNotFound("Running evidence snapshot was not found.")
+        return row
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not finalize evidence collection.") from exc
+
+
+def claim_due_evidence_refresh_targets(
+    *, limit: int = 5, min_interval_hours: int = 24,
+) -> list[dict[str, Any]]:
+    """Atomically claim due active plots for scheduled, crop-independent evidence collection."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10:
+        raise ValueError("Evidence refresh limit must be from 1 to 10.")
+    if (isinstance(min_interval_hours, bool)
+            or not isinstance(min_interval_hours, int)
+            or not 1 <= min_interval_hours <= 168):
+        raise ValueError("Evidence refresh interval must be from 1 to 168 hours.")
+    try:
+        with _connect() as conn:
+            # Release abandoned claims after two hours. A live collection should not
+            # occupy a plot forever if a worker is terminated unexpectedly.
+            conn.execute(
+                """UPDATE rootpulse_evidence_snapshots
+                   SET status = 'FAILED',
+                       error_code = 'STALE_RUN_ABANDONED',
+                       completed_at = NOW()
+                   WHERE status = 'RUNNING'
+                     AND started_at < NOW() - INTERVAL '2 hours'"""
+            )
+            rows = conn.execute(
+                """SELECT p.plot_id, p.farm_id, p.owner_subject, p.geometry_geojson,
+                          p.crop_code, p.planting_date,
+                          f.latitude, f.longitude, f.timezone
+                   FROM rootpulse_plots p
+                   JOIN rootpulse_farms f
+                     ON f.farm_id = p.farm_id
+                    AND f.owner_subject = p.owner_subject
+                   WHERE p.archived_at IS NULL
+                     AND f.archived_at IS NULL
+                     AND f.latitude IS NOT NULL
+                     AND f.longitude IS NOT NULL
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM rootpulse_evidence_snapshots running
+                         WHERE running.plot_id = p.plot_id
+                           AND running.status = 'RUNNING'
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM rootpulse_evidence_snapshots recent
+                         WHERE recent.plot_id = p.plot_id
+                           AND recent.started_at > NOW() - make_interval(hours => %s)
+                     )
+                   ORDER BY p.updated_at ASC, p.plot_id
+                   LIMIT %s
+                   FOR UPDATE OF p SKIP LOCKED""",
+                (min_interval_hours, limit),
+            ).fetchall()
+            claimed = []
+            for row in rows:
+                snapshot_id = uuid4()
+                conn.execute(
+                    """INSERT INTO rootpulse_evidence_snapshots
+                         (snapshot_id, farm_id, plot_id, owner_subject,
+                          assessment_date, trigger_type, status)
+                       VALUES (%s, %s, %s, %s, %s, 'SCHEDULED', 'RUNNING')""",
+                    (snapshot_id, row["farm_id"], row["plot_id"],
+                     row["owner_subject"], __import__("datetime").date.today()),
+                )
+                target = dict(row)
+                target["snapshot_id"] = snapshot_id
+                claimed.append(target)
+        return claimed
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, ValueError):
+        raise
+    except psycopg.IntegrityError as exc:
+        raise FarmStoreUnavailable("Could not claim evidence refresh targets safely.") from exc
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not claim evidence refresh targets.") from exc
+
+
+def list_evidence_snapshots(
+    owner_subject: str,
+    farm_id: UUID,
+    plot_id: UUID,
+    *,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Return bounded evidence history only for the authenticated farm owner."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+        raise ValueError("Evidence history limit must be from 1 to 50.")
+    try:
+        with _connect() as conn:
+            plot = conn.execute(
+                """SELECT p.plot_id
+                   FROM rootpulse_plots p
+                   JOIN rootpulse_farms f ON f.farm_id = p.farm_id
+                   WHERE p.plot_id = %s AND p.farm_id = %s
+                     AND p.owner_subject = %s AND f.owner_subject = %s
+                     AND p.archived_at IS NULL AND f.archived_at IS NULL""",
+                (plot_id, farm_id, owner_subject, owner_subject),
+            ).fetchone()
+            if plot is None:
+                raise FarmRecordNotFound("Farm or plot was not found.")
+            return conn.execute(
+                """SELECT snapshot_id, farm_id, plot_id, assessment_date,
+                          trigger_type, status, request_id, result,
+                          source_statuses, error_code, started_at, completed_at
+                   FROM rootpulse_evidence_snapshots
+                   WHERE farm_id = %s AND plot_id = %s AND owner_subject = %s
+                   ORDER BY started_at DESC, snapshot_id DESC
+                   LIMIT %s""",
+                (farm_id, plot_id, owner_subject, limit),
+            ).fetchall()
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not read evidence history.") from exc
