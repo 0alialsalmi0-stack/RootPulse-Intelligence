@@ -33,6 +33,7 @@ from farmer_store import (
     archive_plot,
     create_assessment,
     complete_evidence_snapshot,
+    get_evidence_snapshot,
     claim_due_evidence_refresh_targets,
     list_evidence_snapshots,
     start_evidence_snapshot,
@@ -1304,6 +1305,46 @@ async def get_saved_plot_evidence_history(
         raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get(
+    "/v1/farms/{farm_id}/plots/{plot_id}/evidence/{snapshot_id}",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def get_saved_plot_evidence_snapshot(
+    farm_id: UUID,
+    plot_id: UUID,
+    snapshot_id: UUID,
+    request: Request,
+):
+    """Return one complete evidence snapshot within the authenticated owner scope."""
+    owner = require_farmer_subject(request)
+    try:
+        row = await run_in_threadpool(
+            get_evidence_snapshot, owner, farm_id, plot_id, snapshot_id
+        )
+        return {
+            "data": {
+                "snapshot_id": str(row["snapshot_id"]),
+                "farm_id": str(row["farm_id"]),
+                "plot_id": str(row["plot_id"]),
+                "assessment_date": row["assessment_date"].isoformat(),
+                "trigger_type": row["trigger_type"],
+                "status": row["status"],
+                "result": row["result"],
+                "source_statuses": row["source_statuses"],
+                "error_code": row["error_code"],
+                "started_at": row["started_at"].isoformat(),
+                "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
+            },
+            "persistence": "POSTGRESQL",
+        }
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Evidence snapshot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
 @app.post(
@@ -3452,6 +3493,7 @@ _PILOT_GATEWAY_ROUTES = (
     ("POST", "/farms/{farm_id}/plots/{plot_id}/assessments/evaluate", evaluate_saved_farmer_plot),
     ("POST", "/farms/{farm_id}/plots/{plot_id}/evidence/collect", collect_saved_plot_evidence),
     ("GET", "/farms/{farm_id}/plots/{plot_id}/evidence", get_saved_plot_evidence_history),
+    ("GET", "/farms/{farm_id}/plots/{plot_id}/evidence/{snapshot_id}", get_saved_plot_evidence_snapshot),
     ("GET", "/farms/{farm_id}/assessments", get_farmer_assessments),
     ("GET", "/data-sources", get_data_source_catalog),
     ("POST", "/plots/validate", validate_plot),
