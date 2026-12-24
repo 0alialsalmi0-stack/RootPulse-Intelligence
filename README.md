@@ -45,7 +45,7 @@ The merged Android baseline includes:
 - Three-step Arabic-first farm onboarding and optional location acquisition.
 - Offline farm and plot records, operation history, and versioned SQLite migrations.
 - MapLibre plot-boundary editing, GPS perimeter capture, GeoJSON persistence, and transactional farm weather-anchor handling.
-- Open-Meteo non-commercial direct access configuration, with no provider secret embedded in the APK.
+- Open-Meteo access is explicitly configured server-side as NON_COMMERCIAL or COMMERCIAL only after reviewing the deployment's actual usage classification; a free farmer-facing feature is not sufficient by itself to decide the licence. See `docs/OPEN_METEO_USAGE_CLASSIFICATION_AR.md`. No provider secret is embedded in the APK.
 - Historical Hadramaut agricultural calendar reference files (2018); these are historical references, not current-season guarantees.
 
 The merged backend includes the initial Sentinel-2 L2A processing path and validated weather/evidence endpoints. A real CDSE scene was processed in CI, but a single scene is not a parcel time series or field validation. Sentinel-2 indices remain surface indicators, not root-zone moisture measurements.
