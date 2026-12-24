@@ -3450,6 +3450,8 @@ _PILOT_GATEWAY_ROUTES = (
     ("POST", "/farms/{farm_id}/operations", create_farmer_operation),
     ("GET", "/farms/{farm_id}/operations", get_farmer_operations),
     ("POST", "/farms/{farm_id}/plots/{plot_id}/assessments/evaluate", evaluate_saved_farmer_plot),
+    ("POST", "/farms/{farm_id}/plots/{plot_id}/evidence/collect", collect_saved_plot_evidence),
+    ("GET", "/farms/{farm_id}/plots/{plot_id}/evidence", get_saved_plot_evidence_history),
     ("GET", "/farms/{farm_id}/assessments", get_farmer_assessments),
     ("GET", "/data-sources", get_data_source_catalog),
     ("POST", "/plots/validate", validate_plot),
