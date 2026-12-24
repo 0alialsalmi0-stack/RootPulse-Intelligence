@@ -661,10 +661,16 @@ def start_evidence_snapshot(
         if row is None:
             raise FarmStoreUnavailable("Evidence snapshot insert returned no record.")
         return row
-    except (FarmStoreNotConfigured, FarmStoreUnavailable):
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordConflict):
         raise
-    except psycopg.IntegrityError as exc:
+    except psycopg.errors.UniqueViolation as exc:
+        raise FarmRecordConflict(
+            "An evidence collection is already running for this plot."
+        ) from exc
+    except psycopg.errors.ForeignKeyViolation as exc:
         raise FarmRecordNotFound("Farm or plot was not found or is not owned by this user.") from exc
+    except psycopg.IntegrityError as exc:
+        raise FarmStoreUnavailable("Could not start evidence collection safely.") from exc
     except Exception as exc:
         raise FarmStoreUnavailable("Could not start evidence collection.") from exc
 
