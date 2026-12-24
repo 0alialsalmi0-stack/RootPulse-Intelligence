@@ -94,7 +94,7 @@ RootPulse ميزة مراقبة وذكاء زراعي عربية تشرح للم
 ## 10. سجل الحالة الحالية — 24 ديسمبر 2026
 
 - `main` المرجعي عند بدء تجميع هذا الفرع: `9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8`.
-- طلب التنفيذ الموحد: [PR #126](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/126)، الفرع `phase-01/complete-evidence-and-master-plan-2026-12-24)، ما يزال Draft ولم يُدمج.
+- طلب التنفيذ الموحد: [PR #126](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/126)، الفرع `phase-01/complete-evidence-and-master-plan-2026-12-24`، وما يزال طلب الدمج Draft ولم يُدمج.
 - PR #124 وPR #125 طلبان سابقان مفتوحان جزئياً؛ أضيفت إليهما ملاحظة بأن PR #126 هو مسار التجميع الحالي، ولا ينبغي دمجهما منفصلين قبل مراجعة التداخل.
 - مرشح الكود `680a3fdd175ac7d69186f521041b686c57baa0bc` اجتاز CI الشامل في التشغيل [#51479700161](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51479700161): Backend 765 passed / 83% coverage، PostgreSQL integration passed، Android 55 instrumentation tests passed، live-source tests passed ضمن المنتجات/المضلعات المحددة، وPhase 5 Acceptance Gate passed. Container build وRainfall/API workflows نجحت أيضاً.
 - التزامات لاحقة على PR #126 حدّثت الوثائق فقط؛ لا تغييرات Android أو Backend بعد مرشح الكود الذي اختُبر.
