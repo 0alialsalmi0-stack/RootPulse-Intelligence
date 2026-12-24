@@ -1,8 +1,13 @@
 """Explicit Open-Meteo licence/access-mode selection.
 
-The free endpoints are non-commercial only. Commercial access requires a
-customer API key; historical/archive endpoints require Professional or
-Enterprise according to the current provider pricing documentation.
+The Free API is available only where the actual application/operator use is
+non-commercial under the provider's terms. A zero-price feature for farmers
+does not by itself establish non-commercial use: use that supports a business,
+commercial product/service, promotion, advertising, or client work may require
+a commercial licence. The operator must explicitly classify the deployment;
+missing mode fails closed. Commercial access requires a customer API key.
+Historical/archive endpoints require Professional or Enterprise according to
+the current provider pricing documentation.
 """
 from __future__ import annotations
 
