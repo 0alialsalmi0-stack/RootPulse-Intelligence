@@ -1,5 +1,13 @@
 # RootPulse Intelligence
 
+## Project governance and AI handoff
+
+- **[Authoritative five-phase product roadmap (Arabic)](docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md):** product vision, phase scopes, deliverables, exclusions, dependencies, and exit gates.
+- **[AI handoff and execution guardrails (Arabic)](docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md):** repository architecture, scientific constraints, change-safety rules, and instructions for future models/developers.
+- **[Phase 1 evidence collection and scheduler notes (Arabic)](docs/PHASE_01_EVIDENCE_REFRESH_SCHEDULER_AR.md):** crop-independent evidence snapshots, endpoint contract, and pre-deployment acceptance checklist.
+
+These documents define the product roadmap and do not by themselves certify phase completion. Completion requires the acceptance evidence described in the roadmap on one exact commit.
+
 ## Smart Irrigation and Agricultural Intelligence — Hadramout, Yemen
 
 RootPulse is an independent, Arabic-first agricultural intelligence application. Its intended architecture combines farm records, documented crop and soil references, meteorological inputs, satellite observations, and traceable crop-water calculations. It is being developed for Hadramout first, with a region-independent scientific core.
