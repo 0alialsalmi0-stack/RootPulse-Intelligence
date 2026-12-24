@@ -242,6 +242,16 @@ public final class RootPulseGatewayClient {
         return execute("GET", "farms/" + farmId + "/plots/" + plotId + "/evidence", null);
     }
 
+    /** Read one immutable evidence snapshot, including its source payload and provenance. */
+    public GatewayResponse getSavedPlotEvidenceSnapshot(
+            String remoteFarmId, String remotePlotId, String snapshotId) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        String id = requireUuidPathSegment(snapshotId);
+        return execute("GET", "farms/" + farmId + "/plots/" + plotId
+                + "/evidence/" + id, null);
+    }
+
     public GatewayResponse requestDailyIrrigationAssessment(JsonObject request)
             throws IOException {
         return post("agronomy/irrigation-advisory/daily", request);
@@ -468,11 +478,15 @@ public final class RootPulseGatewayClient {
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/assessments/evaluate")
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/collect")
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")
                 || route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
                 if (route.contains("/plots/")) UUID.fromString(segments[3]);
+                if (route.contains("/evidence/") && !route.endsWith("/evidence/collect")) {
+                    UUID.fromString(segments[5]);
+                }
                 if (route.contains("?plot_id=")) {
                     UUID.fromString(route.substring(route.indexOf("?plot_id=") + 9));
                 }
@@ -510,7 +524,8 @@ public final class RootPulseGatewayClient {
     private static boolean isSupportedGetRoute(String route) {
         return "data-sources".equals(route)
                 || "earth-observation/wapor/mapsets".equals(route)
-                || (route != null && route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence"))
+                || (route != null && (route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
+                    || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")))
                 || (route != null
                     && route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}"));
     }
