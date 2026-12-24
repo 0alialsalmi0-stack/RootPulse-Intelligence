@@ -366,3 +366,38 @@ def test_farmer_database_readiness_requires_and_reports_evidence_snapshot_migrat
     assert readiness["ready"] is True
     assert readiness["schema_ready"] is True
     assert readiness["migration_version"] == "2026_12_24_001"
+
+
+def test_only_one_running_snapshot_per_plot_and_conflict_is_explicit(farmer_database):
+    from datetime import date
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-single-running",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Single-run plot",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="plot-single-running",
+    )
+
+    first = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+    )
+    with pytest.raises(farmer_store.FarmRecordConflict):
+        farmer_store.start_evidence_snapshot(
+            "owner-a", farm["farm_id"], plot["plot_id"],
+            assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+        )
+
+    farmer_store.complete_evidence_snapshot(
+        "owner-a", first["snapshot_id"], status="FAILED",
+        result={}, source_statuses={"_collection": "FAILED"},
+        error_code="TEST_FAILURE",
+    )
+    second = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+    )
+    assert second["snapshot_id"] != first["snapshot_id"]
