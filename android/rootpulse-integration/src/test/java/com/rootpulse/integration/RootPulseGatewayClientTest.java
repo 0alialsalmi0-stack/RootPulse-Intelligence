@@ -530,7 +530,7 @@ public final class RootPulseGatewayClientTest {
         assertEquals("/api/rootpulse/v1/farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence/collect",
                 RootPulseGatewayClient.routePath("farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence/collect"));
         assertThrows(IllegalArgumentException.class,
-                () -> RootPulseGatewayClient.postIdempotent(
+                () -> new RootPulseGatewayClient("https://gateway.example", () -> "session-token").postIdempotent(
                         "farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence",
                         new com.google.gson.JsonObject(), "evidence-event-000001"));
         assertThrows(IllegalArgumentException.class,
