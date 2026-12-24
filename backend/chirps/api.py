@@ -32,6 +32,11 @@ from farmer_store import (
     archive_farm,
     archive_plot,
     create_assessment,
+    create_evidence_snapshot,
+    complete_evidence_snapshot,
+    claim_due_evidence_refresh_targets,
+    list_evidence_snapshots,
+    start_evidence_snapshot,
     create_farm,
     create_operation,
     create_plot,
@@ -397,6 +402,24 @@ class SavedFarmAssessmentRequest(BaseModel):
     assessment_date: date
     forecast_days: int = Field(default=7, ge=1, le=7)
     water_balance: dict[str, Any] | None = None
+
+
+class EvidenceCollectionRequest(BaseModel):
+    """Collect and persist evidence without requiring a crop classification."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    assessment_date: date
+    forecast_days: int = Field(default=7, ge=1, le=7)
+
+
+class EvidenceRefreshBatchRequest(BaseModel):
+    """Bounded internal scheduler request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(default=5, ge=1, le=10)
+    min_interval_hours: int = Field(default=24, ge=1, le=168)
 
 
 class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
@@ -1120,6 +1143,222 @@ async def evaluate_saved_farmer_plot(
         raise HTTPException(status_code=422, detail={"request_id": request_id, "error": "farm_assessment_failed", "detail": str(exc)}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post(
+    "/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def collect_saved_plot_evidence(
+    farm_id: UUID,
+    plot_id: UUID,
+    payload: EvidenceCollectionRequest,
+    request: Request,
+):
+    """Collect and persist crop-independent evidence for one owner-scoped plot."""
+    owner = require_farmer_subject(request)
+    request_id = get_request_id(request)
+    try:
+        farm, plot = await run_in_threadpool(
+            lambda: (get_farm(owner, farm_id), get_plot(owner, farm_id, plot_id))
+        )
+        if farm["latitude"] is None or farm["longitude"] is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Farm location must be saved before evidence collection.",
+            )
+        snapshot = await run_in_threadpool(
+            start_evidence_snapshot,
+            owner,
+            farm_id,
+            plot_id,
+            assessment_date=payload.assessment_date,
+            trigger_type="ON_DEMAND",
+            request_id=request_id,
+        )
+        try:
+            result = await run_in_threadpool(
+                collect_farm_evidence,
+                _saved_plot_evidence_context(farm, plot),
+                payload.assessment_date,
+                payload.forecast_days,
+            )
+            source_statuses = _evidence_source_statuses(result)
+            snapshot_status = _evidence_snapshot_status(source_statuses)
+            saved = await run_in_threadpool(
+                complete_evidence_snapshot,
+                owner,
+                snapshot["snapshot_id"],
+                status=snapshot_status,
+                result=result,
+                source_statuses=source_statuses,
+            )
+        except Exception as collection_error:
+            error_code = "".join(
+                character if character.isascii() and (character.isupper() or character.isdigit())
+                else "_"
+                for character in type(collection_error).__name__.upper()
+            )[:80]
+            await run_in_threadpool(
+                complete_evidence_snapshot,
+                owner,
+                snapshot["snapshot_id"],
+                status="FAILED",
+                result={},
+                source_statuses={"_collection": "FAILED"},
+                error_code=error_code or "COLLECTION_FAILED",
+            )
+            raise
+        return {
+            "request_id": request_id,
+            "snapshot_id": str(saved["snapshot_id"]),
+            "status": saved["status"],
+            "assessment_date": payload.assessment_date.isoformat(),
+            "source_statuses": source_statuses,
+            "data": result,
+            "operational_recommendation_allowed": False,
+            "persistence": "POSTGRESQL",
+        }
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except FarmEvidenceCollectionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"request_id": request_id, "error": "farm_evidence_collection_failed"},
+        ) from exc
+
+
+@app.get(
+    "/v1/farms/{farm_id}/plots/{plot_id}/evidence",
+    tags=["farms"], dependencies=[Depends(authenticate)],
+)
+async def get_saved_plot_evidence_history(
+    farm_id: UUID,
+    plot_id: UUID,
+    request: Request,
+    limit: int = 20,
+):
+    """Return bounded owner-scoped evidence history and per-source states."""
+    owner = require_farmer_subject(request)
+    try:
+        rows = await run_in_threadpool(
+            list_evidence_snapshots, owner, farm_id, plot_id, limit=limit
+        )
+        data = [{
+            "snapshot_id": str(row["snapshot_id"]),
+            "assessment_date": row["assessment_date"].isoformat(),
+            "trigger_type": row["trigger_type"],
+            "status": row["status"],
+            "source_statuses": row["source_statuses"],
+            "error_code": row["error_code"],
+            "started_at": row["started_at"].isoformat(),
+            "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
+        } for row in rows]
+        return {"data": data, "count": len(data), "persistence": "POSTGRESQL"}
+    except FarmRecordNotFound as exc:
+        raise HTTPException(status_code=404, detail="Farm or plot was not found or is not owned by this user.") from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post(
+    "/internal/jobs/farm-evidence-refresh",
+    include_in_schema=False,
+)
+async def scheduled_farm_evidence_refresh(
+    payload: EvidenceRefreshBatchRequest,
+    request: Request,
+):
+    """Run a bounded service-to-service refresh; the scheduler secret is never returned."""
+    expected = os.getenv("ROOTPULSE_SCHEDULER_TOKEN", "").strip()
+    provided = request.headers.get("x-rootpulse-scheduler-token", "")
+    if len(expected) < 32:
+        raise HTTPException(status_code=503, detail="Evidence scheduler is not configured.")
+    if not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Invalid scheduler authorization.")
+    try:
+        targets = await run_in_threadpool(
+            claim_due_evidence_refresh_targets,
+            limit=payload.limit,
+            min_interval_hours=payload.min_interval_hours,
+        )
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+    outcomes = []
+    for target in targets:
+        owner = target["owner_subject"]
+        snapshot_id = target["snapshot_id"]
+        assessment_date = target["assessment_date"]
+        farm_context = {
+            "farm_id": str(target["farm_id"]),
+            "latitude": target["latitude"],
+            "longitude": target["longitude"],
+            "timezone": target.get("timezone"),
+            "crop_code": target.get("crop_code"),
+            "planting_date_iso": (
+                target["planting_date"].isoformat()
+                if target.get("planting_date") else None
+            ),
+            "geometry": target.get("geometry_geojson"),
+        }
+        try:
+            result = await run_in_threadpool(
+                collect_farm_evidence, farm_context, assessment_date, 7
+            )
+            source_statuses = _evidence_source_statuses(result)
+            snapshot_status = _evidence_snapshot_status(source_statuses)
+            await run_in_threadpool(
+                complete_evidence_snapshot,
+                owner,
+                snapshot_id,
+                status=snapshot_status,
+                result=result,
+                source_statuses=source_statuses,
+            )
+            outcomes.append({
+                "snapshot_id": str(snapshot_id),
+                "status": snapshot_status,
+                "source_count": len(source_statuses),
+            })
+        except Exception as refresh_error:
+            error_code = "".join(
+                character if character.isascii() and (character.isupper() or character.isdigit())
+                else "_"
+                for character in type(refresh_error).__name__.upper()
+            )[:80]
+            try:
+                await run_in_threadpool(
+                    complete_evidence_snapshot,
+                    owner,
+                    snapshot_id,
+                    status="FAILED",
+                    result={},
+                    source_statuses={"_collection": "FAILED"},
+                    error_code=error_code or "COLLECTION_FAILED",
+                )
+            except FarmStoreErrorFallback:
+                pass
+            outcomes.append({
+                "snapshot_id": str(snapshot_id),
+                "status": "FAILED",
+                "error_code": error_code or "COLLECTION_FAILED",
+            })
+    return {
+        "status": "completed",
+        "claimed": len(targets),
+        "outcomes": outcomes,
+        "operational_recommendation_allowed": False,
+    }
 
 
 @app.get("/v1/farms/{farm_id}/assessments", tags=["farms"], dependencies=[Depends(authenticate)])
