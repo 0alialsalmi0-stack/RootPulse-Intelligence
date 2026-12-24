@@ -1424,3 +1424,37 @@ def test_evidence_snapshot_api_routes_publish_authenticated_security():
     assert {"RootPulseBearer": []} in history["security"]
     assert {"RootPulseBearer": []} in detail["security"]
     assert "/internal/jobs/farm-evidence-refresh" not in schema["paths"]
+
+
+def test_saved_plot_evidence_collection_returns_conflict_when_another_run_is_active(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]]],
+        },
+    })
+    def conflict(*args, **kwargs):
+        raise api.FarmRecordConflict("active snapshot exists")
+    monkeypatch.setattr(api, "start_evidence_snapshot", conflict)
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-24", "forecast_days": 7},
+    )
+
+    assert response.status_code == 409
