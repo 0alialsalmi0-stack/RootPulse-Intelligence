@@ -1062,6 +1062,44 @@ async def get_farmer_operations(farm_id: UUID, request: Request):
         raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
 
 
+def _evidence_source_statuses(result: dict[str, Any]) -> dict[str, str]:
+    sources = result.get("sources") if isinstance(result, dict) else None
+    if not isinstance(sources, dict):
+        return {}
+    return {
+        str(key): str(value.get("status", "UNKNOWN"))
+        for key, value in sources.items()
+        if isinstance(value, dict)
+    }
+
+
+def _evidence_snapshot_status(source_statuses: dict[str, str]) -> str:
+    if not source_statuses:
+        return "FAILED"
+    usable = {"AVAILABLE", "PARTIAL"}
+    usable_count = sum(1 for value in source_statuses.values() if value in usable)
+    if usable_count == len(source_statuses) and all(
+        value == "AVAILABLE" for value in source_statuses.values()
+    ):
+        return "COMPLETE"
+    return "PARTIAL" if usable_count else "FAILED"
+
+
+def _saved_plot_evidence_context(
+    farm: dict[str, Any], plot: dict[str, Any]
+) -> dict[str, Any]:
+    planting_date = plot.get("planting_date")
+    return {
+        "farm_id": str(farm["farm_id"]),
+        "latitude": farm["latitude"],
+        "longitude": farm["longitude"],
+        "timezone": farm.get("timezone"),
+        "crop_code": plot.get("crop_code"),
+        "planting_date_iso": planting_date.isoformat() if planting_date else None,
+        "geometry": plot.get("geometry_geojson"),
+    }
+
+
 @app.post(
     "/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate",
     tags=["farms"], dependencies=[Depends(authenticate)],
