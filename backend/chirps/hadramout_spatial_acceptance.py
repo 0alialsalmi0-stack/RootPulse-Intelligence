@@ -50,6 +50,7 @@ REQUIRED_AOI_IDS = {
     "wadi_seiyun",
     "plateau_jawl_ad_dahirah",
 }
+REQUIRED_SIZE_CLASSES = {"small", "medium", "large"}
 MIN_WAPOR_VALID_PIXELS = 5
 MIN_WAPOR_VALID_FRACTION = 0.50
 MIN_WAPOR_GEOMETRY_COVERAGE = 0.95
@@ -105,8 +106,21 @@ def load_validation_aois(path: Path = AOI_PATH) -> list[dict[str, Any]]:
             raise ValueError(f"AOI {aoi_id} has invalid center coordinates.")
         if not polygon.covers(Point(float(longitude), float(latitude))):
             raise ValueError(f"AOI {aoi_id} center falls outside its polygon.")
+        size_class = properties.get("plot_size_class")
+        approximate_width_km = properties.get("approximate_width_km")
+        if size_class not in REQUIRED_SIZE_CLASSES:
+            raise ValueError(f"AOI {aoi_id} has an unsupported plot_size_class.")
+        if (
+            isinstance(approximate_width_km, bool)
+            or not isinstance(approximate_width_km, (int, float))
+            or not math.isfinite(float(approximate_width_km))
+            or float(approximate_width_km) <= 0
+        ):
+            raise ValueError(f"AOI {aoi_id} has an invalid approximate_width_km.")
         found[aoi_id] = {
             "aoi_id": aoi_id,
+            "plot_size_class": size_class,
+            "approximate_width_km": float(approximate_width_km),
             "zone": properties.get("zone"),
             "zone_label_ar": properties.get("zone_label_ar"),
             "reference_place": properties.get("reference_place"),
@@ -120,6 +134,8 @@ def load_validation_aois(path: Path = AOI_PATH) -> list[dict[str, Any]]:
         raise ValueError(
             "Hadramout AOI fixture must contain exactly the coast, wadi, and plateau windows."
         )
+    if {item["plot_size_class"] for item in found.values()} != REQUIRED_SIZE_CLASSES:
+        raise ValueError("Hadramout AOIs must cover small, medium, and large plot-size classes.")
     return [found[key] for key in sorted(found)]
 
 
@@ -536,6 +552,8 @@ def run_acceptance() -> dict[str, Any]:
             "aoi_id": aoi["aoi_id"],
             "zone": aoi["zone"],
             "zone_label_ar": aoi["zone_label_ar"],
+            "plot_size_class": aoi["plot_size_class"],
+            "approximate_width_km": aoi["approximate_width_km"],
             "reference_place": aoi["reference_place"],
             "reference_source": aoi["reference_source"],
             "center": {
