@@ -198,6 +198,8 @@ jobs:
           cache-dependency-path: backend/chirps/requirements.txt
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r backend/chirps/requirements.txt
+      # Explicit non-commercial mode is scoped to controlled CI smoke tests only;
+      # it is not a classification of the production Genoua/RootPulse operator.
       - name: Run independent live-provider validation
         working-directory: backend/chirps
         env:
@@ -214,6 +216,7 @@ jobs:
           path: backend/chirps/real_data_report.json
           if-no-files-found: warn
           retention-days: 30
+      # The explicit free API mode below is test-only; production remains unset until classified.
       - name: Validate priority evidence across Hadramout coast, wadi and plateau
         working-directory: backend/chirps
         env:
