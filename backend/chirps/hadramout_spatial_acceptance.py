@@ -44,8 +44,7 @@ REPORT_PATH = Path("hadramout_spatial_acceptance_report.json")
 
 CHIRPS_START = date(2025, 11, 1)
 CHIRPS_END = date(2025, 11, 3)
-SENTINEL_START = "2025-09-01T00:00:00Z"
-SENTINEL_END = "2026-03-31T23:59:59Z"
+SENTINEL_LOOKBACK_DAYS = 180
 REQUIRED_AOI_IDS = {
     "coast_mukalla",
     "wadi_seiyun",
@@ -241,7 +240,11 @@ def compare_wapor_acceptance(client_result: dict[str, Any], independent: dict[st
             "mapset_code": client_result.get("mapset_code"),
             "raster_code": client_result.get("raster_code"),
             "unit": client_result.get("unit"),
-            "spatial_resolution_m": client_result.get("spatial_resolution_m"),
+            "crs": client_result.get("crs"),
+            "pixel_size_in_crs_units": client_result.get("pixel_size_in_crs_units"),
+            "temporal_support": client_result.get("temporal_support"),
+            "scale_factor": client_result.get("scale_factor"),
+            "scale_offset": client_result.get("scale_offset"),
             "statistics": client_result.get("statistics"),
             "valid_pixel_count": client_result.get("valid_pixel_count"),
             "pixels_inside_polygon": client_result.get("pixels_inside_polygon"),
@@ -299,10 +302,17 @@ def _run_open_meteo(aoi: dict[str, Any]) -> dict[str, Any]:
     records = result.get("records", [])
     valid = (
         result.get("freshness") == "FRESH"
+        and result.get("cache_status") in {"NETWORK", "FRESH_CACHE"}
         and len(records) == 7
         and all(
-            item.get("et0_fao_evapotranspiration") is not None
-            and item.get("precipitation_sum") is not None
+            isinstance(item.get("et0_fao_evapotranspiration"), (int, float))
+            and not isinstance(item.get("et0_fao_evapotranspiration"), bool)
+            and math.isfinite(float(item["et0_fao_evapotranspiration"]))
+            and isinstance(item.get("precipitation_sum"), (int, float))
+            and not isinstance(item.get("precipitation_sum"), bool)
+            and math.isfinite(float(item["precipitation_sum"]))
+            and float(item["et0_fao_evapotranspiration"]) >= 0
+            and float(item["precipitation_sum"]) >= 0
             for item in records
         )
     )
@@ -312,6 +322,7 @@ def _run_open_meteo(aoi: dict[str, Any]) -> dict[str, Any]:
         "usage_mode": result.get("api_usage_mode"),
         "retrieved_at_utc": result.get("retrieved_at_utc"),
         "forecast_records": len(records),
+        "cache_status": result.get("cache_status"),
         "freshness": result.get("freshness"),
         "units": result.get("units"),
         "missing_variables": result.get("missing_variables"),
@@ -388,10 +399,15 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
 def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
     if collection not in {"sentinel-2-l2a", "sentinel-1-grd"}:
         raise ValueError("Unsupported Sentinel collection.")
+    now = datetime.now(timezone.utc)
+    sentinel_end = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    sentinel_start = (now - timedelta(days=SENTINEL_LOOKBACK_DAYS)).replace(
+        microsecond=0
+    ).isoformat().replace("+00:00", "Z")
     catalogue = search_items(
         aoi["geometry"],
-        SENTINEL_START,
-        SENTINEL_END,
+        sentinel_start,
+        sentinel_end,
         collection=collection,
         limit=20,
         cloud_cover_max=80 if collection == "sentinel-2-l2a" else None,
@@ -491,7 +507,11 @@ def run_acceptance() -> dict[str, Any]:
         "aoi_policy": "Synthetic regional windows only; not farm parcels or field measurements.",
         "test_periods": {
             "chirps_v3": {"start": CHIRPS_START.isoformat(), "end": CHIRPS_END.isoformat()},
-            "sentinel": {"start": SENTINEL_START, "end": SENTINEL_END},
+            "sentinel": {
+                "start": (datetime.now(timezone.utc) - timedelta(days=SENTINEL_LOOKBACK_DAYS)).date().isoformat(),
+                "end": datetime.now(timezone.utc).date().isoformat(),
+                "lookback_days": SENTINEL_LOOKBACK_DAYS,
+            },
             "nasa_power": "latest three fully published UTC days (three-day publication lag)",
             "open_meteo": "seven-day forecast at validation-window center",
             "wapor": "latest available raster in explicitly selected mapset L1-RSM-D",
