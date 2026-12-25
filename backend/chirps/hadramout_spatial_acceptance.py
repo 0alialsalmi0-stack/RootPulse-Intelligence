@@ -427,8 +427,12 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
         and len(records) == 3
         and all(record.get("valid_pixel_count", 0) >= 1 for record in records)
     )
+    cell_height_km = 0.05 * 111.32
+    cell_width_km = cell_height_km * math.cos(
+        math.radians(aoi["center_latitude"])
+    )
     return {
-        "status": "PASSED" if valid else "INCOMPLETE",
+        "status": "COARSE_CONTEXT_ONLY" if valid else "UNAVAILABLE",
         "source_id": "chirps_v3",
         "dataset_version": result.get("dataset_version"),
         "product": result.get("product"),
@@ -437,7 +441,12 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
         "end_date": CHIRPS_END.isoformat(),
         "record_count": len(records),
         "valid_pixel_counts": [record.get("valid_pixel_count") for record in records],
-        "spatial_resolution": result.get("spatial_resolution"),
+        "spatial_resolution_degrees": result.get("spatial_resolution"),
+        "approximate_grid_cell_width_km_at_aoi_latitude": round(cell_width_km, 3),
+        "approximate_grid_cell_height_km": round(cell_height_km, 3),
+        "sampling_method": "single_containing_grid_cell_at_aoi_center",
+        "parcel_average_supported": False,
+        "spatial_support_class": "COARSE_GRID_CONTEXT_NOT_PARCEL_STATISTIC",
         "raw_precipitation_is_effective_rainfall": False,
         "daily_values_are_disaggregated": True,
     }
@@ -615,6 +624,11 @@ def run_acceptance() -> dict[str, Any]:
 
         required_passed = all(
             area_report["sources"].get(source_id, {}).get("status") == "PASSED"
+            or (
+                source_id == "chirps_v3"
+                and area_report["sources"].get(source_id, {}).get("status")
+                == "COARSE_CONTEXT_ONLY"
+            )
             for source_id in required_runners
         )
         area_report["required_sources_passed"] = required_passed
