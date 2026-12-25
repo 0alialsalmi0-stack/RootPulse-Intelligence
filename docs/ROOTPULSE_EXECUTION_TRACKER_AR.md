@@ -76,23 +76,36 @@
 
 ### 1.3 استكمال الجمع متعدد المصادر والعزل والاستمرارية
 
-**الحالة: IN_PROGRESS — التنفيذ الأساسي موجود، وتُستكمل الآن اختبارات الاستمرارية والتزامن والفشل على فرع مستقل.**
+**الحالة: ACCEPTED — اختبارات Backend وPostgreSQL وAndroid والمصادر الحية وبوابة القبول نجحت على الالتزام `14ab7546bcc15a1065a397f9522964307d02a80b`.**
 
-الموجود: موصلات مستقلة مع عزل فشل المزود، طبقة retry/cache مع تمييز fallback، pipeline لجمع الأدلة، Evidence Snapshot مستقل عن crop_code، حفظ per-source statuses وprovenance، وسجل تاريخ لكل قطعة. وجود المكونات لا يثبت وحده سلامة العمل المتزامن أو إعادة تطبيق migration أو سلوك فشل المجدول؛ لذلك أضيفت اختبارات PostgreSQL حقيقية لهذه الحالات في فرع النقطة 1.3.
+الموجود والمقبول: موصلات مستقلة مع عزل فشل المزود، retry/cache مع تمييز memory fallback، pipeline لجمع الأدلة، Evidence Snapshot مستقل عن crop_code، حفظ حالات كل مصدر وprovenance وتاريخ القطعة. أُغلقت اختبارات التزامن وإعادة تطبيق migration وانتهاء التشغيلات المتروكة وحفظ فشل المجدول بأمان في CI على SHA محدد.
 
 النطاق: استدعاء مستقل لكل مصدر؛ عزل فشل المزود؛ حفظ raw/normalized/provenance؛ حفظ وقت الرصد والجلب والمعالجة؛ مفاتيح كاش صحيحة؛ retry/backoff وحدود الطلبات؛ عدم دمج منتجات مختلفة؛ سجل حالات كامل لكل قطعة.
 
 معيار القبول: اختبارات فشل مستقل، timeouts و401/403 و429 و5xx وNoData وبيانات قديمة، واختبارات concurrency وcache، وبيانات provenance سليمة دون أسرار.
 
+### سجل قبول النقطة 1.3 — 26 ديسمبر 2026
+
+- PR #129 (فرع `phase-01/1-3-multi-source-continuity-2026-12-26-r1`) دُمج في فرع المرحلة الأولى الأب بدمج `ec8c43a6bf899705498bca4cbfc1ac1555455bf5`. لا يعني ذلك الدمج إلى `main`.
+- رأس PR قبل الدمج: `14ab7546bcc15a1065a397f9522964307d02a80b`. بوابة Phase 5 الشاملة [run #51861001861](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001861) نجحت بالكامل؛ وظائف Backend وAndroid وPostgreSQL وLive Source وAcceptance Gate كلها success.
+- تقرير JUnit من artifact `phase5-backend-validation-reports`: **800 اختباراً، 0 failures، 0 errors، 0 skipped**. تغطية الأسطر **83.27%** (16,162 من 19,409).
+- Android emulator API 30: **69 اختباراً** (55 RootPulse + 12 Integration AAR + 2 Genoua Sandbox)، بصفر failures/errors/skips. هذا اختبار Sandbox وليس دمج التطبيق الأصلي لجنوة.
+- PostgreSQL integration شغّل بنجاح: Provider cache persistence/sharing/TTL، Farmer DB migrations/repeatability/ownership constraints، وFarmer Store create/read/idempotency/owner isolation. ضمن الملف الأخير اجتازت اختبارات migration idempotency، SKIP LOCKED مع عامل متزامن، وSTALE_RUN_ABANDONED بعد ترك تشغيل RUNNING.
+- أضيفت اختبارات عدم تسريب النص الخام لاستثناءات مزودي البيانات أو URLs الموقعة أو Bearer values إلى Evidence Snapshots وتقارير AOI، واختبار آمن لسبب فشل مقارنة الطقس.
+- Live-source artifacts من التشغيل نفسه سجلت قبولاً منفصلاً لـHadramout AOIs وWaPOR L1 وWaPOR L2 وSentinel-2 وSentinel-1. كل تقارير قبول Sentinel/WaPOR تؤكد أن المؤشرات ليست قياسات مباشرة لرطوبة الجذور ولا تسمح بتوصية ري تشغيلية. AOIs اصطناعية وليست قطع مزارع.
+- تشغيلات مستقلة على SHA نفسه: Android [#51861001863](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001863)، Rainfall/API [#51861001804](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001804)، CHIRPS/Open-Meteo [#51861001813](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001813)، Container [#51861001819](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001819)؛ كلها success.
+- لا تزال staging، وترحيل قاعدة بيانات المشغّل، وتفعيل الجدولة الحية، وحسم تراخيص الاستخدام بوابات خارجية ضمن 1.4. نجاح الاختبارات لا يثبت نشر الخدمة أو تشغيل scheduler في بيئة حية.
+
+
 ### 1.4 تفعيل الجمع التلقائي والاعتمادات والامتثال
 
-**الحالة: PARTIAL_EXISTING / BLOCKED_EXTERNAL**
+**الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — تُستكمل ضوابط الإعداد والتوثيق برمجياً؛ التحقق الحي يتطلب بيئة Staging وقرار مالك الخدمة.**
 
-الموجود جزئياً: migration 2026_12_24_001، endpoints snapshots، وGitHub Actions scheduler في PR #126. الترحيل والجدولة لم يثبت تشغيلهما في بيئة اختبار/تشغيل فعلية.
+الموجود: migration 2026_12_24_001، endpoints snapshots، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. لم يثبت بعد تطبيق migration على قاعدة Staging تابعة للمشغّل أو نجاح /readyz عليها أو تشغيل المجدول ضد Backend فعلي. كما اكتُشف تعارض: render.yaml يضبط Open-Meteo على NON_COMMERCIAL تلقائياً بينما قرار التصنيف في وثيقته غير محسوم؛ يجب إزالة الافتراض وجعل الإعداد يدوياً fail-closed.
 
-النطاق: staging معتمد، /readyz، حفظ تاريخ اللقطات، إعداد scheduler token بواسطة مالك البيئة، اختبارات تشغيل مجدول ويدوي، سياسة تشغيل قابلة للنقل، تصنيف شروط كل مزود واعتمادات NASA/Copernicus، قرار Open-Meteo.
+النطاق: إعدادات render.yaml و.env.example fail-closed؛ إعلان ROOTPULSE_SCHEDULER_TOKEN كسر يدوي دون قيمة؛ staging معتمد؛ /readyz؛ حفظ تاريخ اللقطات؛ إعداد scheduler token وURL بواسطة مالك البيئة؛ اختبار تشغيل مجدول ويدوي؛ سياسة تشغيل قابلة للنقل؛ تصنيف شروط Open-Meteo وNASA/Copernicus/FAO/CHC/ISRIC وحدود كل منتج.
 
-معيار القبول: الترحيل ينجح في قاعدة اختبار مصرح بها، endpoints تحترم ملكية المزارع، جدولة مستمرة مع سجل فشل ونجاح، secrets لا تظهر في Git/logs، وتوثيق الترخيص. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
+معيار القبول: الترحيل ينجح في قاعدة Staging مصرح بها، /readyz يثبت المخطط المطلوب، endpoints تحترم ملكية المزارع، scheduler job ينفذ يدوياً ومجدولاً ضد عنوان خدمة معتمد مع سجل نجاح/فشل، secrets لا تظهر في Git/logs، وتوثيق شروط المزودين وتأكيد أي حالة ملتبسة. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
 
 ### 1.5 اختبارات التغطية وبوابة قبول المرحلة الأولى
 
@@ -283,3 +296,13 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 - حالة 1.3 لا تُقبل حتى ينجح CI على SHA واحد بعد هذه الاختبارات ومراجعة جميع الأدلة.
 - تفعيل المجدول على الخادم، إعداد ROOTPULSE_SCHEDULER_TOKEN وROOTPULSE_SCHEDULER_URL، وترحيل قاعدة الاختبار/البيئة الفعلية تبقى خطوات staging/مالك البيئة وليست مما تثبته اختبارات GitHub وحدها.
 - main ما يزال عند 9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8. يحتوي PR #127 كوداً يتطلب migration 2026_12_24_001، وrender.yaml يعلن autoDeploy: true؛ لذلك لا يُدمج إلى main قبل خطة مصرح بها لتنسيق النشر والترحيل حتى لا تصبح الخدمة غير جاهزة بسبب schema غير مطبق.
+
+
+### سجل عمل النقطة 1.4 — بداية 26 ديسمبر 2026
+
+- بدأت مراجعة التصنيف القانوني اعتماداً على الشروط الرسمية الحالية: Open-Meteo Free API غير تجاري فقط مع حدود استخدام وCC BY 4.0؛ بيان المزود في 22 أكتوبر 2026 يوضح أن خدمة توصيات زراعية قد تعد استخداماً تجارياً حتى لو كان استخدامها مجانياً للمزارع. التصنيف الفعلي للجهة المشغلة ما يزال بحاجة إلى قرار/تأكيد مكتوب.
+- NASA POWER يعرض خدمات مجانية وبيانات تحليلية زراعية، لكنه يوصي بعدم تجاوز الدقة المصدرية وعدم إرسال طلبات متزامنة مفرطة؛ لا تُحوّل ذلك إلى ضمان SLA أو افتراض معدل غير محدود.
+- Copernicus Sentinel Data لها أساس free/full/open لإعادة الإنتاج والتوزيع والاشتقاق بموجب الإطار الأوروبي؛ يجب عدم خلط بيانات Sentinel نفسها مع بقية محتويات بوابة Data Space ذات قيود منفصلة.
+- CHIRPS v3 معلن CC BY 4.0 مع الاستشهاد بمصدر CHC؛ SoilGrids معلن CC BY 4.0 من ISRIC. WaPOR موصوف بأنه open access في صفحة FAO، لكن لا يُستنتج من ذلك وحده ترخيص إعادة التوزيع/التشغيل التجاري لكل مشتق دون الرجوع لشروط المنتج.
+- تعارض إعداد Open-Meteo في render.yaml موثق كعيب برمجي: قيمة NON_COMMERCIAL الافتراضية تناقض سياسة fail-closed والقرار غير المحسوم. ستُزال القيمة وتصبح يدوية؛ لا يعني ذلك اعتماد وضع NON_COMMERCIAL أو COMMERCIAL.
+- بوابات خارجية لا يمكن إغلاقها من CI: تصنيف الاستخدام الفعلي من مالك Genoua/RootPulse، تأكيد Open-Meteo عند بقاء الالتباس، ضبط أسرار خدمة Staging، تطبيق migration على قاعدة اختبار مصرح بها، اختبار /readyz والـscheduler الحي.
