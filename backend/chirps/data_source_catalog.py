@@ -125,6 +125,7 @@ def _validate_catalog(payload: Any) -> None:
 
         for field in REQUIRED_SOURCE_FIELDS - {"variables", "limitations", "url", "status"}:
             _require_nonempty_string(source[field], f"Source {source_id} {field}")
+        _require_nonempty_string(source["status"], f"Source {source_id} status")
         if source["status"] not in ALLOWED_STATUSES:
             raise DataSourceCatalogError(
                 f"Source {source_id} has an unsupported implementation status."
