@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 
 import pytest
@@ -106,6 +105,6 @@ def test_render_blueprint_never_assumes_open_meteo_noncommercial_eligibility():
 def test_local_env_example_keeps_licence_and_scheduler_secrets_unset():
     repository_root = Path(__file__).resolve().parents[3]
     example = (repository_root / ".env.example").read_text(encoding="utf-8")
-    assert re.search(r"(?m)^ROOTPULSE_OPEN_METEO_ACCESS_MODE=$", example)
-    assert re.search(r"(?m)^ROOTPULSE_SCHEDULER_TOKEN=$", example)
+    assert "ROOTPULSE_OPEN_METEO_ACCESS_MODE=" in example.splitlines()
+    assert "ROOTPULSE_SCHEDULER_TOKEN=" in example.splitlines()
 \n
