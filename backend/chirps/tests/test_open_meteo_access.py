@@ -92,7 +92,7 @@ def test_render_blueprint_never_assumes_open_meteo_noncommercial_eligibility():
             ),
             len(lines),
         )
-        return "\\n".join(lines[start:end])
+        return "\n".join(lines[start:end])
 
     access_mode = env_block("ROOTPULSE_OPEN_METEO_ACCESS_MODE")
     assert re.search(r"(?m)^\\s+sync: false\\s*$", access_mode)
