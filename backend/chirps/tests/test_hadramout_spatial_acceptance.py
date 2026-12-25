@@ -1,0 +1,195 @@
+import json
+from pathlib import Path
+
+import pytest
+from shapely.geometry import shape
+
+from hadramout_spatial_acceptance import (
+    AOI_PATH,
+    REQUIRED_AOI_IDS,
+    compare_wapor_acceptance,
+    load_validation_aois,
+    summarize_soilgrids_acceptance,
+)
+from soilgrids_wcs import DEPTH_INTERVALS, PREDICTION_QUANTILES
+
+
+def _complete_soilgrids_payload():
+    properties = {}
+    hydraulic = {}
+    for property_code in ("wv0033", "wv1500"):
+        depth_results = {}
+        for depth in DEPTH_INTERVALS:
+            if property_code == "wv0033":
+                values = {"Q0.05": 0.20, "Q0.5": 0.25, "Q0.95": 0.30}
+            else:
+                values = {"Q0.05": 0.10, "Q0.5": 0.15, "Q0.95": 0.20}
+            depth_results[depth] = {
+                "status": "AVAILABLE",
+                "quantiles": {
+                    quantile: {
+                        "status": "AVAILABLE",
+                        "value_m3_m3": values[quantile],
+                        "pixel_count": 8,
+                        "valid_pixel_count": 8,
+                    }
+                    for quantile in PREDICTION_QUANTILES
+                },
+            }
+        properties[property_code] = {"depth_intervals": depth_results}
+    for depth in DEPTH_INTERVALS:
+        hydraulic[depth] = {
+            "status": "CONSISTENT_WV0033_ABOVE_WV1500",
+            "wv0033_q50_m3_m3": 0.25,
+            "wv1500_q50_m3_m3": 0.15,
+        }
+    return {
+        "expected_coverage_count": 36,
+        "properties": properties,
+        "hydraulic_consistency_by_depth": hydraulic,
+        "spatial_resolution": "read from GeoTIFF",
+        "geometry_type": "Polygon",
+        "temporal_support": "Static modelled soil-property maps",
+    }
+
+
+def _wapor_result():
+    return {
+        "statistics": {"mean": 42.0, "median": 41.0, "minimum": 32.0, "maximum": 51.0},
+        "valid_pixel_count": 9,
+        "pixels_inside_polygon": 9,
+        "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
+        "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        "unit": "%",
+        "scale_factor": 0.001,
+        "scale_offset": 0.0,
+        "mapset_code": "L1-RSM-D",
+        "raster_code": "WAPOR-3.L1-RSM-D.2026-12-D1",
+        "crs": "EPSG:4326",
+        "pixel_size_in_crs_units": [0.0025, 0.0025],
+        "temporal_support": {"start_date": "2026-12-01", "end_date": "2026-12-10"},
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "not_field_measurement": True,
+        "not_direct_root_zone_measurement": True,
+    }
+
+
+def _independent_wapor_result():
+    return {
+        "statistics": {"mean": 42.0, "median": 41.0, "minimum": 32.0, "maximum": 51.0},
+        "valid_pixel_count": 9,
+        "pixels_inside_polygon": 9,
+        "valid_pixel_fraction": 1.0,
+        "geometry_coverage_fraction": 1.0,
+        "unit": "%",
+        "scale_factor": 0.001,
+        "scale_offset": 0.0,
+    }
+
+
+def test_hadramout_aoi_fixture_covers_coast_wadi_and_plateau():
+    aois = load_validation_aois()
+    assert {item["aoi_id"] for item in aois} == REQUIRED_AOI_IDS
+    assert {item["zone"] for item in aois} == {
+        "coastal_plain", "wadi_valley", "plateau"
+    }
+    for item in aois:
+        polygon = shape(item["geometry"])
+        assert polygon.is_valid and not polygon.is_empty
+        assert polygon.covers(
+            __import__("shapely.geometry", fromlist=["Point"]).Point(
+                item["center_longitude"], item["center_latitude"]
+            )
+        )
+        assert item["reference_source"].startswith("https://")
+
+
+def test_aoi_loader_rejects_duplicate_or_missing_validation_zones(tmp_path):
+    payload = json.loads(AOI_PATH.read_text(encoding="utf-8"))
+    payload["features"][1]["properties"]["aoi_id"] = "coast_mukalla"
+    path = tmp_path / "duplicate.geojson"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate"):
+        load_validation_aois(path)
+
+    payload = json.loads(AOI_PATH.read_text(encoding="utf-8"))
+    payload["features"] = payload["features"][:2]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="exactly the coast, wadi, and plateau"):
+        load_validation_aois(path)
+
+
+def test_soilgrids_acceptance_requires_all_36_layers_and_hydraulic_consistency():
+    result = summarize_soilgrids_acceptance(_complete_soilgrids_payload())
+    assert result["status"] == "PASSED"
+    assert result["expected_layer_count"] == 36
+    assert result["enumerated_layer_count"] == 36
+    assert result["available_layer_count"] == 36
+    assert result["operational_recommendation_allowed"] is False
+    assert result["not_field_measurement"] is True
+
+
+def test_soilgrids_partial_layer_is_not_promoted_to_accepted():
+    payload = _complete_soilgrids_payload()
+    layer = payload["properties"]["wv0033"]["depth_intervals"]["0-5cm"]["quantiles"]["Q0.05"]
+    layer["status"] = "PARTIAL_SPATIAL_SUPPORT"
+    layer["value_m3_m3"] = None
+    result = summarize_soilgrids_acceptance(payload)
+    assert result["status"] == "INCOMPLETE"
+    assert result["available_layer_count"] == 35
+    assert "wv0033_0-5cm_Q0.05" in result["missing_or_nonavailable_layers"]
+
+
+def test_soilgrids_hydraulic_inconsistency_is_not_repaired_or_accepted():
+    payload = _complete_soilgrids_payload()
+    payload["hydraulic_consistency_by_depth"]["30-60cm"] = {
+        "status": "PHYSICALLY_INCONSISTENT",
+        "wv0033_q50_m3_m3": 0.10,
+        "wv1500_q50_m3_m3": 0.20,
+    }
+    result = summarize_soilgrids_acceptance(payload)
+    assert result["status"] == "INCOMPLETE"
+    assert result["hydraulically_inconsistent_depths"] == ["30-60cm"]
+
+
+def test_soilgrids_rejects_incomplete_coverage_contract():
+    payload = _complete_soilgrids_payload()
+    payload["expected_coverage_count"] = 35
+    with pytest.raises(ValueError, match="every depth/quantile"):
+        summarize_soilgrids_acceptance(payload)
+
+
+def test_wapor_client_matches_independent_rasterio_and_has_spatial_support():
+    result = compare_wapor_acceptance(_wapor_result(), _independent_wapor_result())
+    assert result["status"] == "PASSED"
+    assert all(item["matches"] for item in result["statistics"].values())
+    assert result["pixel_counts_match"] is True
+    assert result["geometry_coverage_matches"] is True
+
+
+def test_wapor_client_is_not_accepted_when_independent_pixels_or_statistics_differ():
+    independent = _independent_wapor_result()
+    independent["valid_pixel_count"] = 8
+    independent["statistics"]["mean"] = 43.0
+    result = compare_wapor_acceptance(_wapor_result(), independent)
+    assert result["status"] == "INCOMPLETE"
+    assert result["pixel_counts_match"] is False
+    assert result["statistics"]["mean"]["matches"] is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("valid_pixel_count", 4),
+        ("valid_pixel_fraction", 0.49),
+        ("geometry_coverage_fraction", 0.94),
+    ],
+)
+def test_wapor_spatial_support_below_threshold_is_not_accepted(field, value):
+    client = _wapor_result()
+    client[field] = value
+    independent = _independent_wapor_result()
+    independent[field] = value
+    result = compare_wapor_acceptance(client, independent)
+    assert result["status"] == "INCOMPLETE"
