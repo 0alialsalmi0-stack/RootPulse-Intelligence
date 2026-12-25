@@ -901,7 +901,10 @@ def collect_farm_evidence(
                         )
                     except WeatherComparisonError as exc:
                         forecast_source["model_comparison_status"] = "DEFERRED"
-                        forecast_source["model_comparison_reason"] = str(exc)
+                        forecast_source["model_comparison_reason"] = (
+                            "MODEL_COMPARISON_NOT_SAFE"
+                        )
+                        forecast_source["model_comparison_error_type"] = type(exc).__name__
                 else:
                     forecast_source["model_comparison_status"] = (
                         "ERA5_OVERLAP_UNAVAILABLE_OR_TIMEZONE_CONFLICTED"
