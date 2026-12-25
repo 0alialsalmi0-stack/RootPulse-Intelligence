@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
@@ -70,3 +73,39 @@ def test_unsupported_service_is_rejected(monkeypatch):
 
     with pytest.raises(OpenMeteoAccessError, match="Unsupported"):
         resolve_open_meteo_access("unknown")
+
+def test_render_blueprint_never_assumes_open_meteo_noncommercial_eligibility():
+    repository_root = Path(__file__).resolve().parents[3]
+    render = (repository_root / "render.yaml").read_text(encoding="utf-8")
+    lines = render.splitlines()
+
+    def env_block(key):
+        marker = f"      - key: {key}"
+        try:
+            start = lines.index(marker)
+        except ValueError as exc:
+            raise AssertionError(f"{key} must be declared in render.yaml") from exc
+        end = next(
+            (
+                index for index in range(start + 1, len(lines))
+                if lines[index].startswith("      - key: ")
+            ),
+            len(lines),
+        )
+        return "\\n".join(lines[start:end])
+
+    access_mode = env_block("ROOTPULSE_OPEN_METEO_ACCESS_MODE")
+    assert re.search(r"(?m)^\\s+sync: false\\s*$", access_mode)
+    assert not re.search(r"(?m)^\\s+value:", access_mode)
+
+    scheduler_token = env_block("ROOTPULSE_SCHEDULER_TOKEN")
+    assert re.search(r"(?m)^\\s+sync: false\\s*$", scheduler_token)
+    assert not re.search(r"(?m)^\\s+value:", scheduler_token)
+
+
+def test_local_env_example_keeps_licence_and_scheduler_secrets_unset():
+    repository_root = Path(__file__).resolve().parents[3]
+    example = (repository_root / ".env.example").read_text(encoding="utf-8")
+    assert re.search(r"(?m)^ROOTPULSE_OPEN_METEO_ACCESS_MODE=$", example)
+    assert re.search(r"(?m)^ROOTPULSE_SCHEDULER_TOKEN=$", example)
+\n
