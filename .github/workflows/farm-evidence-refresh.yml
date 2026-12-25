@@ -47,10 +47,37 @@ jobs:
             exit 1
           fi
 
+          # Accept only an HTTPS origin. A path, userinfo, query or fragment
+          # could redirect a deployment secret to an unintended endpoint.
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          raw = os.environ["ROOTPULSE_SCHEDULER_URL"]
+          try:
+              parsed = urlsplit(raw)
+              _ = parsed.port
+          except ValueError:
+              raise SystemExit("ROOTPULSE_SCHEDULER_URL is not a valid HTTPS origin.")
+          if (
+              parsed.scheme != "https"
+              or not parsed.hostname
+              or parsed.username is not None
+              or parsed.password is not None
+              or parsed.path not in ("", "/")
+              or parsed.query
+              or parsed.fragment
+          ):
+              raise SystemExit("ROOTPULSE_SCHEDULER_URL must be an HTTPS origin without path, userinfo, query or fragment.")
+          print("Scheduler origin validated.")
+          PY
+
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
 
           curl \
-            --fail-with-body \
+            --proto '=https' \
+            --tlsv1.2 \
+            --fail \
             --silent \
             --show-error \
             --connect-timeout 10 \
