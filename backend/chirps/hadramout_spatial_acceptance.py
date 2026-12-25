@@ -120,7 +120,8 @@ def load_validation_aois(path: Path = AOI_PATH) -> list[dict[str, Any]]:
             or not -90 <= float(latitude) <= 90
         ):
             raise ValueError(f"AOI {aoi_id} has invalid center coordinates.")
-        if not polygon.covers(Point(float(longitude), float(latitude))):
+        center_point = Point(float(longitude), float(latitude))
+        if not polygon.covers(center_point):
             raise ValueError(f"AOI {aoi_id} center falls outside its polygon.")
         size_class = properties.get("plot_size_class")
         approximate_width_km = properties.get("approximate_width_km")
@@ -133,10 +134,24 @@ def load_validation_aois(path: Path = AOI_PATH) -> list[dict[str, Any]]:
             or float(approximate_width_km) <= 0
         ):
             raise ValueError(f"AOI {aoi_id} has an invalid approximate_width_km.")
+        west, south, east, north = polygon.bounds
+        bbox_width_km = (
+            (east - west) * 111.32 * math.cos(math.radians(float(latitude)))
+        )
+        bbox_height_km = (north - south) * 111.32
+        if not math.isclose(
+            bbox_width_km, float(approximate_width_km),
+            rel_tol=0.15, abs_tol=0.05,
+        ):
+            raise ValueError(
+                f"AOI {aoi_id} approximate width does not match its WGS84 geometry."
+            )
         found[aoi_id] = {
             "aoi_id": aoi_id,
             "plot_size_class": size_class,
             "approximate_width_km": float(approximate_width_km),
+            "bbox_width_km": round(bbox_width_km, 3),
+            "bbox_height_km": round(bbox_height_km, 3),
             "zone": properties.get("zone"),
             "zone_label_ar": properties.get("zone_label_ar"),
             "reference_place": properties.get("reference_place"),
