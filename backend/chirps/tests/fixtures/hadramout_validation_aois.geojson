@@ -15,9 +15,9 @@
         "aoi_id": "coast_mukalla",
         "zone": "coastal_plain",
         "zone_label_ar": "ساحل حضرموت",
-        "reference_place": "Al Mukalla",
-        "center_longitude": 49.124,
-        "center_latitude": 14.543,
+        "reference_place": "Al Mukalla coastal city",
+        "center_longitude": 49.127197,
+        "center_latitude": 14.540433,
         "reference_source": "https://documents1.worldbank.org/curated/en/099525009292215706/pdf/P1765700c566a80c08a4b0b467d42ebeb5.pdf",
         "purpose": "synthetic regional validation window; not a farm parcel or field-validation site"
       },
@@ -26,24 +26,24 @@
         "coordinates": [
           [
             [
-              49.119,
-              14.538
+              49.122197,
+              14.535433
             ],
             [
-              49.129,
-              14.538
+              49.132197,
+              14.535433
             ],
             [
-              49.129,
-              14.548
+              49.132197,
+              14.545433
             ],
             [
-              49.119,
-              14.548
+              49.122197,
+              14.545433
             ],
             [
-              49.119,
-              14.538
+              49.122197,
+              14.535433
             ]
           ]
         ]
@@ -56,10 +56,10 @@
         "aoi_id": "wadi_seiyun",
         "zone": "wadi_valley",
         "zone_label_ar": "وادي حضرموت",
-        "reference_place": "Seiyun / Wadi Hadhramaut",
-        "center_longitude": 48.783,
-        "center_latitude": 15.967,
-        "reference_source": "https://en.wikipedia.org/wiki/Seiyun",
+        "reference_place": "Sayoun City / Wadi Hadhramaut",
+        "center_longitude": 48.773703,
+        "center_latitude": 15.947397,
+        "reference_source": "https://documents1.worldbank.org/curated/en/099061923103533537/pdf/P1757910a465c60f0a73603d3c8bf3558d.pdf",
         "purpose": "synthetic regional validation window; not a farm parcel or field-validation site"
       },
       "geometry": {
@@ -67,24 +67,24 @@
         "coordinates": [
           [
             [
-              48.778,
-              15.962
+              48.768703,
+              15.942397
             ],
             [
-              48.788,
-              15.962
+              48.778703,
+              15.942397
             ],
             [
-              48.788,
-              15.972
+              48.778703,
+              15.952397
             ],
             [
-              48.778,
-              15.972
+              48.768703,
+              15.952397
             ],
             [
-              48.778,
-              15.962
+              48.768703,
+              15.942397
             ]
           ]
         ]
