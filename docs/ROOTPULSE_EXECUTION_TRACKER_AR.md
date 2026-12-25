@@ -101,9 +101,9 @@
 
 **الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — تُستكمل ضوابط الإعداد والتوثيق برمجياً؛ التحقق الحي يتطلب بيئة Staging وقرار مالك الخدمة.**
 
-الموجود: migration 2026_12_24_001، endpoints snapshots، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. لم يثبت بعد تطبيق migration على قاعدة Staging تابعة للمشغّل أو نجاح /readyz عليها أو تشغيل المجدول ضد Backend فعلي. كما اكتُشف تعارض: render.yaml يضبط Open-Meteo على NON_COMMERCIAL تلقائياً بينما قرار التصنيف في وثيقته غير محسوم؛ يجب إزالة الافتراض وجعل الإعداد يدوياً fail-closed.
+الموجود: migration 2026_12_24_001، endpoints snapshots، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. لم يثبت بعد تطبيق migration على قاعدة Staging تابعة للمشغّل أو نجاح /readyz عليها أو تشغيل المجدول ضد Backend فعلي. أُزيل افتراض NON_COMMERCIAL من render.yaml، وأصبح ROOTPULSE_OPEN_METEO_ACCESS_MODE يدوياً بلا قيمة حتى قرار المشغل. أُعلن ROOTPULSE_SCHEDULER_TOKEN كسِر يدوي بلا قيمة، وأُضيف validator مستقل لأصل HTTPS ورمز المجدول مع اختبارات وحدة، ويستدعيه workflow قبل إرسال الرمز.
 
-النطاق: إعدادات render.yaml و.env.example fail-closed؛ إعلان ROOTPULSE_SCHEDULER_TOKEN كسر يدوي دون قيمة؛ staging معتمد؛ /readyz؛ حفظ تاريخ اللقطات؛ إعداد scheduler token وURL بواسطة مالك البيئة؛ اختبار تشغيل مجدول ويدوي؛ سياسة تشغيل قابلة للنقل؛ تصنيف شروط Open-Meteo وNASA/Copernicus/FAO/CHC/ISRIC وحدود كل منتج.
+النطاق: إعدادات render.yaml و.env.example fail-closed (منفذة على الفرع)؛ إعلان ROOTPULSE_SCHEDULER_TOKEN كسِر يدوي دون قيمة (منفذ)؛ validator لعنوان HTTPS وtoken (منفذ ومختبر آلياً)؛ سجل شروط مزودي البيانات (موثق مبدئياً)؛ ثم Staging معتمد، /readyz، حفظ تاريخ اللقطات، إعداد الأسرار من مالك البيئة، اختبار تشغيل مجدول ويدوي، وتصنيف Open-Meteo النهائي.
 
 معيار القبول: الترحيل ينجح في قاعدة Staging مصرح بها، /readyz يثبت المخطط المطلوب، endpoints تحترم ملكية المزارع، scheduler job ينفذ يدوياً ومجدولاً ضد عنوان خدمة معتمد مع سجل نجاح/فشل، secrets لا تظهر في Git/logs، وتوثيق شروط المزودين وتأكيد أي حالة ملتبسة. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
 
@@ -306,3 +306,14 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 - CHIRPS v3 معلن CC BY 4.0 مع الاستشهاد بمصدر CHC؛ SoilGrids معلن CC BY 4.0 من ISRIC. WaPOR موصوف بأنه open access في صفحة FAO، لكن لا يُستنتج من ذلك وحده ترخيص إعادة التوزيع/التشغيل التجاري لكل مشتق دون الرجوع لشروط المنتج.
 - تعارض إعداد Open-Meteo في render.yaml موثق كعيب برمجي: قيمة NON_COMMERCIAL الافتراضية تناقض سياسة fail-closed والقرار غير المحسوم. ستُزال القيمة وتصبح يدوية؛ لا يعني ذلك اعتماد وضع NON_COMMERCIAL أو COMMERCIAL.
 - بوابات خارجية لا يمكن إغلاقها من CI: تصنيف الاستخدام الفعلي من مالك Genoua/RootPulse، تأكيد Open-Meteo عند بقاء الالتباس، ضبط أسرار خدمة Staging، تطبيق migration على قاعدة اختبار مصرح بها، اختبار /readyz والـscheduler الحي.
+### سجل عمل النقطة 1.4 — 26 ديسمبر 2026
+
+- تحديث `render.yaml`: إزالة قيمة `NON_COMMERCIAL` الثابتة، وجعل `ROOTPULSE_OPEN_METEO_ACCESS_MODE` يدوياً `sync: false` دون قيمة؛ وإعلان `ROOTPULSE_SCHEDULER_TOKEN` كسر يدوي `sync: false` دون قيمة.
+- تحديث `.env.example` ليحتوي متغيري Open-Meteo mode وscheduler token فارغين فقط، دون قيمة أو سر.
+- إضافة `backend/chirps/scheduler_config.py` للتحقق من أن عنوان المجدول أصل HTTPS فقط بلا userinfo أو path أو query أو fragment، والتحقق من token بطول 32 محرفاً مسموحاً على الأقل. Workflow يستدعي `PYTHONPATH=backend/chirps python -m scheduler_config` قبل curl.
+- إضافة `backend/chirps/tests/test_scheduler_config.py` لاختبار HTTPS origins الصحيحة، ورفض http والمسارات والمستخدم/كلمة المرور والـquery/fragment والمنافذ والـhost غير الصالح والرموز القصيرة/المبطنة/ذات المحارف غير الآمنة.
+- تعديل `.github/workflows/farm-evidence-refresh.yml` لإزالة inline Python validation واستعمال utility المختبر؛ curl مقيد بـHTTPS/TLS1.2 ولا يتبع redirects أو يطبع response body.
+- إضافة `docs/PHASE_01_DATA_PROVIDER_TERMS_REGISTER_AR.md` وتحديث كتالوج المصادر الخلفي وسجل Android الإقليمي بتاريخ 26 ديسمبر 2026، مع فصل حقوق البيانات عن شروط الخدمة والمصادقة وحدود الدقة العلمية.
+- وثيقة Open-Meteo لا تزال تصنف استخدام Genoua/RootPulse بأنه غير محسوم؛ لم يُفعل NON_COMMERCIAL أو COMMERCIAL في بيئة إنتاج، ولا يوجد ادعاء بوجود اشتراك أو حق Free API.
+- نتائج اختبارات هذه التغييرات لم تصدر بعد؛ ستُسجل فقط بعد نجاح CI على SHA واحد.
+- الحالة الخارجية: BLOCKED_EXTERNAL لتصنيف المشغل، قرار كتابي من Open-Meteo عند الالتباس، قاعدة Staging مصرح بها، ضبط الأسرار من مالك الخدمة، تطبيق migration 2026_12_24_001 على قاعدة الاختبار، والتحقق من /readyz وتشغيل refresh يدوياً ومجدولاً.
