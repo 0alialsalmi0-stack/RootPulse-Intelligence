@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from shapely.geometry import shape
+from shapely.geometry import Point, shape
 
 from hadramout_spatial_acceptance import (
     AOI_PATH,
@@ -98,9 +98,7 @@ def test_hadramout_aoi_fixture_covers_coast_wadi_and_plateau():
         polygon = shape(item["geometry"])
         assert polygon.is_valid and not polygon.is_empty
         assert polygon.covers(
-            __import__("shapely.geometry", fromlist=["Point"]).Point(
-                item["center_longitude"], item["center_latitude"]
-            )
+            Point(item["center_longitude"], item["center_latitude"])
         )
         assert item["reference_source"].startswith("https://")
 
