@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -248,8 +249,8 @@ def test_chirps_point_sample_is_explicitly_coarse_context_not_parcel_mean():
     }
     result = summarize_chirps_point_context(
         payload, 14.540433,
-        start_date=__import__("datetime").date(2025, 11, 1),
-        end_date=__import__("datetime").date(2025, 11, 3),
+        start_date=date(2025, 11, 1),
+        end_date=date(2025, 11, 3),
     )
     assert result["status"] == "COARSE_CONTEXT_ONLY"
     assert result["parcel_average_supported"] is False
