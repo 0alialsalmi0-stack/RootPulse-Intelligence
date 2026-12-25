@@ -39,6 +39,26 @@ ALLOWED_STATUSES = {
 }
 
 
+SOURCE_STATUS_DEFINITIONS = {
+    "implemented": "Provider connector is implemented; live coverage remains bounded by tested evidence.",
+    "implemented_separate_provider": "Implemented as a separately identified provider; never silently merged with another provider.",
+    "implemented_backend": "Backend connector/processing exists; do not infer universal live availability or field validation.",
+    "implemented_backend_auth_required": "Backend connector exists but requires credentials before it can be used.",
+    "implemented_backend_unvalidated": "Backend implementation exists but has not passed the required live validation.",
+    "implemented_initial_processing": "Initial processing exists; coverage, completeness, or operational validation remains open.",
+    "metadata_and_quality_gate_only": "Metadata discovery and/or quality gating only; full data processing is not implemented.",
+    "candidate": "Research candidate; not an operational connector.",
+    "candidate_for_integration": "Candidate selected for integration work; not yet an operational connector.",
+    "candidate_check_yemen_coverage": "Candidate requiring explicit Yemen/Hadramout coverage verification.",
+    "candidate_api_paused": "Candidate whose provider API is paused or unavailable.",
+    "candidate_manual_digitization": "Candidate requiring manual digitization or structured extraction.",
+    "candidate_country_coverage_check": "Candidate requiring country-level coverage verification.",
+    "candidate_coverage_check": "Candidate requiring spatial/temporal coverage verification.",
+    "candidate_model_evaluation": "Candidate model requiring independent performance evaluation.",
+    "reference_model": "Scientific/reference model or publication; not a live data connector.",
+}
+
+
 class DataSourceCatalogError(ValueError):
     """Raised when the data-source registry is malformed or unsafe."""
 
