@@ -14,6 +14,7 @@ on:
   pull_request:
     branches:
       - main
+      - "phase-01/**"
     paths:
       - "backend/chirps/**"
       - "android/**"
