@@ -33,6 +33,11 @@ def test_scheduler_accepts_https_origins_only(value, expected):
         "https://api.example.com/internal/",
         "https://api.example.com?token=secret",
         "https://api.example.com#fragment",
+        "https://api.example.com?",
+        "https://api.example.com#",
+        "https://api.example.com:",
+        "https://bad_host.example",
+        "https://api..example.com",
         "https://api.example.com:0",
         "https://api.example.com:65536",
         "https://api.example.com/path\\n",
@@ -45,7 +50,7 @@ def test_scheduler_rejects_non_origin_or_malformed_urls(value):
         validate_scheduler_origin(value)
 
 
-@pytest.mark.parametrize("token", ["", "short", "x" * 31, " " + "x" * 32, "x" * 32 + " "])
+@pytest.mark.parametrize("token", ["", "short", "x" * 31, " " + "x" * 32, "x" * 32 + " ", "x" * 20 + "\\n" + "x" * 20, "x" * 40 + "/"])
 def test_scheduler_rejects_missing_short_or_padded_tokens(token):
     with pytest.raises(SchedulerConfigurationError):
         validate_scheduler_token(token)
