@@ -11,6 +11,7 @@ from hadramout_spatial_acceptance import (
     REQUIRED_AOI_IDS,
     _safe_failure,
     compare_wapor_acceptance,
+    classify_sentinel_spatial_support,
     fetch_open_meteo_with_bounded_retries,
     load_validation_aois,
     summarize_soilgrids_acceptance,
@@ -351,3 +352,28 @@ def test_open_meteo_acceptance_does_not_retry_permanent_http_401():
             14.5, 49.1, fetcher=unauthorized_fetcher, sleep=lambda _: None
         )
     assert len(calls) == 1
+
+
+
+def test_sentinel_polygon_support_requires_valid_fraction_not_only_pixel_count():
+    result = classify_sentinel_spatial_support(573, 48080)
+    assert result["status"] == "PARTIAL"
+    assert result["valid_pixel_fraction"] < 0.02
+    assert result["reason"] == "INSUFFICIENT_VALID_SPATIAL_SUPPORT"
+
+
+def test_sentinel_polygon_support_passes_only_above_count_and_fraction_floors():
+    result = classify_sentinel_spatial_support(600, 1000)
+    assert result["status"] == "PASSED"
+    assert result["valid_pixel_fraction"] == 0.6
+    assert result["minimum_valid_pixel_count"] == 25
+    assert result["minimum_valid_pixel_fraction"] == 0.25
+
+
+@pytest.mark.parametrize(
+    ("valid", "total"),
+    [(24, 100), (25, 1000), (101, 100), (-1, 100), (1, 0), (True, 100)],
+)
+def test_sentinel_polygon_support_rejects_invalid_or_insufficient_counts(valid, total):
+    result = classify_sentinel_spatial_support(valid, total)
+    assert result["status"] == "PARTIAL"
