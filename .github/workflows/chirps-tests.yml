@@ -120,10 +120,10 @@ jobs:
                   raise SystemExit(f"{key} must remain manually configured (sync: false)")
 
           open_meteo_mode = env_vars.get("ROOTPULSE_OPEN_METEO_ACCESS_MODE", {})
-          if "ROOTPULSE_OPEN_METEO_ACCESS_MODE" not in env_vars:
-              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must be declared")
-          if open_meteo_mode.get("sync") is not False or "value" in open_meteo_mode:
-              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must remain manually unset until the operator licence classification is approved")
+          if open_meteo_mode.get("value") != "NON_COMMERCIAL":
+              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must reflect the owner-declared NON_COMMERCIAL project mode")
+          if open_meteo_mode.get("sync") is not None:
+              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must be a non-secret configuration value")
 
           scheduler_token = env_vars.get("ROOTPULSE_SCHEDULER_TOKEN", {})
           if scheduler_token.get("sync") is not False or "value" in scheduler_token:
