@@ -10,6 +10,7 @@
 - **[GitHub Copilot instructions](.github/copilot-instructions.md):** editor-level enforcement of the same constraints.
 - **[AI handoff and execution guardrails (Arabic)](docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md):** repository architecture, scientific constraints, change-safety rules, and instructions for future models/developers.
 - **[Phase 1 evidence collection and scheduler notes (Arabic)](docs/PHASE_01_EVIDENCE_REFRESH_SCHEDULER_AR.md):** crop-independent evidence snapshots, endpoint contract, and pre-deployment acceptance checklist.
+- **[Data provider terms and access register (Arabic)](docs/PHASE_01_DATA_PROVIDER_TERMS_REGISTER_AR.md):** licensing, service access, authentication, attribution, scientific limitations, and staging blockers.
 
 These documents define the product roadmap and do not by themselves certify phase completion. Completion requires the acceptance evidence described in the roadmap on one exact commit.
 
@@ -25,7 +26,7 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 - Phase 1.2 live AOI report: `overall_status=PASSED` on code commit `bac240f60bafd528514c1e112e0eb0d1e8bd4680`, across synthetic coast, wadi, and plateau windows. CHIRPS remains `COARSE_CONTEXT_ONLY`; these are not farm parcels or field validation.
 - Phase 1.3 full-system CI passed on PR #129 head `14ab7546bcc15a1065a397f9522964307d02a80b`: Backend 800 tests, 0 failures/errors/skips, 83.27% line coverage; Android emulator 69 tests, 0 failures/errors/skips; PostgreSQL integration, live-source validation, Container Build, and Phase 5 Acceptance Gate all passed. See [run #51861001861](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001861).
 - Phase 1.3 was merged into the sequential Phase 1 parent branch at `ec8c43a6bf899705498bca4cbfc1ac1555455bf5`; it was not merged to `main`.
-- The active work item is Phase 1.4: compliance, Staging readiness and scheduled refresh configuration. The production Blueprint currently assigns Open-Meteo `NON_COMMERCIAL` by default, contradicting the unresolved licence classification; the branch work will change it to explicit manual configuration, and declare the scheduler token as a manual secret.
+- The active work item is Phase 1.4: compliance, Staging readiness and scheduled refresh configuration. `render.yaml` no longer assigns Open-Meteo `NON_COMMERCIAL` by default; `ROOTPULSE_OPEN_METEO_ACCESS_MODE` is manual/unset until the operator classification is approved. `ROOTPULSE_SCHEDULER_TOKEN` is declared manual/unset. The scheduler workflow validates a strict HTTPS origin using a tested Python utility before sending the secret.
 - `main` remains at `9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8`. PR #127 remains open. Its migration `2026_12_24_001` raises the minimum schema version and `render.yaml` has `autoDeploy: true`; do not merge/deploy until the owner-approved migration and deployment sequence is ready.
 - No live database migration, production scheduler activation, hosting-secret change, or Genoua application integration is claimed.
 
