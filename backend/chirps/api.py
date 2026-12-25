@@ -142,7 +142,9 @@ from agronomic_reference_resolver import (
 )
 from data_source_catalog import (
     DataSourceCatalogError,
+    SOURCE_STATUS_DEFINITIONS,
     list_data_sources,
+    load_data_source_catalog,
 )
 from wapor_v3_client import (
     WaPORClientError,
