@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import requests
 from shapely.geometry import Point, shape
 
 from hadramout_spatial_acceptance import (
@@ -10,6 +11,7 @@ from hadramout_spatial_acceptance import (
     REQUIRED_AOI_IDS,
     _safe_failure,
     compare_wapor_acceptance,
+    fetch_open_meteo_with_bounded_retries,
     load_validation_aois,
     summarize_soilgrids_acceptance,
     summarize_chirps_point_context,
@@ -277,3 +279,75 @@ def test_chirps_context_rejects_missing_daily_pixel():
         end_date=__import__("datetime").date(2025, 11, 3),
     )
     assert result["status"] == "UNAVAILABLE"
+
+
+
+def test_open_meteo_acceptance_retries_transient_read_timeout_then_accepts_fresh():
+    from weather_forecast import WeatherForecastError
+
+    calls = []
+    delays = []
+
+    def fake_fetcher(latitude, longitude, days):
+        calls.append((latitude, longitude, days))
+        if len(calls) == 1:
+            try:
+                raise requests.ReadTimeout("temporary provider read timeout")
+            except requests.ReadTimeout as exc:
+                raise WeatherForecastError("forecast request failed") from exc
+        return {
+            "freshness": "FRESH",
+            "cache_status": "NETWORK",
+            "records": [{"et0_fao_evapotranspiration": 2.0}],
+        }
+
+    result, attempts = fetch_open_meteo_with_bounded_retries(
+        14.5, 49.1, fetcher=fake_fetcher, sleep=delays.append
+    )
+    assert attempts == 2
+    assert len(calls) == 2
+    assert delays == [1.0]
+    assert result["freshness"] == "FRESH"
+    assert result["acceptance_attempt_count"] == 2
+
+
+def test_open_meteo_acceptance_never_promotes_stale_cache_to_fresh():
+    calls = []
+    delays = []
+
+    def stale_fetcher(latitude, longitude, days):
+        calls.append((latitude, longitude, days))
+        return {
+            "freshness": "STALE",
+            "cache_status": "STALE_CACHE",
+            "records": [],
+        }
+
+    result, attempts = fetch_open_meteo_with_bounded_retries(
+        14.5, 49.1, fetcher=stale_fetcher, sleep=delays.append
+    )
+    assert attempts == 3
+    assert len(calls) == 3
+    assert delays == [1.0, 2.0]
+    assert result["freshness"] == "STALE"
+    assert result["cache_status"] == "STALE_CACHE"
+    assert result["acceptance_attempt_count"] == 3
+
+
+def test_open_meteo_acceptance_does_not_retry_permanent_http_401():
+    from weather_forecast import WeatherForecastError
+
+    calls = []
+    response = requests.Response()
+    response.status_code = 401
+    permanent_error = requests.HTTPError("unauthorized", response=response)
+
+    def unauthorized_fetcher(latitude, longitude, days):
+        calls.append((latitude, longitude, days))
+        raise WeatherForecastError("forecast unauthorized") from permanent_error
+
+    with pytest.raises(WeatherForecastError):
+        fetch_open_meteo_with_bounded_retries(
+            14.5, 49.1, fetcher=unauthorized_fetcher, sleep=lambda _: None
+        )
+    assert len(calls) == 1
