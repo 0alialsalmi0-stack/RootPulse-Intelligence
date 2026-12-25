@@ -242,7 +242,7 @@ class FarmIngestionContext(BaseModel):
 
 
 class FarmEvidenceIngestionRequest(BaseModel):
-    """Request automatic provider collection for an already registered farm."""
+    """Collect provider evidence from the farm context supplied in this request; does not persist it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1538,7 +1538,7 @@ async def collect_farm_evidence_endpoint(
     payload: FarmEvidenceIngestionRequest,
     request: Request,
 ):
-    """Fetch available weather and satellite evidence for a saved farm."""
+    """Fetch weather and satellite evidence for the supplied farm context without persisting it."""
     request_id = get_request_id(request)
     try:
         result = await run_in_threadpool(
