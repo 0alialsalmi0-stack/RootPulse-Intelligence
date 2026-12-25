@@ -85,21 +85,18 @@ def test_render_blueprint_never_assumes_open_meteo_noncommercial_eligibility():
         except ValueError as exc:
             raise AssertionError(f"{key} must be declared in render.yaml") from exc
         end = next(
-            (
-                index for index in range(start + 1, len(lines))
-                if lines[index].startswith("      - key: ")
-            ),
+            (index for index in range(start + 1, len(lines)) if lines[index].startswith("      - key: ")),
             len(lines),
         )
         return "\n".join(lines[start:end])
 
     access_mode = env_block("ROOTPULSE_OPEN_METEO_ACCESS_MODE")
-    assert re.search(r"(?m)^\\s+sync: false\\s*$", access_mode)
-    assert not re.search(r"(?m)^\\s+value:", access_mode)
+    assert "sync: false" in access_mode
+    assert "value:" not in access_mode
 
     scheduler_token = env_block("ROOTPULSE_SCHEDULER_TOKEN")
-    assert re.search(r"(?m)^\\s+sync: false\\s*$", scheduler_token)
-    assert not re.search(r"(?m)^\\s+value:", scheduler_token)
+    assert "sync: false" in scheduler_token
+    assert "value:" not in scheduler_token
 
 
 def test_local_env_example_keeps_licence_and_scheduler_secrets_unset():
@@ -107,4 +104,3 @@ def test_local_env_example_keeps_licence_and_scheduler_secrets_unset():
     example = (repository_root / ".env.example").read_text(encoding="utf-8")
     assert "ROOTPULSE_OPEN_METEO_ACCESS_MODE=" in example.splitlines()
     assert "ROOTPULSE_SCHEDULER_TOKEN=" in example.splitlines()
-\n
