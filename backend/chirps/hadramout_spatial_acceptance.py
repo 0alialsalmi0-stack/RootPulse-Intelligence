@@ -11,12 +11,14 @@ import json
 import math
 import os
 import re
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from shapely.geometry import Point, shape
+import requests
 
 from chirps_v3_remote import fetch_daily_geometry
 from copernicus_stac import search_items
@@ -37,7 +39,7 @@ from wapor_v3_client import (
     WaPORClientError,
     WaPORV3Client,
 )
-from weather_forecast import get_forecast
+from weather_forecast import WeatherForecastError, get_forecast
 
 
 ROOT = Path(__file__).resolve().parent
@@ -80,6 +82,59 @@ def _safe_failure(exc: Exception) -> dict[str, str]:
         "error_type": type(exc).__name__,
         "detail": detail,
     }
+
+
+MAX_OPEN_METEO_ATTEMPTS = 3
+OPEN_METEO_RETRY_DELAYS_SECONDS = (1.0, 2.0)
+RETRYABLE_OPEN_METEO_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+
+
+def _is_retryable_open_meteo_error(exc: WeatherForecastError) -> bool:
+    cause = exc.__cause__
+    if isinstance(cause, (requests.Timeout, requests.ConnectionError)):
+        return True
+    response = getattr(cause, "response", None)
+    status_code = getattr(response, "status_code", None)
+    return status_code in RETRYABLE_OPEN_METEO_HTTP_STATUSES
+
+
+def fetch_open_meteo_with_bounded_retries(
+    latitude: float,
+    longitude: float,
+    *,
+    fetcher=None,
+    sleep=time.sleep,
+) -> tuple[dict[str, Any], int]:
+    """Retry only transient transport/server errors; never accept stale data."""
+    provider_fetch = fetcher or get_forecast
+    last_result: dict[str, Any] | None = None
+    for attempt_index in range(MAX_OPEN_METEO_ATTEMPTS):
+        attempt_number = attempt_index + 1
+        try:
+            result = provider_fetch(latitude, longitude, days=7)
+        except WeatherForecastError as exc:
+            if (
+                attempt_number >= MAX_OPEN_METEO_ATTEMPTS
+                or not _is_retryable_open_meteo_error(exc)
+            ):
+                raise
+        else:
+            last_result = result
+            fresh_network_or_cache = (
+                result.get("freshness") == "FRESH"
+                and result.get("cache_status") in {"NETWORK", "FRESH_CACHE"}
+            )
+            if fresh_network_or_cache:
+                result["acceptance_attempt_count"] = attempt_number
+                return result, attempt_number
+
+        if attempt_index < MAX_OPEN_METEO_ATTEMPTS - 1:
+            sleep(OPEN_METEO_RETRY_DELAYS_SECONDS[attempt_index])
+
+    if last_result is None:
+        raise WeatherForecastError("Open-Meteo produced no usable forecast result.")
+    last_result["acceptance_attempt_count"] = MAX_OPEN_METEO_ATTEMPTS
+    return last_result, MAX_OPEN_METEO_ATTEMPTS
 
 
 def load_validation_aois(path: Path = AOI_PATH) -> list[dict[str, Any]]:
@@ -341,10 +396,9 @@ def _run_soilgrids(aoi: dict[str, Any]) -> dict[str, Any]:
 
 
 def _run_open_meteo(aoi: dict[str, Any]) -> dict[str, Any]:
-    result = get_forecast(
+    result, attempt_count = fetch_open_meteo_with_bounded_retries(
         aoi["center_latitude"],
         aoi["center_longitude"],
-        days=7,
     )
     records = result.get("records", [])
     valid = (
@@ -364,8 +418,9 @@ def _run_open_meteo(aoi: dict[str, Any]) -> dict[str, Any]:
         )
     )
     return {
-        "status": "PASSED" if valid else "INCOMPLETE",
+        "status": "PASSED" if valid else ("STALE" if result.get("freshness") == "STALE" else "INCOMPLETE"),
         "provider": result.get("provider"),
+        "acceptance_attempt_count": attempt_count,
         "usage_mode": result.get("api_usage_mode"),
         "retrieved_at_utc": result.get("retrieved_at_utc"),
         "forecast_records": len(records),
