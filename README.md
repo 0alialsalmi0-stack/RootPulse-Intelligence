@@ -19,6 +19,16 @@ RootPulse is an independent, Arabic-first agricultural intelligence application.
 
 The application is not yet a field-validated irrigation advisory service. Software tests, successful data retrieval, scientific reference values, and field validation are distinct forms of evidence and must never be conflated.
 
+## Current verified execution state — 2026-12-26
+
+- Phase 1.1 (source/evidence contract) and Phase 1.2 (Hadramout multi-AOI spatial acceptance) are accepted in the sequential execution branch; the full phase is not closed.
+- Phase 1.2 live AOI report: overall_status=PASSED on code commit `bac240f60bafd528514c1e112e0eb0d1e8bd4680`, covering synthetic coast, wadi, and plateau windows. CHIRPS remains `COARSE_CONTEXT_ONLY`; these windows are not actual farms or field validation.
+- Full-system CI on PR #127 head `7b5db224674144c96be74fa0155ecbc04c39e0a1` passed: Backend 797 tests, 0 failures/errors/skips, 83.19% line coverage; Android emulator 69 instrumentation tests, 0 failures/errors/skips; PostgreSQL integration, live-source validation, Container Build, and Phase 5 Acceptance Gate passed. See [run #51859387269](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51859387269).
+- The next active work item is Phase 1.3: multi-source collection isolation and continuity. Evidence Snapshot, source-specific status persistence, provider retry/cache, and scheduler foundations exist, but Phase 1.3 acceptance remains in progress pending stronger PostgreSQL concurrency, migration idempotency, stale-run, and failure-persistence tests.
+- `main` remains at `9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8`. PR #127 is not merged. It includes migration `2026_12_24_001`, while `render.yaml` has `autoDeploy: true`; do not merge or deploy until the owner-approved migration and deployment sequence is ready.
+- No live database migration, production scheduler activation, hosting-secret change, or Genoua application integration is claimed.
+
+---
 ## Current verified state — 2026-12-23
 
 The current `main` baseline includes PR #122 and PR #123, with merge commit `1fa3359c0f3ef6618581423f7808bd32f28cc343`. The standalone Android pilot is version `0.5.0` / versionCode `5`.
