@@ -55,7 +55,7 @@
 
 ### 1.2 إكمال التغطية والقبول الحي للمصادر الأساسية
 
-**الحالة: IN_PROGRESS — التنفيذ البرمجي والاختبارات المحلية المضافة؛ القبول الحي متعدد المناطق لم يُثبت بعد.**
+**الحالة: ACCEPTED — اجتازت مصفوفة القبول الحي متعددة المناطق واختبارات CI على الالتزام البرمجي `bac240f60bafd528514c1e112e0eb0d1e8bd4680`.**
 
 النطاق: مصفوفة قبول لكل متغير/منتج/طبقة/تاريخ/منطقة/مضلع؛ إثبات تغطية الطقس والتوقعات والمطر وSentinel-2 وWaPOR L1/المنتجات المحددة وSoilGrids؛ توثيق حدود Sentinel-1 وSMAP وCopernicus SWI وGPM IMERG ومصادر التضاريس؛ اختبارات ساحل ووادي وهضبة وأحجام قطع مختلفة؛ عدم تعميم قبول مضلع على المحافظة.
 
@@ -247,3 +247,21 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 
 ## المرحلة الأولى — النقطة 1.2: التغطية والقبول الحي متعدد المناطق
 **الحالة: IN_PROGRESS** — يبدأ العمل في PR منفصل متسلسل مبني على فرع 1.1 المقبول.
+
+
+### إغلاق النقطة 1.2 — دليل القبول الحي متعدد المناطق (26 ديسمبر 2026)
+
+- الالتزام البرمجي الذي نفذ وقبل الاختبار الحي: `bac240f60bafd528514c1e112e0eb0d1e8bd4680`، ضمن PR #128. دُمج PR #128 في فرع النقطة 1.1 الأب بدمج `f04ba1e258d59ca74dd654c0e7130663b5e08808`؛ لم يكن هذا الدمج إلى `main`.
+- تشغيل Phase 5 Full-System Validation: [#51857131822](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51857131822) — كل الوظائف الخمس نجحت: Android، Backend، Live Source Validation، PostgreSQL Integration، وPhase 5 Acceptance Gate.
+- تقرير Backend JUnit: **797 اختباراً، 0 failures، 0 errors، 0 skipped**. تغطية الأسطر **83.19%** (16,107 من 19,362 سطراً).
+- Android instrumentation على محاكي API 30: **69 اختباراً** موزعة على RootPulse (55)، Integration AAR (12)، وGenoua Sandbox (2)؛ صفر إخفاقات وأخطاء وتخطٍ. نجاح Sandbox يثبت استهلاك AAR داخل مضيف تجريبي فقط، ولا يثبت دمج تطبيق جنوة الأصلي.
+- PostgreSQL: نجحت اختبارات cache persistence/sharing/TTL، وfarmer-store migration/ownership/repeatability، وcreate/read/idempotency/owner isolation.
+- البناء: نجح Container Build، وRainfall/API workflow [#51857131876](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51857131876)، وCHIRPS v3 / ClimateSERV / Open-Meteo integration [#51857131897](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51857131897).
+- تقرير القبول المكاني الحي artifact [phase1-hadramout-multi-aoi-acceptance](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51857131822) سجل `overall_status=PASSED` بتاريخ `2026-12-25T22:28:48Z` لثلاث نوافذ اختبار اصطناعية: ساحل المكلا (صغير)، وادي سيئون (متوسط)، وهضبة حضرموت (كبير).
+- في المناطق الثلاث: Open-Meteo Forecast وNASA POWER Daily وSentinel-2 L2A وWaPOR L1 RSM-D وSoilGrids اجتازت. كل منطقة أعادت **36/36** طبقة SoilGrids (108/108 عبر النوافذ الثلاث) بلا طبقات مفقودة أو تعارض هيدروليكي. إحصاءات WaPOR واتفاق mean/median/min/max وعدد البكسلات والوحدة وscale/offset وتغطية الهندسة طابقت Rasterio المستقل؛ عدد البكسلات الصالحة كان 12/49/196 بحسب المنطقة، بدعم مكاني 100% في كل نافذة.
+- Sentinel-2 أعاد دعماً صالحاً قدره 98.474% للساحل و97.0146% للوادي و99.9647% للهضبة. Sentinel-1 المساند اجتاز عتبة 25 بكسلاً و25% في النوافذ الثلاث (100%، 98.3609%، 99.8711% على الترتيب).
+- CHIRPS v3 RNL أعيد تصنيفه `COARSE_CONTEXT_ONLY` في النوافذ الثلاث، وهو مقبول كسياق شبكي حسب المصفوفة وليس إحصاء مضلع/قطعة؛ الخلية التقريبية نحو 5.4 × 5.6 كم عند هذه العروض. لم يرفع إلى `PASSED` كمصدر قطعة.
+- أضيفت إصلاحات إعادة المحاولة المحدودة لـOpen-Meteo للمهل/الأخطاء العابرة فقط، مع عدم إعادة 401 أو قبول cache قديم؛ وتم تشديد شرط الدعم المكاني لـSentinel. جميعها اجتازت CI على SHA المرشح.
+- القيود التي تبقى: AOIs اصطناعية وليست مزارع أو قياسات أرضية؛ بيانات Open-Meteo وNASA POWER وCHIRPS سياق نقطي شبكي لا محطة مزرعة ولا متوسط مضلع؛ SoilGrids خصائص تربة ثابتة متنبأ بها؛ WaPOR RSM مؤشر نسبي؛ Sentinel-2/1 ليسا قياساً مباشراً لرطوبة الجذور أو تشخيص مرض. لا تسمح هذه النقطة بتوصيات ري كمية أو معايرة حقلية.
+- لم تُطبق migration على قاعدة حية، ولم تُفعل جدولة الإنتاج أو تُغير أسرار الاستضافة أو تنشر الخدمة. تصنيف الاستخدام والترخيص لـOpen-Meteo واعتمادات مزودي البيانات تبقى ضمن النقطة 1.4.
+- القرار: النقطة 1.2 **ACCEPTED**. لا يعني ذلك إغلاق المرحلة الأولى؛ يجب إكمال 1.3 ثم 1.4 ثم 1.5 بالترتيب.
