@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from scheduler_config import (
@@ -60,13 +62,13 @@ def test_scheduler_accepts_long_unpadded_token():
     validate_scheduler_token("x" * 48)
 
 def test_refresh_workflow_validates_origin_before_posting_scheduler_secret():
-    repository_root = __import__("pathlib").Path(__file__).resolve().parents[3]
+    repository_root = Path(__file__).resolve().parents[3]
     workflow = (
         repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
     ).read_text(encoding="utf-8")
 
     validator = 'ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"'
-    curl = "          curl \\\\"
+    curl = "          curl"
     assert validator in workflow
     assert workflow.index(validator) < workflow.index(curl)
     assert "--proto '=https'" in workflow
