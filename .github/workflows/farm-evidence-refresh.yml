@@ -34,8 +34,7 @@ jobs:
             exit 0
           fi
 
-          PYTHONPATH=backend/chirps python -m scheduler_config
-
+          ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
 
           curl \
