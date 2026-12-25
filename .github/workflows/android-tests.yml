@@ -19,6 +19,7 @@ on:
       - main
       - feat/weather-irrigation-assessment-2026-12-10
       - feat/farm-operation-log
+      - "phase-01/**"
 
   workflow_dispatch:
 
