@@ -94,6 +94,8 @@ def test_hadramout_aoi_fixture_covers_coast_wadi_and_plateau():
     assert {item["zone"] for item in aois} == {
         "coastal_plain", "wadi_valley", "plateau"
     }
+    assert {item["plot_size_class"] for item in aois} == {"small", "medium", "large"}
+    assert all(item["approximate_width_km"] > 0 for item in aois)
     for item in aois:
         polygon = shape(item["geometry"])
         assert polygon.is_valid and not polygon.is_empty
@@ -191,3 +193,13 @@ def test_wapor_spatial_support_below_threshold_is_not_accepted(field, value):
     independent[field] = value
     result = compare_wapor_acceptance(client, independent)
     assert result["status"] == "INCOMPLETE"
+
+
+
+def test_aoi_loader_rejects_repeated_plot_size_class(tmp_path):
+    payload = json.loads(AOI_PATH.read_text(encoding="utf-8"))
+    payload["features"][1]["properties"]["plot_size_class"] = "small"
+    path = tmp_path / "repeated-size.geojson"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="small, medium, and large"):
+        load_validation_aois(path)
