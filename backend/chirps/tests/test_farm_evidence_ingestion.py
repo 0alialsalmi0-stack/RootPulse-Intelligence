@@ -1867,3 +1867,22 @@ def test_invalid_open_meteo_history_payloads_are_not_cached():
     assert second["sources"]["historical_forecast"]["status"] == "AVAILABLE"
     assert len(weather_calls) == 2
     assert len(forecast_calls) == 2
+
+def test_provider_failure_does_not_persist_raw_exception_text():
+    signed_url = "https://provider.example/data?token=private-token-value"
+    private_body = "Authorization: Bearer private-bearer-value"
+    failure = ingestion._source_failure(
+        "Open-Meteo",
+        RuntimeError(f"request failed {signed_url}; {private_body}"),
+    )
+
+    assert failure["provider"] == "Open-Meteo"
+    assert failure["status"] == "UNAVAILABLE"
+    assert failure["error_type"] == "RuntimeError"
+    assert "private-token-value" not in str(failure)
+    assert "private-bearer-value" not in str(failure)
+    assert "provider.example" not in str(failure)
+    assert failure["detail"] == (
+        "Provider failure details omitted for sensitive-data safety."
+    )
+
