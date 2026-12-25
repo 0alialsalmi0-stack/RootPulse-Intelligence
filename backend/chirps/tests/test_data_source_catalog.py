@@ -197,3 +197,73 @@ def test_nasa_srtm_is_registered_as_open_terrain_candidate_not_live_connector():
     assert "elevation" in source["variables"]
     assert any("CMR tile discovery" in item for item in source["limitations"])
     assert any("cannot predict flash floods" in item for item in source["limitations"])
+
+
+
+def test_catalog_loader_rejects_invalid_policy_types_and_date(monkeypatch, tmp_path):
+    import data_source_catalog as catalog_module
+
+    original = json.loads(catalog_module.CATALOG_PATH.read_text(encoding="utf-8"))
+    original["policy"]["preserve_missing_values"] = "true"
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(catalog_module, "CATALOG_PATH", path)
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="must be boolean"):
+        catalog_module.load_data_source_catalog()
+
+    original["policy"]["preserve_missing_values"] = True
+    original["updated_at"] = "2026-99-99"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="ISO calendar date"):
+        catalog_module.load_data_source_catalog()
+    catalog_module.load_data_source_catalog.cache_clear()
+
+
+def test_catalog_loader_rejects_invalid_source_types_and_unsafe_urls(monkeypatch, tmp_path):
+    import data_source_catalog as catalog_module
+
+    original = json.loads(catalog_module.CATALOG_PATH.read_text(encoding="utf-8"))
+    original["sources"][0]["variables"] = "ET0"
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(catalog_module, "CATALOG_PATH", path)
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="variables"):
+        catalog_module.load_data_source_catalog()
+
+    original["sources"][0]["variables"] = ["ET0"]
+    original["sources"][0]["url"] = "http://example.com"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="HTTPS"):
+        catalog_module.load_data_source_catalog()
+    catalog_module.load_data_source_catalog.cache_clear()
+
+
+def test_catalog_failover_contract_requires_both_lineages(monkeypatch, tmp_path):
+    import data_source_catalog as catalog_module
+
+    original = json.loads(catalog_module.CATALOG_PATH.read_text(encoding="utf-8"))
+    chirps = next(item for item in original["sources"] if item["id"] == "chirps_v3")
+    chirps["product_failover"]["lineage"].pop("sat")
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(catalog_module, "CATALOG_PATH", path)
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="lineage"):
+        catalog_module.load_data_source_catalog()
+    catalog_module.load_data_source_catalog.cache_clear()
+
+
+def test_list_data_sources_returns_deep_copies_not_cached_mutable_objects():
+    first = list_data_sources()
+    original_limitations = list_data_sources()[0]["limitations"]
+    first[0]["limitations"].append("caller mutation")
+    first[0]["variables"].append("invented_variable")
+
+    second = list_data_sources()
+    assert "caller mutation" not in second[0]["limitations"]
+    assert "invented_variable" not in second[0]["variables"]
+    assert second[0]["limitations"] == original_limitations
