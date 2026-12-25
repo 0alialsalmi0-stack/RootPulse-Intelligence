@@ -271,3 +271,18 @@ def test_list_data_sources_returns_deep_copies_not_cached_mutable_objects():
     assert "caller mutation" not in second[0]["limitations"]
     assert "invented_variable" not in second[0]["variables"]
     assert second[0]["limitations"] == original_limitations
+
+
+
+def test_catalog_loader_rejects_non_string_source_status(monkeypatch, tmp_path):
+    import data_source_catalog as catalog_module
+
+    original = json.loads(catalog_module.CATALOG_PATH.read_text(encoding="utf-8"))
+    original["sources"][0]["status"] = ["implemented"]
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setattr(catalog_module, "CATALOG_PATH", path)
+    catalog_module.load_data_source_catalog.cache_clear()
+    with pytest.raises(DataSourceCatalogError, match="status must be a non-empty string"):
+        catalog_module.load_data_source_catalog()
+    catalog_module.load_data_source_catalog.cache_clear()
