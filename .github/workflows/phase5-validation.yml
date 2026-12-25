@@ -185,7 +185,7 @@ jobs:
   live-source-validation:
     name: Live Source Smoke Tests and Provenance Report
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -211,6 +211,22 @@ jobs:
         with:
           name: phase5-live-source-report
           path: backend/chirps/real_data_report.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Validate priority evidence across Hadramout coast, wadi and plateau
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_OPEN_METEO_ACCESS_MODE: NON_COMMERCIAL
+          ROOTPULSE_EARTHDATA_TOKEN: ${{ secrets.ROOTPULSE_EARTHDATA_TOKEN }}
+          ROOTPULSE_CDSE_CLIENT_ID: ${{ secrets.ROOTPULSE_CDSE_CLIENT_ID }}
+          ROOTPULSE_CDSE_CLIENT_SECRET: ${{ secrets.ROOTPULSE_CDSE_CLIENT_SECRET }}
+        run: python -u hadramout_spatial_acceptance.py
+      - name: Upload Hadramout multi-AOI spatial acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-hadramout-multi-aoi-acceptance
+          path: backend/chirps/hadramout_spatial_acceptance_report.json
           if-no-files-found: warn
           retention-days: 30
       - name: Validate live WaPOR RSM polygon extraction against independent Rasterio
