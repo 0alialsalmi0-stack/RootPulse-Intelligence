@@ -80,7 +80,7 @@ def validate_scheduler_environment() -> str:
 
 if __name__ == "__main__":
     try:
-        validate_scheduler_environment()
+        validated_origin = validate_scheduler_environment()
     except SchedulerConfigurationError as exc:
         raise SystemExit(str(exc)) from exc
-    print(validate_scheduler_environment())
+    print(validated_origin)
