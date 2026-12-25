@@ -481,27 +481,6 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
     return summarize_chirps_point_context(result, aoi["center_latitude"])
 
 
-
-        "status": "COARSE_CONTEXT_ONLY" if valid else "UNAVAILABLE",
-        "source_id": "chirps_v3",
-        "dataset_version": result.get("dataset_version"),
-        "product": result.get("product"),
-        "daily_disaggregation_source": result.get("daily_disaggregation_source"),
-        "start_date": CHIRPS_START.isoformat(),
-        "end_date": CHIRPS_END.isoformat(),
-        "record_count": len(records),
-        "valid_pixel_counts": [record.get("valid_pixel_count") for record in records],
-        "spatial_resolution_degrees": result.get("spatial_resolution"),
-        "approximate_grid_cell_width_km_at_aoi_latitude": round(cell_width_km, 3),
-        "approximate_grid_cell_height_km": round(cell_height_km, 3),
-        "sampling_method": "single_containing_grid_cell_at_aoi_center",
-        "parcel_average_supported": False,
-        "spatial_support_class": "COARSE_GRID_CONTEXT_NOT_PARCEL_STATISTIC",
-        "raw_precipitation_is_effective_rainfall": False,
-        "daily_values_are_disaggregated": True,
-    }
-
-
 def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
     if collection not in {"sentinel-2-l2a", "sentinel-1-grd"}:
         raise ValueError("Unsupported Sentinel collection.")
