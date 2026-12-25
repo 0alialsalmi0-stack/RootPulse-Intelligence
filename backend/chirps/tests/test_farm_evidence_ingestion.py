@@ -512,6 +512,47 @@ def test_historical_forecast_is_kept_separate_and_crosschecks_recent_era5_gap():
     assert result["cross_source_policy"]["historical_forecast_used_to_extend_root_zone_state"] is False
 
 
+def test_model_comparison_failure_uses_safe_reason_code_without_raw_exception(monkeypatch):
+    from weather_comparison import WeatherComparisonError
+
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+
+    def fail_comparison(*_args, **_kwargs):
+        raise WeatherComparisonError(
+            "private-provider-detail https://provider.example/?token=private-secret"
+        )
+
+    monkeypatch.setattr(ingestion, "compare_weather_products", fail_comparison)
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        now=now,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        historical_weather_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_payload(lat, lon, start, end),
+            "cache_status": "FRESH_CACHE",
+        },
+        historical_forecast_fetcher=lambda lat, lon, start, end, now=None: {
+            **make_historical_forecast_payload(lat, lon, start, end),
+            "cache_status": "NETWORK",
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["historical_forecast"]
+    assert source["status"] == "AVAILABLE"
+    assert source["model_comparison_status"] == "DEFERRED"
+    assert source["model_comparison_reason"] == "MODEL_COMPARISON_NOT_SAFE"
+    assert source["model_comparison_error_type"] == "WeatherComparisonError"
+    assert "private-secret" not in str(source)
+    assert "provider.example" not in str(source)
+    assert "private-provider-detail" not in str(source)
+
+
 def test_historical_forecast_provider_failure_does_not_block_era5_or_other_sources():
     result = ingestion.collect_farm_evidence(
         farm(),
