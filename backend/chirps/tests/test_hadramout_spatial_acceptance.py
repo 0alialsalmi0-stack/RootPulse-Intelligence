@@ -97,6 +97,8 @@ def test_hadramout_aoi_fixture_covers_coast_wadi_and_plateau():
     }
     assert {item["plot_size_class"] for item in aois} == {"small", "medium", "large"}
     assert all(item["approximate_width_km"] > 0 for item in aois)
+    assert all(item["bbox_width_km"] > 0 for item in aois)
+    assert all(item["bbox_height_km"] > 0 for item in aois)
     for item in aois:
         polygon = shape(item["geometry"])
         assert polygon.is_valid and not polygon.is_empty
@@ -218,3 +220,13 @@ def test_provider_failure_report_redacts_credentials_and_request_urls(monkeypatc
     assert "test-secret-value" not in failure["detail"]
     assert "https://" not in failure["detail"]
     assert "[REDACTED]" not in failure["detail"]
+
+
+
+def test_aoi_loader_rejects_size_metadata_that_disagrees_with_geometry(tmp_path):
+    payload = json.loads(AOI_PATH.read_text(encoding="utf-8"))
+    payload["features"][0]["properties"]["approximate_width_km"] = 25.0
+    path = tmp_path / "incorrect-size.geojson"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match its WGS84 geometry"):
+        load_validation_aois(path)
