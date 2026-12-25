@@ -63,13 +63,13 @@
 
 ### سجل عمل النقطة 1.2 — 26 ديسمبر 2026
 - الفرع الجديد: `phase-01/1-2-hadramout-spatial-acceptance-2026-12-26`، مبني تسلسلياً على فرع النقطة 1.1 المقبولة.
-- أضيف fixture `backend/chirps/tests/fixtures/hadramout_validation_aois.geojson` بثلاث نوافذ اصطناعية موثقة: ساحل المكلا، وادي سيئون، وهضبة Jawl ad Dahirah. هذه ليست مزارع ولا قياسات ميدانية.
+- أضيف fixture `backend/chirps/tests/fixtures/hadramout_validation_aois.geojson` بثلاث نوافذ اصطناعية موثقة: ساحل المكلا (صغير ~1.1 كم)، وادي سيئون (متوسط ~2.2 كم)، وهضبة Jawl ad Dahirah (كبير ~4.3 كم). هذه ليست مزارع ولا قياسات ميدانية.
 - أضيف `backend/chirps/hadramout_spatial_acceptance.py` لجمع نتائج منفصلة لكل AOI: Open-Meteo forecast، NASA POWER daily، CHIRPS v3 RNL، Sentinel-2 L2A، WaPOR L1 RSM-D بمقارنة Rasterio مستقلة، وكل 36 طبقة SoilGrids water-retention؛ Sentinel-1 مساند لا يدخل شرط النجاح الإلزامي.
 - فترة Sentinel أصبحت rolling 180 days عند وقت التشغيل، لا نافذة تاريخية انتهت في مارس 2026. المطر CHIRPS يستخدم فترة تاريخية ثابتة قابلة للإعادة 2025-11-01 إلى 2025-11-03 ويحتفظ بوسم RNL/ERA5.
 - أضيفت معايير صارمة لـWaPOR (العدد الصالح/النسبة/تغطية الهندسة/اتفاق الإحصاءات والوحدة والـscale/offset) ولـSoilGrids (36/36 طبقة وحفظ حالات NoData والجزئي والتعارض وفحص الاتساق الهيدروليكي).
-- أضيفت اختبارات `tests/test_hadramout_spatial_acceptance.py` للتحقق من AOIs الثلاثة، وفشل AOI المكرر/الناقص، ورفض SoilGrids الجزئي أو المتعارض، ورفض اختلاف Rasterio أو ضعف الدعم المكاني في WaPOR.
+- أضيفت اختبارات `tests/test_hadramout_spatial_acceptance.py` للتحقق من AOIs الثلاثة وفئات الأحجام، وفشل AOI المكرر/الناقص، ورفض SoilGrids الجزئي أو المتعارض، ورفض اختلاف Rasterio أو ضعف الدعم المكاني في WaPOR، وحجب الأسرار/روابط الطلبات من تقارير الفشل.
 - أضيفت وثيقة `docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md` لمصفوفة القبول وحدود كل منتج ومراجع النوافذ والقيود.
-- أضيفت خطوة CI حية إلى `.github/workflows/phase5-validation.yml` مع تقرير artifact مستقل باسم `phase1-hadramout-multi-aoi-acceptance` وزيادة مهلة وظيفة live-source-validation إلى 45 دقيقة.
+- أضيفت خطوة CI حية إلى `.github/workflows/phase5-validation.yml` مع تقرير artifact مستقل باسم `phase1-hadramout-multi-aoi-acceptance` وزيادة مهلة وظيفة live-source-validation إلى 45 دقيقة. أضيف دعم pull_request target branches `phase-01/**` في workflows ذات الصلة على الفرع الأب 1.1 حتى تعمل الاختبارات على الفروع المتسلسلة دون دمجها إلى main.
 - لا توجد حتى الآن نتيجة CI للنقطة 1.2. لا تعتمد أي من نتائجها الحية مسبقاً. حالة 1.2 تظل IN_PROGRESS حتى مراجعة التقرير الفعلي لكل مصدر/منطقة والنجاح على commit نهائي واحد.
 - لم تُغير حالات المصدر في الكتالوج، ولم تُطبق migrations، ولم يُنشر الخادم أو تُغير أسرار/إعدادات الاستضافة.
 
