@@ -4,6 +4,7 @@
 1. docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md — دستور المنتج والرؤية الملزمة.
 2. docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md — خارطة المراحل الخمس.
 3. docs/ROOTPULSE_EXECUTION_TRACKER_AR.md — سجل التنفيذ والنقاط الخمس والعشرين.
+   عند تنفيذ النقطة 1.2 اقرأ أيضاً docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md ومصفوفة قبول AOIs.
 4. docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md — دليل التسليم والمتابعة.
 5. الوثيقة الفنية الخاصة بالنقطة الحالية، وREADME، والاختبارات والموصلات والمخططات ذات الصلة.
 
