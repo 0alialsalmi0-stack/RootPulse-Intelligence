@@ -108,6 +108,10 @@ def test_api_exposes_registry_without_provider_credentials(monkeypatch):
     body = response.json()
     assert body["source_count"] >= 15
     assert body["policy"]["automatic_cross_provider_substitution"] is False
+    assert body["policy"]["automatic_compatible_product_failover"] is True
+    assert body["schema_version"] == "1.0.0"
+    assert body["updated_at"]
+    assert "implemented_backend_auth_required" in body["status_definitions"]
     assert any(item["id"] == "fao_wapor_v3_l1" for item in body["sources"])
     assert all("api_key" not in json.dumps(item).lower() for item in body["sources"])
 
