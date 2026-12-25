@@ -5,6 +5,7 @@
 - **[Authoritative five-phase product roadmap (Arabic)](docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md):** product vision, phase scopes, deliverables, exclusions, dependencies, and exit gates.
 - **[Product constitution and non-negotiable user vision (Arabic)](docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md):** authorized farmer inputs, sensorless operation, UX and scientific/security constraints.
 - **[Sequential execution tracker (Arabic)](docs/ROOTPULSE_EXECUTION_TRACKER_AR.md):** 25 ordered work items, acceptance gates, and evidence log.
+- **[Hadramaut multi-AOI spatial acceptance (Arabic)](docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md):** three regional validation windows, source/product acceptance matrix, and scientific limits.
 - **[Mandatory agent instructions](AGENTS.md):** repository-wide execution rules for every AI coding agent.
 - **[GitHub Copilot instructions](.github/copilot-instructions.md):** editor-level enforcement of the same constraints.
 - **[AI handoff and execution guardrails (Arabic)](docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md):** repository architecture, scientific constraints, change-safety rules, and instructions for future models/developers.
