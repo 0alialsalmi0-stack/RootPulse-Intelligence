@@ -1323,6 +1323,62 @@ def test_scheduled_evidence_refresh_claims_and_persists_without_crop_code(monkey
     assert captured["persisted"]["status"] == "COMPLETE"
 
 
+def test_scheduled_evidence_failure_is_persisted_without_leaking_provider_details(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    scheduler_token = "c" * 48
+    monkeypatch.setenv("ROOTPULSE_SCHEDULER_TOKEN", scheduler_token)
+    snapshot_id = uuid4()
+    monkeypatch.setattr(api, "claim_due_evidence_refresh_targets", lambda **kwargs: [{
+        "farm_id": uuid4(),
+        "plot_id": uuid4(),
+        "owner_subject": "farmer-1",
+        "snapshot_id": snapshot_id,
+        "assessment_date": date(2026, 12, 26),
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": None,
+    }])
+
+    def fail_collection(*_args, **_kwargs):
+        raise RuntimeError("provider secret and private response must not be persisted")
+
+    captured = {}
+    def fake_complete(owner, requested_snapshot, **kwargs):
+        captured.update({
+            "owner": owner,
+            "snapshot_id": requested_snapshot,
+            **kwargs,
+        })
+
+    monkeypatch.setattr(api, "collect_farm_evidence", fail_collection)
+    monkeypatch.setattr(api, "complete_evidence_snapshot", fake_complete)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": scheduler_token},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["claimed"] == 1
+    assert body["outcomes"] == [{
+        "snapshot_id": str(snapshot_id),
+        "status": "FAILED",
+        "error_code": "RUNTIMEERROR",
+    }]
+    assert captured["status"] == "FAILED"
+    assert captured["error_code"] == "RUNTIMEERROR"
+    assert captured["result"] == {}
+    assert captured["source_statuses"] == {"_collection": "FAILED"}
+    assert "secret" not in response.text.lower()
+
+
 def test_evidence_snapshot_status_requires_all_sources_available_for_complete():
     assert api._evidence_snapshot_status({"weather": "AVAILABLE"}) == "COMPLETE"
     assert api._evidence_snapshot_status({
