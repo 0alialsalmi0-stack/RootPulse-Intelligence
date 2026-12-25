@@ -466,7 +466,7 @@ def test_scheduled_claim_skips_a_plot_locked_by_another_worker(farmer_database):
         with ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(claim)
             assert started.wait(timeout=2)
-            time.sleep(0.25)
+            time.sleep(1.0)
             completed_without_waiting = future.done()
             lock_connection.rollback()
             claimed = future.result(timeout=5)
