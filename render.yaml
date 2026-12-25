@@ -30,10 +30,9 @@ services:
         sync: false
       - key: ROOTPULSE_SCHEDULER_TOKEN
         sync: false
-      # The operator must explicitly classify actual use after the licence review.
-      # Blank/unset is intentional: backend access fails closed until approved.
+      # Owner-declared non-commercial project use; reassess before any commercial use.
       - key: ROOTPULSE_OPEN_METEO_ACCESS_MODE
-        sync: false
+        value: NON_COMMERCIAL
       - key: ROOTPULSE_OPEN_METEO_API_KEY
         sync: false
       - key: ROOTPULSE_OPEN_METEO_API_PLAN
