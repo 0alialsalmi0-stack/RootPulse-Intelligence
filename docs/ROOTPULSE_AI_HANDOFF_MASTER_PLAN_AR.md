@@ -12,6 +12,7 @@
 - سجل التنفيذ المتسلسل: `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md`.
 - تعليمات جميع الوكلاء: `AGENTS.md` في جذر المستودع.
 - تعليمات Copilot: `.github/copilot-instructions.md`.
+- مصفوفة قبول تغطية حضرموت للنقطة 1.2: `docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md`.
 
 يجب قراءة هذه الملفات قبل أي تغيير، ثم مراجعتها بعد كل نقطة واختبار. عند استئناف العمل، يكون سجل التنفيذ في المستودع هو مرجع الحالة لا ذاكرة المحادثة.
 
