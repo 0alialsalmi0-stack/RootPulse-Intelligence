@@ -370,6 +370,16 @@ def _run_open_meteo(aoi: dict[str, Any]) -> dict[str, Any]:
         "retrieved_at_utc": result.get("retrieved_at_utc"),
         "forecast_records": len(records),
         "cache_status": result.get("cache_status"),
+        "spatial_support_class": "MODEL_GRID_POINT_CONTEXT_NOT_FIELD_STATION",
+        "requested_coordinate": {
+            "latitude": result.get("requested_latitude"),
+            "longitude": result.get("requested_longitude"),
+        },
+        "returned_model_coordinate": {
+            "latitude": result.get("latitude"),
+            "longitude": result.get("longitude"),
+        },
+        "parcel_average_supported": False,
         "freshness": result.get("freshness"),
         "units": result.get("units"),
         "missing_variables": result.get("missing_variables"),
@@ -406,11 +416,59 @@ def _run_nasa_power(aoi: dict[str, Any]) -> dict[str, Any]:
         "end_date": result.get("end_date"),
         "record_count": len(records),
         "required_variables": list(required_variables),
+        "spatial_support_class": "GRIDDED_POINT_CONTEXT_NOT_FIELD_STATION",
+        "requested_coordinate": {
+            "latitude": result.get("requested_latitude"),
+            "longitude": result.get("requested_longitude"),
+        },
+        "returned_grid_coordinate": {
+            "latitude": result.get("returned_latitude"),
+            "longitude": result.get("returned_longitude"),
+        },
+        "parcel_average_supported": False,
         "units": result.get("units"),
         "time_standard": result.get("time_standard"),
         "et0_provided": result.get("et0_provided"),
         "raw_precipitation_is_effective_rainfall": False,
         "operational_recommendation_allowed": False,
+    }
+
+
+def summarize_chirps_point_context(
+    result: dict[str, Any],
+    latitude: float,
+    start_date: date = CHIRPS_START,
+    end_date: date = CHIRPS_END,
+) -> dict[str, Any]:
+    """Describe CHIRPS point values as coarse grid context, never a parcel mean."""
+    records = result.get("records", [])
+    valid = (
+        result.get("dataset_version") == "3.0"
+        and result.get("product") == "rnl"
+        and result.get("daily_disaggregation_source") == "ECMWF ERA5 reanalysis"
+        and len(records) == (end_date - start_date).days + 1
+        and all(record.get("valid_pixel_count", 0) >= 1 for record in records)
+    )
+    cell_height_km = 0.05 * 111.32
+    cell_width_km = cell_height_km * math.cos(math.radians(latitude))
+    return {
+        "status": "COARSE_CONTEXT_ONLY" if valid else "UNAVAILABLE",
+        "source_id": "chirps_v3",
+        "dataset_version": result.get("dataset_version"),
+        "product": result.get("product"),
+        "daily_disaggregation_source": result.get("daily_disaggregation_source"),
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "record_count": len(records),
+        "valid_pixel_counts": [record.get("valid_pixel_count") for record in records],
+        "spatial_resolution_degrees": result.get("spatial_resolution"),
+        "approximate_grid_cell_width_km_at_aoi_latitude": round(cell_width_km, 3),
+        "approximate_grid_cell_height_km": round(cell_height_km, 3),
+        "sampling_method": "single_containing_grid_cell_at_aoi_center",
+        "parcel_average_supported": False,
+        "spatial_support_class": "COARSE_GRID_CONTEXT_NOT_PARCEL_STATISTIC",
+        "raw_precipitation_is_effective_rainfall": False,
+        "daily_values_are_disaggregated": True,
     }
 
 
@@ -420,18 +478,10 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
         "coordinates": [aoi["center_longitude"], aoi["center_latitude"]],
     }
     result = fetch_daily_geometry(point, CHIRPS_START, CHIRPS_END, product="rnl")
-    records = result.get("records", [])
-    valid = (
-        result.get("dataset_version") == "3.0"
-        and result.get("daily_disaggregation_source") == "ECMWF ERA5 reanalysis"
-        and len(records) == 3
-        and all(record.get("valid_pixel_count", 0) >= 1 for record in records)
-    )
-    cell_height_km = 0.05 * 111.32
-    cell_width_km = cell_height_km * math.cos(
-        math.radians(aoi["center_latitude"])
-    )
-    return {
+    return summarize_chirps_point_context(result, aoi["center_latitude"])
+
+
+
         "status": "COARSE_CONTEXT_ONLY" if valid else "UNAVAILABLE",
         "source_id": "chirps_v3",
         "dataset_version": result.get("dataset_version"),
