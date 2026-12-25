@@ -11,6 +11,7 @@ from hadramout_spatial_acceptance import (
     compare_wapor_acceptance,
     load_validation_aois,
     summarize_soilgrids_acceptance,
+    summarize_chirps_point_context,
 )
 from soilgrids_wcs import DEPTH_INTERVALS, PREDICTION_QUANTILES
 
@@ -230,3 +231,48 @@ def test_aoi_loader_rejects_size_metadata_that_disagrees_with_geometry(tmp_path)
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="does not match its WGS84 geometry"):
         load_validation_aois(path)
+
+
+
+def test_chirps_point_sample_is_explicitly_coarse_context_not_parcel_mean():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1},
+            {"date": "2025-11-02", "valid_pixel_count": 1},
+            {"date": "2025-11-03", "valid_pixel_count": 1},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=__import__("datetime").date(2025, 11, 1),
+        end_date=__import__("datetime").date(2025, 11, 3),
+    )
+    assert result["status"] == "COARSE_CONTEXT_ONLY"
+    assert result["parcel_average_supported"] is False
+    assert result["spatial_support_class"] == "COARSE_GRID_CONTEXT_NOT_PARCEL_STATISTIC"
+    assert result["approximate_grid_cell_width_km_at_aoi_latitude"] > 5.0
+    assert result["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_chirps_context_rejects_missing_daily_pixel():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1},
+            {"date": "2025-11-02", "valid_pixel_count": 0},
+            {"date": "2025-11-03", "valid_pixel_count": 1},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=__import__("datetime").date(2025, 11, 1),
+        end_date=__import__("datetime").date(2025, 11, 3),
+    )
+    assert result["status"] == "UNAVAILABLE"
