@@ -83,4 +83,4 @@ if __name__ == "__main__":
         validate_scheduler_environment()
     except SchedulerConfigurationError as exc:
         raise SystemExit(str(exc)) from exc
-    print("Scheduler configuration validated.")
+    print(validate_scheduler_environment())
