@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import re
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -63,25 +61,11 @@ MIN_SENTINEL_VALID_PIXEL_FRACTION = 0.25
 
 
 def _safe_failure(exc: Exception) -> dict[str, str]:
-    """Record a bounded diagnostic with URLs and configured secrets redacted."""
-    detail = str(exc)
-    for variable in (
-        "ROOTPULSE_EARTHDATA_TOKEN",
-        "ROOTPULSE_CDSE_CLIENT_ID",
-        "ROOTPULSE_CDSE_CLIENT_SECRET",
-        "CDSE_USERNAME",
-        "CDSE_PASSWORD",
-        "ROOTPULSE_OPEN_METEO_API_KEY",
-    ):
-        secret = os.getenv(variable, "")
-        if secret:
-            detail = detail.replace(secret, "[REDACTED]")
-    detail = re.sub(r"https?://\S+", "[URL]", detail)
-    detail = detail.split("?")[0][:240]
+    """Record the error class only; provider exception text may contain secrets."""
     return {
         "status": "UNAVAILABLE",
         "error_type": type(exc).__name__,
-        "detail": detail,
+        "detail": "Provider failure details omitted for sensitive-data safety.",
     }
 
 

@@ -214,17 +214,24 @@ def test_aoi_loader_rejects_repeated_plot_size_class(tmp_path):
 
 
 
-def test_provider_failure_report_redacts_credentials_and_request_urls(monkeypatch):
+def test_provider_failure_report_never_persists_exception_text(monkeypatch):
     monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "test-secret-value")
     failure = _safe_failure(
         RuntimeError(
-            "request failed https://provider.example/process?token=test-secret-value"
+            "request failed https://provider.example/process?token=test-secret-value "
+            "Authorization: Bearer private-bearer-value response_body=private-provider-payload"
         )
     )
     assert failure["status"] == "UNAVAILABLE"
+    assert failure["error_type"] == "RuntimeError"
     assert "test-secret-value" not in failure["detail"]
+    assert "private-bearer-value" not in failure["detail"]
+    assert "private-provider-payload" not in failure["detail"]
     assert "https://" not in failure["detail"]
     assert "[REDACTED]" not in failure["detail"]
+    assert failure["detail"] == (
+        "Provider failure details omitted for sensitive-data safety."
+    )
 
 
 
