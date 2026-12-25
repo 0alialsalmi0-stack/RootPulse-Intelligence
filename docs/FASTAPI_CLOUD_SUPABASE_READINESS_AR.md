@@ -9,6 +9,55 @@
 - فحص بقاء الخدمة: https://rootpulse-intelligence.fastapicloud.dev/healthz
 - فحص جاهزية قاعدة المزارع: https://rootpulse-intelligence.fastapicloud.dev/readyz
 
+## ما هو تطبيق FastAPI Cloud الموجود لديك؟
+
+FastAPI Cloud هو مكان استضافة Backend API على الإنترنت. عنوان `rootpulse-intelligence.fastapicloud.dev` هو عنوان الخادم؛ أما `/docs` فهو Swagger UI الذي يعرض عقد OpenAPI ويسمح بتجربة المسارات المحمية بعد المصادقة. هذا ليس تطبيق Android ولا يعني أن RootPulse أصبح مدمجاً في تطبيق جنوة.
+
+في هذا المستودع يقع تطبيق FastAPI في:
+- ملف التطبيق: `backend/chirps/api.py`
+- ملف المتطلبات: `backend/chirps/requirements.txt`
+- مجلد التطبيق الذي يجب أن يحدده FastAPI Cloud: `backend/chirps`
+
+من لوحة FastAPI Cloud افتح التطبيق ثم **Settings → Application Directory** وتحقق من أن المسار هو `backend/chirps`. إذا كان المسار فارغاً أو `backend` فقط، فقد لا يبني المنصة التطبيق الموجود فعلاً في هذا المجلد. راجع [دليل Application Directory الرسمي](https://fastapicloud.com/docs/builds-and-deployments/application-directory/).
+
+### كيف يعمل ربط FastAPI Cloud مع GitHub؟
+
+يوجد مساران مختلفان يجب عدم الخلط بينهما:
+
+1. **الربط الأصلي من لوحة FastAPI Cloud:** عند ربط المستودع، تنشر المنصة commits التي تصل إلى الفرع الافتراضي فقط. لا تنشر PRs أو الفروع التجريبية تلقائياً. لذلك نجاح PR في GitHub لا يعني أن هذا الكود وصل إلى عنوان FastAPI Cloud. راجع [دليل GitHub Integration](https://fastapicloud.com/docs/source-control/github-integration/).
+2. **النشر اليدوي من GitHub Actions:** يوجد workflow باسم `RootPulse FastAPI Cloud Manual Deploy`. يتطلب أسرار GitHub `FASTAPI_CLOUD_TOKEN` و`FASTAPI_CLOUD_APP_ID` ويستخدمهما لنشر الكود إلى التطبيق المحدد بالـApp ID. أضيف حاجزاً يمنع هذا workflow من نشر أي فرع غير `main` إلى التطبيق المستهدف. لا تشغله قبل التأكد من أن App ID يعود إلى التطبيق المقصود وخطة النشر معتمدة. هذا المسار ليس مطلوباً إذا كنت تعتمد الربط الأصلي وحده.
+
+### ما هو Render ولماذا يوجد ملف render.yaml؟
+
+Render منصة استضافة أخرى مستقلة عن FastAPI Cloud. ملف `render.yaml` هو Blueprint يصف خدمة RootPulse يمكن إنشاؤها على Render؛ لا يعني وجوده أن Render متصل أو مستخدم بالفعل. إذا كان FastAPI Cloud هو المضيف الذي اخترته، فلا تحتاج إلى إنشاء خدمة Render موازية لمجرد أن الملف موجود. اختر مضيف Staging أساسياً واحداً حتى لا تختلط قواعد البيانات والأسرار والعناوين وسجلات النشر. إذا كان Render مربوطاً فعلاً بالمستودع، فتحقق من إعدادات Auto Deploy لديه قبل الدمج إلى `main`.
+
+### مسار الجمع الظاهر في رابط /docs
+
+الرابط الذي يشير إلى `collect_farm_evidence_endpoint_v1_agronomy_farm_evidence_collect_post` يطابق المسار:
+
+`POST /v1/agronomy/farm-evidence/collect`
+
+هذا المسار يتطلب مصادقة Bearer، ويستقبل سياق مزرعة وتاريخ تقييم ومدة توقع لا تتجاوز سبعة أيام. يجمع أدلة الطقس والأقمار الصناعية ويرجع المصدر والحالة والبيانات؛ لكنه يعيد صراحةً `operational_recommendation_allowed=false`. أي أنه endpoint لجمع الأدلة، وليس أمر ري تلقائياً أو توصية كمية معتمدة.
+
+### متغيرات البيئة والأسرار: أين توضع؟
+
+**في FastAPI Cloud App → Environment Variables** (أو لوحة المضيف الذي تم اختياره) افحص وجود أسماء المتغيرات التالية فقط؛ لا ترسل القيم أو لقطات تظهرها:
+
+- `ROOTPULSE_API_TOKEN`: رمز خدمة API الداخلي. يختلف عن رمز جلسة حساب المزارع.
+- `ROOTPULSE_PILOT_AUTH_ENABLED`, `ROOTPULSE_PILOT_USERNAME`, `ROOTPULSE_PILOT_PASSWORD_HASH`, `ROOTPULSE_PILOT_JWT_SECRET`: إعداد حساب التجربة وتوقيع جلساته؛ لا تفعّل المصادقة التجريبية قبل ضبط جميع عناصرها.
+- `ROOTPULSE_FARM_DATABASE_URL`: قاعدة البيانات الدائمة للمزارع والقطع؛ هذا أهم اعتماد للجاهزية.
+- `ROOTPULSE_PROVIDER_CACHE_DATABASE_URL`: مخزن مؤقت مستقل لاستجابات المزودين، وليس قاعدة بيانات المزارع.
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL`: وضع الاستخدام الحالي الذي اعتمده صاحب المشروع.
+- `ROOTPULSE_SCHEDULER_TOKEN`: سر المجدول على Backend.
+
+**في GitHub → Settings → Secrets and variables → Actions** توجد أسماء مختلفة بحسب مسار النشر:
+- `FASTAPI_CLOUD_TOKEN` و`FASTAPI_CLOUD_APP_ID`: مطلوبان فقط للـworkflow اليدوي أعلاه.
+- `ROOTPULSE_SCHEDULER_TOKEN`: نفس سر المجدول الموجود على Backend، ويجب أن يظل متطابقاً دون عرضه.
+- `ROOTPULSE_SCHEDULER_URL`: أصل خدمة Backend بصيغة HTTPS فقط، دون مسار أو query string.
+
+بيانات اعتماد NASA Earthdata وCopernicus CDSE لا تضفها إلا عند تفعيل الموصلات التي تحتاجها، وتوضع على Backend فقط. لا تضع أي سر في Android أو Git.
+
+
 ## فصل قواعد البيانات
 
 يوجد إعدادان منفصلان، حتى لو كانا يشيران إلى مشروع PostgreSQL نفسه:
