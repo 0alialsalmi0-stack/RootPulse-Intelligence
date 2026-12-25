@@ -62,15 +62,16 @@
       ],
       "spatial_resolution_m": "Layer- and level-dependent; inspect each layer metadata",
       "temporal_coverage": "Layer-dependent; inspect API metadata",
-      "access": "WaPOR v3 API (no API key/token according to FAO access guidance), WaPOR downloader, portal, and Google Earth Engine",
+      "access": "Public FAO WaPOR v3 API; FAO states no access token or credentials are required for v3.",
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en",
-      "license_or_terms": "Check the specific layer's metadata and FAO data terms",
+      "license_or_terms": "FAO describes WaPOR as open access. The public access pages reviewed do not state a single blanket CC licence for every layer or derivative; retain layer metadata and FAO attribution and clarify before bulk redistribution or commercial repackaging.",
       "limitations": [
         "AETI is retrospective actual water use, not a direct irrigation prescription",
         "Availability and spatial resolution differ by level and layer",
         "Check whether the requested layer covers the exact Hadramout geometry",
         "Verify WaPOR v3 level/layer availability over the exact Hadramout farm geometry before using the layer",
-        "AETI is retrospective actual evapotranspiration and must not be treated as a direct irrigation prescription"
+        "AETI is retrospective actual evapotranspiration and must not be treated as a direct irrigation prescription",
+        "Open access does not remove the need to retain per-layer metadata, version, temporal latency and any layer-specific reuse conditions."
       ],
       "api_documentation_url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
     },
@@ -88,14 +89,15 @@
       ],
       "spatial_resolution_m": "Model-dependent: ERA5 about 25 km; ERA5-Land about 9-11 km; newer IFS products about 9 km",
       "temporal_coverage": "ERA5 from 1940; ERA5-Land from 1950; product-dependent",
-      "access": "Historical Weather API",
+      "access": "Free Archive API only for eligible non-commercial use; commercial use requires the Customer API and an eligible Professional or Enterprise plan for historical data.",
       "url": "https://open-meteo.com/en/docs/historical-weather-api",
       "endpoint": "https://archive-api.open-meteo.com/v1/archive",
-      "license_or_terms": "Weather data CC BY 4.0 attribution; free API is non-commercial subject to fair-use limits; commercial use requires appropriate plan/permission",
+      "license_or_terms": "Weather data CC BY 4.0 with attribution. Free API is non-commercial only; assess the actual operator/application use, not merely whether farmers pay. Leave access mode unset until classification is approved.",
       "limitations": [
         "Reanalysis/model data, not a local weather-station observation",
         "Select one consistent reanalysis for long-term comparisons",
-        "For FAO-56 calculate or verify ET0 with documented variable conversions and wind-height adjustment"
+        "For FAO-56 calculate or verify ET0 with documented variable conversions and wind-height adjustment",
+        "Open-Meteo staff state that agricultural recommendation services may require a commercial subscription when they support a business or product; obtain written clarification if the operator use remains ambiguous."
       ]
     },
     {
@@ -109,12 +111,13 @@
       ],
       "spatial_resolution_m": "Grid/product dependent; record the returned metadata",
       "temporal_coverage": "Parameter-dependent",
-      "access": "POWER API",
+      "access": "Public NASA POWER Daily Point API; no API key; follow documented native grid resolution and request-throughput guidance.",
       "url": "https://power.larc.nasa.gov/docs/services/api/",
-      "license_or_terms": "Follow NASA data and citation guidance",
+      "license_or_terms": "NASA EOSDIS data are generally free/open unless the exact dataset record lists UseConstraints, an EULA or third-party rights; preserve metadata and cite POWER plus upstream data lineage.",
       "limitations": [
         "Gridded/reanalysis products are not field station measurements",
-        "Validate parameter availability and units per request"
+        "Validate parameter availability and units per request",
+        "POWER documentation lists 0.5 x 0.625 degree meteorological grids and 1 x 1 degree solar grids; do not imply field-station or parcel-average resolution."
       ]
     },
     {
@@ -132,12 +135,13 @@
       "temporal_coverage": "Global soil mapping product; inspect product release and depth intervals",
       "access": "Prefer stable downloadable data/WebDAV or documented WMS where appropriate; REST API currently paused according to ISRIC notice",
       "url": "https://docs.isric.org/globaldata/soilgrids/",
-      "license_or_terms": "Follow ISRIC data policy and required citation",
+      "license_or_terms": "SoilGrids maps are available under CC BY 4.0; attribute ISRIC - World Soil Information and cite the SoilGrids product.",
       "limitations": [
         "Mapped estimates, not plot-level samples",
         "Use the correct depth interval",
         "Do not derive FC/WP from texture alone and present them as measured values",
-        "REST API availability is not guaranteed"
+        "REST API availability is not guaranteed",
+        "ISRIC advises that SoilGrids is a global model and is not recommended as a stand-alone source for individual farm-level decisions; treat predictions as regional priors with uncertainty, not field measurements."
       ]
     },
     {
@@ -169,10 +173,11 @@
       "temporal_coverage": "2015 onward; scene/cloud dependent",
       "access": "Copernicus Data Space Ecosystem or Google Earth Engine",
       "url": "https://dataspace.copernicus.eu/",
-      "license_or_terms": "Copernicus Sentinel data are generally free and open; preserve attribution and product identifiers",
+      "license_or_terms": "Underlying Copernicus Sentinel data are free, full and open under the Sentinel Data Legal Notice, including reproduction, distribution, adaptation and combination where lawful. Other CDSE portal content and processing services have separate conditions.",
       "limitations": [
         "Cloud, haze, atmospheric correction and revisit gaps affect quality",
-        "NDVI/NDMI are indicators, not direct root-zone water measurements"
+        "NDVI/NDMI are indicators, not direct root-zone water measurements",
+        "Distinguish Sentinel data reuse rights from authentication, quotas and service terms of the CDSE/Sentinel Hub processing interface."
       ]
     },
     {
@@ -185,11 +190,12 @@
       "temporal_coverage": "2014 onward; acquisition availability varies",
       "access": "Copernicus Data Space Ecosystem or Google Earth Engine",
       "url": "https://dataspace.copernicus.eu/",
-      "license_or_terms": "Copernicus Sentinel data are generally free and open; preserve attribution and product identifiers",
+      "license_or_terms": "Underlying Copernicus Sentinel data are free, full and open under the Sentinel Data Legal Notice, including reproduction, distribution, adaptation and combination where lawful. Other CDSE portal content and processing services have separate conditions.",
       "limitations": [
         "Backscatter is affected by vegetation, roughness, incidence angle and moisture",
         "Requires local calibration before use as soil-moisture proxy",
-        "Does not directly measure root-zone water content"
+        "Does not directly measure root-zone water content",
+        "Distinguish Sentinel data reuse rights from authentication, quotas and service terms of the CDSE/Sentinel Hub processing interface."
       ]
     },
     {
@@ -229,13 +235,14 @@
         "sentinel_2_l2a": "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-2-l2a",
         "sentinel_1_grd": "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-1-grd"
       },
-      "license_or_terms": "Copernicus Sentinel data are generally free and open; retain product identifiers, attribution, and product-specific legal notices",
+      "license_or_terms": "Sentinel source data are free, full and open under the Sentinel Data Legal Notice. STAC metadata, portal materials, asset download and processing-service terms are separate; retain product identifiers and inspect collection-specific metadata.",
       "limitations": [
         "Catalogue search returns acquisition metadata and asset references, not processed pixel statistics",
         "Scene-level cloud-cover percentage is not a field-level cloud mask",
         "Sentinel-2 indices require surface-reflectance data, cloud/shadow masking, and pixel-quality controls",
         "Sentinel-1 backscatter is affected by roughness, vegetation, geometry, and processing; it is not direct root-zone soil moisture",
-        "No vegetation or moisture index may be converted directly into irrigation volume without validated calibration"
+        "No vegetation or moisture index may be converted directly into irrigation volume without validated calibration",
+        "Open Sentinel data rights do not imply unlimited or unauthenticated access to the CDSE processing APIs."
       ]
     },
     {
@@ -251,7 +258,7 @@
       "access": "Direct final COGs with HTTP range reads; daily/final/{rnl|sat}/cogs/{year}/",
       "url": "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/final/",
       "documentation_url": "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/readme.txt",
-      "license_or_terms": "Public domain / CC BY 4.0; cite the CHIRPS v3 dataset and retain source product/version metadata",
+      "license_or_terms": "CHIRPS v3 is published under CC BY 4.0 by the Climate Hazards Center; retain dataset attribution, release/product lineage and cite the CHIRPS v3 paper (Scientific Data, 2026, DOI 10.1038/s41597-026-07096-4).",
       "limitations": [
         "CHIRPS v3 is fundamentally a pentadal and monthly product; daily values are disaggregated from pentadal totals",
         "rnl and sat share pentadal totals but differ in within-pentad daily allocation",
@@ -313,5 +320,5 @@
       ]
     }
   ],
-  "updated_at": "2026-12-06"
+  "updated_at": "2026-12-26"
 }
