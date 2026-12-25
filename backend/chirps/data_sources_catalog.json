@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "catalog_id": "ROOTPULSE_OPEN_AGRICULTURE_DATA_SOURCES",
-  "updated_at": "2026-12-19",
+  "updated_at": "2026-12-26",
   "policy": {
     "free_only": true,
     "credentials_must_not_be_embedded_in_android": true,
@@ -29,14 +29,16 @@
       "coverage": "Global",
       "spatial_resolution": "Model-dependent; varies by selected forecast model",
       "temporal_resolution": "Hourly and daily forecast products",
-      "access": "Public JSON API; no key for eligible non-commercial use; fair-use limits apply",
-      "license_or_terms": "Data CC BY 4.0; free API access is non-commercial and subject to service terms",
+      "access": "Free API only when the actual operator/application use qualifies as non-commercial; weighted usage quotas and shared-IP limits apply. Commercial use requires the customer API and a plan appropriate to the endpoint.",
+      "license_or_terms": "Weather data CC BY 4.0 with attribution. Free API is restricted to non-commercial use; customer API plans are required for commercial use. Historical Weather and Historical Forecast commercial endpoints require Professional or Enterprise. The operator must explicitly classify actual use; no default classification is implied.",
       "status": "implemented",
       "role": "Primary short-range weather forecast and reference ET0 evidence",
       "limitations": [
         "Forecast/model output, not a farm weather-station measurement",
         "ET0 is reference evapotranspiration, not crop ET or soil moisture",
-        "Attribution and non-commercial service conditions must be respected"
+        "Attribution and non-commercial service conditions must be respected",
+        "Whether farmers are charged does not by itself determine commercial status; assess whether the weather service supports a business, paid product/service, advertisements, promotion or client work.",
+        "Open-Meteo documents shared-IP rate limiting on hosted platforms; treat stated quota ceilings as upper bounds, not guaranteed capacity."
       ],
       "url": "https://open-meteo.com/"
     },
@@ -56,8 +58,8 @@
       "coverage": "Global",
       "spatial_resolution": "ERA5-Seamless combines ERA5 and ERA5-Land grids; no single spatial resolution applies to all variables",
       "temporal_resolution": "Daily; rolling 90-day collection window; five-day conservative publication lag",
-      "access": "Open-Meteo Archive API; no key for eligible non-commercial use; historical access mode and terms are enforced by open_meteo_access.py",
-      "license_or_terms": "Data CC BY 4.0; API service terms apply",
+      "access": "Free API only when the actual operator/application use qualifies as non-commercial; weighted usage quotas and shared-IP limits apply. Commercial use requires the customer API and a plan appropriate to the endpoint.",
+      "license_or_terms": "Weather data CC BY 4.0 with attribution. Free API is restricted to non-commercial use; customer API plans are required for commercial use. Historical Weather and Historical Forecast commercial endpoints require Professional or Enterprise. The operator must explicitly classify actual use; no default classification is implied.",
       "status": "implemented_backend",
       "role": "Historical climate context, forecast back-testing and weather comparison",
       "limitations": [
@@ -67,7 +69,9 @@
         "FAO-56 recalculation from daily aggregated reanalysis inputs is a diagnostic comparison, not independent validation",
         "ERA5-Seamless combines ERA5 and ERA5-Land; preserve returned grid coordinates and do not claim a single spatial resolution",
         "The collector ends the requested window at least five UTC days before collection to respect the publication delay",
-        "Historical usage mode and provider billing-equivalent estimate must be preserved; commercial access may require a paid usage mode"
+        "Historical usage mode and provider billing-equivalent estimate must be preserved; commercial access may require a paid usage mode",
+        "Whether farmers are charged does not by itself determine commercial status; assess whether the weather service supports a business, paid product/service, advertisements, promotion or client work.",
+        "Open-Meteo documents shared-IP rate limiting on hosted platforms; treat stated quota ceilings as upper bounds, not guaranteed capacity."
       ],
       "url": "https://open-meteo.com/"
     },
@@ -87,8 +91,8 @@
       "coverage": "Global; archived model output available from 2022-11-07",
       "spatial_resolution": "0.4 degree (~44 km)",
       "temporal_resolution": "Daily aggregates; collector requests the latest available window of up to 31 days",
-      "access": "Open-Meteo Historical Forecast API; no key for eligible non-commercial use; commercial historical access requires a configured Professional or Enterprise customer plan",
-      "license_or_terms": "Data CC BY 4.0; API service terms and attribution requirements apply",
+      "access": "Free API only when the actual operator/application use qualifies as non-commercial; weighted usage quotas and shared-IP limits apply. Commercial use requires the customer API and a plan appropriate to the endpoint.",
+      "license_or_terms": "Weather data CC BY 4.0 with attribution. Free API is restricted to non-commercial use; customer API plans are required for commercial use. Historical Weather and Historical Forecast commercial endpoints require Professional or Enterprise. The operator must explicitly classify actual use; no default classification is implied.",
       "status": "implemented_backend",
       "role": "Independent recent-weather model cross-check against ERA5 and visibility into the ERA5 publication-lag gap; not used to extend root-zone state",
       "limitations": [
@@ -98,7 +102,9 @@
         "Values are never averaged with ERA5, substituted for ERA5, or stitched into the ERA5 historical root-zone replay",
         "Recent weather estimates do not establish current root-zone water state and cannot authorize irrigation instructions",
         "The integration requests at most 31 days per call and preserves missing daily values",
-        "Commercial historical-forecast access requires a supported paid usage mode; verify the application's actual use and licence before enabling it"
+        "Commercial historical-forecast access requires a supported paid usage mode; verify the application's actual use and licence before enabling it",
+        "Whether farmers are charged does not by itself determine commercial status; assess whether the weather service supports a business, paid product/service, advertisements, promotion or client work.",
+        "Open-Meteo documents shared-IP rate limiting on hosted platforms; treat stated quota ceilings as upper bounds, not guaranteed capacity."
       ],
       "url": "https://open-meteo.com/en/docs/historical-forecast-api"
     },
@@ -114,7 +120,7 @@
       "spatial_resolution": "0.05 degree",
       "temporal_resolution": "Daily; 1981 to near present",
       "access": "Public raster/COG download",
-      "license_or_terms": "CC BY 4.0; cite the CHIRPS v3 dataset and provider",
+      "license_or_terms": "CHIRPS v3 is published under CC BY 4.0 by the Climate Hazards Center; retain dataset attribution, release/product lineage and cite the CHIRPS v3 paper (Scientific Data, 2026, DOI 10.1038/s41597-026-07096-4).",
       "status": "implemented_backend",
       "role": "Historical rainfall time series and rainfall anomaly context",
       "limitations": [
@@ -178,7 +184,7 @@
       "spatial_resolution": "0.1 degree, approximately 10 km",
       "temporal_resolution": "Final Daily V07; one daily mean precipitation-rate estimate per grid cell",
       "access": "NASA Earthdata Cloud (CMR granule discovery + HTTPS download from data.gesdisc.earthdata.nasa.gov); free NASA Earthdata Login token required",
-      "license_or_terms": "NASA data use and product-specific terms",
+      "license_or_terms": "NASA EOSDIS data are generally free/open unless collection-level UseConstraints, an EULA, or third-party rights state otherwise. Check the exact collection metadata before redistribution or downstream repackaging; preserve citation, DOI and product version.",
       "status": "implemented_backend_auth_required",
       "role": "Independent rainfall event and accumulation comparison",
       "limitations": [
@@ -188,7 +194,8 @@
         "Valid half-hourly sample count and random-error estimate are preserved; the adapter does not invent an independent pass/fail quality flag.",
         "Raw precipitation remains distinct from effective rainfall.",
         "NASA Earthdata authentication is required for GES DISC granule downloads.",
-        "The connector accepts Earthdata Cloud granule URLs and retains a legacy GES DISC hostname only for transition compatibility."
+        "The connector accepts Earthdata Cloud granule URLs and retains a legacy GES DISC hostname only for transition compatibility.",
+        "Earthdata Login is an authentication/account requirement, not a substitute for checking the collection's licence and UseConstraints metadata."
       ],
       "url": "https://gpm.nasa.gov/data/directory"
     },
@@ -224,7 +231,7 @@
       "spatial_resolution": "0.1 degree, approximately 10 km",
       "temporal_resolution": "30-minute granules; Early (~4 h), Late (~14 h), Final (~3.5-4 months)",
       "access": "NASA CMR granule discovery + Earthdata Cloud HTTPS HDF5/RT-H5 download; free Earthdata Login token required",
-      "license_or_terms": "NASA data use and product-specific terms",
+      "license_or_terms": "NASA EOSDIS data are generally free/open unless collection-level UseConstraints, an EULA, or third-party rights state otherwise. Check the exact collection metadata before redistribution or downstream repackaging; preserve citation, DOI and product version.",
       "status": "implemented_backend_auth_required",
       "role": "Independent near-real-time and historical half-hourly rainfall-rate, interval-accumulation and catchment-area mean evidence",
       "limitations": [
@@ -239,7 +246,8 @@
         "A free NASA Earthdata Login token and GES DISC application authorization are required for automated granule download.",
         "Point sampling remains a single-cell estimate and is not used as a catchment average.",
         "The basin aggregator computes cell-polygon intersection weights with cos(latitude) area correction; it preserves valid-area coverage and does not fill missing cells.",
-        "Flash-flood screening requires at least 99.9% valid basin-area coverage for every interval and identical run lineage across the series."
+        "Flash-flood screening requires at least 99.9% valid basin-area coverage for every interval and identical run lineage across the series.",
+        "Earthdata Login is an authentication/account requirement, not a substitute for checking the collection's licence and UseConstraints metadata."
       ],
       "url": "https://gpm.nasa.gov/data/directory"
     },
@@ -259,15 +267,16 @@
       "coverage": "Global (WaPOR v3 Level 1 global product)",
       "spatial_resolution": "300 m",
       "temporal_resolution": "2018 to present; daily, dekadal, monthly, seasonal or annual depending on variable",
-      "access": "Public WaPOR v3 API; no API key or credentials required",
-      "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
+      "access": "Public FAO WaPOR v3 API; FAO states no token or credentials are required for v3. Respect per-layer coverage, temporal latency and metadata.",
+      "license_or_terms": "FAO describes WaPOR data as open access and its v3 API as publicly accessible without a token. The public access pages reviewed do not state a single blanket CC licence for every layer or derivative; preserve layer metadata and FAO attribution, and seek clarification before bulk redistribution or commercial repackaging.",
       "status": "implemented_initial_processing",
       "role": "Farm-area water balance context: actual ET, reference ET and relative soil moisture",
       "limitations": [
         "Backend catalogue discovery and polygon-summary processing are implemented; live Hadramout raster validation remains pending",
         "Relative soil moisture is a remotely sensed/model-derived indicator, not a direct volumetric root-zone measurement",
         "300 m pixels may mix land covers and fields",
-        "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected"
+        "Every selected raster must expose trustworthy unit and scale/offset metadata; integer rasters without explicit scale are rejected",
+        "Open access is not a substitute for preserving the selected layer's metadata, version, latency and any layer-specific reuse conditions."
       ],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data-access/en"
     },
@@ -286,14 +295,15 @@
       "coverage": "Selected countries and river basins in Africa, the Near East, Sri Lanka, Pakistan and Colombia; confirm the actual footprint per mapset",
       "spatial_resolution": "100 m",
       "temporal_resolution": "2018 to present; daily/dekadal/monthly/annual depending on variable",
-      "access": "Public WaPOR v3 API; no API key or credentials required",
-      "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
+      "access": "Public FAO WaPOR v3 API; FAO states no token or credentials are required for v3. Respect per-layer coverage, temporal latency and metadata.",
+      "license_or_terms": "FAO describes WaPOR data as open access and its v3 API as publicly accessible without a token. The public access pages reviewed do not state a single blanket CC licence for every layer or derivative; preserve layer metadata and FAO attribution, and seek clarification before bulk redistribution or commercial repackaging.",
       "status": "candidate_check_yemen_coverage",
       "role": "Higher-resolution water productivity context when an approved layer covers the farm",
       "limitations": [
         "Do not assume Yemen or Hadramout has Level 2 coverage",
         "Never fall back to Level 1 without reporting the changed resolution",
-        "Relative soil moisture is not a direct field measurement"
+        "Relative soil moisture is not a direct field measurement",
+        "Open access is not a substitute for preserving the selected layer's metadata, version, latency and any layer-specific reuse conditions."
       ],
       "url": "https://www.fao.org/aquastat/en/geospatial-information/wapor/"
     },
@@ -392,7 +402,7 @@
       "spatial_resolution": "Read from returned WCS GeoTIFF; water-retention layers may differ from 250 m texture layers",
       "temporal_resolution": "Static model predictions; six standard depth intervals; Q0.05, Q0.5 and Q0.95 quantiles",
       "access": "OGC WCS 2.0.1 and WebDAV; backend uses WCS. SoilGrids REST API v2 is paused and is not used.",
-      "license_or_terms": "CC BY 4.0; ISRIC attribution required",
+      "license_or_terms": "SoilGrids maps are available under CC BY 4.0; attribute ISRIC - World Soil Information and cite the SoilGrids product.",
       "status": "implemented_backend",
       "role": "Depth-specific soil water-retention reference predictions and uncertainty quantiles for initializing a bounded root-zone soil hydraulic context",
       "limitations": [
@@ -401,7 +411,8 @@
         "Prediction quantiles are marginal distributions and must not be treated as independent joint probability samples",
         "Water-retention raster spatial resolution is read from each returned GeoTIFF and may differ from the 250 m texture layers",
         "Static soil maps do not measure current root-zone moisture or replace a dynamic water balance",
-        "REST API v2 is paused; this integration uses the public WCS path"
+        "REST API v2 is paused; this integration uses the public WCS path",
+        "ISRIC advises that SoilGrids is a global model and is not recommended as a stand-alone source for individual farm-level decisions; treat predictions as regional priors with uncertainty, not field measurements."
       ],
       "url": "https://docs.isric.org/globaldata/soilgrids/"
     },
@@ -420,8 +431,8 @@
       "coverage": "Global",
       "spatial_resolution": "Parameter/source dependent; many daily gridded products are approximately 0.5 degree",
       "temporal_resolution": "Daily time series",
-      "access": "Public NASA POWER Daily Point API; no API key; bounded daily requests",
-      "license_or_terms": "NASA data policy; cite POWER and underlying data sources",
+      "access": "Public NASA POWER API; no API key. Follow the documented source-grid resolution and request-throughput guidance; 0.5 x 0.625 degree meteorology and 1 x 1 degree solar parameters are the current documented source grids.",
+      "license_or_terms": "NASA Earth science data are generally free and open unless the specific dataset record states use constraints, a licence, EULA or third-party rights. Preserve collection-level UseConstraints and cite NASA POWER plus its upstream source lineage.",
       "status": "implemented_backend",
       "role": "Independent daily gridded meteorology comparison stream; not a forecast replacement and does not provide ET0",
       "limitations": [
@@ -430,7 +441,8 @@
         "The integration requests UTC daily data and preserves nulls for NASA POWER missing-value sentinels",
         "NASA POWER does not provide the ET0 variable used by the current RootPulse weather assessment; it must not be substituted for Open-Meteo forecast or ERA5 ET0",
         "Raw precipitation is not effective rainfall and must not be used as infiltrated water without a separate validated rainfall-loss method",
-        "The connector has automated contract tests; live service reliability and local accuracy still require monitoring and field comparison"
+        "The connector has automated contract tests; live service reliability and local accuracy still require monitoring and field comparison",
+        "Do not oversample point requests below native grid resolution or issue excessive synchronous requests; NASA documents possible blocking when service performance is affected."
       ],
       "url": "https://power.larc.nasa.gov/docs/services/api/temporal/daily/"
     },
@@ -453,13 +465,14 @@
       "spatial_resolution": "10 m and 20 m depending on band",
       "temporal_resolution": "Nominal 5-day constellation revisit; actual usable observations depend on orbit, clouds and scene quality",
       "access": "Copernicus Data Space Ecosystem STAC and asset APIs; free registration/authentication",
-      "license_or_terms": "Copernicus Sentinel data are free, full and open subject to applicable legal notice",
+      "license_or_terms": "Underlying Copernicus Sentinel data are free, full and open under the Sentinel Data Legal Notice, including reproduction, distribution, adaptation and combination where lawful. This does not automatically govern other CDSE portal content or third-party processing services.",
       "status": "implemented_initial_processing",
       "role": "Plot vegetation cover, canopy-water proxy and crop development time series",
       "limitations": [
         "Cloud/shadow masking and valid-pixel fraction are mandatory",
         "NDVI/NDMI do not directly measure soil or root-zone moisture",
-        "Mixed pixels and small plots reduce reliability"
+        "Mixed pixels and small plots reduce reliability",
+        "Distinguish rights in the Sentinel source data from terms, quotas and authentication requirements of the CDSE/Sentinel Hub processing and download services."
       ],
       "url": "https://dataspace.copernicus.eu/"
     },
@@ -476,13 +489,14 @@
       "spatial_resolution": "Product and acquisition dependent; commonly 10 m class output",
       "temporal_resolution": "Orbit and location dependent",
       "access": "Copernicus Data Space Ecosystem; free registration/authentication",
-      "license_or_terms": "Copernicus Sentinel data are free, full and open subject to applicable legal notice",
+      "license_or_terms": "Underlying Copernicus Sentinel data are free, full and open under the Sentinel Data Legal Notice, including reproduction, distribution, adaptation and combination where lawful. This does not automatically govern other CDSE portal content or third-party processing services.",
       "status": "metadata_and_quality_gate_only",
       "role": "Radar evidence for surface change and potential moisture-sensitive analysis after calibrated processing",
       "limitations": [
         "Raw GRD backscatter is not soil moisture",
         "Radiometric calibration, terrain correction, speckle treatment and vegetation/roughness controls are required",
-        "Local calibration is required before quantitative soil-water use"
+        "Local calibration is required before quantitative soil-water use",
+        "Distinguish rights in the Sentinel source data from terms, quotas and authentication requirements of the CDSE/Sentinel Hub processing and download services."
       ],
       "url": "https://dataspace.copernicus.eu/"
     },
@@ -797,14 +811,15 @@
       "coverage": "Selected irrigation schemes and sub-basins only; not a continuous country-wide product",
       "spatial_resolution": "20 m",
       "temporal_resolution": "2018 to present; layer-dependent dekadal/seasonal/monthly products",
-      "access": "Public WaPOR v3 API and FAO portal; no API key or credentials required",
-      "license_or_terms": "Open access; cite FAO WaPOR and product metadata",
+      "access": "Public FAO WaPOR v3 API; FAO states no token or credentials are required for v3. Respect per-layer coverage, temporal latency and metadata.",
+      "license_or_terms": "FAO describes WaPOR data as open access and its v3 API as publicly accessible without a token. The public access pages reviewed do not state a single blanket CC licence for every layer or derivative; preserve layer metadata and FAO attribution, and seek clarification before bulk redistribution or commercial repackaging.",
       "status": "candidate_check_yemen_coverage",
       "role": "High-detail irrigation-scheme evidence only where an exact published L3 footprint contains the farm",
       "limitations": [
         "Do not assume a Level 3 product exists for Yemen or Hadramaut; query the current catalogue for exact area coverage",
         "Do not extrapolate scheme-specific data outside its published boundary",
-        "Remote-sensing estimate, not a field measurement"
+        "Remote-sensing estimate, not a field measurement",
+        "Open access is not a substitute for preserving the selected layer's metadata, version, latency and any layer-specific reuse conditions."
       ],
       "url": "https://www.fao.org/in-action/remote-sensing-for-water-productivity/wapor-data/en"
     },
@@ -821,7 +836,7 @@
       "spatial_resolution": "Approximately 9 km EASE-Grid",
       "temporal_resolution": "3-hourly native product; daily POWER alias is a separate regridded product",
       "access": "NASA NSIDC DAAC granule discovery + NASA Harmony spatial/variable subset; free NASA Earthdata Login token required",
-      "license_or_terms": "NASA Earth science data are generally openly available; retain dataset citation, version, DOI and product-specific terms",
+      "license_or_terms": "NASA EOSDIS data are generally free/open unless collection-level UseConstraints, an EULA, or third-party rights state otherwise. Check the exact collection metadata before redistribution or downstream repackaging; preserve citation, DOI and product version.",
       "status": "implemented_backend_auth_required",
       "role": "Independent satellite-constrained land-surface model evidence for surface and root-zone soil moisture; compare with WaPOR RSM, Copernicus SWI and other soil-moisture products without averaging unlike variables",
       "limitations": [
@@ -830,7 +845,8 @@
         "SMAP L4 root-zone layer is a model/assimilation estimate for 0-100 cm; surface layer is 0-5 cm.",
         "NASA Earthdata token is required; GES DISC and NSIDC/Harmony applications may require authorization in the Earthdata profile.",
         "The adapter preserves source units and attributes but does not yet decode every product-specific quality diagnostic as a universal pass/fail flag.",
-        "SMAP is an assimilated land-surface model product, not an in-situ measurement."
+        "SMAP is an assimilated land-surface model product, not an in-situ measurement.",
+        "Earthdata Login is an authentication/account requirement, not a substitute for checking the collection's licence and UseConstraints metadata."
       ],
       "url": "https://nsidc.org/data/spl4smgp/versions/8"
     },
