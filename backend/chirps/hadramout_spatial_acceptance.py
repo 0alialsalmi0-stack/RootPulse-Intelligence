@@ -73,7 +73,7 @@ def _safe_failure(exc: Exception) -> dict[str, str]:
         secret = os.getenv(variable, "")
         if secret:
             detail = detail.replace(secret, "[REDACTED]")
-    detail = re.sub(r"https?://\\S+", "[URL]", detail)
+    detail = re.sub(r"https?://\S+", "[URL]", detail)
     detail = detail.split("?")[0][:240]
     return {
         "status": "UNAVAILABLE",
