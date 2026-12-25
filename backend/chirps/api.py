@@ -920,6 +920,7 @@ async def get_data_source_catalog(
     This metadata endpoint does not fetch provider data or expose credentials.
     """
     try:
+        catalog = load_data_source_catalog()
         sources = list_data_sources(domain=domain, status=status_filter)
     except DataSourceCatalogError as exc:
         logger.exception("Data-source registry validation failed.")
@@ -929,17 +930,14 @@ async def get_data_source_catalog(
         ) from exc
 
     return {
-        "catalog_id": "ROOTPULSE_OPEN_AGRICULTURE_DATA_SOURCES",
+        "catalog_id": catalog["catalog_id"],
+        "schema_version": catalog["schema_version"],
+        "updated_at": catalog["updated_at"],
         "source_count": len(sources),
         "filters": {"domain": domain, "status": status_filter},
         "sources": sources,
-        "policy": {
-            "free_only": True,
-            "preserve_provider_lineage": True,
-            "preserve_missing_values": True,
-            "automatic_cross_provider_substitution": False,
-            "operational_recommendations_require_quality_gates": True,
-        },
+        "policy": catalog["policy"],
+        "status_definitions": SOURCE_STATUS_DEFINITIONS,
     }
 
 
