@@ -98,7 +98,7 @@ python -m pytest -q tests/test_hadramout_spatial_acceptance.py
 python -u hadramout_spatial_acceptance.py
 ```
 
-تحتاج فحوص Open-Meteo إلى اختيار وصول معتمد في بيئة الاختبار، وتحتاج Sentinel إلى أسرار CDSE على GitHub Actions. تبقى الأسرار في GitHub Secrets فقط؛ لا ترسلها إلى المحادثة ولا تضعها في الملف أو artifact.
+تحتاج فحوص Open-Meteo إلى اختيار وصول معتمد في بيئة الاختبار، وتحتاج Sentinel إلى أسرار CDSE على GitHub Actions. تبقى الأسرار في GitHub Secrets فقط؛ لا ترسلها إلى المحادثة ولا تضعها في الملف أو artifact.\n\n**قيد ترخيص:** workflow الحالي يمرر وضع `NON_COMMERCIAL` لاختبار الاتصال، وهذا لا يعد حكماً نهائياً على شروط استخدام Open-Meteo للجهة المشغلة أو تشغيل جنوة. تظل مراجعة وتصنيف الاستخدام الفعلي وتوثيق قرار المزود بوابة مستقلة في النقطة 1.4؛ لا تستنتج قبول الترخيص من نجاح اتصال الاختبار.
 
 التقرير الناتج:
 `backend/chirps/hadramout_spatial_acceptance_report.json`
