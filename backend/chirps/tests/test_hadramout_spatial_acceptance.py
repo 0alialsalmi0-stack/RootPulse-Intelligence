@@ -7,6 +7,7 @@ from shapely.geometry import Point, shape
 from hadramout_spatial_acceptance import (
     AOI_PATH,
     REQUIRED_AOI_IDS,
+    _safe_failure,
     compare_wapor_acceptance,
     load_validation_aois,
     summarize_soilgrids_acceptance,
@@ -203,3 +204,17 @@ def test_aoi_loader_rejects_repeated_plot_size_class(tmp_path):
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="small, medium, and large"):
         load_validation_aois(path)
+
+
+
+def test_provider_failure_report_redacts_credentials_and_request_urls(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_CDSE_CLIENT_SECRET", "test-secret-value")
+    failure = _safe_failure(
+        RuntimeError(
+            "request failed https://provider.example/process?token=test-secret-value"
+        )
+    )
+    assert failure["status"] == "UNAVAILABLE"
+    assert "test-secret-value" not in failure["detail"]
+    assert "https://" not in failure["detail"]
+    assert "[REDACTED]" not in failure["detail"]
