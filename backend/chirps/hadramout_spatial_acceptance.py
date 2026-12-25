@@ -59,6 +59,7 @@ MIN_WAPOR_VALID_PIXELS = 5
 MIN_WAPOR_VALID_FRACTION = 0.50
 MIN_WAPOR_GEOMETRY_COVERAGE = 0.95
 MIN_SENTINEL_VALID_PIXELS = 25
+MIN_SENTINEL_VALID_PIXEL_FRACTION = 0.25
 
 
 def _safe_failure(exc: Exception) -> dict[str, str]:
@@ -536,6 +537,44 @@ def _run_chirps(aoi: dict[str, Any]) -> dict[str, Any]:
     return summarize_chirps_point_context(result, aoi["center_latitude"])
 
 
+def classify_sentinel_spatial_support(
+    valid_pixel_count: Any,
+    aoi_pixel_count: Any,
+) -> dict[str, Any]:
+    """Require both an absolute sample count and polygon support fraction."""
+    integer_values = (valid_pixel_count, aoi_pixel_count)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in integer_values):
+        return {
+            "status": "PARTIAL",
+            "valid_pixel_count": None,
+            "aoi_pixel_count": None,
+            "valid_pixel_fraction": None,
+            "reason": "INVALID_PIXEL_COUNTS",
+        }
+    if aoi_pixel_count <= 0 or valid_pixel_count < 0 or valid_pixel_count > aoi_pixel_count:
+        return {
+            "status": "PARTIAL",
+            "valid_pixel_count": valid_pixel_count,
+            "aoi_pixel_count": aoi_pixel_count,
+            "valid_pixel_fraction": None,
+            "reason": "INVALID_PIXEL_COUNTS",
+        }
+    fraction = valid_pixel_count / aoi_pixel_count
+    passed = (
+        valid_pixel_count >= MIN_SENTINEL_VALID_PIXELS
+        and fraction >= MIN_SENTINEL_VALID_PIXEL_FRACTION
+    )
+    return {
+        "status": "PASSED" if passed else "PARTIAL",
+        "valid_pixel_count": valid_pixel_count,
+        "aoi_pixel_count": aoi_pixel_count,
+        "valid_pixel_fraction": round(fraction, 6),
+        "minimum_valid_pixel_count": MIN_SENTINEL_VALID_PIXELS,
+        "minimum_valid_pixel_fraction": MIN_SENTINEL_VALID_PIXEL_FRACTION,
+        "reason": None if passed else "INSUFFICIENT_VALID_SPATIAL_SUPPORT",
+    }
+
+
 def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
     if collection not in {"sentinel-2-l2a", "sentinel-1-grd"}:
         raise ValueError("Unsupported Sentinel collection.")
@@ -601,6 +640,19 @@ def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
                     resolution_m=20,
                     minimum_valid_pixels=MIN_SENTINEL_VALID_PIXELS,
                 )
+            support = classify_sentinel_spatial_support(
+                result.get("valid_pixel_count"),
+                result.get("aoi_pixel_count"),
+            )
+            if support["status"] != "PASSED":
+                failures.append({
+                    "item_id": item.get("item_id"),
+                    "error_type": support["reason"],
+                    "valid_pixel_count": support.get("valid_pixel_count"),
+                    "aoi_pixel_count": support.get("aoi_pixel_count"),
+                    "valid_pixel_fraction": support.get("valid_pixel_fraction"),
+                })
+                continue
             return {
                 "status": "PASSED",
                 "collection": collection,
@@ -610,9 +662,7 @@ def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
                     "acquired_at": item.get("acquired_at"),
                     "cloud_cover_percent": item.get("cloud_cover_percent"),
                 },
-                "valid_pixel_count": result.get("valid_pixel_count"),
-                "aoi_pixel_count": result.get("aoi_pixel_count"),
-                "valid_pixel_fraction": result.get("valid_pixel_fraction"),
+                **support,
                 "grid": result.get("grid"),
                 "scientific_guardrails": {
                     "root_zone_soil_moisture_directly_measured": False,
@@ -627,11 +677,23 @@ def _run_sentinel(aoi: dict[str, Any], collection: str) -> dict[str, Any]:
                 "item_id": item.get("item_id"),
                 "error_type": type(exc).__name__,
             })
+    insufficient_support = any(
+        item.get("error_type") == "INSUFFICIENT_VALID_SPATIAL_SUPPORT"
+        for item in failures
+    )
     return {
-        "status": "UNAVAILABLE",
+        "status": "PARTIAL" if insufficient_support else "UNAVAILABLE",
         "collection": collection,
         "catalogue_candidate_count": len(candidates),
-        "reason": "NO_SCENE_PRODUCED_MINIMUM_VALID_PIXELS",
+        "reason": (
+            "NO_SCENE_MET_MINIMUM_POLYGON_VALID_PIXEL_FRACTION"
+            if insufficient_support
+            else "NO_SCENE_PRODUCED_MINIMUM_VALID_PIXELS"
+        ),
+        "spatial_support_thresholds": {
+            "minimum_valid_pixel_count": MIN_SENTINEL_VALID_PIXELS,
+            "minimum_valid_pixel_fraction": MIN_SENTINEL_VALID_PIXEL_FRACTION,
+        },
         "failed_candidate_attempts": failures,
     }
 
