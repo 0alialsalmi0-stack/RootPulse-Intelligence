@@ -34,43 +34,7 @@ jobs:
             exit 0
           fi
 
-          case "$ROOTPULSE_SCHEDULER_URL" in
-            https://*) ;;
-            *)
-              echo "::error::ROOTPULSE_SCHEDULER_URL must be an HTTPS service origin."
-              exit 1
-              ;;
-          esac
-
-          if [[ "${#ROOTPULSE_SCHEDULER_TOKEN}" -lt 32 ]]; then
-            echo "::error::ROOTPULSE_SCHEDULER_TOKEN must be at least 32 characters."
-            exit 1
-          fi
-
-          # Accept only an HTTPS origin. A path, userinfo, query or fragment
-          # could redirect a deployment secret to an unintended endpoint.
-          python - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-
-          raw = os.environ["ROOTPULSE_SCHEDULER_URL"]
-          try:
-              parsed = urlsplit(raw)
-              _ = parsed.port
-          except ValueError:
-              raise SystemExit("ROOTPULSE_SCHEDULER_URL is not a valid HTTPS origin.")
-          if (
-              parsed.scheme != "https"
-              or not parsed.hostname
-              or parsed.username is not None
-              or parsed.password is not None
-              or parsed.path not in ("", "/")
-              or parsed.query
-              or parsed.fragment
-          ):
-              raise SystemExit("ROOTPULSE_SCHEDULER_URL must be an HTTPS origin without path, userinfo, query or fragment.")
-          print("Scheduler origin validated.")
-          PY
+          PYTHONPATH=backend/chirps python -m scheduler_config
 
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
 
