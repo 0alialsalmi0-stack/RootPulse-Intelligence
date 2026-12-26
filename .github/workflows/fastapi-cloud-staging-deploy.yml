@@ -101,31 +101,54 @@ jobs:
           fi
 
           READY_CODE="000"
-          for attempt in $(seq 1 30); do
+          READY_CONTRACT_OK="false"
+          # Wait for the new revision, not merely an old revision returning HTTP 200.
+          # The installed 0.5.0 Android client requires migration_version 2026_12_21_001.
+          for attempt in $(seq 1 60); do
             READY_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-ready.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/readyz" || true)"
-            if [[ "$READY_CODE" == "200" ]]; then
+            if [[ "$READY_CODE" == "200" ]] && python - "$RUNNER_TEMP/staging-ready.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          ready = json.loads(Path(sys.argv[1]).read_text())
+          farmer = ready.get("checks", {}).get("farmer_database", {})
+          valid = (
+              ready.get("status") == "ready"
+              and farmer.get("ready") is True
+              and farmer.get("status") == "READY"
+              and farmer.get("migration_version") == "2026_12_21_001"
+              and farmer.get("latest_migration_version") == "2026_12_24_001"
+          )
+          raise SystemExit(0 if valid else 1)
+          PY
+            then
+              READY_CONTRACT_OK="true"
               break
             fi
             sleep 2
           done
-          if [[ "$READY_CODE" != "200" ]]; then
-            echo "::error::Staging /readyz did not return HTTP 200 (last status: $READY_CODE). Safe readiness response follows."
-            cat "$RUNNER_TEMP/staging-ready.json" 2>/dev/null || true
+          if [[ "$READY_CODE" != "200" || "$READY_CONTRACT_OK" != "true" ]]; then
+            echo "::error::Staging did not serve the verified backward-compatible farmer readiness contract after deployment."
+            python - "$RUNNER_TEMP/staging-ready.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          try:
+              ready = json.loads(Path(sys.argv[1]).read_text())
+              farmer = ready.get("checks", {}).get("farmer_database", {})
+              print({
+                  "service_status": ready.get("status"),
+                  "farmer_status": farmer.get("status"),
+                  "ready": farmer.get("ready"),
+                  "migration_version": farmer.get("migration_version"),
+                  "latest_migration_version": farmer.get("latest_migration_version"),
+              })
+          except Exception as exc:
+              print(f"Safe /readyz diagnostic unavailable: {type(exc).__name__}")
+          PY
             exit 1
           fi
 
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          ready = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-ready.json").read_text())
-          if ready.get("status") != "ready":
-              raise SystemExit("Staging readiness status is not ready.")
-          farmer = ready.get("checks", {}).get("farmer_database", {})
-          if farmer.get("status") != "READY":
-              raise SystemExit("Staging farmer database is not READY.")
-          if farmer.get("migration_version") != "2026_12_24_001":
-              raise SystemExit("Staging required migration 2026_12_24_001 is not verified.")
-          print("Staging production-like HTTP checks passed: /healthz=200; /readyz=200; farmer database READY; migration 2026_12_24_001 verified.")
-          PY
+          echo "Staging verified: /healthz=200; /readyz=200; legacy Android migration_version=2026_12_21_001; latest_migration_version=2026_12_24_001; farmer database READY."

@@ -365,7 +365,8 @@ def test_farmer_database_readiness_requires_and_reports_evidence_snapshot_migrat
 
     assert readiness["ready"] is True
     assert readiness["schema_ready"] is True
-    assert readiness["migration_version"] == "2026_12_24_001"
+    assert readiness["migration_version"] == "2026_12_21_001"
+    assert readiness["latest_migration_version"] == "2026_12_24_001"
 
 
 def test_only_one_running_snapshot_per_plot_and_conflict_is_explicit(farmer_database):
@@ -427,7 +428,8 @@ def test_evidence_snapshot_migration_is_idempotent(farmer_database):
     assert row[0] == 1
     readiness = farmer_store.farmer_database_readiness()
     assert readiness["ready"] is True
-    assert readiness["migration_version"] == "2026_12_24_001"
+    assert readiness["migration_version"] == "2026_12_21_001"
+    assert readiness["latest_migration_version"] == "2026_12_24_001"
 
 
 def test_scheduled_claim_skips_a_plot_locked_by_another_worker(farmer_database):

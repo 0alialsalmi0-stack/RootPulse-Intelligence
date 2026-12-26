@@ -64,6 +64,7 @@ def test_readyz_reports_missing_farmer_database_without_disclosing_dsn(monkeypat
         "schema_ready": False,
         "status": "NOT_CONFIGURED",
         "migration_version": None,
+        "latest_migration_version": None,
     }
 
 
@@ -77,7 +78,8 @@ def test_readyz_reports_ready_when_farmer_database_is_verified(monkeypatch):
             "reachable": True,
             "schema_ready": True,
             "status": "READY",
-            "migration_version": "2026_12_24_001",
+            "migration_version": "2026_12_21_001",
+            "latest_migration_version": "2026_12_24_001",
         },
     )
 
@@ -85,7 +87,9 @@ def test_readyz_reports_ready_when_farmer_database_is_verified(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
-    assert response.json()["checks"]["farmer_database"]["migration_version"] == "2026_12_24_001"
+    farmer = response.json()["checks"]["farmer_database"]
+    assert farmer["migration_version"] == "2026_12_21_001"
+    assert farmer["latest_migration_version"] == "2026_12_24_001"
 
 
 def test_production_without_token_disables_protected_endpoints(
