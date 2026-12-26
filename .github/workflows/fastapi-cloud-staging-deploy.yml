@@ -21,12 +21,12 @@ concurrency:
 jobs:
   deploy-staging:
     name: Deploy RootPulse-Staging
-    if: ${{ github.event_name == 'push' || inputs.confirm == 'DEPLOY_STAGING' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phase-01/fastapi-cloud-staging-deploy-2026-12-26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY_STAGING') }}
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 35
     steps:
-      - name: Enforce the dedicated Staging branch and credentials
+      - name: Enforce Staging-only entry point and credentials
         shell: bash
         env:
           EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-deploy-2026-12-26
@@ -36,14 +36,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
-            echo "::error::Refusing deployment: this workflow is restricted to the dedicated Staging branch."
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Refusing push-triggered deployment outside the dedicated Staging branch."
             exit 1
           fi
 
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${DEPLOY_CONFIRMATION}" != "DEPLOY_STAGING" ]]; then
-            echo "::error::Manual deployment confirmation did not match."
-            exit 1
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+              echo "::error::Manual Staging deployment must be dispatched from main."
+              exit 1
+            fi
+            if [[ "${DEPLOY_CONFIRMATION}" != "DEPLOY_STAGING" ]]; then
+              echo "::error::Manual deployment confirmation did not match."
+              exit 1
+            fi
           fi
 
           if [[ -z "${FASTAPI_CLOUD_TOKEN}" || -z "${FASTAPI_CLOUD_APP_ID}" ]]; then
@@ -56,7 +62,7 @@ jobs:
             exit 1
           fi
 
-          echo "Staging deployment preflight passed. Credentials are present and the target is explicitly selected by the staging App ID."
+          echo "Staging deployment preflight passed. Credentials are present and the target is selected from the staging Environment only."
 
       - name: Check out the selected Staging commit
         uses: actions/checkout@v5
@@ -79,6 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi deploy . --app-id "${FASTAPI_CLOUD_APP_ID}"
+
       - name: Verify deployed Staging health and persistent farmer database
         shell: bash
         env:
@@ -127,5 +134,5 @@ jobs:
               raise SystemExit("Staging farmer database is not READY.")
           if farmer.get("migration_version") != "2026_12_24_001":
               raise SystemExit("Staging required migration 2026_12_24_001 is not verified.")
-          print("Staging production-like HTTP checks passed: /healthz=200; /readyz=200; farmer database READY; migration 2026_12_24_001 verified.")
+          print("Staging HTTP checks passed: /healthz=200; /readyz=200; farmer database READY; migration 2026_12_24_001 verified.")
           PY
