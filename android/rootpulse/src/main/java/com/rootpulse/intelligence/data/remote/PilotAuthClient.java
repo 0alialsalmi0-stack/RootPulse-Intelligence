@@ -108,7 +108,7 @@ public final class PilotAuthClient {
                     && database.has("ready")
                     && database.get("ready").isJsonPrimitive()
                     && database.get("ready").getAsBoolean()
-                    && "2026_12_21_001".equals(string(database, "migration_version"))) {
+                    && "2026_12_24_001".equals(string(database, "migration_version"))) {
                 return;
             }
             throw new IOException("الخادم استجاب، لكن فحص قاعدة بيانات المزارع لم يؤكد اكتمال المخطط.");
