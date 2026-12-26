@@ -99,7 +99,7 @@
 
 ### 1.4 تفعيل الجمع التلقائي والاعتمادات والامتثال
 
-**الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — تم إثبات جاهزية قاعدة Supabase Staging وتشغيل FastAPI محلياً على GitHub Runner بنجاح؛ لا تزال بوابة نشر FastAPI Cloud المستقل، واختبار مسارات المزارع المحمية على الخدمة المنشورة، وتشغيل المجدول اليدوي والمجدول زمنياً غير مثبتة.**
+**الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — تطبيق FastAPI Cloud Staging منشور ويجتاز فحوص HTTP والجاهزية وقاعدة البيانات؛ المتبقي تهيئة هوية المزارع التجريبية والمجدول داخل Runtime ثم اختبار مسارات المزارع وجمع الأدلة وتشغيل المجدول فعلياً.**
 
 الموجود: migration `2026_12_24_001`، endpoints للقطات الأدلة، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. اجتاز الجزء البرمجي من PR #130 اختبارات CI الشاملة على رأس الفرع السابق. بناءً على تصريح صاحب المشروع بالاستخدام غير التجاري، تم ضبط `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` في `render.yaml` و`.env.example`، وتحديث اختبارات الإعداد وسجل شروط المزودين. هذا اختيار تشغيلي معلن، ويعاد تقييمه إذا تغير الاستخدام. أُعلن `ROOTPULSE_SCHEDULER_TOKEN` كسِر يدوي بلا قيمة، وأضيف validator مستقل لأصل HTTPS ورمز المجدول مع اختبارات وحدة، ويستدعيه workflow قبل إرسال الرمز. كشف فحص المسار التشغيلي أن أداة ترحيل قاعدة المزارعين كانت تطبق `2026_12_21_001` فقط بينما أصبح `/readyz` في المرحلة يتطلب `2026_12_24_001` أيضاً؛ تم إصلاح الأداة لتطبيق الترحيلين بالترتيب، وإضافة اختبار وحدة، وقصر Workflow الترحيل على GitHub Environment باسم `staging` وسر منفصل `ROOTPULSE_STAGING_FARM_DATABASE_URL`. اكتملت إعادة CI على رأس PR #130 كما هو موثق في تحديث القبول أدناه، واكتمل كذلك فحص Staging المنفصل في سجل PR #132 أدناه.
 
@@ -115,7 +115,17 @@
 - تقارير المصادر الحية في التشغيل نفسه سجلت CHIRPS v3 وOpen-Meteo وNASA POWER Daily وWaPOR L1/L2 وSoilGrids وSentinel-1/2 ضمن نتائج القبول المحددة. **NASA POWER SMAP Daily لم يوفر أياماً صالحة لليمن (0 valid days) وبقي غير متاح**؛ لا يرقى نجاح بقية منتجات NASA POWER إلى إثبات SMAP. تقارير WaPOR تصف رطوبة نسبية مشتقة/نموذجية، لا قياساً حجمياً مباشراً لرطوبة منطقة الجذور.
 - قبول النوافذ الجغرافية استعمل مضلعات تحقق اصطناعية تمثل الساحل والوادي والهضبة، لا مزارع حقيقية ولا معايرة ميدانية. Sentinel-1/2 وWaPOR لا تثبت وحدها دقة حقلية ولا تسمح بتوصية ري تشغيلية.
 - تشغيل Android المستقل [#51892278656](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51892278656) نجح في وظيفتي البناء/اختبارات الوحدة واختبارات SQLite/AAR/Host Sandbox instrumentation.
-- **حدود ما تم إثباته:** فحص `/readyz` شغّل نسخة FastAPI على GitHub Runner ووصل إلى قاعدة Supabase Staging؛ لا يثبت نشر تطبيق FastAPI Cloud `RootPulse-Staging` أو Deployment SHA أو إعداد متغيراته. كذلك لم يثبت بعد اختبار المصادقة وملكية المزارع وجمع Evidence Snapshot على خدمة FastAPI Cloud منشورة، ولم يثبت تشغيل `farm-evidence-refresh` يدوياً أو بجدولة زمنية ضد خدمة Staging.
+- #### سجل نشر FastAPI Cloud Staging والتحقق بعد النشر — 26 ديسمبر 2026
+
+- أضيف Workflow نشر مستقل `.github/workflows/fastapi-cloud-staging-deploy.yml` على الفرع `phase-01/fastapi-cloud-staging-deploy-2026-12-26`. يستخدم GitHub Environment `staging` فقط، ويتطلب `FASTAPI_CLOUD_TOKEN` و`FASTAPI_CLOUD_APP_ID`، ويرفض أي فرع آخر أو App ID غير UUID. لم يستخدم أسرار أي Environment من بيئات Production.
+- نجح نشر FastAPI Cloud في التشغيل [#51898664181](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898664181)، ثم أعيد النشر مع بوابة التحقق بعد النشر في التشغيل [#51898820375](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898820375). سجّل FastAPI Cloud إنشاء Deployment `rootpulse-staging` ورفع الملفات وظهور الخدمة على `https://rootpulse-staging.fastapicloud.dev`.
+- بوابة ما بعد النشر في التشغيل #51898820375 نجحت: `/healthz=200`، `/readyz=200`، `farmer_database=READY`، والتحقق من migration `2026_12_24_001`.
+- اختبار آمن بلا اعتماد إلى `GET /v1/farms` أعاد HTTP 503 برسالة أن مصادقة API غير مهيأة. هذا سلوك fail-closed؛ لم تُقرأ بيانات مزارع ولم يحدث وصول غير مصادق. مسارات المزارع تتطلب جلسة Pilot JWT بهوية مالك؛ رمز الخدمة وحده لا ينشئ هوية مالك.
+- أرسل فحص المجدول طلباً داخلياً تجريبياً يحمل رمزاً غير صحيح ثابتاً ولا يمكنه تنفيذ أي تحديث عند رفضه. أعاد HTTP 503، ما يثبت أن `ROOTPULSE_SCHEDULER_TOKEN` غير مهيأ في Runtime Staging؛ لم تُطالب أي قطعة ولم تُنشأ لقطة.
+- فشل أمر `fastapi cloud env list` باستخدام Deploy Token في إكمال قراءة metadata؛ لذلك لا ندعي جرد جميع متغيرات Runtime أو قراءة أي قيمة سرية. إثبات النشر وفحص HTTP مستقلان عن صلاحية إدارة إعدادات التطبيق.
+- **المتبقي لإغلاق 1.4:** إعداد Pilot Auth في FastAPI Cloud Staging (`ROOTPULSE_PILOT_AUTH_ENABLED`, `ROOTPULSE_PILOT_USERNAME`, `ROOTPULSE_PILOT_PASSWORD_HASH`, `ROOTPULSE_PILOT_JWT_SECRET`) بحساب اختبار يملكه المشغل؛ إعداد `ROOTPULSE_SCHEDULER_TOKEN` على Staging وربطه بسر GitHub Environment `staging`، وإعداد `ROOTPULSE_SCHEDULER_URL=https://rootpulse-staging.fastapicloud.dev`؛ ثم اختبار تسجيل الدخول/ملكية المزرعة وجمع Evidence Snapshot وتشغيل المجدول يدوياً ومجدولاً على بيانات اختبار غير حساسة.
+- تبقى 1.4 `IN_PROGRESS / BLOCKED_EXTERNAL` حتى نجاح الاختبارات أعلاه. لا تبدأ 1.5 أو المرحلة الثانية قبل ذلك. لا تُعدل Production ولا تُفعّل المجدول الحي هناك، ولا تصدر أوامر ري تشغيلية.
+
 - لذلك يبقى 1.4 `IN_PROGRESS / BLOCKED_EXTERNAL`، ولا تبدأ 1.5 ولا المرحلة الثانية. لا تُطبق migration على Production، ولا تُفعّل الجدولة الحية، ولا تُصدر أوامر ري تشغيلية بناءً على هذه الاختبارات.
 
 ### 1.5 اختبارات التغطية وبوابة قبول المرحلة الأولى
