@@ -1,0 +1,100 @@
+name: RootPulse FastAPI Cloud Staging Environment Audit
+
+on:
+  push:
+    branches:
+      - phase-01/fastapi-cloud-staging-env-audit-2026-12-26
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type AUDIT_STAGING to run the read-only Staging auth and scheduler probes"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-fastapi-cloud-staging-env-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-staging:
+    name: Audit Staging runtime configuration without exposing values
+    if: ${{ github.event_name == 'push' || inputs.confirm == 'AUDIT_STAGING' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    steps:
+      - name: Restrict audit to the dedicated Staging branch
+        shell: bash
+        env:
+          EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-env-audit-2026-12-26
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Refusing audit outside the dedicated Staging branch."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e
+        with:
+          version: "latest-known"
+
+      - name: Install supported Python runtime
+        run: uv python install 3.13
+
+      - name: Probe protected farmer API without credentials
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/farm-auth-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/v1/farms" || true)"
+          case "$CODE" in
+            401)
+              echo "Farmer endpoint is protected and rejects unauthenticated requests (HTTP 401)."
+              ;;
+            503)
+              echo "::warning::Farmer endpoint fails closed because API authentication is not configured (HTTP 503)."
+              ;;
+            200)
+              echo "::error::Farmer endpoint returned data without authentication; response body is withheld."
+              exit 1
+              ;;
+            *)
+              echo "::error::Unexpected unauthenticated farmer API status: $CODE."
+              exit 1
+              ;;
+          esac
+      - name: Probe scheduler configuration with a deliberately invalid token
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          PROBE_TOKEN="$(printf 'x%.0s' {1..48})"
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/scheduler-probe-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --header "X-RootPulse-Scheduler-Token: $PROBE_TOKEN" --data '{"limit":1,"min_interval_hours":24}' "$STAGING_BASE_URL/internal/jobs/farm-evidence-refresh" || true)"
+          case "$CODE" in
+            401)
+              echo "Scheduler token is configured: the invalid probe token was rejected (HTTP 401). No refresh was triggered."
+              ;;
+            503)
+              echo "::warning::Scheduler is not configured on the Staging backend (HTTP 503). No refresh was triggered."
+              ;;
+            200)
+              echo "::error::Scheduler accepted a deliberately invalid token. The run is halted for security review."
+              exit 1
+              ;;
+            *)
+              echo "::error::Unexpected scheduler probe status: $CODE."
+              exit 1
+              ;;
+          esac
+
