@@ -11,9 +11,9 @@
 - **[AI handoff and execution guardrails (Arabic)](docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md):** repository architecture, scientific constraints, change-safety rules, and instructions for future models/developers.
 - **[Phase 1 evidence collection and scheduler notes (Arabic)](docs/PHASE_01_EVIDENCE_REFRESH_SCHEDULER_AR.md):** crop-independent evidence snapshots, endpoint contract, and pre-deployment acceptance checklist.
 - **[Data provider terms and access register (Arabic)](docs/PHASE_01_DATA_PROVIDER_TERMS_REGISTER_AR.md):** licensing, service access, authentication, attribution, scientific limitations, and staging blockers.
+- **[Open-Meteo usage classification (Arabic)](docs/OPEN_METEO_USAGE_CLASSIFICATION_AR.md):** current owner-declared non-commercial mode and reassessment conditions.
 
-These documents define the product roadmap and do not by themselves certify phase completion. Completion requires the acceptance evidence described in the roadmap on one exact commit.
-
+These documents define the canonical product roadmap and do not by themselves certify phase completion. Older phase labels in historical documents and in the original blueprint are not authoritative. Completion requires the acceptance evidence described in the roadmap on one exact commit. Historical status sections later in this README are retained as history; this block and the execution tracker record the current status.
 ## Smart Irrigation and Agricultural Intelligence — Hadramout, Yemen
 
 RootPulse is an independent, Arabic-first agricultural intelligence application. Its intended architecture combines farm records, documented crop and soil references, meteorological inputs, satellite observations, and traceable crop-water calculations. It is being developed for Hadramout first, with a region-independent scientific core.
@@ -22,15 +22,13 @@ The application is not yet a field-validated irrigation advisory service. Softwa
 
 ## Current verified execution state — 2026-12-26
 
-- Phase 1.1 (source/evidence contract), 1.2 (Hadramaut multi-AOI spatial acceptance), and 1.3 (multi-source continuity and safe evidence persistence) are accepted in the sequential branch. Phase 1 as a whole remains open.
-- Phase 1.2 live AOI report: `overall_status=PASSED` on code commit `bac240f60bafd528514c1e112e0eb0d1e8bd4680`, across synthetic coast, wadi, and plateau windows. CHIRPS remains `COARSE_CONTEXT_ONLY`; these are not farm parcels or field validation.
-- Phase 1.3 full-system CI passed on PR #129 head `14ab7546bcc15a1065a397f9522964307d02a80b`: Backend 800 tests, 0 failures/errors/skips, 83.27% line coverage; Android emulator 69 tests, 0 failures/errors/skips; PostgreSQL integration, live-source validation, Container Build, and Phase 5 Acceptance Gate all passed. See [run #51861001861](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51861001861).
-- Phase 1.3 was merged into the sequential Phase 1 parent branch at `ec8c43a6bf899705498bca4cbfc1ac1555455bf5`; it was not merged to `main`.
-- Phase 1.4 code changes passed full-system CI on head `b1e6a68c2b0d4c287e6cfb1a1cf2d973eaf5ce24`: Backend 835 tests, 0 failures/errors/skips, 83.31% line coverage; Android 69 emulator tests, 0 failures/errors/skips; PostgreSQL integration, live sources, container build, and Acceptance Gate all passed. See [run #51864266842](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266842). PR #130 is ready for review, not merged.
-- `main` remains at `9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8`. PR #127 remains open. Its migration `2026_12_24_001` raises the minimum schema version and `render.yaml` has `autoDeploy: true`; do not merge/deploy until the owner-approved migration and deployment sequence is ready.
-- `render.yaml` and `.env.example` in PR #130 set `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` according to the owner's declared current non-commercial use. This is an operational classification, not a provider-issued legal approval; reassess before any commercial/advertised/paid use. `ROOTPULSE_SCHEDULER_TOKEN` remains manual/unset, and the refresh workflow validates a strict HTTPS origin before sending it.
-- Staging database migration, live `/readyz`, scheduler activation, and written resolution of the operator's Open-Meteo use classification remain external acceptance gates. No live database migration, production scheduler activation, hosting-secret change, or Genoua application integration is claimed.
-
+- Phase 1.1 (source/evidence contract), 1.2 (Hadramaut multi-AOI spatial acceptance), and 1.3 (multi-source continuity and safe evidence persistence) are accepted on their documented sequential-branch commits; none of those point-level branch merges was a merge to `main`. Phase 1 as a whole remains open.
+- Phase 1.4 code changes on PR #130 passed the dedicated full-system CI run #51864266842 on code head `b1e6a68c2b0d4c287e6cfb1a1cf2d973eaf5ce24`: Backend 835 passed, 83.31% line coverage, Android 69 emulator tests, PostgreSQL, live-source checks, Container Build and acceptance gate passed. The PR head later advanced; see the latest validation note below.
+- Latest full-system rerun #51870851129 on PR #130 head `1ab3be9871dce8430a6a372c697128592c7333d7`: Backend 839 passed (83% line coverage; 611 warnings), Android 69 tests passed, PostgreSQL integration passed, Rainfall/API and Container Build passed. The live Hadramout AOI job failed because CHIRPS v3 COG was unavailable in all three test windows; the AOI report is `INCOMPLETE` and Phase 5 Acceptance Gate failed. Sentinel-1 selected acceptable alternative scenes; the failure was not an Android or Backend unit-test failure.
+- NASA POWER SMAP daily returned zero valid Yemen days in the live test; keep this specific product unavailable. The standalone CHIRPS workflow passed only in its degraded-status mode and does not prove CHIRPS v3 availability.
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` is set in the PR #130 branch based on the owner's declared current non-commercial use; this is an operational classification, not a provider-issued legal approval. Reassess before any paid, advertised or commercial use. `ROOTPULSE_SCHEDULER_TOKEN` remains unset/manual.
+- Staging database migration, live `/readyz`, scheduler activation, and verification of the deployed commit remain BLOCKED_EXTERNAL. No live migration, production scheduler activation, hosting-secret change, or Genoua application integration is claimed.
+- PR #130 is still open/unmerged. The current feature branch and its migration are not deployed to the existing FastAPI Cloud service. Do not merge/deploy until a separate staging database and an approved migration/deployment sequence are available.
 ---
 ## Current verified state — 2026-12-23
 

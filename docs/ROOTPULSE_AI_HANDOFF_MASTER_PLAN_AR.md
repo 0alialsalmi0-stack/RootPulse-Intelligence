@@ -129,3 +129,12 @@ RootPulse ميزة مراقبة وذكاء زراعي عربية تشرح للم
 - main ما يزال عند 9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8. PR #127 يجمع تغييرات التأسيس والقبول، لكنه يتضمن أيضاً migration 2026_12_24_001 ورفع حد الجاهزية المطلوب. كما أن render.yaml يعلن autoDeploy: true؛ لذا قد يؤدي الدمج إلى main إلى نشر تلقائي قبل تطبيق migration، ويجب ألا يتم ذلك قبل خطة نشر وترحيل مصرح بها.
 - PR #128 وPR #129 دُمجا في فرع المرحلة الأولى الأب. PR #127 ما يزال مفتوحاً ولم يُدمج إلى main. لا تدّع أن الخدمة نُشرت أو أن migration طُبقت أو أن RootPulse اندمج داخل تطبيق جنوة.
 - أدلة قبول 1.2 و1.3 موثقة في `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md` و`docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md`. لا تعتمد الفقرات التاريخية في القسم 10 إذا تعارضت مع هذا القسم الأحدث.
+
+
+## Latest verification update — 26 December 2026
+
+The canonical product roadmap remains five phases only. Phase 1.1, 1.2 and 1.3 are accepted on their documented sequential feature-branch commits; they have not been merged into main. Phase 1.4 is in progress and externally blocked by the absence of an isolated staging database, live scheduler setup and live readiness verification. Phase 1.5 has not been accepted.
+
+Latest PR #130 head inspected: `1ab3be9871dce8430a6a372c697128592c7333d7`. Full-system run `51870851129` passed Backend (839 tests), Android (69 emulator tests), PostgreSQL integration, Rainfall/API and Container Build, but failed the live Hadramout AOI acceptance because CHIRPS v3 was unavailable in all three windows. Do not mark the final gate passed or suppress that provider status.
+
+No production database migration, scheduler activation, secret modification or deployment is authorized by this record. The current FastAPI Cloud production database must not be used as a staging substitute.
