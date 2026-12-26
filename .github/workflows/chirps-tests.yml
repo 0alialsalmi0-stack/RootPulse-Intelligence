@@ -111,6 +111,7 @@ jobs:
               "ROOTPULSE_EVIDENCE_APPROVED_ISSUERS",
               "ROOTPULSE_OPEN_METEO_API_KEY",
               "ROOTPULSE_OPEN_METEO_API_PLAN",
+              "ROOTPULSE_SCHEDULER_TOKEN",
           )
           for key in manual_keys:
               if key not in env_vars:
@@ -119,8 +120,14 @@ jobs:
                   raise SystemExit(f"{key} must remain manually configured (sync: false)")
 
           open_meteo_mode = env_vars.get("ROOTPULSE_OPEN_METEO_ACCESS_MODE", {})
-          if open_meteo_mode.get("value") != "NON_COMMERCIAL" or open_meteo_mode.get("sync") is not None:
-              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must be explicitly NON_COMMERCIAL in the Blueprint")
+          if open_meteo_mode.get("value") != "NON_COMMERCIAL":
+              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must reflect the owner-declared NON_COMMERCIAL project mode")
+          if open_meteo_mode.get("sync") is not None:
+              raise SystemExit("ROOTPULSE_OPEN_METEO_ACCESS_MODE must be a non-secret configuration value")
 
-          print("Render Blueprint parsed; non-commercial access mode and manual secret gates passed.")
+          scheduler_token = env_vars.get("ROOTPULSE_SCHEDULER_TOKEN", {})
+          if scheduler_token.get("sync") is not False or "value" in scheduler_token:
+              raise SystemExit("ROOTPULSE_SCHEDULER_TOKEN must remain a manually configured secret")
+
+          print("Render Blueprint parsed; provider access mode is fail-closed and all required secrets are manual.")
           PY

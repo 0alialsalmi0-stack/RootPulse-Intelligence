@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from open_meteo_access import OpenMeteoAccessError, resolve_open_meteo_access
@@ -70,3 +72,35 @@ def test_unsupported_service_is_rejected(monkeypatch):
 
     with pytest.raises(OpenMeteoAccessError, match="Unsupported"):
         resolve_open_meteo_access("unknown")
+
+def test_render_blueprint_uses_owner_declared_noncommercial_mode():
+    repository_root = Path(__file__).resolve().parents[3]
+    render = (repository_root / "render.yaml").read_text(encoding="utf-8")
+    lines = render.splitlines()
+
+    def env_block(key):
+        marker = f"      - key: {key}"
+        try:
+            start = lines.index(marker)
+        except ValueError as exc:
+            raise AssertionError(f"{key} must be declared in render.yaml") from exc
+        end = next(
+            (index for index in range(start + 1, len(lines)) if lines[index].startswith("      - key: ")),
+            len(lines),
+        )
+        return "\n".join(lines[start:end])
+
+    access_mode = env_block("ROOTPULSE_OPEN_METEO_ACCESS_MODE")
+    assert "value: NON_COMMERCIAL" in access_mode
+    assert "sync: false" not in access_mode
+
+    scheduler_token = env_block("ROOTPULSE_SCHEDULER_TOKEN")
+    assert "sync: false" in scheduler_token
+    assert "value:" not in scheduler_token
+
+
+def test_local_env_example_uses_noncommercial_mode_and_keeps_scheduler_secret_blank():
+    repository_root = Path(__file__).resolve().parents[3]
+    example = (repository_root / ".env.example").read_text(encoding="utf-8")
+    assert "ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL" in example.splitlines()
+    assert "ROOTPULSE_SCHEDULER_TOKEN=" in example.splitlines()

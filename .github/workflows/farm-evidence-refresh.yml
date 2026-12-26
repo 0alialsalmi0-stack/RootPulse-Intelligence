@@ -34,23 +34,13 @@ jobs:
             exit 0
           fi
 
-          case "$ROOTPULSE_SCHEDULER_URL" in
-            https://*) ;;
-            *)
-              echo "::error::ROOTPULSE_SCHEDULER_URL must be an HTTPS service origin."
-              exit 1
-              ;;
-          esac
-
-          if [[ "${#ROOTPULSE_SCHEDULER_TOKEN}" -lt 32 ]]; then
-            echo "::error::ROOTPULSE_SCHEDULER_TOKEN must be at least 32 characters."
-            exit 1
-          fi
-
+          ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
 
           curl \
-            --fail-with-body \
+            --proto '=https' \
+            --tlsv1.2 \
+            --fail \
             --silent \
             --show-error \
             --connect-timeout 10 \

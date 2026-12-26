@@ -99,13 +99,13 @@
 
 ### 1.4 تفعيل الجمع التلقائي والاعتمادات والامتثال
 
-**الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — تُستكمل ضوابط الإعداد والتوثيق برمجياً؛ التحقق الحي يتطلب بيئة Staging وقرار مالك الخدمة.**
+**الحالة: IN_PROGRESS / BLOCKED_EXTERNAL — وضع Open-Meteo الحالي اعتمد NON_COMMERCIAL وفق تصريح صاحب المشروع؛ المتبقي هو التحقق الحي على بيئة Staging التي يملكها المشغل.**
 
-الموجود: migration 2026_12_24_001، endpoints snapshots، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. لم يثبت بعد تطبيق migration على قاعدة Staging تابعة للمشغّل أو نجاح /readyz عليها أو تشغيل المجدول ضد Backend فعلي. كما اكتُشف تعارض: render.yaml يضبط Open-Meteo على NON_COMMERCIAL تلقائياً بينما قرار التصنيف في وثيقته غير محسوم؛ يجب إزالة الافتراض وجعل الإعداد يدوياً fail-closed.
+الموجود: migration `2026_12_24_001`، endpoints للقطات الأدلة، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. اجتاز الجزء البرمجي من PR #130 اختبارات CI الشاملة على رأس الفرع السابق. بناءً على تصريح صاحب المشروع بالاستخدام غير التجاري، تم ضبط `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` في `render.yaml` و`.env.example`، وتحديث اختبارات الإعداد وسجل شروط المزودين. هذا اختيار تشغيلي معلن، ويعاد تقييمه إذا تغير الاستخدام. أُعلن `ROOTPULSE_SCHEDULER_TOKEN` كسِر يدوي بلا قيمة، وأضيف validator مستقل لأصل HTTPS ورمز المجدول مع اختبارات وحدة، ويستدعيه workflow قبل إرسال الرمز. كشف فحص المسار التشغيلي أن أداة ترحيل قاعدة المزارعين كانت تطبق `2026_12_21_001` فقط بينما أصبح `/readyz` في المرحلة يتطلب `2026_12_24_001` أيضاً؛ تم إصلاح الأداة لتطبيق الترحيلين بالترتيب، وإضافة اختبار وحدة، وقصر Workflow الترحيل على GitHub Environment باسم `staging` وسر منفصل `ROOTPULSE_STAGING_FARM_DATABASE_URL`. تُعاد الآن اختبارات CI بعد هذا التعديل.
 
-النطاق: إعدادات render.yaml و.env.example fail-closed؛ إعلان ROOTPULSE_SCHEDULER_TOKEN كسر يدوي دون قيمة؛ staging معتمد؛ /readyz؛ حفظ تاريخ اللقطات؛ إعداد scheduler token وURL بواسطة مالك البيئة؛ اختبار تشغيل مجدول ويدوي؛ سياسة تشغيل قابلة للنقل؛ تصنيف شروط Open-Meteo وNASA/Copernicus/FAO/CHC/ISRIC وحدود كل منتج.
+النطاق: وضع Open-Meteo غير التجاري (اعتمد برمجياً وفق تصريح المالك)؛ إعلان `ROOTPULSE_SCHEDULER_TOKEN` كسِر يدوي دون قيمة؛ validator لأصل HTTPS وtoken؛ سجل شروط المزودين؛ ثم تحديد الاستضافة الأساسية (FastAPI Cloud أو Render)، تأكيد ربط المستودع ومسار التطبيق، Staging معتمد، إعداد الأسرار من مالك البيئة، تطبيق migration `2026_12_24_001` على قاعدة اختبار مصرح بها، التحقق من `/readyz`، تشغيل endpoint جمع الأدلة على قطعة اختبار، واختبار scheduler يدوياً ومجدولاً.
 
-معيار القبول: الترحيل ينجح في قاعدة Staging مصرح بها، /readyz يثبت المخطط المطلوب، endpoints تحترم ملكية المزارع، scheduler job ينفذ يدوياً ومجدولاً ضد عنوان خدمة معتمد مع سجل نجاح/فشل، secrets لا تظهر في Git/logs، وتوثيق شروط المزودين وتأكيد أي حالة ملتبسة. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
+معيار القبول: اختيار منصة Staging واحدة وتأكيد ربطها بالمستودع ومسار التطبيق؛ الترحيل ينجح في قاعدة Staging مصرح بها؛ `/readyz` يعيد HTTP 200 ويثبت المخطط المطلوب؛ مسارات المزارع تحترم المصادقة وملكية البيانات؛ endpoint جمع الأدلة يعمل على قطعة اختبار؛ scheduler job ينفذ يدوياً ثم مجدولاً ضد عنوان خدمة معتمد مع سجل نجاح/فشل؛ الأسرار لا تظهر في Git أو السجلات؛ وإسناد Open-Meteo ظاهر وحدود Free API مراقبة. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
 
 ### 1.5 اختبارات التغطية وبوابة قبول المرحلة الأولى
 
@@ -298,11 +298,37 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 - main ما يزال عند 9bc90731ff199ed32b4a85d54f89eb97b5bdc2f8. يحتوي PR #127 كوداً يتطلب migration 2026_12_24_001، وrender.yaml يعلن autoDeploy: true؛ لذلك لا يُدمج إلى main قبل خطة مصرح بها لتنسيق النشر والترحيل حتى لا تصبح الخدمة غير جاهزة بسبب schema غير مطبق.
 
 
-### سجل عمل النقطة 1.4 — بداية 26 ديسمبر 2026
+### المراجعة الأولية للنقطة 1.4 — 26 ديسمبر 2026
 
 - بدأت مراجعة التصنيف القانوني اعتماداً على الشروط الرسمية الحالية: Open-Meteo Free API غير تجاري فقط مع حدود استخدام وCC BY 4.0؛ بيان المزود في 22 أكتوبر 2026 يوضح أن خدمة توصيات زراعية قد تعد استخداماً تجارياً حتى لو كان استخدامها مجانياً للمزارع. التصنيف الفعلي للجهة المشغلة ما يزال بحاجة إلى قرار/تأكيد مكتوب.
 - NASA POWER يعرض خدمات مجانية وبيانات تحليلية زراعية، لكنه يوصي بعدم تجاوز الدقة المصدرية وعدم إرسال طلبات متزامنة مفرطة؛ لا تُحوّل ذلك إلى ضمان SLA أو افتراض معدل غير محدود.
 - Copernicus Sentinel Data لها أساس free/full/open لإعادة الإنتاج والتوزيع والاشتقاق بموجب الإطار الأوروبي؛ يجب عدم خلط بيانات Sentinel نفسها مع بقية محتويات بوابة Data Space ذات قيود منفصلة.
 - CHIRPS v3 معلن CC BY 4.0 مع الاستشهاد بمصدر CHC؛ SoilGrids معلن CC BY 4.0 من ISRIC. WaPOR موصوف بأنه open access في صفحة FAO، لكن لا يُستنتج من ذلك وحده ترخيص إعادة التوزيع/التشغيل التجاري لكل مشتق دون الرجوع لشروط المنتج.
-- تعارض إعداد Open-Meteo في render.yaml موثق كعيب برمجي: قيمة NON_COMMERCIAL الافتراضية تناقض سياسة fail-closed والقرار غير المحسوم. ستُزال القيمة وتصبح يدوية؛ لا يعني ذلك اعتماد وضع NON_COMMERCIAL أو COMMERCIAL.
+- ملاحظة تاريخية: خلال المراجعة الأولية جُرّبت إزالة قيمة `NON_COMMERCIAL` وجعل الإعداد يدوياً بلا قيمة إلى حين تصنيف الاستخدام. تم تجاوز تلك المحاولة لاحقاً بقرار المالك الموثق للاستخدام الحالي غير التجاري؛ الحالة النهائية في رأس PR #130 هي `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL`. هذا قرار تشغيل وفق تصريح المالك وليس موافقة قانونية مستقلة من المزود.
 - بوابات خارجية لا يمكن إغلاقها من CI: تصنيف الاستخدام الفعلي من مالك Genoua/RootPulse، تأكيد Open-Meteo عند بقاء الالتباس، ضبط أسرار خدمة Staging، تطبيق migration على قاعدة اختبار مصرح بها، اختبار /readyz والـscheduler الحي.
+### سجل عمل النقطة 1.4 — 26 ديسمبر 2026
+
+- الحالة النهائية في رأس PR #130: يحدد `render.yaml` و`.env.example` الوضع `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` وفق تصريح المالك بالاستخدام الحالي غير التجاري. هذه قيمة إعداد تشغيلية غير سرية وليست موافقة قانونية مستقلة من المزود؛ يعاد تقييمها إذا تغير الاستخدام. `ROOTPULSE_SCHEDULER_TOKEN` يبقى سراً يضبطه مالك البيئة ولا توجد قيمته في Git.
+- تحديث `.env.example` ليحتوي متغيري Open-Meteo mode وscheduler token فارغين فقط، دون قيمة أو سر.
+- إضافة `backend/chirps/scheduler_config.py` للتحقق من أن عنوان المجدول أصل HTTPS فقط بلا userinfo أو path أو query أو fragment، والتحقق من token بطول 32 محرفاً مسموحاً على الأقل. Workflow يستدعي `PYTHONPATH=backend/chirps python -m scheduler_config` قبل curl.
+- إضافة `backend/chirps/tests/test_scheduler_config.py` لاختبار HTTPS origins الصحيحة، ورفض http والمسارات والمستخدم/كلمة المرور والـquery/fragment والمنافذ والـhost غير الصالح والرموز القصيرة/المبطنة/ذات المحارف غير الآمنة.
+- تعديل `.github/workflows/farm-evidence-refresh.yml` لإزالة inline Python validation واستعمال utility المختبر؛ curl مقيد بـHTTPS/TLS1.2 ولا يتبع redirects أو يطبع response body.
+- إضافة `docs/PHASE_01_DATA_PROVIDER_TERMS_REGISTER_AR.md` وتحديث كتالوج المصادر الخلفي وسجل Android الإقليمي بتاريخ 26 ديسمبر 2026، مع فصل حقوق البيانات عن شروط الخدمة والمصادقة وحدود الدقة العلمية.
+- وثيقة Open-Meteo وسجل شروط المزودين يعتمدان وضع `NON_COMMERCIAL` للاستخدام الحالي وفق تصريح المالك؛ يبقى أي تغير تجاري مستقبلي بحاجة إلى إعادة تقييم شروط المزود.
+- نجحت اختبارات النقطة 1.4 البرمجية وPhase 5 CI على الالتزام `b1e6a68c2b0d4c287e6cfb1a1cf2d973eaf5ce24`: [run #51864266842](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266842) — Backend JUnit **835 tests, 0 failures, 0 errors, 0 skipped**؛ line coverage **83.31%** (16,252/19,509)؛ Android **69 instrumentation tests, 0 failures/errors/skips**؛ PostgreSQL integration وLive Source Validation وContainer Build وPhase 5 Acceptance Gate كلها success. Rainfall/API [#51864266801](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266801)، CHIRPS/Open-Meteo [#51864266839](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266839)، Android [#51864266787](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266787)، Container [#51864266919](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51864266919) كلها success.
+- الحالة الخارجية: BLOCKED_EXTERNAL لتصنيف المشغل، قرار كتابي من Open-Meteo عند الالتباس، قاعدة Staging مصرح بها، ضبط الأسرار من مالك الخدمة، تطبيق migration 2026_12_24_001 على قاعدة الاختبار، والتحقق من /readyz وتشغيل refresh يدوياً ومجدولاً.
+- تقارير live acceptance على التشغيل الشامل نفسه: Hadramout coast/wadi/plateau AOIs = PASSED؛ WaPOR L1 RSM: 9/9 بكسلات صالحة وتغطية 100%، L2 RSM: 100/100 بكسل وتغطية 100%، وإحصاءات mean/median/min/max وعدد البكسلات والوحدة والـscale/offset وتغطية الهندسة تطابقت مع Rasterio المستقل؛ Sentinel-2: 2,994/3,080 بكسلاً صالحاً (97.2078%)؛ Sentinel-1: 3,080/3,080 (100%) باستخدام Gamma0 terrain correction وCopernicus DEM 30m وLEE 3x3. هذه نتائج مضلعات اختبار اصطناعية وليست مزارع أو قياسات حقلية؛ مؤشرات Sentinel/WaPOR لا تقيس رطوبة الجذور ولا تسمح بتوصية تشغيلية.
+- تقرير Live Source Validation سجل NASA POWER SMAP daily بحالة NO_VALID_YEMEN_PIXELS؛ يجب إبقاؤه غير متاح وعدم ملء القيم أو استنتاجها من منتج آخر.
+- ملاحظة تاريخية: فشل تشغيل Rainfall/API وسيط بسبب assertion كان يتوقع الوضع غير مضبوط؛ صُحّح الاختبار لاحقاً ليتوافق مع قرار التشغيل النهائي `NON_COMMERCIAL`، ثم نجح الاختبار على الرأس البرمجي `b1e6a68...`.
+- تم تحويل PR #130 إلى جاهز للمراجعة بعد نجاح CI. لا يُدمج إلى فرع المرحلة الأولى الأب ولا إلى main قبل إغلاق متطلبات Staging/القرار القانوني أو قبول المشغل بتقسيم التنفيذ إلى جزء برمجي منفصل وجزء تشغيل خارجي. لم يتم أي نشر أو migration خارج بيئة CI. آخر رأس PR #130 بعد تحديث السجل هو `f65443db51b285755689ad45f1cecff8ecbebd10`؛ اختبارات runtime أجريت على رأس الكود `b1e6a68c2b0d4c287e6cfb1a1cf2d973eaf5ce24`، والتغييرات اللاحقة في PR توثيق فقط. PR #130 جاهز للمراجعة، لم يدمج بعد.
+- يبقى تصنيف استخدام Open-Meteo الفعلي، وضبط `ROOTPULSE_OPEN_METEO_ACCESS_MODE` و`ROOTPULSE_SCHEDULER_TOKEN` و`ROOTPULSE_SCHEDULER_URL` بواسطة مالك البيئة، وقاعدة Staging مصرح بها، وتطبيق migration `2026_12_24_001` والتحقق من `/readyz` وتشغيل refresh يدوياً ومجدولاً BLOCKED_EXTERNAL.
+
+
+### إعادة التحقق الشامل على رأس PR #130 — 26 ديسمبر 2026
+
+- الرأس المفحوص: `1ab3be9871dce8430a6a372c697128592c7333d7`. نتيجة التشغيل [#51870851129](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51870851129): Backend **839 passed**، تغطية أسطر **83%**، **611 warnings**؛ Android **69** اختبار محاكي ناجح؛ PostgreSQL integration وRainfall/API وContainer Build ناجحة.
+- فشلت وظيفة Live Source Smoke Tests وPhase 5 Acceptance Gate: CHIRPS v3 كان `UNAVAILABLE` في AOIs الثلاثة بسبب تعذّر اتصال HTTPS بمضيف CHC COG. تقرير المناطق `overall_status=INCOMPLETE`. بقية المصادر الأساسية في التقرير (Open-Meteo Forecast وNASA POWER Daily وSentinel-2 وWaPOR L1 وSoilGrids 36 طبقة) اجتازت؛ كما نجح اختيار مشاهد Sentinel-1 البديلة.
+- Workflow CHIRPS المستقل green لا يثبت وصول بيانات CHIRPS v3؛ بل تعامل مع تعطل المزود بحالة degraded. NASA POWER SMAP daily أعاد صفر أيام صالحة لليمن، ويبقى هذا المنتج غير متاح.
+- لا يُستبدل CHIRPS v3 بمصدر آخر أو بمنتج v2 بصمت. أي توزيع بديل لنفس المنتج يتطلب التحقق من الهوية والـlineage والوحدة والدقة والفترة والمقارنة المستقلة قبل اعتماده.
+- القرار: النقاط 1.1 و1.2 و1.3 تبقى مقبولة على SHAs الموثقة؛ 1.4 ما زالت `IN_PROGRESS / BLOCKED_EXTERNAL` بسبب غياب Staging وقاعدة اختبار مستقلة والتشغيل الحي؛ 1.5 لم تُقبل. المرحلة الأولى ككل لم تغلق.
+
