@@ -87,6 +87,20 @@ Render منصة استضافة أخرى مستقلة عن FastAPI Cloud. ملف 
 
 في رأس PR #130 تم إصلاح `scripts/migrate_farmer_database.py` ليطبق الترحيلين بالترتيب تحت قفل PostgreSQL واحد، ثم يتحقق من تسجيل الإصدارين. لا تشغّل ملف SQL منفرداً ولا تشغّل workflow على قاعدة إنتاج. يتطلب التشغيل المخصص Secret منفصلاً باسم `ROOTPULSE_STAGING_FARM_DATABASE_URL` داخل GitHub Environment باسم `staging`، وتأكيداً نصياً `APPLY_STAGING`.
 
+### تشغيل Staging من فرع التطوير بأمان
+
+ملف workflow نفسه موجود بالفعل على `main` في المسار `.github/workflows/supabase-farmer-db-migration.yml`، ولذلك يظهر خيار التشغيل اليدوي في GitHub Actions. لكن نسخة `main` الحالية هي مسار الترحيل القديم المرتبط بسر قاعدة المزارع الأساسية؛ أما فرع PR #130 فيحتوي النسخة المقيدة ببيئة Staging وسرها المنفصل.
+
+لذلك، عند الحاجة إلى تشغيل Staging فقط:
+
+1. افتح **Actions** ثم صفحة **Supabase Farmer Database Migration**.
+2. اضغط **Run workflow**، واختر من قائمة **Branch** الفرع `phase-01/1-4-licensing-staging-readiness-2026-12-26`.
+3. تحقق من أن الوصف/نسخة الملف المختارة تطلب التأكيد `APPLY_STAGING`. إذا اخترت `main` أو ظهر لك تأكيد `APPLY` فتوقف ولا تشغّلها.
+4. لا تتابع إلا بعد أن يكون GitHub Environment باسم `staging` مضبوطاً، ويحتوي على السر المنفصل `ROOTPULSE_STAGING_FARM_DATABASE_URL` الذي يشير حصراً إلى قاعدة اختبار مستقلة. يوصى بتفعيل Required reviewers للبيئة قبل التنفيذ.
+5. أدخل `APPLY_STAGING` فقط بعد التأكد من اسم الفرع والبيئة والسر. يحتوي فرع PR #130 كذلك على حاجز برمجي يرفض أي `GITHUB_REF` غير فرع Phase 1.4 المحدد.
+
+تعليمات GitHub الرسمية تؤكد أن ملف `workflow_dispatch` يجب أن يكون موجوداً في الفرع الافتراضي لظهور زر التشغيل، وأنه يمكن اختيار فرع آخر من قائمة Branch عند التشغيل. لا يعني ذلك أن اختيار `main` آمن لهذا الغرض؛ استخدم فرع Phase 1.4 وحده.
+
 ## معنى فحوص الخادم
 
 - `/healthz` يفحص أن عملية التطبيق تستجيب. لا يتصل بقاعدة المزارع.
