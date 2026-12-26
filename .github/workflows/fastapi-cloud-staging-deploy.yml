@@ -132,7 +132,7 @@ jobs:
           farmer = ready.get("checks", {}).get("farmer_database", {})
           if farmer.get("status") != "READY":
               raise SystemExit("Staging farmer database is not READY.")
-          if farmer.get("migration_version") != "2026_12_24_001":
+          if farmer.get("latest_migration_version") != "2026_12_24_001":
               raise SystemExit("Staging required migration 2026_12_24_001 is not verified.")
           print("Staging HTTP checks passed: /healthz=200; /readyz=200; farmer database READY; migration 2026_12_24_001 verified.")
           PY
