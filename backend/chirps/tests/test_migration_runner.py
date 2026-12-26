@@ -111,4 +111,4 @@ def test_staging_migration_workflow_uses_staging_database_secret_only():
     assert "secrets.ROOTPULSE_FARM_DATABASE_URL" not in workflow
     assert "GITHUB_REF" in workflow
     assert "EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26" in workflow
-    assert \"refs/heads/${EXPECTED_BRANCH}\" in workflow
+    assert '"refs/heads/${EXPECTED_BRANCH}"' in workflow
