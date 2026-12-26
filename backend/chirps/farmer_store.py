@@ -61,6 +61,7 @@ def farmer_database_readiness() -> dict[str, Any]:
             "schema_ready": False,
             "status": "NOT_CONFIGURED",
             "migration_version": None,
+            "latest_migration_version": None,
         }
 
     required_tables = (
@@ -92,17 +93,20 @@ def farmer_database_readiness() -> dict[str, Any]:
                     "schema_ready": False,
                     "status": "SCHEMA_INCOMPLETE",
                     "migration_version": None,
+                    "latest_migration_version": None,
                 }
 
-            migration = connection.execute(
+            required_migrations = ("2026_12_21_001", "2026_12_24_001")
+            applied_rows = connection.execute(
                 """
                 SELECT version
                 FROM rootpulse_schema_migrations
-                WHERE version = %s
+                WHERE version = ANY(%s::text[])
                 """,
-                ("2026_12_24_001",),
-            ).fetchone()
-            if migration is None:
+                (list(required_migrations),),
+            ).fetchall()
+            applied_migrations = {row["version"] for row in applied_rows}
+            if any(version not in applied_migrations for version in required_migrations):
                 return {
                     "ready": False,
                     "configured": True,
@@ -110,6 +114,7 @@ def farmer_database_readiness() -> dict[str, Any]:
                     "schema_ready": False,
                     "status": "MIGRATION_MISSING",
                     "migration_version": None,
+                    "latest_migration_version": None,
                 }
         return {
             "ready": True,
@@ -117,7 +122,10 @@ def farmer_database_readiness() -> dict[str, Any]:
             "reachable": True,
             "schema_ready": True,
             "status": "READY",
-            "migration_version": "2026_12_24_001",
+            # Preserve the original field for already-installed 0.5.0 clients.
+            # New clients must validate the explicit latest migration field.
+            "migration_version": "2026_12_21_001",
+            "latest_migration_version": "2026_12_24_001",
         }
     except Exception as exc:
         # Only the exception class is returned; never expose a DSN or driver message.
@@ -129,6 +137,7 @@ def farmer_database_readiness() -> dict[str, Any]:
             "status": "UNAVAILABLE",
             "error_type": type(exc).__name__,
             "migration_version": None,
+            "latest_migration_version": None,
         }
 
 
