@@ -25,9 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 35
-    defaults:
-      run:
-        working-directory: backend/chirps
     steps:
       - name: Enforce the dedicated Staging branch and credentials
         shell: bash
@@ -75,6 +72,7 @@ jobs:
         run: uv python install 3.13
 
       - name: Deploy only to the Staging FastAPI Cloud app
+        working-directory: backend/chirps
         shell: bash
         env:
           FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
