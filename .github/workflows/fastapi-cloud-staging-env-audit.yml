@@ -43,6 +43,30 @@ jobs:
       - name: Install supported Python runtime
         run: uv python install 3.13
 
+      - name: Read authentication configuration flags from health endpoint
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health-flags.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
+          if [[ "$CODE" != "200" ]]; then
+            echo "::error::Staging /healthz returned HTTP $CODE."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-health-flags.json").read_text())
+          for key in ("authentication_configured", "pilot_authentication_configured"):
+              value = body.get(key)
+              if not isinstance(value, bool):
+                  raise SystemExit(f"/healthz did not return a boolean for {key}.")
+              print(f"{key}={str(value).lower()}")
+          PY
+
       - name: Probe protected farmer API without credentials
         shell: bash
         env:
