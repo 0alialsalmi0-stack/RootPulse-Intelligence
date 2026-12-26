@@ -1,5 +1,15 @@
 
 # RootPulse Intelligence
+
+## الحالة الحالية المعتمدة للمشروع — 26 ديسمبر 2026
+
+المرجع الوحيد لترقيم مراحل المنتج هو `docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md`. هذا الملف `PROJECT_BLUEPRINT.md` وثيقة تصور أقدم؛ لا يجوز استخدام تقسيمه المرحلي التاريخي بعد الآن. عند أي تعارض، تكون الأولوية لدستور المنتج `docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md`، والخارطة الخمسية، وسجل التنفيذ `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md`، ثم تعليمات `AGENTS.md`.
+
+- المراحل المعتمدة للمنتج خمس فقط. مراحل التنفيذ القديمة في هذا الملف لا تنشئ مراحل إضافية ولا تعيد الترقيم.
+- لا تُطلب من المزارع إلا المدخلات البسيطة المسموح بها في دستور المنتج: الموقع، حدود القطعة، نوع المحصول، ويمكن إضافة اسم المزرعة ومصدر المياه وطريقة الري. لا يُطلب منه إدخال معاملات فنية أو علمية.
+- لا يشترط تشغيل المنتج حساسات أو محطات داخل المزرعة.
+- لا تُعرض كمية ري أو مدة تشغيل مضخة إلا بعد اجتياز جميع بوابات الأدلة والتحقق المستقل؛ وإلا تعرض حالة غير مقيمة أو إرشاداً نوعياً.
+- حالة نقاط المرحلة الأولى وآخر SHA ونتائج الاختبارات تُقرأ من سجل التنفيذ، ولا تُستنتج من هذا الملف التاريخي.
 ## Agricultural Water Requirements and Smart Irrigation System
 ### Hadramout Edition — Project Blueprint v1.0
 
@@ -46,12 +56,11 @@ The farmer should not need to understand:
 - API services.
 - Remote sensing indicators.
 
-The farmer should receive clear instructions:
-- Irrigate today.
-- Wait before the next irrigation.
-- Suggested water quantity.
-- Suggested irrigation duration, when flow data is available.
-- Warning when information is insufficient or crop stress is suspected.
+The farmer should receive a clear explanation of the parcel's current status and, only when supported by sufficient evidence:
+- Whether irrigation appears necessary now or can be deferred.
+- A suggested water quantity only when every required agronomic, soil-water, rainfall, area and system-efficiency input is verified and the quantitative release gate passes.
+- Irrigation duration only when the required water volume and measured/verified system flow rate are available.
+- A clear warning or NOT_ASSESSED state when evidence is insufficient, stale, contradictory or outside the model's validated scope.
 
 The system must never present an uncertain estimate as a confirmed measurement.
 
@@ -336,14 +345,15 @@ The farmer interface must be:
 
 The farmer should register a field using a guided process.
 
-Basic field information:
-- Location.
-- Crop.
-- Cultivated area.
-- Soil type, if known.
-- Irrigation method.
-- Water source.
-- Planting date or growth stage, if known.
+The farmer-facing onboarding inputs are limited to:
+- Farm location.
+- Farmer-confirmed plot boundary.
+- Crop type.
+- Optional farm name.
+- Optional water source.
+- Optional irrigation method.
+
+Do not turn soil texture, planting date, crop stage, root depth, field capacity, wilting point, Kc, ET0/ETc, irrigation efficiency, flow rate, salinity, or satellite indicators into required farmer inputs. The system must derive them from documented sources where possible, or report them as unavailable/uncertain.
 
 The system should remember the field profile.
 
@@ -455,27 +465,17 @@ Local field calibration is required before claiming validated irrigation recomme
 
 ---
 
-## 15. Development Stages
+## 15. Canonical Product Roadmap — Five Phases Only
 
-Stage 1:
-Project foundation, data models, repository structure, and documentation.
+The former six-stage list is superseded. The product roadmap is governed exclusively by `docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md`:
 
-Stage 2:
-Scientific crop water requirement engine and unit tests.
+1. **Phase 1 — Agricultural sensing system:** source registry, evidence contracts, multi-source collection, quality/provenance, spatial coverage, persistence and safe scheduling.
+2. **Phase 2 — Sensorless agricultural intelligence:** parcel time series, crop/phenology inference, vegetation-health change monitoring, water-state estimation and farmer-facing explanations.
+3. **Phase 3 — Smart advisory engine:** evidence-backed qualitative guidance, guarded quantitative irrigation recommendations, and climate/hydrology/health alerts.
+4. **Phase 4 — Yemeni crop references and calendars:** crop/variety catalogue, regional calendars, crop coefficients, root-depth references, and reviewed pest/disease thresholds.
+5. **Phase 5 — Scientific validation and Genoua handoff:** independent benchmarks, operational/security/device acceptance, approved integration contract, and reproducible delivery package.
 
-Stage 3:
-Crop, soil, water source, and irrigation parameter databases.
-
-Stage 4:
-Weather and satellite data providers and backend API.
-
-Stage 5:
-Arabic Android application, offline farm profiles, and data workflows.
-
-Stage 6:
-Integration examples, validation, documentation, and delivery.
-
-No stage is complete until its defined tests pass.
+Each phase contains five ordered work items in `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md`. A later phase must not start as an accepted workstream until the prior phase exit gate is documented on one exact commit. Historical PR/workstream labels do not change these five product phases.
 
 ---
 
