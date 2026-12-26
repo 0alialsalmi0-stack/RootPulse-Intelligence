@@ -1,0 +1,84 @@
+name: RootPulse FastAPI Cloud Staging Deploy
+
+on:
+  push:
+    branches:
+      - phase-01/fastapi-cloud-staging-deploy-2026-12-26
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY_STAGING to deploy only the RootPulse-Staging app"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-fastapi-cloud-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: Deploy RootPulse-Staging
+    if: ${{ github.event_name == 'push' || inputs.confirm == 'DEPLOY_STAGING' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: backend/chirps
+    steps:
+      - name: Enforce the dedicated Staging branch and credentials
+        shell: bash
+        env:
+          EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-deploy-2026-12-26
+          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
+          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+          DEPLOY_CONFIRMATION: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Refusing deployment: this workflow is restricted to the dedicated Staging branch."
+            exit 1
+          fi
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${DEPLOY_CONFIRMATION}" != "DEPLOY_STAGING" ]]; then
+            echo "::error::Manual deployment confirmation did not match."
+            exit 1
+          fi
+
+          if [[ -z "${FASTAPI_CLOUD_TOKEN}" || -z "${FASTAPI_CLOUD_APP_ID}" ]]; then
+            echo "::error::The staging Environment must contain FASTAPI_CLOUD_TOKEN and FASTAPI_CLOUD_APP_ID."
+            exit 1
+          fi
+
+          if [[ ! "${FASTAPI_CLOUD_APP_ID}" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::FASTAPI_CLOUD_APP_ID is not a UUID. Deployment was not attempted."
+            exit 1
+          fi
+
+          echo "Staging deployment preflight passed. Credentials are present and the target is explicitly selected by the staging App ID."
+
+      - name: Check out the selected Staging commit
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e
+        with:
+          version: "latest-known"
+
+      - name: Install supported Python runtime
+        run: uv python install 3.13
+
+      - name: Deploy only to the Staging FastAPI Cloud app
+        shell: bash
+        env:
+          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
+          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+        run: |
+          set -euo pipefail
+          uvx --python 3.13 --from "fastapi-cloud-cli==0.29.3" fastapi deploy . --app-id "${FASTAPI_CLOUD_APP_ID}"
