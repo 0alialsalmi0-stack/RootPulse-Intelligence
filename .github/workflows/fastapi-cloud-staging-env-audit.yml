@@ -14,12 +14,12 @@ concurrency:
 
 jobs:
   audit-staging:
-    name: Audit Staging runtime configuration without exposing values
+    name: Audit Staging runtime configuration without exposing secrets
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 15
     steps:
-      - name: Restrict audit to the dedicated Staging branch
+      - name: Restrict the audit to the dedicated Staging branch
         shell: bash
         env:
           EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-env-audit-2026-12-26
@@ -43,13 +43,13 @@ jobs:
       - name: Install supported Python runtime
         run: uv python install 3.13
 
-      - name: Read authentication configuration flags from health endpoint
+      - name: Require pilot authentication to be configured
         shell: bash
         env:
           STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
         run: |
           set -euo pipefail
-          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health-flags.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
           if [[ "$CODE" != "200" ]]; then
             echo "::error::Staging /healthz returned HTTP $CODE."
             exit 1
@@ -59,38 +59,44 @@ jobs:
           import os
           from pathlib import Path
 
-          body = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-health-flags.json").read_text())
-          for key in ("authentication_configured", "pilot_authentication_configured"):
-              value = body.get(key)
-              if not isinstance(value, bool):
-                  raise SystemExit(f"/healthz did not return a boolean for {key}.")
-              print(f"{key}={str(value).lower()}")
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-health.json").read_text())
+          pilot = body.get("pilot_authentication_configured")
+          service = body.get("authentication_configured")
+          if not isinstance(pilot, bool) or not isinstance(service, bool):
+              raise SystemExit("/healthz did not return valid authentication readiness flags.")
+          print(f"pilot_authentication_configured={str(pilot).lower()}")
+          print(f"service_api_token_configured={str(service).lower()}")
+          if pilot is not True:
+              raise SystemExit("Pilot authentication is not configured in the Staging runtime.")
           PY
 
-      - name: Probe protected farmer API without credentials
+      - name: Verify the farmer API rejects unauthenticated access
         shell: bash
         env:
           STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
         run: |
           set -euo pipefail
           CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/farm-auth-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/v1/farms" || true)"
-          case "$CODE" in
-            401)
-              echo "Farmer endpoint is protected and rejects unauthenticated requests (HTTP 401)."
-              ;;
-            503)
-              echo "::warning::Farmer endpoint fails closed because API authentication is not configured (HTTP 503)."
-              ;;
-            200)
-              echo "::error::Farmer endpoint returned data without authentication; response body is withheld."
-              exit 1
-              ;;
-            *)
-              echo "::error::Unexpected unauthenticated farmer API status: $CODE."
-              exit 1
-              ;;
-          esac
-      - name: Probe scheduler configuration with a deliberately invalid token
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::Unauthenticated farmer API must return HTTP 401; received HTTP $CODE."
+            exit 1
+          fi
+          echo "Farmer API correctly rejects unauthenticated requests (HTTP 401)."
+
+      - name: Verify the pilot login endpoint rejects invalid credentials
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/pilot-login-probe.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --data '{"username":"rootpulse-staging-audit-invalid-user","password":"not-a-valid-pilot-password-2026"}' "$STAGING_BASE_URL/api/rootpulse/v1/auth/token" || true)"
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::Pilot login must reject deliberately invalid credentials with HTTP 401; received HTTP $CODE."
+            exit 1
+          fi
+          echo "Pilot login endpoint is active and rejects invalid credentials (HTTP 401)."
+
+      - name: Verify scheduler rejects a deliberately invalid token
         shell: bash
         env:
           STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
@@ -98,20 +104,8 @@ jobs:
           set -euo pipefail
           PROBE_TOKEN="$(printf 'x%.0s' {1..48})"
           CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/scheduler-probe-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --header "X-RootPulse-Scheduler-Token: $PROBE_TOKEN" --data '{"limit":1,"min_interval_hours":24}' "$STAGING_BASE_URL/internal/jobs/farm-evidence-refresh" || true)"
-          case "$CODE" in
-            401)
-              echo "Scheduler token is configured: the invalid probe token was rejected (HTTP 401). No refresh was triggered."
-              ;;
-            503)
-              echo "::warning::Scheduler is not configured on the Staging backend (HTTP 503). No refresh was triggered."
-              ;;
-            200)
-              echo "::error::Scheduler accepted a deliberately invalid token. The run is halted for security review."
-              exit 1
-              ;;
-            *)
-              echo "::error::Unexpected scheduler probe status: $CODE."
-              exit 1
-              ;;
-          esac
-
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::A configured scheduler must reject an invalid token with HTTP 401; received HTTP $CODE. No refresh is accepted."
+            exit 1
+          fi
+          echo "Scheduler rejects an invalid token (HTTP 401); no refresh was triggered."
