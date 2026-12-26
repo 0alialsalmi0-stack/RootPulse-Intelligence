@@ -43,93 +43,7 @@ jobs:
       - name: Install supported Python runtime
         run: uv python install 3.13
 
-      - name: Read FastAPI Cloud variable metadata only
-        shell: bash
-        env:
-          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
-          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
-        run: |
-          set -euo pipefail
-          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi cloud env list --help
-
-          set +e
-          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi cloud env list --app-id "${FASTAPI_CLOUD_APP_ID}" --json > "$RUNNER_TEMP/fastapi-env-metadata.json" 2> "$RUNNER_TEMP/fastapi-env-error.txt"
-          COMMAND_STATUS=$?
-          set -e
-          if [[ "$COMMAND_STATUS" -ne 0 ]]; then
-            echo "FastAPI Cloud env list exited with status $COMMAND_STATUS. Safe CLI diagnostic:"
-            sed -E 's/[A-Fa-f0-9]{32,}/[redacted]/g' "$RUNNER_TEMP/fastapi-env-error.txt" | tail -40
-            exit "$COMMAND_STATUS"
-          fi
-
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          raw = json.loads(Path(os.environ["RUNNER_TEMP"], "fastapi-env-metadata.json").read_text())
-          names = set()
-          secret_flags = {}
-
-          def walk(value):
-              if isinstance(value, dict):
-                  name = value.get("name") or value.get("key") or value.get("variable_name")
-                  if isinstance(name, str) and name:
-                      names.add(name)
-                      if isinstance(value.get("is_secret"), bool):
-                          secret_flags[name] = value["is_secret"]
-                      elif isinstance(value.get("secret"), bool):
-                          secret_flags[name] = value["secret"]
-                  for key, child in value.items():
-                      if isinstance(child, dict) and any(k in child for k in ("is_secret", "secret", "value")):
-                          names.add(str(key))
-                          if isinstance(child.get("is_secret"), bool):
-                              secret_flags[str(key)] = child["is_secret"]
-                          elif isinstance(child.get("secret"), bool):
-                              secret_flags[str(key)] = child["secret"]
-                      if isinstance(child, list) and key.lower() in {"variables", "environment_variables", "env"}:
-                          for item in child:
-                              if isinstance(item, str):
-                                  names.add(item)
-                      walk(child)
-              elif isinstance(value, list):
-                  for child in value:
-                      walk(child)
-
-          walk(raw)
-          if not names:
-              print("FastAPI Cloud env list returned JSON, but the variable-name schema was not recognized.")
-              if isinstance(raw, dict):
-                  print("Top-level response keys:", ", ".join(sorted(raw.keys())))
-              raise SystemExit(2)
-
-          required = [
-              "ROOTPULSE_FARM_DATABASE_URL",
-              "ROOTPULSE_PILOT_AUTH_ENABLED",
-              "ROOTPULSE_PILOT_USERNAME",
-              "ROOTPULSE_PILOT_PASSWORD_HASH",
-              "ROOTPULSE_PILOT_JWT_SECRET",
-              "ROOTPULSE_SCHEDULER_TOKEN",
-              "ROOTPULSE_OPEN_METEO_ACCESS_MODE",
-          ]
-          print("FastAPI Cloud Staging configured variable names (values withheld):")
-          for name in sorted(names):
-              secret = secret_flags.get(name)
-              suffix = "secret" if secret is True else "non-secret" if secret is False else "secret status not exposed"
-              print(f"- {name} [{suffix}]")
-
-          print("\nRequired runtime configuration presence:")
-          for name in required:
-              print(f"- {name}: {'PRESENT' if name in names else 'MISSING'}")
-
-          missing = [name for name in required if name not in names]
-          if missing:
-              print("\nStaging runtime configuration is incomplete. No values were read or changed.")
-          else:
-              print("\nAll audited runtime variable names are present. Values were not read.")
-          PY
-
-      - name: Confirm farmer API does not allow unauthenticated reads
+      - name: Probe protected farmer API without credentials
         shell: bash
         env:
           STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
@@ -138,19 +52,18 @@ jobs:
           CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/farm-auth-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/v1/farms" || true)"
           case "$CODE" in
             401)
-              echo "Farmer API rejects unauthenticated requests (HTTP 401)."
+              echo "Farmer endpoint is protected and rejects unauthenticated requests (HTTP 401)."
               ;;
             503)
-              echo "::warning::Farmer API is fail-closed but pilot/service authentication is not configured (HTTP 503)."
-              cat "$RUNNER_TEMP/farm-auth-response.json" 2>/dev/null || true
+              echo "::warning::Farmer endpoint fails closed because API authentication is not configured (HTTP 503)."
               ;;
             200)
-              echo "::error::Farmer API returned data without authentication."
+              echo "::error::Farmer endpoint returned data without authentication; response body is withheld."
               exit 1
               ;;
             *)
               echo "::error::Unexpected unauthenticated farmer API status: $CODE."
-              cat "$RUNNER_TEMP/farm-auth-response.json" 2>/dev/null || true
               exit 1
               ;;
           esac
+
