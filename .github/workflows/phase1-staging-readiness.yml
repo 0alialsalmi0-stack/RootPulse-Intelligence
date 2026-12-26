@@ -115,6 +115,6 @@ jobs:
           assert body.get("status") == "ready", "Unexpected /readyz status."
           check = body.get("checks", {}).get("farmer_database", {})
           assert check.get("status") == "READY", "Farmer database is not READY."
-          assert check.get("migration_version") == "2026_12_24_001", "Required migration is not verified."
+          assert check.get("latest_migration_version") == "2026_12_24_001", "Required migration is not verified."
           print("Staging /readyz: HTTP 200; farmer database READY; migration 2026_12_24_001 verified.")
           PY
