@@ -183,3 +183,9 @@
 7. لا تُعدّل معادلات FAO-56 أو تفتح بوابة كميات الري أثناء العمل على طبقة الاستشعار، إلا ضمن تغيير مستقل مع مراجعة واختبارات علمية.
 
 **القرار:** هذه الخارطة هي مرجع ترقيم المنتج. المرحلة الحالية الوحيدة المفتوحة للتنفيذ هي المرحلة الأولى. المرحلة الثانية محددة النطاق لكنها لم تبدأ.
+
+
+## Current execution status — 26 December 2026
+
+The phase-one work-item status is maintained in the sequential execution tracker. Latest revalidation on PR #130 head `1ab3be9871dce8430a6a372c697128592c7333d7` (full-system run #51870851129): points 1.1, 1.2 and 1.3 remain accepted on their own recorded commits; point 1.4 remains `IN_PROGRESS / BLOCKED_EXTERNAL`; point 1.5 is not accepted. Backend 839 tests, Android 69 emulator tests, PostgreSQL integration, Rainfall/API and Container Build passed on that head, but the live-source acceptance failed because CHIRPS v3 was unavailable in all three validation windows. The complete AOI report was `INCOMPLETE`; therefore Phase 1 as a whole remains open. See `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md` for the detailed evidence, exact commit and external blockers.
+
