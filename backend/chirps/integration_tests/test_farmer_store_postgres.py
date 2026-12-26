@@ -19,17 +19,22 @@ def farmer_database(monkeypatch):
         pytest.skip("ROOTPULSE_TEST_POSTGRES_URL is not configured.")
 
     schema = "rp_store_test_" + uuid4().hex
-    migration = (
-        Path(__file__).resolve().parents[1]
-        / "migrations"
-        / "2026_12_21_001_persistent_farm_records.sql"
-    ).read_text(encoding="utf-8")
+    migration_dir = Path(__file__).resolve().parents[1] / "migrations"
+    migrations = [
+        (migration_dir / "2026_12_21_001_persistent_farm_records.sql").read_text(
+            encoding="utf-8"
+        ),
+        (migration_dir / "2026_12_24_001_evidence_snapshots.sql").read_text(
+            encoding="utf-8"
+        ),
+    ]
 
     with psycopg.connect(base_dsn, autocommit=True, connect_timeout=5) as conn:
         conn.execute(f'CREATE SCHEMA "{schema}"')
         conn.execute(f'SET search_path TO "{schema}"')
         try:
-            conn.execute(migration)
+            for migration in migrations:
+                conn.execute(migration)
             parts = urlsplit(base_dsn)
             query = parts.query
             if "options=" in query:
@@ -257,3 +262,253 @@ def test_operation_replay_with_same_client_id_is_idempotent_and_conflicts_are_re
             operation_type="IRRIGATION", occurred_at=occurred_at,
             payload=payload, client_operation_id=client_id,
         )
+
+
+def test_crop_independent_evidence_snapshot_persists_payload_and_owner_scope(farmer_database):
+    from datetime import date
+    from uuid import uuid4
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm without crop classification",
+        latitude=15.0, longitude=44.0, timezone="Asia/Aden",
+        client_farm_id="farm-evidence-no-crop",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Unclassified plot",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=900.0, client_plot_id="plot-evidence-no-crop",
+    )
+
+    started = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 24),
+        trigger_type="ON_DEMAND",
+        request_id="evidence-request-001",
+    )
+    snapshot_id = started["snapshot_id"]
+    result = {
+        "crop_code": None,
+        "sources": {
+            "weather": {"status": "AVAILABLE", "provider": "Open-Meteo"},
+            "sentinel2": {"status": "NO_VALID_DATA"},
+        },
+        "operational_recommendation_allowed": False,
+    }
+    source_statuses = {
+        "weather": "AVAILABLE",
+        "sentinel2": "NO_VALID_DATA",
+    }
+    completed = farmer_store.complete_evidence_snapshot(
+        "owner-a", snapshot_id,
+        status="PARTIAL", result=result,
+        source_statuses=source_statuses,
+    )
+
+    assert completed["status"] == "PARTIAL"
+    assert completed["source_statuses"] == source_statuses
+    detail = farmer_store.get_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"], snapshot_id
+    )
+    assert detail["result"]["crop_code"] is None
+    assert detail["result"]["operational_recommendation_allowed"] is False
+    assert detail["source_statuses"]["sentinel2"] == "NO_VALID_DATA"
+
+    history = farmer_store.list_evidence_snapshots(
+        "owner-a", farm["farm_id"], plot["plot_id"], limit=5
+    )
+    assert len(history) == 1
+    assert history[0]["snapshot_id"] == snapshot_id
+
+    with pytest.raises(farmer_store.FarmRecordNotFound):
+        farmer_store.get_evidence_snapshot(
+            "owner-b", farm["farm_id"], plot["plot_id"], snapshot_id
+        )
+
+
+def test_scheduled_evidence_claims_are_atomic_and_do_not_repeat_active_plots(farmer_database):
+    farm_a = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="scheduler-farm-a",
+    )
+    farm_b = farmer_store.create_farm(
+        "owner-a", name="Farm B", latitude=15.2, longitude=44.2,
+        timezone="Asia/Aden", client_farm_id="scheduler-farm-b",
+    )
+    plot_a = farmer_store.create_plot(
+        "owner-a", farm_a["farm_id"], name="Plot A",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="scheduler-plot-a",
+    )
+    plot_b = farmer_store.create_plot(
+        "owner-a", farm_b["farm_id"], name="Plot B",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="scheduler-plot-b",
+    )
+
+    first = farmer_store.claim_due_evidence_refresh_targets(limit=1, min_interval_hours=24)
+    second = farmer_store.claim_due_evidence_refresh_targets(limit=1, min_interval_hours=24)
+    third = farmer_store.claim_due_evidence_refresh_targets(limit=1, min_interval_hours=24)
+
+    assert len(first) == 1
+    assert len(second) == 1
+    assert first[0]["plot_id"] != second[0]["plot_id"]
+    assert third == []
+    assert {first[0]["plot_id"], second[0]["plot_id"]} == {
+        plot_a["plot_id"], plot_b["plot_id"],
+    }
+    assert all(item["crop_code"] is None for item in first + second)
+    assert all(item["snapshot_id"] for item in first + second)
+
+
+def test_farmer_database_readiness_requires_and_reports_evidence_snapshot_migration(farmer_database):
+    readiness = farmer_store.farmer_database_readiness()
+
+    assert readiness["ready"] is True
+    assert readiness["schema_ready"] is True
+    assert readiness["migration_version"] == "2026_12_24_001"
+
+
+def test_only_one_running_snapshot_per_plot_and_conflict_is_explicit(farmer_database):
+    from datetime import date
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Farm A", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="farm-single-running",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Single-run plot",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="plot-single-running",
+    )
+
+    first = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+    )
+    with pytest.raises(farmer_store.FarmRecordConflict):
+        farmer_store.start_evidence_snapshot(
+            "owner-a", farm["farm_id"], plot["plot_id"],
+            assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+        )
+
+    farmer_store.complete_evidence_snapshot(
+        "owner-a", first["snapshot_id"], status="FAILED",
+        result={}, source_statuses={"_collection": "FAILED"},
+        error_code="TEST_FAILURE",
+    )
+    second = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 24), trigger_type="ON_DEMAND",
+    )
+    assert second["snapshot_id"] != first["snapshot_id"]
+
+def test_evidence_snapshot_migration_is_idempotent(farmer_database):
+    """Reapplying the evidence migration must preserve schema and a single ledger row."""
+    import os
+    from pathlib import Path
+
+    migration_path = (
+        Path(__file__).resolve().parents[1]
+        / "migrations"
+        / "2026_12_24_001_evidence_snapshots.sql"
+    )
+    migration = migration_path.read_text(encoding="utf-8")
+    dsn = os.getenv("ROOTPULSE_FARM_DATABASE_URL", "").strip()
+    assert dsn
+
+    with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as conn:
+        conn.execute(migration)
+        conn.execute(migration)
+        row = conn.execute(
+            "SELECT COUNT(*) FROM rootpulse_schema_migrations WHERE version = %s",
+            ("2026_12_24_001",),
+        ).fetchone()
+
+    assert row[0] == 1
+    readiness = farmer_store.farmer_database_readiness()
+    assert readiness["ready"] is True
+    assert readiness["migration_version"] == "2026_12_24_001"
+
+
+def test_scheduled_claim_skips_a_plot_locked_by_another_worker(farmer_database):
+    """SKIP LOCKED must avoid blocking a scheduler worker on a claimed plot row."""
+    import os
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Locked farm", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="scheduler-locked-farm",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Locked plot",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="scheduler-locked-plot",
+    )
+    dsn = os.getenv("ROOTPULSE_FARM_DATABASE_URL", "").strip()
+    assert dsn
+
+    with psycopg.connect(dsn, connect_timeout=5) as lock_connection:
+        lock_connection.execute(
+            "SELECT plot_id FROM rootpulse_plots WHERE plot_id = %s FOR UPDATE",
+            (plot["plot_id"],),
+        ).fetchone()
+
+        started = threading.Event()
+
+        def claim():
+            started.set()
+            return farmer_store.claim_due_evidence_refresh_targets(
+                limit=1, min_interval_hours=24
+            )
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(claim)
+            assert started.wait(timeout=2)
+            time.sleep(1.0)
+            completed_without_waiting = future.done()
+            lock_connection.rollback()
+            claimed = future.result(timeout=5)
+
+    assert completed_without_waiting is True
+    assert claimed == []
+
+
+def test_abandoned_running_snapshot_is_marked_failed_with_safe_code(farmer_database):
+    from datetime import date
+    from uuid import uuid4
+
+    farm = farmer_store.create_farm(
+        "owner-a", name="Abandoned farm", latitude=15.0, longitude=44.0,
+        timezone="Asia/Aden", client_farm_id="scheduler-abandoned-farm",
+    )
+    plot = farmer_store.create_plot(
+        "owner-a", farm["farm_id"], name="Abandoned plot",
+        geometry_geojson=POLYGON, crop_code=None,
+        planting_date=None, area_m2=1000.0, client_plot_id="scheduler-abandoned-plot",
+    )
+    snapshot = farmer_store.start_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"],
+        assessment_date=date(2026, 12, 26), trigger_type="SCHEDULED",
+    )
+
+    dsn = __import__("os").getenv("ROOTPULSE_FARM_DATABASE_URL", "").strip()
+    assert dsn
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        conn.execute(
+            """UPDATE rootpulse_evidence_snapshots
+               SET started_at = NOW() - INTERVAL '3 hours'
+               WHERE snapshot_id = %s""",
+            (snapshot["snapshot_id"],),
+        )
+
+    assert farmer_store.claim_due_evidence_refresh_targets(
+        limit=1, min_interval_hours=24
+    ) == []
+    saved = farmer_store.get_evidence_snapshot(
+        "owner-a", farm["farm_id"], plot["plot_id"], snapshot["snapshot_id"]
+    )
+    assert saved["status"] == "FAILED"
+    assert saved["error_code"] == "STALE_RUN_ABANDONED"
+

@@ -58,13 +58,16 @@ def test_request_respects_retry_after_and_does_not_retry_auth_errors():
     assert result.status_code == 200
     assert sleeps == [3.0]
 
-    auth = FlakySession([Response(401), Response(200)])
-    result = request_with_retries(
-        auth, "GET", "https://provider.example/data",
-        sleep=lambda _: pytest.fail("401 must not be retried"),
-    )
-    assert result.status_code == 401
-    assert auth.calls == 1
+    for permanent_status in (401, 403):
+        auth = FlakySession([Response(permanent_status), Response(200)])
+        result = request_with_retries(
+            auth, "GET", "https://provider.example/data",
+            sleep=lambda _: pytest.fail(
+                f"{permanent_status} authorization failures must not be retried"
+            ),
+        )
+        assert result.status_code == permanent_status
+        assert auth.calls == 1
 
 
 def test_provider_cache_expires_copies_payload_and_does_not_cache_failures():

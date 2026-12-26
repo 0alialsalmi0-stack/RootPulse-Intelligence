@@ -27,6 +27,15 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Restrict this workflow to the production default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "::error::This workflow deploys to the configured production FastAPI Cloud app and may only run from main. Use a separately configured Staging app and credentials for feature-branch testing."
+            exit 1
+          fi
+
       - name: Validate deployment credentials are configured
         shell: bash
         env:

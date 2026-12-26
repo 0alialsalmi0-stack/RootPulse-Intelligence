@@ -1,0 +1,79 @@
+from pathlib import Path
+
+import pytest
+
+from scheduler_config import (
+    SchedulerConfigurationError,
+    validate_scheduler_origin,
+    validate_scheduler_token,
+)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("https://api.example.com", "https://api.example.com"),
+        ("https://api.example.com/", "https://api.example.com"),
+        ("https://api.example.com:443", "https://api.example.com"),
+        ("https://api.example.com:8443", "https://api.example.com:8443"),
+        ("https://127.0.0.1:8443", "https://127.0.0.1:8443"),
+        ("https://[::1]:8443", "https://[::1]:8443"),
+    ],
+)
+def test_scheduler_accepts_https_origins_only(value, expected):
+    assert validate_scheduler_origin(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "http://api.example.com",
+        "https://",
+        "https://user:password@api.example.com",
+        "https://api.example.com/internal",
+        "https://api.example.com/internal/",
+        "https://api.example.com?token=secret",
+        "https://api.example.com#fragment",
+        "https://api.example.com?",
+        "https://api.example.com#",
+        "https://api.example.com:",
+        "https://bad_host.example",
+        "https://api..example.com",
+        "https://api.example.com:0",
+        "https://api.example.com:65536",
+        "https://api.example.com/path\\n",
+        " https://api.example.com",
+        "https://api.example.com ",
+    ],
+)
+def test_scheduler_rejects_non_origin_or_malformed_urls(value):
+    with pytest.raises(SchedulerConfigurationError):
+        validate_scheduler_origin(value)
+
+
+@pytest.mark.parametrize("token", ["", "short", "x" * 31, " " + "x" * 32, "x" * 32 + " ", "x" * 20 + "\\n" + "x" * 20, "x" * 40 + "/"])
+def test_scheduler_rejects_missing_short_or_padded_tokens(token):
+    with pytest.raises(SchedulerConfigurationError):
+        validate_scheduler_token(token)
+
+
+def test_scheduler_accepts_long_unpadded_token():
+    validate_scheduler_token("x" * 48)
+
+def test_refresh_workflow_validates_origin_before_posting_scheduler_secret():
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (
+        repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
+    ).read_text(encoding="utf-8")
+
+    validator = 'ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"'
+    curl = "          curl"
+    assert validator in workflow
+    assert workflow.index(validator) < workflow.index(curl)
+    assert "--proto '=https'" in workflow
+    assert "--tlsv1.2" in workflow
+    assert "--location" not in workflow
+    assert "--fail-with-body" not in workflow
+    assert "--output /dev/null" in workflow
+

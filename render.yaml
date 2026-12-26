@@ -28,6 +28,9 @@ services:
         sync: false
       - key: ROOTPULSE_EVIDENCE_APPROVED_ISSUERS
         sync: false
+      - key: ROOTPULSE_SCHEDULER_TOKEN
+        sync: false
+      # Owner-declared non-commercial project use; reassess before any commercial use.
       - key: ROOTPULSE_OPEN_METEO_ACCESS_MODE
         value: NON_COMMERCIAL
       - key: ROOTPULSE_OPEN_METEO_API_KEY

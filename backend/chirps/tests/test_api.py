@@ -77,7 +77,7 @@ def test_readyz_reports_ready_when_farmer_database_is_verified(monkeypatch):
             "reachable": True,
             "schema_ready": True,
             "status": "READY",
-            "migration_version": "2026_12_21_001",
+            "migration_version": "2026_12_24_001",
         },
     )
 
@@ -85,7 +85,7 @@ def test_readyz_reports_ready_when_farmer_database_is_verified(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
-    assert response.json()["checks"]["farmer_database"]["migration_version"] == "2026_12_21_001"
+    assert response.json()["checks"]["farmer_database"]["migration_version"] == "2026_12_24_001"
 
 
 def test_production_without_token_disables_protected_endpoints(
@@ -1177,3 +1177,340 @@ def test_protected_endpoints_publish_swagger_bearer_authorization():
     farm_update = schema["paths"]["/v1/farms/{farm_id}"]["patch"]
     assert {"RootPulseBearer": []} in farm_list["security"]
     assert {"RootPulseBearer": []} in farm_update["security"]
+
+
+def test_crop_independent_saved_plot_evidence_is_persisted_with_source_statuses(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id, snapshot_id = uuid4(), uuid4(), uuid4()
+    captured = {}
+
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]]],
+        },
+    })
+
+    def fake_start(owner, requested_farm, requested_plot, **kwargs):
+        captured["start"] = {
+            "owner": owner, "farm_id": requested_farm,
+            "plot_id": requested_plot, **kwargs,
+        }
+        return {"snapshot_id": snapshot_id}
+
+    def fake_collect(farm_context, assessment_date, forecast_days):
+        captured["farm_context"] = farm_context
+        captured["assessment_date"] = assessment_date
+        captured["forecast_days"] = forecast_days
+        return {
+            "farm_id": str(farm_id),
+            "crop_code": None,
+            "assessment_date": assessment_date.isoformat(),
+            "sources": {
+                "weather": {"status": "AVAILABLE"},
+                "sentinel2": {"status": "NO_VALID_DATA"},
+            },
+            "operational_recommendation_allowed": False,
+        }
+
+    def fake_complete(owner, requested_snapshot, **kwargs):
+        captured["completed"] = {
+            "owner": owner, "snapshot_id": requested_snapshot, **kwargs,
+        }
+        return {
+            "snapshot_id": requested_snapshot,
+            "status": kwargs["status"],
+        }
+
+    monkeypatch.setattr(api, "start_evidence_snapshot", fake_start)
+    monkeypatch.setattr(api, "collect_farm_evidence", fake_collect)
+    monkeypatch.setattr(api, "complete_evidence_snapshot", fake_complete)
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-24", "forecast_days": 7},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["snapshot_id"] == str(snapshot_id)
+    assert body["status"] == "PARTIAL"
+    assert body["source_statuses"] == {
+        "weather": "AVAILABLE",
+        "sentinel2": "NO_VALID_DATA",
+    }
+    assert body["persistence"] == "POSTGRESQL"
+    assert body["operational_recommendation_allowed"] is False
+    assert captured["farm_context"]["crop_code"] is None
+    assert captured["farm_context"]["geometry"]["type"] == "Polygon"
+    assert captured["start"]["trigger_type"] == "ON_DEMAND"
+    assert captured["completed"]["source_statuses"]["sentinel2"] == "NO_VALID_DATA"
+
+
+def test_evidence_refresh_job_requires_a_separate_scheduler_secret(monkeypatch):
+    monkeypatch.setenv("ROOTPULSE_SCHEDULER_TOKEN", "a" * 40)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": "wrong-token"},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 401
+
+
+def test_scheduled_evidence_refresh_claims_and_persists_without_crop_code(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    scheduler_token = "b" * 48
+    monkeypatch.setenv("ROOTPULSE_SCHEDULER_TOKEN", scheduler_token)
+    farm_id, plot_id, snapshot_id = uuid4(), uuid4(), uuid4()
+    captured = {}
+
+    monkeypatch.setattr(api, "claim_due_evidence_refresh_targets", lambda **kwargs: [{
+        "farm_id": farm_id,
+        "plot_id": plot_id,
+        "owner_subject": "farmer-1",
+        "snapshot_id": snapshot_id,
+        "assessment_date": date(2026, 12, 24),
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]]],
+        },
+    }])
+    def fake_collect(farm_context, assessment_date, forecast_days):
+        captured["farm_context"] = farm_context
+        captured["forecast_days"] = forecast_days
+        return {"sources": {"weather": {"status": "AVAILABLE"}}}
+    def fake_complete(owner, requested_snapshot, **kwargs):
+        captured["persisted"] = {
+            "owner": owner, "snapshot_id": requested_snapshot, **kwargs,
+        }
+    monkeypatch.setattr(api, "collect_farm_evidence", fake_collect)
+    monkeypatch.setattr(api, "complete_evidence_snapshot", fake_complete)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": scheduler_token},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["claimed"] == 1
+    assert response.json()["outcomes"][0]["snapshot_id"] == str(snapshot_id)
+    assert captured["farm_context"]["crop_code"] is None
+    assert captured["persisted"]["status"] == "COMPLETE"
+
+
+def test_scheduled_evidence_failure_is_persisted_without_leaking_provider_details(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    scheduler_token = "c" * 48
+    monkeypatch.setenv("ROOTPULSE_SCHEDULER_TOKEN", scheduler_token)
+    snapshot_id = uuid4()
+    monkeypatch.setattr(api, "claim_due_evidence_refresh_targets", lambda **kwargs: [{
+        "farm_id": uuid4(),
+        "plot_id": uuid4(),
+        "owner_subject": "farmer-1",
+        "snapshot_id": snapshot_id,
+        "assessment_date": date(2026, 12, 26),
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": None,
+    }])
+
+    def fail_collection(*_args, **_kwargs):
+        raise RuntimeError("provider secret and private response must not be persisted")
+
+    captured = {}
+    def fake_complete(owner, requested_snapshot, **kwargs):
+        captured.update({
+            "owner": owner,
+            "snapshot_id": requested_snapshot,
+            **kwargs,
+        })
+
+    monkeypatch.setattr(api, "collect_farm_evidence", fail_collection)
+    monkeypatch.setattr(api, "complete_evidence_snapshot", fake_complete)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": scheduler_token},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["claimed"] == 1
+    assert body["outcomes"] == [{
+        "snapshot_id": str(snapshot_id),
+        "status": "FAILED",
+        "error_code": "RUNTIMEERROR",
+    }]
+    assert captured["status"] == "FAILED"
+    assert captured["error_code"] == "RUNTIMEERROR"
+    assert captured["result"] == {}
+    assert captured["source_statuses"] == {"_collection": "FAILED"}
+    assert "secret" not in response.text.lower()
+
+
+def test_evidence_snapshot_status_requires_all_sources_available_for_complete():
+    assert api._evidence_snapshot_status({"weather": "AVAILABLE"}) == "COMPLETE"
+    assert api._evidence_snapshot_status({
+        "weather": "AVAILABLE", "sentinel2": "NO_VALID_DATA"
+    }) == "PARTIAL"
+    assert api._evidence_snapshot_status({"sentinel2": "NO_VALID_DATA"}) == "FAILED"
+    assert api._evidence_snapshot_status({}) == "FAILED"
+
+
+def test_evidence_refresh_job_fails_closed_when_scheduler_secret_is_unset(monkeypatch):
+    monkeypatch.delenv("ROOTPULSE_SCHEDULER_TOKEN", raising=False)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": "x" * 48},
+        json={"limit": 1, "min_interval_hours": 24},
+    )
+
+    assert response.status_code == 503
+
+
+def test_saved_plot_evidence_snapshot_detail_is_owner_scoped(monkeypatch):
+    from datetime import date, datetime, timezone
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id, snapshot_id = uuid4(), uuid4(), uuid4()
+    captured = {}
+
+    def fake_get(owner, requested_farm, requested_plot, requested_snapshot):
+        captured["scope"] = (owner, requested_farm, requested_plot, requested_snapshot)
+        return {
+            "snapshot_id": requested_snapshot,
+            "farm_id": requested_farm,
+            "plot_id": requested_plot,
+            "assessment_date": date(2026, 12, 24),
+            "trigger_type": "ON_DEMAND",
+            "status": "PARTIAL",
+            "result": {"sources": {"weather": {"status": "AVAILABLE"}}},
+            "source_statuses": {"weather": "AVAILABLE"},
+            "error_code": None,
+            "started_at": datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            "completed_at": datetime(2026, 12, 24, 8, 1, tzinfo=timezone.utc),
+        }
+
+    monkeypatch.setattr(api, "get_evidence_snapshot", fake_get)
+    response = client.get(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence/{snapshot_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["snapshot_id"] == str(snapshot_id)
+    assert response.json()["data"]["result"]["sources"]["weather"]["status"] == "AVAILABLE"
+    assert captured["scope"][1:] == (farm_id, plot_id, snapshot_id)
+    assert response.json()["persistence"] == "POSTGRESQL"
+
+
+def test_saved_plot_evidence_history_is_owner_scoped_and_bounded(monkeypatch):
+    from datetime import date, datetime, timezone
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id, snapshot_id = uuid4(), uuid4(), uuid4()
+    captured = {}
+
+    def fake_list(owner, requested_farm, requested_plot, *, limit):
+        captured["scope"] = (owner, requested_farm, requested_plot, limit)
+        return [{
+            "snapshot_id": snapshot_id,
+            "assessment_date": date(2026, 12, 24),
+            "trigger_type": "SCHEDULED",
+            "status": "PARTIAL",
+            "source_statuses": {"weather": "AVAILABLE", "sentinel2": "NO_VALID_DATA"},
+            "error_code": None,
+            "started_at": datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            "completed_at": datetime(2026, 12, 24, 8, 1, tzinfo=timezone.utc),
+        }]
+
+    monkeypatch.setattr(api, "list_evidence_snapshots", fake_list)
+    response = client.get(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence?limit=1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert response.json()["data"][0]["source_statuses"]["sentinel2"] == "NO_VALID_DATA"
+    assert captured["scope"][1:] == (farm_id, plot_id, 1)
+
+
+def test_evidence_snapshot_api_routes_publish_authenticated_security():
+    schema = api.app.openapi()
+    collect = schema["paths"]["/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect"]["post"]
+    history = schema["paths"]["/v1/farms/{farm_id}/plots/{plot_id}/evidence"]["get"]
+    detail = schema["paths"]["/v1/farms/{farm_id}/plots/{plot_id}/evidence/{snapshot_id}"]["get"]
+
+    assert {"RootPulseBearer": []} in collect["security"]
+    assert {"RootPulseBearer": []} in history["security"]
+    assert {"RootPulseBearer": []} in detail["security"]
+    assert "/internal/jobs/farm-evidence-refresh" not in schema["paths"]
+
+
+def test_saved_plot_evidence_collection_returns_conflict_when_another_run_is_active(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]]],
+        },
+    })
+    def conflict(*args, **kwargs):
+        raise api.FarmRecordConflict("active snapshot exists")
+    monkeypatch.setattr(api, "start_evidence_snapshot", conflict)
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-24", "forecast_days": 7},
+    )
+
+    assert response.status_code == 409

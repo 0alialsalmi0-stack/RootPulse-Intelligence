@@ -1,0 +1,55 @@
+name: Scheduled farm evidence refresh
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-farm-evidence-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Call the bounded RootPulse refresh endpoint
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ secrets.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" || -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
+            if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+              echo "::error::Set ROOTPULSE_SCHEDULER_URL and ROOTPULSE_SCHEDULER_TOKEN in repository Actions secrets."
+              exit 1
+            fi
+            echo "Scheduled refresh skipped: scheduler secrets are not configured."
+            exit 0
+          fi
+
+          ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"
+          ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
+
+          curl \
+            --proto '=https' \
+            --tlsv1.2 \
+            --fail \
+            --silent \
+            --show-error \
+            --connect-timeout 10 \
+            --max-time 900 \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "Accept: application/json" \
+            --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" \
+            --data '{"limit":1,"min_interval_hours":24}' \
+            --output /dev/null \
+            --write-out "Evidence refresh endpoint returned HTTP %{http_code}\\n" \
+            "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh"
