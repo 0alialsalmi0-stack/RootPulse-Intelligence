@@ -1,0 +1,113 @@
+name: RootPulse Staging Evidence Refresh (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RUN_STAGING_REFRESH to run one bounded evidence refresh on Staging"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-staging-evidence-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-staging:
+    name: Run one bounded Staging evidence refresh
+    if: ${{ inputs.confirm == 'RUN_STAGING_REFRESH' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify the exact Staging origin and scheduler secret
+        shell: bash
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+          EXPECTED_STAGING_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          if [[ "${ROOTPULSE_SCHEDULER_URL}" != "${EXPECTED_STAGING_URL}" ]]; then
+            echo "::error::Refusing refresh: ROOTPULSE_SCHEDULER_URL is not the exact RootPulse-Staging origin."
+            exit 1
+          fi
+          if [[ -z "${ROOTPULSE_SCHEDULER_TOKEN}" || "${#ROOTPULSE_SCHEDULER_TOKEN}" -lt 32 ]]; then
+            echo "::error::Staging scheduler token is missing or shorter than 32 characters."
+            exit 1
+          fi
+          PYTHONPATH=backend/chirps python -m scheduler_config
+          echo "Staging URL and scheduler token format validated; token value withheld."
+
+      - name: Verify live Staging readiness and pilot authentication
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-ready.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/readyz" || true)"
+          if [[ "$CODE" != "200" ]]; then
+            echo "::error::Staging /readyz must return HTTP 200 before a refresh. Last status: $CODE"
+            cat "$RUNNER_TEMP/staging-ready.json" 2>/dev/null || true
+            exit 1
+          fi
+          HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
+          if [[ "$HEALTH_CODE" != "200" ]]; then
+            echo "::error::Staging /healthz must return HTTP 200 before a refresh."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          ready = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-ready.json").read_text())
+          if ready.get("status") != "ready":
+              raise SystemExit("Staging readiness is not ready.")
+          farmer = ready.get("checks", {}).get("farmer_database", {})
+          if farmer.get("status") != "READY" or farmer.get("migration_version") != "2026_12_24_001":
+              raise SystemExit("Staging farmer schema or migration is not ready.")
+          health = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-health.json").read_text())
+          if health.get("pilot_authentication_configured") is not True:
+              raise SystemExit("Pilot authentication is not configured; no scheduler refresh was attempted.")
+          print("Staging is READY; farmer database and migration verified; pilot authentication configured.")
+          PY
+
+      - name: Execute one bounded Staging refresh
+        shell: bash
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-refresh.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 900 --request POST --header "Content-Type: application/json" --header "Accept: application/json" --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" --data '{"limit":1,"min_interval_hours":24}' "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh" || true)"
+          if [[ "$CODE" != "200" ]]; then
+            echo "::error::Staging scheduler returned HTTP $CODE. Response is withheld from logs."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-refresh.json").read_text())
+          if body.get("status") != "completed":
+              raise SystemExit("Staging scheduler did not complete successfully.")
+          if body.get("operational_recommendation_allowed") is not False:
+              raise SystemExit("Unexpected operational-recommendation flag.")
+          print(f"Staging refresh completed; claimed={body.get('claimed', 0)}; outcomes={len(body.get('outcomes', []))}; operational_recommendation_allowed=false.")
+          PY

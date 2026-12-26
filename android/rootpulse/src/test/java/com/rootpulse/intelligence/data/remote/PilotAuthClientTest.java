@@ -50,7 +50,7 @@ public final class PilotAuthClientTest {
         String ready = "{\"status\":\"ready\",\"checks\":{\"farmer_database\":{"
                 + "\"ready\":true,\"configured\":true,\"reachable\":true,"
                 + "\"schema_ready\":true,\"status\":\"READY\","
-                + "\"migration_version\":\"2026_12_21_001\"}}}";
+                + "\"migration_version\":\"2026_12_24_001\"}}}";
         PilotAuthClient.assertFarmerDatabaseReady(ready, 200);
     }
 
