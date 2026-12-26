@@ -1,11 +1,35 @@
 # RootPulse Intelligence
 
+## Project governance and AI handoff
+
+- **[Authoritative five-phase product roadmap (Arabic)](docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md):** product vision, phase scopes, deliverables, exclusions, dependencies, and exit gates.
+- **[Product constitution and non-negotiable user vision (Arabic)](docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md):** authorized farmer inputs, sensorless operation, UX and scientific/security constraints.
+- **[Sequential execution tracker (Arabic)](docs/ROOTPULSE_EXECUTION_TRACKER_AR.md):** 25 ordered work items, acceptance gates, and evidence log.
+- **[Hadramaut multi-AOI spatial acceptance (Arabic)](docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md):** three regional validation windows, source/product acceptance matrix, and scientific limits.
+- **[Mandatory agent instructions](AGENTS.md):** repository-wide execution rules for every AI coding agent.
+- **[GitHub Copilot instructions](.github/copilot-instructions.md):** editor-level enforcement of the same constraints.
+- **[AI handoff and execution guardrails (Arabic)](docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md):** repository architecture, scientific constraints, change-safety rules, and instructions for future models/developers.
+- **[Phase 1 evidence collection and scheduler notes (Arabic)](docs/PHASE_01_EVIDENCE_REFRESH_SCHEDULER_AR.md):** crop-independent evidence snapshots, endpoint contract, and pre-deployment acceptance checklist.
+- **[Data provider terms and access register (Arabic)](docs/PHASE_01_DATA_PROVIDER_TERMS_REGISTER_AR.md):** licensing, service access, authentication, attribution, scientific limitations, and staging blockers.
+- **[Open-Meteo usage classification (Arabic)](docs/OPEN_METEO_USAGE_CLASSIFICATION_AR.md):** current owner-declared non-commercial mode and reassessment conditions.
+
+These documents define the canonical product roadmap and do not by themselves certify phase completion. Older phase labels in historical documents and in the original blueprint are not authoritative. Completion requires the acceptance evidence described in the roadmap on one exact commit. Historical status sections later in this README are retained as history; this block and the execution tracker record the current status.
 ## Smart Irrigation and Agricultural Intelligence — Hadramout, Yemen
 
 RootPulse is an independent, Arabic-first agricultural intelligence application. Its intended architecture combines farm records, documented crop and soil references, meteorological inputs, satellite observations, and traceable crop-water calculations. It is being developed for Hadramout first, with a region-independent scientific core.
 
 The application is not yet a field-validated irrigation advisory service. Software tests, successful data retrieval, scientific reference values, and field validation are distinct forms of evidence and must never be conflated.
 
+## Current verified execution state — 2026-12-26
+
+- Phase 1.1 (source/evidence contract), 1.2 (Hadramaut multi-AOI spatial acceptance), and 1.3 (multi-source continuity and safe evidence persistence) are accepted on their documented sequential-branch commits; none of those point-level branch merges was a merge to `main`. Phase 1 as a whole remains open.
+- Phase 1.4 code changes on PR #130 passed the dedicated full-system CI run #51864266842 on code head `b1e6a68c2b0d4c287e6cfb1a1cf2d973eaf5ce24`: Backend 835 passed, 83.31% line coverage, Android 69 emulator tests, PostgreSQL, live-source checks, Container Build and acceptance gate passed. The PR head later advanced; see the latest validation note below.
+- Latest full-system rerun #51870851129 on PR #130 head `1ab3be9871dce8430a6a372c697128592c7333d7`: Backend 839 passed (83% line coverage; 611 warnings), Android 69 tests passed, PostgreSQL integration passed, Rainfall/API and Container Build passed. The live Hadramout AOI job failed because CHIRPS v3 COG was unavailable in all three test windows; the AOI report is `INCOMPLETE` and Phase 5 Acceptance Gate failed. Sentinel-1 selected acceptable alternative scenes; the failure was not an Android or Backend unit-test failure.
+- NASA POWER SMAP daily returned zero valid Yemen days in the live test; keep this specific product unavailable. The standalone CHIRPS workflow passed only in its degraded-status mode and does not prove CHIRPS v3 availability.
+- `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` is set in the PR #130 branch based on the owner's declared current non-commercial use; this is an operational classification, not a provider-issued legal approval. Reassess before any paid, advertised or commercial use. `ROOTPULSE_SCHEDULER_TOKEN` remains unset/manual.
+- Staging database migration, live `/readyz`, scheduler activation, and verification of the deployed commit remain BLOCKED_EXTERNAL. No live migration, production scheduler activation, hosting-secret change, or Genoua application integration is claimed.
+- PR #130 is still open/unmerged. The current feature branch and its migration are not deployed to the existing FastAPI Cloud service. Do not merge/deploy until a separate staging database and an approved migration/deployment sequence are available.
+---
 ## Current verified state — 2026-12-23
 
 The current `main` baseline includes PR #122 and PR #123, with merge commit `1fa3359c0f3ef6618581423f7808bd32f28cc343`. The standalone Android pilot is version `0.5.0` / versionCode `5`.
@@ -45,7 +69,7 @@ The merged Android baseline includes:
 - Three-step Arabic-first farm onboarding and optional location acquisition.
 - Offline farm and plot records, operation history, and versioned SQLite migrations.
 - MapLibre plot-boundary editing, GPS perimeter capture, GeoJSON persistence, and transactional farm weather-anchor handling.
-- Open-Meteo non-commercial direct access configuration, with no provider secret embedded in the APK.
+- Open-Meteo access is explicitly configured server-side as NON_COMMERCIAL or COMMERCIAL only after reviewing the deployment's actual usage classification; a free farmer-facing feature is not sufficient by itself to decide the licence. See `docs/OPEN_METEO_USAGE_CLASSIFICATION_AR.md`. No provider secret is embedded in the APK.
 - Historical Hadramaut agricultural calendar reference files (2018); these are historical references, not current-season guarantees.
 
 The merged backend includes the initial Sentinel-2 L2A processing path and validated weather/evidence endpoints. A real CDSE scene was processed in CI, but a single scene is not a parcel time series or field validation. Sentinel-2 indices remain surface indicators, not root-zone moisture measurements.
