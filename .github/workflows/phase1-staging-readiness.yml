@@ -1,0 +1,120 @@
+name: RootPulse Phase 1.4 Staging Readiness
+
+on:
+  push:
+    branches:
+      - phase-01/1-4-licensing-staging-readiness-2026-12-26
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type VERIFY_STAGING to validate the isolated Staging database"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-phase14-staging-readiness
+  cancel-in-progress: false
+
+jobs:
+  staging-readiness:
+    if: ${{ github.event_name == 'push' || inputs.confirm == 'VERIFY_STAGING' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    steps:
+      - name: Restrict the check to the reviewed Phase 1.4 branch
+        shell: bash
+        env:
+          EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Select the reviewed Phase 1.4 Staging branch. No connection was attempted."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install API dependencies
+        run: python -m pip install --disable-pip-version-check -r backend/chirps/requirements.txt
+
+      - name: Verify the isolated Staging target without printing its DSN
+        env:
+          ROOTPULSE_STAGING_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL }}
+          EXPECTED_STAGING_PROJECT_REF: lycoleysmhimbhudntpc
+          FORBIDDEN_PRODUCTION_PROJECT_REF: eajzehhjlqjivnwyncrv
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          dsn = os.environ.get("ROOTPULSE_STAGING_FARM_DATABASE_URL", "").strip()
+          if not dsn:
+              raise SystemExit("Staging database secret is missing from the staging Environment.")
+
+          parsed = urlsplit(dsn)
+          identity = " ".join((
+              parsed.hostname or "",
+              unquote(parsed.username or ""),
+          )).lower()
+          expected = os.environ["EXPECTED_STAGING_PROJECT_REF"].lower()
+          forbidden = os.environ["FORBIDDEN_PRODUCTION_PROJECT_REF"].lower()
+
+          if forbidden in identity:
+              raise SystemExit("Refusing to connect: the configured Staging secret identifies Production.")
+          if expected not in identity:
+              raise SystemExit("Refusing to connect: the DSN does not identify the expected Staging project.")
+          print("Database target verified: RootPulse-Staging.")
+          PY
+
+      - name: Start FastAPI and verify /readyz against Staging
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m uvicorn api:app --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/rootpulse-staging-api.log" 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+
+          HTTP_CODE="000"
+          for attempt in $(seq 1 60); do
+            HTTP_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/readyz.json" --write-out '%{http_code}' http://127.0.0.1:8765/readyz || true)"
+            if [[ "$HTTP_CODE" == "200" ]]; then
+              break
+            fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              echo "::error::FastAPI exited before readiness was reached. Server output is withheld to prevent accidental secret disclosure."
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [[ "$HTTP_CODE" != "200" ]]; then
+            echo "::error::Staging /readyz returned HTTP $HTTP_CODE; safe readiness response follows."
+            cat "$RUNNER_TEMP/readyz.json" 2>/dev/null || true
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          body = json.loads(Path(__import__("os").environ["RUNNER_TEMP"], "readyz.json").read_text())
+          assert body.get("status") == "ready", "Unexpected /readyz status."
+          check = body.get("checks", {}).get("farmer_database", {})
+          assert check.get("status") == "READY", "Farmer database is not READY."
+          assert check.get("migration_version") == "2026_12_24_001", "Required migration is not verified."
+          print("Staging /readyz: HTTP 200; farmer database READY; migration 2026_12_24_001 verified.")
+          PY
