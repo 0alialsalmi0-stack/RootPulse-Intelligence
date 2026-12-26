@@ -14,6 +14,7 @@ on:
   pull_request:
     branches:
       - main
+      - "phase-01/**"
     paths:
       - "backend/chirps/**"
       - "android/**"
@@ -27,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: rootpulse-phase5-${{ github.event.pull_request.head.ref || github.ref }}
+  group: rootpulse-phase5-${{ github.event.pull_request.head.ref || github.ref }}-${{ github.sha }}
   # Do not cancel a running emulator/live-provider validation when a newer commit arrives.
   cancel-in-progress: false
 
@@ -185,7 +186,7 @@ jobs:
   live-source-validation:
     name: Live Source Smoke Tests and Provenance Report
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -197,6 +198,8 @@ jobs:
           cache-dependency-path: backend/chirps/requirements.txt
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r backend/chirps/requirements.txt
+      # Explicit non-commercial mode is scoped to controlled CI smoke tests only;
+      # it is not a classification of the production Genoua/RootPulse operator.
       - name: Run independent live-provider validation
         working-directory: backend/chirps
         env:
@@ -211,6 +214,23 @@ jobs:
         with:
           name: phase5-live-source-report
           path: backend/chirps/real_data_report.json
+          if-no-files-found: warn
+          retention-days: 30
+      # The explicit free API mode below is test-only; production remains unset until classified.
+      - name: Validate priority evidence across Hadramout coast, wadi and plateau
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_OPEN_METEO_ACCESS_MODE: NON_COMMERCIAL
+          ROOTPULSE_EARTHDATA_TOKEN: ${{ secrets.ROOTPULSE_EARTHDATA_TOKEN }}
+          ROOTPULSE_CDSE_CLIENT_ID: ${{ secrets.ROOTPULSE_CDSE_CLIENT_ID }}
+          ROOTPULSE_CDSE_CLIENT_SECRET: ${{ secrets.ROOTPULSE_CDSE_CLIENT_SECRET }}
+        run: python -u hadramout_spatial_acceptance.py
+      - name: Upload Hadramout multi-AOI spatial acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-hadramout-multi-aoi-acceptance
+          path: backend/chirps/hadramout_spatial_acceptance_report.json
           if-no-files-found: warn
           retention-days: 30
       - name: Validate live WaPOR RSM polygon extraction against independent Rasterio

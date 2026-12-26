@@ -41,14 +41,14 @@ python scripts/generate_pilot_password_hash.py
 
 قاعدة المزارعين مستقلة عن provider cache. يلزم توفير PostgreSQL دائمة وضبط `ROOTPULSE_FARM_DATABASE_URL`.
 
-الترحيل الحالي هو `backend/chirps/migrations/2026_12_21_001_persistent_farm_records.sql`. لا يطبق عند بدء API تلقائياً. بعد توفير قاعدة البيانات، شغّل من بيئة آمنة تحتوي المستودع ومتطلبات Python:
+تتطلب نسخة Phase 1.4 ترحيلين بالترتيب: `2026_12_21_001_persistent_farm_records.sql` أولاً، ثم `2026_12_24_001_evidence_snapshots.sql`. لا يطبقان عند بدء API تلقائياً. أداة `scripts/migrate_farmer_database.py` في فرع PR #130 تطبق الاثنين تحت قفل PostgreSQL واحد وتتحقق من سجل الإصدارين. بعد توفير قاعدة Staging مصرح بها، شغّل من بيئة آمنة تحتوي المستودع ومتطلبات Python:
 
 ```bash
 cd backend/chirps
 python scripts/migrate_farmer_database.py
 ```
 
-يجب أن تطبع الأداة رقم الترحيل ووقت تطبيقه/التحقق منه. لا تعتبر مجرد ضبط متغير الاتصال دليلاً على تطبيق المخطط.
+يجب أن تطبع الأداة الإصدارين ووقت تطبيقهما/التحقق منهما. بعد اكتمالها يجب أن يعيد `/readyz` HTTP 200 وأن يذكر `migration_version=2026_12_24_001`. لا تعتبر مجرد ضبط متغير الاتصال دليلاً على تطبيق المخطط. استخدم Secret قاعدة Staging فقط؛ لا توجه أمر الترحيل إلى قاعدة حية دون موافقة منفصلة وخطة رجوع.
 
 ## 5. مسار التطبيق
 

@@ -174,6 +174,98 @@ public final class RootPulseGatewayClientTest {
         assertTrue(response.getBody().contains("assessment_id"));
     }
 
+
+    @Test
+    public void collectsCropIndependentEvidenceForSavedPlot() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/evidence/collect"),
+                200, "{\"snapshot_id\":\"snapshot-1\",\"status\":\"PARTIAL\"}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response = client.collectSavedPlotEvidence(
+                farmId, plotId, "2026-12-24", 7);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("POST", fake.getRequestMethod());
+        assertEquals("/api/rootpulse/v1/farms/" + farmId + "/plots/" + plotId
+                + "/evidence/collect", fake.getURL().getPath());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertNotNull(fake.headers.get("Idempotency-Key"));
+        String payload = fake.requestBody.toString("UTF-8");
+        assertTrue(payload.contains("\"assessment_date\":\"2026-12-24\""));
+        assertTrue(payload.contains("\"forecast_days\":7"));
+        assertFalse("Collection endpoint must not require a crop code",
+                payload.contains("crop_code"));
+    }
+
+    @Test
+    public void readsSavedPlotEvidenceHistoryWithOwnerScopedGatewayPath() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/evidence"),
+                200, "{\"count\":1,\"data\":[{\"status\":\"PARTIAL\"}]}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.getSavedPlotEvidenceHistory(farmId, plotId);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("GET", fake.getRequestMethod());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertNull(fake.headers.get("Idempotency-Key"));
+        assertTrue(response.getBody().contains("PARTIAL"));
+    }
+
+
+    @Test
+    public void readsOneSavedPlotEvidenceSnapshotWithAuthenticatedOwnerScopedPath() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        String snapshotId = "123e4567-e89b-12d3-a456-426614174002";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/evidence/" + snapshotId),
+                200, "{\"data\":{\"snapshot_id\":\"" + snapshotId
+                        + "\",\"result\":{\"sources\":{}}}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.getSavedPlotEvidenceSnapshot(farmId, plotId, snapshotId);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("GET", fake.getRequestMethod());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertTrue(fake.getURL().getPath().endsWith("/evidence/" + snapshotId));
+        assertNull(fake.headers.get("Idempotency-Key"));
+        assertTrue(response.getBody().contains(snapshotId));
+    }
+
+    @Test
+    public void rejectsInvalidCropIndependentEvidenceRequestBeforeNetworkCall() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+
+        assertThrows(IllegalArgumentException.class,
+                () -> client.collectSavedPlotEvidence(farmId, plotId, "2026-02-30", 7));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.collectSavedPlotEvidence("farm-1", plotId, "2026-12-24", 7));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.collectSavedPlotEvidence(farmId, plotId, "2026-12-24", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.getSavedPlotEvidenceHistory(farmId, "../other"));
+    }
+
     @Test
     public void rejectsInvalidPersistedFarmPlotAssessmentInputsBeforeNetworkCall() {
         RootPulseGatewayClient client = new RootPulseGatewayClient(
@@ -435,6 +527,12 @@ public final class RootPulseGatewayClientTest {
                 RootPulseGatewayClient.routePath("plots/validate"));
         assertEquals("/api/rootpulse/v1/agronomy/farm-evidence/evaluate",
                 RootPulseGatewayClient.routePath("agronomy/farm-evidence/evaluate"));
+        assertEquals("/api/rootpulse/v1/farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence/collect",
+                RootPulseGatewayClient.routePath("farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence/collect"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new RootPulseGatewayClient("https://gateway.example", () -> "session-token").postIdempotent(
+                        "farms/123e4567-e89b-12d3-a456-426614174000/plots/123e4567-e89b-12d3-a456-426614174001/evidence",
+                        new com.google.gson.JsonObject(), "evidence-event-000001"));
         assertThrows(IllegalArgumentException.class,
                 () -> RootPulseGatewayClient.routePath("../admin"));
         assertThrows(IllegalArgumentException.class,

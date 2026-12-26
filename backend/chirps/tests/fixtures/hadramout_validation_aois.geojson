@@ -1,0 +1,143 @@
+{
+  "type": "FeatureCollection",
+  "name": "rootpulse_hadramout_spatial_validation_aois",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "coast_mukalla_small",
+      "properties": {
+        "aoi_id": "coast_mukalla",
+        "zone": "coastal_plain",
+        "zone_label_ar": "ساحل حضرموت",
+        "plot_size_class": "small",
+        "approximate_width_km": 1.1,
+        "reference_place": "Al Mukalla coastal city",
+        "center_longitude": 49.127197,
+        "center_latitude": 14.540433,
+        "reference_source": "https://documents1.worldbank.org/curated/en/099525009292215706/pdf/P1765700c566a80c08a4b0b467d42ebeb5.pdf",
+        "purpose": "synthetic regional validation window; not a farm parcel or field-validation site"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              49.122197,
+              14.535433
+            ],
+            [
+              49.132197,
+              14.535433
+            ],
+            [
+              49.132197,
+              14.545433
+            ],
+            [
+              49.122197,
+              14.545433
+            ],
+            [
+              49.122197,
+              14.535433
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "wadi_seiyun_medium",
+      "properties": {
+        "aoi_id": "wadi_seiyun",
+        "zone": "wadi_valley",
+        "zone_label_ar": "وادي حضرموت",
+        "plot_size_class": "medium",
+        "approximate_width_km": 2.2,
+        "reference_place": "Sayoun City / Wadi Hadhramaut",
+        "center_longitude": 48.773703,
+        "center_latitude": 15.947397,
+        "reference_source": "https://documents1.worldbank.org/curated/en/099061923103533537/pdf/P1757910a465c60f0a73603d3c8bf3558d.pdf",
+        "purpose": "synthetic regional validation window; not a farm parcel or field-validation site"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              48.763703,
+              15.937397
+            ],
+            [
+              48.783703,
+              15.937397
+            ],
+            [
+              48.783703,
+              15.957397
+            ],
+            [
+              48.763703,
+              15.957397
+            ],
+            [
+              48.763703,
+              15.937397
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "plateau_jawl_ad_dahirah_large",
+      "properties": {
+        "aoi_id": "plateau_jawl_ad_dahirah",
+        "zone": "plateau",
+        "zone_label_ar": "هضبة حضرموت",
+        "plot_size_class": "large",
+        "approximate_width_km": 4.3,
+        "reference_place": "Jawl ad Dahirah",
+        "center_longitude": 47.8,
+        "center_latitude": 14.68333,
+        "reference_source": "https://www.geonames.org/76629/jawl-ad-dahirah.html",
+        "mapped_feature_class": "T PLAT",
+        "reference_elevation_m": 1009,
+        "purpose": "synthetic regional validation window; not a farm parcel or field-validation site"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              47.78,
+              14.66333
+            ],
+            [
+              47.82,
+              14.66333
+            ],
+            [
+              47.82,
+              14.70333
+            ],
+            [
+              47.78,
+              14.70333
+            ],
+            [
+              47.78,
+              14.66333
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

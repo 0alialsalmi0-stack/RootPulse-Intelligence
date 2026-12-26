@@ -214,6 +214,44 @@ public final class RootPulseGatewayClient {
                 + "/assessments/evaluate", request);
     }
 
+    /** Collect and persist crop-independent evidence for a synchronized plot. */
+    public GatewayResponse collectSavedPlotEvidence(
+            String remoteFarmId, String remotePlotId,
+            String assessmentDate, int forecastDays) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        if (!isCanonicalIsoDate(assessmentDate)) {
+            throw new IllegalArgumentException(
+                    "Assessment date must be a real calendar date in canonical YYYY-MM-DD.");
+        }
+        if (forecastDays < 1 || forecastDays > 7) {
+            throw new IllegalArgumentException("Forecast days must be between 1 and 7.");
+        }
+        JsonObject request = new JsonObject();
+        request.addProperty("assessment_date", assessmentDate);
+        request.addProperty("forecast_days", forecastDays);
+        return post("farms/" + farmId + "/plots/" + plotId + "/evidence/collect",
+                request);
+    }
+
+    /** Read crop-independent evidence history for a synchronized plot. */
+    public GatewayResponse getSavedPlotEvidenceHistory(
+            String remoteFarmId, String remotePlotId) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        return execute("GET", "farms/" + farmId + "/plots/" + plotId + "/evidence", null);
+    }
+
+    /** Read one immutable evidence snapshot, including its source payload and provenance. */
+    public GatewayResponse getSavedPlotEvidenceSnapshot(
+            String remoteFarmId, String remotePlotId, String snapshotId) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        String id = requireUuidPathSegment(snapshotId);
+        return execute("GET", "farms/" + farmId + "/plots/" + plotId
+                + "/evidence/" + id, null);
+    }
+
     public GatewayResponse requestDailyIrrigationAssessment(JsonObject request)
             throws IOException {
         return post("agronomy/irrigation-advisory/daily", request);
@@ -438,11 +476,17 @@ public final class RootPulseGatewayClient {
                 || route.matches("farms/[0-9a-fA-F-]{36}/operations")
                 || route.matches("farms/[0-9a-fA-F-]{36}/operations\\?plot_id=[0-9a-fA-F-]{36}")
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/assessments/evaluate")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/collect")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")
                 || route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
                 UUID.fromString(segments[1]);
                 if (route.contains("/plots/")) UUID.fromString(segments[3]);
+                if (route.contains("/evidence/") && !route.endsWith("/evidence/collect")) {
+                    UUID.fromString(segments[5]);
+                }
                 if (route.contains("?plot_id=")) {
                     UUID.fromString(route.substring(route.indexOf("?plot_id=") + 9));
                 }
@@ -480,6 +524,8 @@ public final class RootPulseGatewayClient {
     private static boolean isSupportedGetRoute(String route) {
         return "data-sources".equals(route)
                 || "earth-observation/wapor/mapsets".equals(route)
+                || (route != null && (route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
+                    || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")))
                 || (route != null
                     && route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}"));
     }

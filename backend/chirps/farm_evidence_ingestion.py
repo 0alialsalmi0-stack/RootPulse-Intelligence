@@ -156,13 +156,13 @@ def _validate_geometry(geometry: dict | None) -> dict | None:
 
 
 def _source_failure(provider: str, exc: Exception) -> dict:
-    # Keep provider errors isolated and avoid returning credentials, URLs or
-    # response bodies that may contain sensitive operational details.
+    # Exception text may contain signed URLs, credentials, or provider payloads.
+    # Persist only the exception class; never retain raw provider error messages.
     return {
         "provider": provider,
         "status": "UNAVAILABLE",
         "error_type": type(exc).__name__,
-        "detail": str(exc)[:240],
+        "detail": "Provider failure details omitted for sensitive-data safety.",
     }
 
 
@@ -901,7 +901,10 @@ def collect_farm_evidence(
                         )
                     except WeatherComparisonError as exc:
                         forecast_source["model_comparison_status"] = "DEFERRED"
-                        forecast_source["model_comparison_reason"] = str(exc)
+                        forecast_source["model_comparison_reason"] = (
+                            "MODEL_COMPARISON_NOT_SAFE"
+                        )
+                        forecast_source["model_comparison_error_type"] = type(exc).__name__
                 else:
                     forecast_source["model_comparison_status"] = (
                         "ERA5_OVERLAP_UNAVAILABLE_OR_TIMEZONE_CONFLICTED"

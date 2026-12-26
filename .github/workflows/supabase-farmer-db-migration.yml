@@ -1,10 +1,10 @@
-name: Supabase Farmer Database Migration
+name: Staging Farmer Database Migrations
 
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type APPLY to apply/verify the farmer database migration"
+        description: "Type APPLY_STAGING to apply/verify the Staging database migrations"
         required: true
         type: string
 
@@ -12,15 +12,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: rootpulse-farmer-db-migration
+  group: rootpulse-farmer-db-staging-migration
   cancel-in-progress: false
 
 jobs:
   migrate:
-    if: ${{ inputs.confirm == 'APPLY' }}
+    if: ${{ inputs.confirm == 'APPLY_STAGING' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    environment: staging
+    timeout-minutes: 10
     steps:
+      - name: Restrict migration to the reviewed Phase 1.4 branch
+        shell: bash
+        env:
+          EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Select the reviewed Phase 1.4 branch. No migration was run."
+            exit 1
+          fi
+
       - name: Check out repository
         uses: actions/checkout@v4
 
@@ -32,13 +44,14 @@ jobs:
       - name: Install PostgreSQL driver
         run: python -m pip install --disable-pip-version-check "psycopg[binary]==3.2.6"
 
-      - name: Apply or verify farmer database migration
+      - name: Apply or verify ordered Staging farmer database migrations
         working-directory: backend/chirps
         env:
-          ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_FARM_DATABASE_URL }}
+          ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL }}
         run: |
-          if [ -z "$ROOTPULSE_FARM_DATABASE_URL" ]; then
-            echo "::error::GitHub Actions secret ROOTPULSE_FARM_DATABASE_URL is missing."
+          set -euo pipefail
+          if [[ -z "${ROOTPULSE_FARM_DATABASE_URL:-}" ]]; then
+            echo "::error::Configure the environment secret ROOTPULSE_STAGING_FARM_DATABASE_URL in the staging GitHub Environment."
             exit 1
           fi
           python scripts/migrate_farmer_database.py
