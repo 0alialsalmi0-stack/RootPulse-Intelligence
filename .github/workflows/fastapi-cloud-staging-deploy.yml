@@ -79,3 +79,53 @@ jobs:
         run: |
           set -euo pipefail
           uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi deploy . --app-id "${FASTAPI_CLOUD_APP_ID}"
+      - name: Verify deployed Staging health and persistent farmer database
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+
+          HEALTH_CODE="000"
+          for attempt in $(seq 1 30); do
+            HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
+            if [[ "$HEALTH_CODE" == "200" ]]; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$HEALTH_CODE" != "200" ]]; then
+            echo "::error::Staging /healthz did not return HTTP 200 (last status: $HEALTH_CODE)."
+            cat "$RUNNER_TEMP/staging-health.json" 2>/dev/null || true
+            exit 1
+          fi
+
+          READY_CODE="000"
+          for attempt in $(seq 1 30); do
+            READY_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-ready.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/readyz" || true)"
+            if [[ "$READY_CODE" == "200" ]]; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$READY_CODE" != "200" ]]; then
+            echo "::error::Staging /readyz did not return HTTP 200 (last status: $READY_CODE). Safe readiness response follows."
+            cat "$RUNNER_TEMP/staging-ready.json" 2>/dev/null || true
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          ready = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-ready.json").read_text())
+          if ready.get("status") != "ready":
+              raise SystemExit("Staging readiness status is not ready.")
+          farmer = ready.get("checks", {}).get("farmer_database", {})
+          if farmer.get("status") != "READY":
+              raise SystemExit("Staging farmer database is not READY.")
+          if farmer.get("migration_version") != "2026_12_24_001":
+              raise SystemExit("Staging required migration 2026_12_24_001 is not verified.")
+          print("Staging production-like HTTP checks passed: /healthz=200; /readyz=200; farmer database READY; migration 2026_12_24_001 verified.")
+          PY
