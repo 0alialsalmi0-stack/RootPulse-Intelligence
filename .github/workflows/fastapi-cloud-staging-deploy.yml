@@ -79,4 +79,4 @@ jobs:
           FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
         run: |
           set -euo pipefail
-          uvx --python 3.13 --from "fastapi-cloud-cli==0.29.3" fastapi deploy . --app-id "${FASTAPI_CLOUD_APP_ID}"
+          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi deploy . --app-id "${FASTAPI_CLOUD_APP_ID}"
