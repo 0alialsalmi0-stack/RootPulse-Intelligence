@@ -109,3 +109,5 @@ def test_staging_migration_workflow_uses_staging_database_secret_only():
     assert "environment: staging" in workflow
     assert "secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL" in workflow
     assert "secrets.ROOTPULSE_FARM_DATABASE_URL" not in workflow
+    assert "GITHUB_REF" in workflow
+    assert "refs/heads/phase-01/1-4-licensing-staging-readiness-2026-12-26" in workflow
