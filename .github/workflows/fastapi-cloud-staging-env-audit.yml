@@ -50,7 +50,17 @@ jobs:
           FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
         run: |
           set -euo pipefail
-          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi cloud env list --app-id "${FASTAPI_CLOUD_APP_ID}" --json > "$RUNNER_TEMP/fastapi-env-metadata.json"
+          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi cloud env list --help
+
+          set +e
+          uvx --python 3.13 --from "fastapi[standard]==0.162.6" fastapi cloud env list --app-id "${FASTAPI_CLOUD_APP_ID}" --json > "$RUNNER_TEMP/fastapi-env-metadata.json" 2> "$RUNNER_TEMP/fastapi-env-error.txt"
+          COMMAND_STATUS=$?
+          set -e
+          if [[ "$COMMAND_STATUS" -ne 0 ]]; then
+            echo "FastAPI Cloud env list exited with status $COMMAND_STATUS. Safe CLI diagnostic:"
+            sed -E 's/[A-Fa-f0-9]{32,}/[redacted]/g' "$RUNNER_TEMP/fastapi-env-error.txt" | tail -40
+            exit "$COMMAND_STATUS"
+          fi
 
           python - <<'PY'
           import json
