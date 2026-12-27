@@ -1011,6 +1011,7 @@ def test_farmer_persistence_routes_are_registered_on_host_gateway():
         ("GET", "/api/rootpulse/v1/farms/{farm_id}/operations"),
         ("POST", "/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate"),
         ("GET", "/api/rootpulse/v1/farms/{farm_id}/assessments"),
+        ("GET", "/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/intelligence"),
     }
     assert expected.issubset(registered)
 
