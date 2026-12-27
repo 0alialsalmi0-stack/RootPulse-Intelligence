@@ -119,6 +119,46 @@ def test_legacy_persisted_assessments_feed_temporal_series_without_new_snapshots
     assert result["policy"]["operational_recommendation_allowed"] is False
 
 
+def test_historical_vegetation_deviation_requires_six_dates_and_is_not_a_health_class():
+    rows = [
+        snapshot(0, ndvi=0.20, ndmi=0.08),
+        snapshot(20, ndvi=0.30, ndmi=0.12),
+        snapshot(40, ndvi=0.25, ndmi=0.10),
+        snapshot(60, ndvi=0.28, ndmi=0.11),
+        snapshot(80, ndvi=0.24, ndmi=0.09),
+        snapshot(100, ndvi=0.60, ndmi=0.25),
+    ]
+
+    result = build(rows)
+    ndvi = result["vegetation_change_screen"]["ndvi_historical_deviation"]
+
+    assert ndvi["status"] == "DESCRIPTIVE_HISTORICAL_DEVIATION_AVAILABLE"
+    assert ndvi["observation_count"] == 6
+    assert ndvi["baseline_observation_count"] == 5
+    assert ndvi["prior_median"] == pytest.approx(0.25)
+    assert ndvi["absolute_departure"] == pytest.approx(0.35)
+    assert ndvi["robust_mad_units"] is not None
+    assert ndvi["probability"] is None
+    assert ndvi["health_class"] is None
+    assert ndvi["diagnosis"] is False
+    assert result["policy"]["operational_recommendation_allowed"] is False
+
+
+def test_historical_vegetation_deviation_stays_unassessed_with_short_history():
+    result = build([
+        snapshot(0, ndvi=0.20, ndmi=0.08),
+        snapshot(30, ndvi=0.30, ndmi=0.12),
+        snapshot(60, ndvi=0.25, ndmi=0.10),
+    ])
+
+    deviation = result["vegetation_change_screen"]["ndvi_historical_deviation"]
+    assert deviation["status"] == "INSUFFICIENT_HISTORICAL_BASELINE"
+    assert deviation["absolute_departure"] is not None
+    assert deviation["robust_mad_units"] is None
+    assert deviation["probability"] is None
+    assert deviation["health_class"] is None
+
+
 def test_two_scenes_do_not_get_promoted_to_a_trend():
     result = build([
         snapshot(0, ndvi=0.3, ndmi=0.1),
