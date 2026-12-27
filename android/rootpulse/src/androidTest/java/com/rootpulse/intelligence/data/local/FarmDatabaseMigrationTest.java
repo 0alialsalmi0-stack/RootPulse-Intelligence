@@ -3,6 +3,9 @@ package com.rootpulse.intelligence.data.local;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.content.ContentValues;
+
+import com.rootpulse.intelligence.models.FarmProfile;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 
@@ -84,6 +87,120 @@ public class FarmDatabaseMigrationTest {
             ));
         } finally {
             helper.close();
+        }
+    }
+
+    @Test
+    public void upgradesVersionSevenFarmAreaToNullableAndPreservesChildRows() {
+        SQLiteDatabase legacy = openLegacyDatabase();
+        legacy.setForeignKeyConstraintsEnabled(true);
+        FarmDatabaseHelper.createFarmProfilesTable(legacy, true);
+        FarmDatabaseHelper.createPlotsTable(legacy);
+        FarmDatabaseHelper.createOperationsTable(legacy);
+        FarmDatabaseHelper.createPlotWaterBalanceStatesTable(legacy);
+
+        ContentValues farm = new ContentValues();
+        farm.put(FarmDatabaseHelper.COL_FARM_ID, "farm-v7");
+        farm.put(FarmDatabaseHelper.COL_NAME, "Legacy version seven farm");
+        farm.putNull(FarmDatabaseHelper.COL_LATITUDE);
+        farm.putNull(FarmDatabaseHelper.COL_LONGITUDE);
+        farm.put(FarmDatabaseHelper.COL_AREA_HA, 1.25);
+        farm.put(FarmDatabaseHelper.COL_CROP_CODE, "TOMATO");
+        farm.put(FarmDatabaseHelper.COL_CULTIVAR, "");
+        farm.put(FarmDatabaseHelper.COL_PLANTING_DATE, "");
+        farm.put(FarmDatabaseHelper.COL_SOIL_TYPE, "");
+        farm.putNull(FarmDatabaseHelper.COL_FIELD_CAPACITY);
+        farm.putNull(FarmDatabaseHelper.COL_WILTING_POINT);
+        farm.put(FarmDatabaseHelper.COL_SOIL_PARAMETER_SOURCE, "");
+        farm.put(FarmDatabaseHelper.COL_SOIL_PARAMETER_QUALITY, "UNKNOWN");
+        farm.put(FarmDatabaseHelper.COL_IRRIGATION_METHOD, "");
+        farm.put(FarmDatabaseHelper.COL_WATER_SOURCE, "");
+        farm.putNull(FarmDatabaseHelper.COL_FLOW_RATE);
+        farm.putNull(FarmDatabaseHelper.COL_APPLICATION_EFFICIENCY);
+        farm.put(FarmDatabaseHelper.COL_LOCATION_SOURCE, FarmProfile.LOCATION_UNKNOWN);
+        farm.put(FarmDatabaseHelper.COL_CREATED_AT, 1_800_000_000_000L);
+        legacy.insertOrThrow(FarmDatabaseHelper.TABLE_FARMS, null, farm);
+
+        ContentValues plot = new ContentValues();
+        plot.put(FarmDatabaseHelper.COL_PLOT_ID, "plot-v7");
+        plot.put(FarmDatabaseHelper.COL_FARM_ID, "farm-v7");
+        plot.put(FarmDatabaseHelper.COL_PLOT_NAME, "Legacy plot");
+        plot.put(FarmDatabaseHelper.COL_GEOMETRY_GEOJSON,
+                "{\"type\":\"Polygon\",\"coordinates\":[[[49.1,15.2],[49.11,15.2],[49.11,15.21],[49.1,15.21],[49.1,15.2]]]}");
+        plot.put(FarmDatabaseHelper.COL_PLOT_AREA_HA, 0.5);
+        plot.put(FarmDatabaseHelper.COL_PLOT_CROP_CODE, "TOMATO");
+        plot.put(FarmDatabaseHelper.COL_PLOT_CULTIVAR, "");
+        plot.put(FarmDatabaseHelper.COL_PLOT_PLANTING_DATE, "");
+        plot.put(FarmDatabaseHelper.COL_CROP_STAGE_CODE, "");
+        plot.put(FarmDatabaseHelper.COL_PLOT_SOIL_TYPE, "");
+        plot.putNull(FarmDatabaseHelper.COL_PLOT_FC);
+        plot.putNull(FarmDatabaseHelper.COL_PLOT_WP);
+        plot.put(FarmDatabaseHelper.COL_PLOT_SOIL_SOURCE, "");
+        plot.put(FarmDatabaseHelper.COL_PLOT_SOIL_QUALITY, "UNKNOWN");
+        plot.put(FarmDatabaseHelper.COL_PLOT_IRRIGATION_METHOD, "");
+        plot.putNull(FarmDatabaseHelper.COL_PLOT_FLOW_RATE);
+        plot.putNull(FarmDatabaseHelper.COL_PLOT_EFFICIENCY);
+        plot.put(FarmDatabaseHelper.COL_PLOT_CREATED_AT, 1_800_000_000_000L);
+        plot.put(FarmDatabaseHelper.COL_UPDATED_AT, 1_800_000_000_000L);
+        legacy.insertOrThrow(FarmDatabaseHelper.TABLE_PLOTS, null, plot);
+
+        ContentValues operation = new ContentValues();
+        operation.put(FarmDatabaseHelper.COL_OPERATION_ID, "operation-v7");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_FARM_ID, "farm-v7");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_PLOT_ID, "plot-v7");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_TYPE, "FIELD_OBSERVATION");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_OCCURRED_AT, 1_800_000_000_000L);
+        operation.putNull(FarmDatabaseHelper.COL_OPERATION_WATER_DEPTH_MM);
+        operation.put(FarmDatabaseHelper.COL_OPERATION_QUANTITY_BASIS, "NOT_QUANTIFIED");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_SOURCE, "");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_NOTES, "Legacy field note");
+        operation.put(FarmDatabaseHelper.COL_OPERATION_CREATED_AT, 1_800_000_000_000L);
+        legacy.insertOrThrow(FarmDatabaseHelper.TABLE_OPERATIONS, null, operation);
+
+        legacy.setVersion(7);
+        legacy.close();
+
+        FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
+        SQLiteDatabase upgraded = helper.getWritableDatabase();
+        try {
+            assertEquals(8, upgraded.getVersion());
+            boolean areaNullable = false;
+            try (Cursor columns = upgraded.rawQuery(
+                    "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")", null)) {
+                while (columns.moveToNext()) {
+                    if (FarmDatabaseHelper.COL_AREA_HA.equals(
+                            columns.getString(columns.getColumnIndexOrThrow("name")))) {
+                        areaNullable = columns.getInt(
+                                columns.getColumnIndexOrThrow("notnull")) == 0;
+                    }
+                }
+            }
+            assertTrue("Farm-level area must be nullable after migration.", areaNullable);
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_FARMS));
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_PLOTS));
+            assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_OPERATIONS));
+            try (Cursor cursor = upgraded.query(
+                    FarmDatabaseHelper.TABLE_FARMS,
+                    new String[]{FarmDatabaseHelper.COL_AREA_HA},
+                    FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                    new String[]{"farm-v7"}, null, null, null)) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals(1.25, cursor.getDouble(0), 0.000001);
+            }
+        } finally {
+            helper.close();
+        }
+
+        FarmRepository repository = new FarmRepository(context);
+        try {
+            FarmProfile farmWithoutKnownArea = FarmProfile.create(
+                    "No measured farm area", null, null, null, "TOMATO",
+                    "", "", "", null, null, "", "", null, null,
+                    FarmProfile.LOCATION_UNKNOWN);
+            repository.insert(farmWithoutKnownArea);
+            assertNull(repository.getById(farmWithoutKnownArea.getFarmId()).getAreaHectares());
+        } finally {
+            repository.close();
         }
     }
 
