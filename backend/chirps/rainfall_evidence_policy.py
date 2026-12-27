@@ -45,6 +45,10 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
             rejected[source_id] = "UNEXPECTED_CHIRPS_DAILY_LINEAGE"
             continue
 
+        if result.get("precipitation_unit") != "mm/day" or result.get("time_standard") != "UTC":
+            rejected[source_id] = "INCOMPATIBLE_UNIT_OR_TIME_STANDARD"
+            continue
+
         record_count = result.get("record_count")
         valid_count = result.get("valid_precipitation_record_count")
         if (
