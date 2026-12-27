@@ -119,13 +119,13 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
             }
 
             db.setTransactionSuccessful();
-            return anchorCreated;
         } finally {
             db.endTransaction();
         }
         if (anchorCreated && ownerScope != null && ownerScopeOverride == null) {
             StandaloneSyncScheduler.syncNow(applicationContext);
         }
+        return anchorCreated;
     }
 
     @Override
