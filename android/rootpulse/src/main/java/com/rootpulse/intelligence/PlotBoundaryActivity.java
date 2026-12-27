@@ -285,10 +285,7 @@ public final class PlotBoundaryActivity extends Activity {
                             ? new LatLng(farm.getLatitude(), farm.getLongitude())
                             : new LatLng(15.3694, 47.9878);
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 17.5));
-                    if (farm.getLatitude() != null && farm.getLongitude() != null) {
-                        createSuggestedBoundary(new GeoPoint(
-                                farm.getLatitude(), farm.getLongitude()), false);
-                    }
+                    // A farm centre is only a location anchor. Never invent plot geometry from it.
                 }
                 mapInitialized = true;
             }
@@ -605,8 +602,7 @@ public final class PlotBoundaryActivity extends Activity {
                 "أدخل نقاط الحدود يدوياً",
                 "حدد موقع المزرعة على الخريطة أو بالإحداثيات",
                 "لدي رابط موقع من خرائط Google",
-                "استخدم موقع الهاتف (إذا كنت داخل المزرعة)",
-                "أنشئ شكلاً تقريبياً للمراجعة فقط"
+                "استخدم موقع الهاتف (إذا كنت داخل المزرعة)"
         };
         new AlertDialog.Builder(this)
                 .setTitle("اختر الطريقة الأسهل لك")
@@ -631,9 +627,6 @@ public final class PlotBoundaryActivity extends Activity {
                             break;
                         case 5:
                             confirmUseDeviceLocation();
-                            break;
-                        case 6:
-                            createProposalFromBestCenter();
                             break;
                         default:
                             break;
@@ -783,11 +776,7 @@ public final class PlotBoundaryActivity extends Activity {
                 farm = updated;
                 map.animateCamera(CameraUpdateFactory.newLatLngZoom(
                         new LatLng(center.getLatitude(), center.getLongitude()), 17.0), 500);
-                if (suggestedBoundary && !userEditedBoundary) {
-                    createSuggestedBoundary(center, false);
-                } else {
-                    statusText.setText("تم حفظ موقع المزرعة. هذا مركز تقريبي للملاحة فقط؛ الحدود تحتاج تحديداً مستقلاً.");
-                }
+                statusText.setText("تم حفظ موقع المزرعة. هذا مركز مرجعي فقط؛ حدود القطعة تحتاج تحديداً مستقلاً.");
             });
         });
     }
