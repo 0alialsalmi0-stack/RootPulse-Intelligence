@@ -2,6 +2,10 @@ package com.rootpulse.intelligence.geo;
 
 import org.junit.Test;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.util.Arrays;
 import java.util.List;
 
@@ -86,6 +90,90 @@ public class PlotGeometryTest {
         List<GeoPoint> scaled = PlotGeometry.scale(points, 1.05);
         assertTrue(PlotGeometry.areaHectares(scaled)
                 > PlotGeometry.areaHectares(points));
+    }
+
+    @Test
+    public void storesCaptureSourceTimeAndDeclaredGpsAccuracyPerBoundaryVertex() {
+        List<GeoPoint> points = Arrays.asList(
+                new GeoPoint(15.0000, 48.0000),
+                new GeoPoint(15.0000, 48.0010),
+                new GeoPoint(15.0010, 48.0010),
+                new GeoPoint(15.0010, 48.0000));
+        List<JsonObject> provenance = Arrays.asList(
+                BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.GPS_WALK, "GPS_TRACE",
+                        1_800_000_000_100L, 4.5f, null),
+                BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.MAP_DRAGGED, "DRAG_VERTEX",
+                        1_800_000_000_200L, null, BoundaryVertexProvenance.MAP_DRAWN),
+                BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.MANUAL_COORDINATES, "MANUAL_INPUT",
+                        1_800_000_000_300L, null, null),
+                BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.MAP_DRAWN, "TOUCH_MAP",
+                        1_800_000_000_400L, null, null));
+        List<GeoPoint> normalized = PlotGeometry.normalize(points);
+        JsonArray aligned = BoundaryVertexProvenance.align(points, provenance, normalized);
+        JsonObject saved = JsonParser.parseString(
+                PlotGeometry.toGeoJsonWithProvenance(normalized, aligned)).getAsJsonObject();
+
+        JsonObject lineage = saved.getAsJsonObject("rootpulse_provenance");
+        assertEquals(1, lineage.get("schema_version").getAsInt());
+        JsonArray vertices = lineage.getAsJsonArray("vertices");
+        assertEquals(4, vertices.size());
+        assertEquals(BoundaryVertexProvenance.GPS_WALK,
+                vertices.get(0).getAsJsonObject().get("source").getAsString());
+        assertEquals(1_800_000_000_100L,
+                vertices.get(0).getAsJsonObject().get("captured_at_epoch_ms").getAsLong());
+        assertEquals(4.5, vertices.get(0).getAsJsonObject()
+                .get("gps_accuracy_m").getAsDouble(), 0.000001);
+        assertEquals(BoundaryVertexProvenance.MAP_DRAGGED,
+                vertices.get(1).getAsJsonObject().get("source").getAsString());
+        assertTrue(vertices.get(1).getAsJsonObject().get("gps_accuracy_m").isJsonNull());
+    }
+
+    @Test
+    public void alignsProvenanceAfterRemovingDuplicateAndClosingVertices() {
+        GeoPoint p0 = new GeoPoint(15.0000, 48.0000);
+        GeoPoint nearDuplicate = new GeoPoint(15.0000001, 48.0000001);
+        GeoPoint p1 = new GeoPoint(15.0000, 48.0010);
+        GeoPoint p2 = new GeoPoint(15.0010, 48.0010);
+        GeoPoint p3 = new GeoPoint(15.0010, 48.0000);
+        List<GeoPoint> raw = Arrays.asList(p0, nearDuplicate, p1, p2, p3, p0);
+        List<JsonObject> provenance = Arrays.asList(
+                BoundaryVertexProvenance.capture("GPS_WALK", "GPS_TRACE", 100L, 5.0f, null),
+                BoundaryVertexProvenance.capture("DUPLICATE_SHOULD_DROP", "TEST", 101L, null, null),
+                BoundaryVertexProvenance.capture("MANUAL_COORDINATES", "MANUAL_INPUT", 102L, null, null),
+                BoundaryVertexProvenance.capture("MAP_DRAWN", "TOUCH_MAP", 103L, null, null),
+                BoundaryVertexProvenance.capture("GPS_WALK", "GPS_TRACE", 104L, 3.0f, null),
+                BoundaryVertexProvenance.capture("CLOSING_DUPLICATE", "TEST", 105L, null, null));
+
+        List<GeoPoint> normalized = PlotGeometry.normalize(raw);
+        JsonArray aligned = BoundaryVertexProvenance.align(raw, provenance, normalized);
+        assertEquals(4, aligned.size());
+        assertEquals("GPS_WALK", aligned.get(0).getAsJsonObject().get("source").getAsString());
+        assertEquals("MANUAL_COORDINATES", aligned.get(1).getAsJsonObject().get("source").getAsString());
+        assertEquals("MAP_DRAWN", aligned.get(2).getAsJsonObject().get("source").getAsString());
+        assertEquals("GPS_WALK", aligned.get(3).getAsJsonObject().get("source").getAsString());
+    }
+
+    @Test
+    public void legacyPolygonWithoutCaptureMetadataRemainsExplicitlyUnknown() {
+        JsonObject legacy = JsonParser.parseString(
+                PlotGeometry.toGeoJson(Arrays.asList(
+                        new GeoPoint(15.0000, 48.0000),
+                        new GeoPoint(15.0000, 48.0010),
+                        new GeoPoint(15.0010, 48.0010),
+                        new GeoPoint(15.0010, 48.0000))))
+                .getAsJsonObject();
+        List<JsonObject> provenance = BoundaryVertexProvenance.fromGeoJson(legacy, 4);
+        assertEquals(4, provenance.size());
+        for (JsonObject point : provenance) {
+            assertEquals(BoundaryVertexProvenance.LEGACY_UNKNOWN,
+                    point.get("source").getAsString());
+            assertFalse(point.has("captured_at_epoch_ms"));
+            assertTrue(point.get("gps_accuracy_m").isJsonNull());
+        }
     }
 
     @Test public void rejectsTooFewPointsAndTinyArea() {
