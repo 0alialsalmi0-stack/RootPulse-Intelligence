@@ -15,6 +15,8 @@ public final class ParcelIntelligencePresentation {
     private final String statusArabic;
     private final String ndviDirectionArabic;
     private final String ndmiDirectionArabic;
+    private final String ndviHistoricalDeviationArabic;
+    private final String ndmiHistoricalDeviationArabic;
     private final String waporTrendArabic;
     private final String phenologySummaryArabic;
     private final String cropCode;
@@ -30,6 +32,8 @@ public final class ParcelIntelligencePresentation {
             String statusArabic,
             String ndviDirectionArabic,
             String ndmiDirectionArabic,
+            String ndviHistoricalDeviationArabic,
+            String ndmiHistoricalDeviationArabic,
             String waporTrendArabic,
             String phenologySummaryArabic,
             String cropCode,
@@ -43,6 +47,8 @@ public final class ParcelIntelligencePresentation {
         this.statusArabic = statusArabic;
         this.ndviDirectionArabic = ndviDirectionArabic;
         this.ndmiDirectionArabic = ndmiDirectionArabic;
+        this.ndviHistoricalDeviationArabic = ndviHistoricalDeviationArabic;
+        this.ndmiHistoricalDeviationArabic = ndmiHistoricalDeviationArabic;
         this.waporTrendArabic = waporTrendArabic;
         this.phenologySummaryArabic = phenologySummaryArabic;
         this.cropCode = cropCode;
@@ -67,6 +73,8 @@ public final class ParcelIntelligencePresentation {
         JsonObject vegetation = object(data, "vegetation_change_screen");
         JsonObject ndvi = object(vegetation, "ndvi");
         JsonObject ndmi = object(vegetation, "ndmi");
+        JsonObject ndviDeviation = object(vegetation, "ndvi_historical_deviation");
+        JsonObject ndmiDeviation = object(vegetation, "ndmi_historical_deviation");
         JsonObject rootZone = object(data, "root_zone_context");
         JsonObject waterBalance = object(rootZone, "water_balance");
         JsonObject timeSeries = object(data, "time_series");
@@ -97,6 +105,8 @@ public final class ParcelIntelligencePresentation {
                 stateArabic(state),
                 ndviDirection,
                 ndmiDirection,
+                historicalDeviation(ndviDeviation),
+                historicalDeviation(ndmiDeviation),
                 relativeTrend(waporTrend),
                 stageSummary,
                 string(crop, "crop_code"),
@@ -119,6 +129,25 @@ public final class ParcelIntelligencePresentation {
             default:
                 return "لا يظهر اتجاه واضح في المؤشر.";
         }
+    }
+
+    private static String historicalDeviation(JsonObject deviation) {
+        if (deviation == null
+                || !"DESCRIPTIVE_HISTORICAL_DEVIATION_AVAILABLE".equals(string(deviation, "status"))) {
+            return "لا يوجد سجل تاريخي كافٍ للمقارنة.";
+        }
+        double departure;
+        try {
+            departure = deviation.get("absolute_departure").getAsDouble();
+        } catch (RuntimeException invalid) {
+            return "لا تتوفر مقارنة تاريخية صالحة.";
+        }
+        String direction = departure > 0
+                ? "أحدث رصد أعلى من وسيط الرصود السابقة لهذه القطعة."
+                : departure < 0
+                ? "أحدث رصد أقل من وسيط الرصود السابقة لهذه القطعة."
+                : "أحدث رصد قريب من وسيط الرصود السابقة لهذه القطعة.";
+        return direction + " هذه مقارنة وصفية وليست تشخيصاً أو درجة صحة.";
     }
 
     private static String relativeTrend(JsonObject trend) {
@@ -194,6 +223,8 @@ public final class ParcelIntelligencePresentation {
                 "الاستجابة غير مكتملة",
                 "غير متاح",
                 "غير متاح",
+                "لا يوجد سجل تاريخي كافٍ للمقارنة.",
+                "لا يوجد سجل تاريخي كافٍ للمقارنة.",
                 "لا تتوفر مشاهد كافية لاتجاه مؤشر WaPOR النسبي.",
                 "مرحلة النمو غير مقيمة حالياً.",
                 "",
@@ -209,6 +240,8 @@ public final class ParcelIntelligencePresentation {
     public String getStatusArabic() { return statusArabic; }
     public String getNdviDirectionArabic() { return ndviDirectionArabic; }
     public String getNdmiDirectionArabic() { return ndmiDirectionArabic; }
+    public String getNdviHistoricalDeviationArabic() { return ndviHistoricalDeviationArabic; }
+    public String getNdmiHistoricalDeviationArabic() { return ndmiHistoricalDeviationArabic; }
     public String getWaporTrendArabic() { return waporTrendArabic; }
     public String getPhenologySummaryArabic() { return phenologySummaryArabic; }
     public String getCropCode() { return cropCode; }
