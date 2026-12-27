@@ -483,7 +483,7 @@ def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable
         "nasa_power_historical": nasa_power,
         "open_meteo_era5_historical": open_meteo,
     })
-    assert summary["status"] == "MULTI_SOURCE_AVAILABLE"
+    assert summary["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
     assert summary["available_distinct_source_count"] == 2
     assert summary["available_independent_lineage_count"] == 2
 
