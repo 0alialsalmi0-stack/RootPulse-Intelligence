@@ -94,9 +94,30 @@ public class FarmDatabaseMigrationTest {
     public void upgradesVersionSevenFarmAreaToNullableAndPreservesChildRows() {
         SQLiteDatabase legacy = openLegacyDatabase();
         legacy.setForeignKeyConstraintsEnabled(true);
-        FarmDatabaseHelper.createFarmProfilesTable(legacy, true);
+        // Reproduce the v7 ALTER TABLE order: water_source and plot_id were
+        // appended to their tables by historical migrations, not inserted in
+        // the middle as they appear in the current create-table definitions.
+        legacy.execSQL("CREATE TABLE " + FarmDatabaseHelper.TABLE_FARMS + " ("
+                + "farm_id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, "
+                + "latitude REAL NULL, longitude REAL NULL, "
+                + "area_hectares REAL NOT NULL CHECK (area_hectares > 0), "
+                + "crop_code TEXT NOT NULL, cultivar TEXT NULL, planting_date_iso TEXT NULL, "
+                + "soil_type TEXT NULL, field_capacity REAL NULL, wilting_point REAL NULL, "
+                + "soil_parameter_source TEXT NOT NULL DEFAULT '', "
+                + "soil_parameter_quality TEXT NOT NULL DEFAULT 'UNKNOWN', "
+                + "irrigation_method TEXT NULL, flow_rate_m3_per_hour REAL NULL, "
+                + "application_efficiency REAL NULL, location_source TEXT NOT NULL, "
+                + "created_at_epoch_ms INTEGER NOT NULL, "
+                + "water_source TEXT NOT NULL DEFAULT '')");
         FarmDatabaseHelper.createPlotsTable(legacy);
-        FarmDatabaseHelper.createOperationsTable(legacy);
+        legacy.execSQL("CREATE TABLE " + FarmDatabaseHelper.TABLE_OPERATIONS + " ("
+                + "operation_id TEXT PRIMARY KEY NOT NULL, farm_id TEXT NOT NULL, "
+                + "operation_type TEXT NOT NULL, occurred_at_epoch_ms INTEGER NOT NULL, "
+                + "water_depth_mm REAL NULL, quantity_basis TEXT NOT NULL, "
+                + "source_description TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', "
+                + "created_at_epoch_ms INTEGER NOT NULL, plot_id TEXT NULL, "
+                + "FOREIGN KEY (farm_id) REFERENCES farm_profiles(farm_id) ON DELETE CASCADE, "
+                + "FOREIGN KEY (plot_id) REFERENCES farm_plots(plot_id) ON DELETE CASCADE)");
         FarmDatabaseHelper.createPlotWaterBalanceStatesTable(legacy);
 
         ContentValues farm = new ContentValues();
@@ -179,6 +200,16 @@ public class FarmDatabaseMigrationTest {
             assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_FARMS));
             assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_PLOTS));
             assertEquals(1, countRows(upgraded, FarmDatabaseHelper.TABLE_OPERATIONS));
+            try (Cursor cursor = upgraded.query(
+                    FarmDatabaseHelper.TABLE_OPERATIONS,
+                    new String[]{FarmDatabaseHelper.COL_OPERATION_TYPE,
+                            FarmDatabaseHelper.COL_OPERATION_PLOT_ID},
+                    FarmDatabaseHelper.COL_OPERATION_ID + " = ?",
+                    new String[]{"operation-v7"}, null, null, null)) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals("FIELD_OBSERVATION", cursor.getString(0));
+                assertEquals("plot-v7", cursor.getString(1));
+            }
             try (Cursor cursor = upgraded.query(
                     FarmDatabaseHelper.TABLE_FARMS,
                     new String[]{FarmDatabaseHelper.COL_AREA_HA},
