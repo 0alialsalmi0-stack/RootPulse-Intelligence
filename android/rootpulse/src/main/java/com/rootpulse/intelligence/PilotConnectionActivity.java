@@ -191,19 +191,19 @@ public final class PilotConnectionActivity extends Activity {
         page.addView(plotSpinner);
 
         evaluateButton = new Button(this);
-        evaluateButton.setText("جمع الأدلة وتقييم القطعة");
+        evaluateButton.setText("جمع الأدلة للقطعة");
         evaluateButton.setEnabled(false);
         evaluateButton.setOnClickListener(v -> evaluateSelectedPlot());
         page.addView(evaluateButton);
 
         historyButton = new Button(this);
-        historyButton.setText("عرض سجل التحليلات المحفوظة");
+        historyButton.setText("عرض سجل الأدلة المحفوظة");
         historyButton.setEnabled(false);
-        historyButton.setOnClickListener(v -> loadSavedPlotAssessmentHistory());
+        historyButton.setOnClickListener(v -> loadSavedPlotEvidenceHistory());
         page.addView(historyButton);
 
         resultView = text(
-                "ستظهر هنا حالة التقييم ومصادر الأدلة. لا يصدر هذا الاختبار أمراً بالري.",
+                "ستظهر هنا حالة جمع الأدلة ومصادرها. جمع الأدلة لا يصدر توصية أو أمراً بالري.",
                 14, false);
         resultView.setPadding(0, dp(16), 0, 0);
         page.addView(resultView);
@@ -726,29 +726,31 @@ public final class PilotConnectionActivity extends Activity {
                         syncDatabase, client, ownerScope,
                         farm.getFarmId(), plot.getPlotId());
                 String assessmentDate = currentFarmDate();
-                RootPulseGatewayClient.GatewayResponse response = client.evaluateSavedFarmPlot(
-                        remoteIds[0], remoteIds[1], assessmentDate, 7, null);
+                RootPulseGatewayClient.GatewayResponse response = client.collectSavedPlotEvidence(
+                        remoteIds[0], remoteIds[1], assessmentDate, 7);
 
                 if (response.getStatusCode() == 401) {
                     invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                     throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
                 }
                 if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
-                    throw new IOException("رفض الخادم طلب التقييم (HTTP "
+                    throw new IOException("رفض الخادم طلب جمع الأدلة (HTTP "
                             + response.getStatusCode() + "). راجع سجل الخادم.");
                 }
 
                 JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
-                FarmEvidencePresentation presentation = FarmEvidencePresentation.fromJson(json);
-                String rendered = renderPresentation(presentation, json, farm, plot, assessmentDate);
-                String technicalDetails =
-                        renderTechnicalPresentation(presentation, json, farm, plot, assessmentDate);
+                EvidenceSnapshotPresentation presentation =
+                        EvidenceSnapshotPresentation.fromJson(json);
+                String rendered = renderEvidenceCollectionPresentation(
+                        presentation, json, farm, plot, assessmentDate);
+                String technicalDetails = renderEvidenceCollectionTechnicalDetails(
+                        presentation, json, farm, plot, assessmentDate);
                 runOnUiThread(() -> {
                     resultView.setText(rendered);
                     lastTechnicalDetails = technicalDetails;
                     detailsButton.setEnabled(!technicalDetails.isEmpty());
                     setBusy(false, null);
-                    if (presentation.getState() == FarmEvidencePresentation.State.INVALID_RESPONSE) {
+                    if (presentation.getState() == EvidenceSnapshotPresentation.State.INVALID_RESPONSE) {
                         new AlertDialog.Builder(this)
                                 .setTitle("استجابة غير مكتملة")
                                 .setMessage(presentation.getMessageArabic())
@@ -764,7 +766,7 @@ public final class PilotConnectionActivity extends Activity {
                     invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
-                    resultView.setText("تعذر إكمال التقييم: " + safeMessage(exception));
+                    resultView.setText("تعذر جمع الأدلة: " + safeMessage(exception));
                     setBusy(false, null);
                 });
             } finally {
