@@ -603,16 +603,18 @@ def summarize_chirps_point_context(
         (start_date + timedelta(days=index)).isoformat()
         for index in range((end_date - start_date).days + 1)
     ]
-    valid_record = lambda record: (
-        isinstance(record.get("valid_pixel_count"), int)
-        and not isinstance(record.get("valid_pixel_count"), bool)
-        and record.get("valid_pixel_count") >= 1
-        and record.get("precipitation_unit") == "mm/day"
-        and isinstance(record.get("precipitation_mean_mm"), (int, float))
-        and not isinstance(record.get("precipitation_mean_mm"), bool)
-        and math.isfinite(float(record["precipitation_mean_mm"]))
-        and float(record["precipitation_mean_mm"]) >= 0
-    )
+    def valid_record(record: dict[str, Any]) -> bool:
+        value = record.get("precipitation_mean_mm")
+        return (
+            isinstance(record.get("valid_pixel_count"), int)
+            and not isinstance(record.get("valid_pixel_count"), bool)
+            and record.get("valid_pixel_count") >= 1
+            and record.get("precipitation_unit") == "mm/day"
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+            and float(value) >= 0
+        )
     valid = (
         result.get("dataset_version") == "3.0"
         and result.get("product") == "rnl"
