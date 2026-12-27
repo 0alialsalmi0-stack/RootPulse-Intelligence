@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase;
 import com.rootpulse.intelligence.geo.GeoPoint;
 import com.rootpulse.intelligence.models.PlotProfile;
 import com.rootpulse.intelligence.models.FarmProfile;
+import com.rootpulse.intelligence.data.remote.StandaloneSyncScheduler;
 
 /**
  * Atomically persists a farmer-confirmed plot and, only when missing or
@@ -15,10 +16,18 @@ import com.rootpulse.intelligence.models.FarmProfile;
  */
 public final class FarmPlotBoundaryRepository implements AutoCloseable {
     private final FarmDatabaseHelper helper;
+    private final Context applicationContext;
+    private final String ownerScopeOverride;
 
     public FarmPlotBoundaryRepository(Context context) {
+        this(context, null);
+    }
+
+    FarmPlotBoundaryRepository(Context context, String ownerScopeOverride) {
         if (context == null) throw new IllegalArgumentException("Context is required.");
-        helper = new FarmDatabaseHelper(context);
+        applicationContext = context.getApplicationContext();
+        this.ownerScopeOverride = ownerScopeOverride;
+        helper = new FarmDatabaseHelper(applicationContext);
     }
 
     /**
@@ -33,6 +42,9 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
     ) {
         if (plot == null) throw new IllegalArgumentException("Plot profile is required.");
         SQLiteDatabase db = helper.getWritableDatabase();
+        String ownerScope = ownerScopeOverride != null
+                ? ownerScopeOverride
+                : StandaloneSyncOutbox.currentOwnerScope(applicationContext);
         db.beginTransaction();
         boolean anchorCreated = false;
         try {
@@ -89,12 +101,30 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                             "تعذر حفظ مركز حدود القطعة كموقع للمزرعة.");
                 }
                 anchorCreated = true;
+                if (ownerScope != null) {
+                    try (Cursor farmCursor = db.query(
+                            FarmDatabaseHelper.TABLE_FARMS,
+                            null,
+                            FarmDatabaseHelper.COL_FARM_ID + " = ?",
+                            new String[]{plot.getFarmId()},
+                            null, null, null, "1")) {
+                        if (!farmCursor.moveToFirst()) {
+                            throw new IllegalStateException(
+                                    "تعذر تحميل المزرعة لتسجيل تحديث الموقع في المزامنة.");
+                        }
+                        StandaloneSyncOutbox.enqueueFarm(
+                                db, ownerScope, FarmRepository.fromCursor(farmCursor));
+                    }
+                }
             }
 
             db.setTransactionSuccessful();
             return anchorCreated;
         } finally {
             db.endTransaction();
+        }
+        if (anchorCreated && ownerScope != null && ownerScopeOverride == null) {
+            StandaloneSyncScheduler.syncNow(applicationContext);
         }
     }
 
