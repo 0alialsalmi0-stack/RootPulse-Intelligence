@@ -599,12 +599,26 @@ def summarize_chirps_point_context(
 ) -> dict[str, Any]:
     """Describe CHIRPS point values as coarse grid context, never a parcel mean."""
     records = result.get("records", [])
+    expected_dates = [
+        (start_date + timedelta(days=index)).isoformat()
+        for index in range((end_date - start_date).days + 1)
+    ]
+    valid_record = lambda record: (
+        isinstance(record.get("valid_pixel_count"), int)
+        and not isinstance(record.get("valid_pixel_count"), bool)
+        and record.get("valid_pixel_count") >= 1
+        and record.get("precipitation_unit") == "mm/day"
+        and isinstance(record.get("precipitation_mean_mm"), (int, float))
+        and not isinstance(record.get("precipitation_mean_mm"), bool)
+        and math.isfinite(float(record["precipitation_mean_mm"]))
+        and float(record["precipitation_mean_mm"]) >= 0
+    )
     valid = (
         result.get("dataset_version") == "3.0"
         and result.get("product") == "rnl"
         and result.get("daily_disaggregation_source") == "ECMWF ERA5 reanalysis"
-        and len(records) == (end_date - start_date).days + 1
-        and all(record.get("valid_pixel_count", 0) >= 1 for record in records)
+        and [record.get("date") for record in records] == expected_dates
+        and all(valid_record(record) for record in records)
     )
     cell_height_km = 0.05 * 111.32
     cell_width_km = cell_height_km * math.cos(math.radians(latitude))
@@ -619,12 +633,7 @@ def summarize_chirps_point_context(
         "record_count": len(records),
         "precipitation_unit": "mm/day",
         "time_standard": "UTC",
-        "valid_precipitation_record_count": sum(
-            isinstance(record.get("valid_pixel_count"), int)
-            and not isinstance(record.get("valid_pixel_count"), bool)
-            and record.get("valid_pixel_count") >= 1
-            for record in records
-        ),
+        "valid_precipitation_record_count": sum(valid_record(record) for record in records),
         "valid_pixel_counts": [record.get("valid_pixel_count") for record in records],
         "spatial_resolution_degrees": result.get("spatial_resolution"),
         "approximate_grid_cell_width_km_at_aoi_latitude": round(cell_width_km, 3),
