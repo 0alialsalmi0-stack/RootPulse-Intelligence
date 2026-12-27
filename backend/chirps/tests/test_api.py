@@ -1745,8 +1745,9 @@ def test_parcel_intelligence_reads_only_owner_scoped_saved_records(monkeypatch):
         captured["snapshot_scope"] = (owner, requested_farm, requested_plot, limit)
         return []
 
-    def fake_assessments(owner, requested_farm, requested_plot):
+    def fake_assessments(owner, requested_farm, requested_plot, *, limit):
         captured["assessment_scope"] = (owner, requested_farm, requested_plot)
+        captured["assessment_limit"] = limit
         return []
 
     def no_live_collection(*args, **kwargs):
@@ -1770,6 +1771,7 @@ def test_parcel_intelligence_reads_only_owner_scoped_saved_records(monkeypatch):
     assert body["operational_recommendation_allowed"] is False
     assert captured["snapshot_scope"] == ("pilot-owner", farm_id, plot_id, 12)
     assert captured["assessment_scope"] == ("pilot-owner", farm_id, plot_id)
+    assert captured["assessment_limit"] == 50
     assert captured["collection_called"] is False
 
 
