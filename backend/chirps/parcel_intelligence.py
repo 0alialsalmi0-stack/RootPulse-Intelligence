@@ -106,9 +106,10 @@ def _sentinel_observations(snapshots: list[dict], farm_id: str,
         if row.get("status") not in {"COMPLETE", "PARTIAL"}:
             continue
         source = _mapping(_snapshot_sources(row).get("sentinel2"))
-        if source.get("status") not in {"AVAILABLE", "PARTIAL"}:
-            continue
         scene = _mapping(source.get("processed_scene"))
+        # The ingestion contract may mirror the processor's
+        # USABLE_SURFACE_INDICATORS state at the source level rather than
+        # translating it to AVAILABLE. The processed scene is authoritative.
         if scene.get("status") != "USABLE_SURFACE_INDICATORS":
             continue
         acquired = _datetime(scene.get("acquired_at"))
