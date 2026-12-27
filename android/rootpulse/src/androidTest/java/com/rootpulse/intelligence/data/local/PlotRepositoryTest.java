@@ -1,6 +1,12 @@
 package com.rootpulse.intelligence.data.local;
 
 import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.rootpulse.integration.GatewaySyncOutbox;
 
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
@@ -127,6 +133,45 @@ public class PlotRepositoryTest {
         assertEquals(unlocated.getFarmId(), savedFarm.getFarmId());
         assertEquals(unlocated.getCreatedAtEpochMillis(),
                 savedFarm.getCreatedAtEpochMillis());
+    }
+
+    @Test
+    public void boundaryDerivedFarmCenterIsQueuedForTheAuthenticatedOwner() {
+        FarmProfile unlocated = FarmProfile.create(
+                "Unlocated synced farm", null, null, 1.0, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN);
+        farms.insert(unlocated);
+        PlotProfile plot = PlotProfile.create(
+                unlocated.getFarmId(), "Synced boundary", POLYGON, 0.75,
+                "TOMATO", "", "", "", "", null, null, "", "", null, null);
+
+        try (FarmPlotBoundaryRepository ownerBoundaries =
+                     new FarmPlotBoundaryRepository(context, "owner-test-001")) {
+            assertTrue(ownerBoundaries.save(
+                    plot, false, new GeoPoint(15.205, 49.105)));
+        }
+
+        FarmDatabaseHelper helper = new FarmDatabaseHelper(context);
+        try {
+            SQLiteDatabase db = helper.getReadableDatabase();
+            try (Cursor cursor = db.query(
+                    GatewaySyncOutbox.TABLE,
+                    new String[]{"owner_scope", "entity_type", "entity_id",
+                            "event_type", "payload_json"},
+                    "owner_scope = ? AND entity_type = ? AND entity_id = ?",
+                    new String[]{"owner-test-001", "FARM", unlocated.getFarmId()},
+                    null, null, "created_at_ms DESC", "1")) {
+                assertTrue("Farm-location update must enter the authenticated owner's outbox.",
+                        cursor.moveToFirst());
+                assertEquals("FARM_UPSERT", cursor.getString(3));
+                JsonObject payload = JsonParser.parseString(cursor.getString(4)).getAsJsonObject();
+                assertEquals(15.205, payload.get("latitude").getAsDouble(), 0.000001);
+                assertEquals(49.105, payload.get("longitude").getAsDouble(), 0.000001);
+            }
+        } finally {
+            helper.close();
+        }
     }
 
     @Test
