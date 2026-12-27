@@ -68,12 +68,19 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
             rejected[source_id] = "POINT_GRID_NOT_EXPLICITLY_NON_PARCEL"
             continue
 
+        lineage_family = {
+            "chirps_v3": "ERA5_DAILY_DISAGGREGATION",
+            "nasa_power_historical": "NASA_POWER_PRECTOTCORR",
+            "open_meteo_era5_historical": "ERA5_DAILY_DISAGGREGATION",
+        }[source_id]
         accepted.append({
             "source_id": source_id,
+            "lineage_family": lineage_family,
             "start_date": start_date,
             "end_date": end_date,
         })
 
+    lineage_families = {item["lineage_family"] for item in accepted}
     if len(accepted) < MIN_INDEPENDENT_RAINFALL_SOURCES:
         status = "SINGLE_SOURCE_DEGRADED" if accepted else "UNAVAILABLE"
         common_window = None
@@ -81,6 +88,9 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         windows = {(item["start_date"], item["end_date"]) for item in accepted}
         if len(windows) != 1:
             status = "INCOMPATIBLE_TIME_WINDOWS"
+            common_window = None
+        elif len(lineage_families) < MIN_INDEPENDENT_RAINFALL_SOURCES:
+            status = "SINGLE_LINEAGE_DEGRADED"
             common_window = None
         else:
             chirps_available = any(item["source_id"] == "chirps_v3" for item in accepted)
@@ -96,8 +106,9 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "status": status,
-        "minimum_independent_sources": MIN_INDEPENDENT_RAINFALL_SOURCES,
-        "available_independent_source_count": len(accepted),
+        "minimum_distinct_sources": MIN_INDEPENDENT_RAINFALL_SOURCES,
+        "available_distinct_source_count": len(accepted),
+        "available_independent_lineage_count": len(lineage_families),
         "available_sources": accepted,
         "rejected_sources": rejected,
         "common_time_window": common_window,
