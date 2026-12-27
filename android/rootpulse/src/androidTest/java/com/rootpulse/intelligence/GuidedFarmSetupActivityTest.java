@@ -79,19 +79,42 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void preventsMovingForwardWithoutFarmName() {
+    public void farmNameIsOptionalAndDoesNotBlockMovingToCropSelection() {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
                 Button next = findButton(activity.getWindow().getDecorView(), "التالي");
                 assertNotNull(next);
                 next.performClick();
-                TextView error = findTextContaining(
-                        activity.getWindow().getDecorView(), "أدخل اسم المزرعة");
-                assertNotNull(error);
-                assertTrue(error.getText().toString().contains("من فضلك"));
-                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 1 من 3"));
+                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 2 من 3"));
+                assertNull(findTextContaining(activity.getWindow().getDecorView(),
+                        "أدخل اسم المزرعة"));
             });
+        }
+    }
+
+    @Test
+    public void createsFarmWithoutNameUsingReadableDefaultAndUnknownArea() throws Exception {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findButton(root, "التالي").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
+                findButton(root, "احفظ المزرعة").performClick();
+            });
+        }
+        awaitFarmCount(1);
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            FarmProfile saved = verifyRepository.getAll().get(0);
+            assertEquals("مزرعة جديدة", saved.getName());
+            assertNull(saved.getAreaHectares());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
+        } finally {
+            verifyRepository.close();
         }
     }
 
