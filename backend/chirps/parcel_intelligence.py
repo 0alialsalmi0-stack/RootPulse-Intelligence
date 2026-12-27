@@ -305,7 +305,12 @@ def _historical_deviation_screen(observations: list[dict], key: str) -> dict:
             "absolute_departure": (
                 latest_value - median(prior_values) if prior_values else None
             ),
+            "baseline_median_absolute_deviation": None,
             "robust_mad_units": None,
+            "standardization_status": "NOT_ASSESSED",
+            "probability": None,
+            "health_class": None,
+            "diagnosis": False,
         }
 
     baseline = median(prior_values)
