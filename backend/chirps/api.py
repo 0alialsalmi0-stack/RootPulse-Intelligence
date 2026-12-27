@@ -35,6 +35,7 @@ from farmer_store import (
     complete_evidence_snapshot,
     get_evidence_snapshot,
     claim_due_evidence_refresh_targets,
+    count_due_evidence_refresh_targets,
     list_evidence_snapshots,
     start_evidence_snapshot,
     create_farm,
@@ -416,12 +417,13 @@ class EvidenceCollectionRequest(BaseModel):
 
 
 class EvidenceRefreshBatchRequest(BaseModel):
-    """Bounded internal scheduler request."""
+    """Bounded internal scheduler request; dry_run never claims or changes farm data."""
 
     model_config = ConfigDict(extra="forbid")
 
     limit: int = Field(default=5, ge=1, le=10)
     min_interval_hours: int = Field(default=24, ge=1, le=168)
+    dry_run: bool = False
 
 
 class FarmEvidenceEvaluationRequest(FarmEvidenceIngestionRequest):
@@ -1384,6 +1386,26 @@ async def scheduled_farm_evidence_refresh(
         raise HTTPException(status_code=503, detail="Evidence scheduler is not configured.")
     if not hmac.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="Invalid scheduler authorization.")
+    if payload.dry_run:
+        try:
+            eligible_due_count = await run_in_threadpool(
+                count_due_evidence_refresh_targets,
+                min_interval_hours=payload.min_interval_hours,
+            )
+        except FarmStoreNotConfigured as exc:
+            raise HTTPException(status_code=503, detail="Persistent farm database is not configured.") from exc
+        except FarmStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Persistent farm database is unavailable.") from exc
+        return {
+            "status": "preview",
+            "eligible_due_count": eligible_due_count,
+            "limit": payload.limit,
+            "min_interval_hours": payload.min_interval_hours,
+            "no_targets_claimed": True,
+            "no_snapshots_created": True,
+            "no_evidence_collected": True,
+            "operational_recommendation_allowed": False,
+        }
     try:
         targets = await run_in_threadpool(
             claim_due_evidence_refresh_targets,
