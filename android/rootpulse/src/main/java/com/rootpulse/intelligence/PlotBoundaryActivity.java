@@ -57,6 +57,11 @@ import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.offline.OfflineManager;
+import org.maplibre.android.offline.OfflineRegion;
+import org.maplibre.android.offline.OfflineRegionError;
+import org.maplibre.android.offline.OfflineRegionStatus;
+import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition;
 import org.maplibre.android.plugins.annotation.FillManager;
 import org.maplibre.android.plugins.annotation.FillOptions;
 import org.maplibre.android.plugins.annotation.LineManager;
@@ -74,6 +79,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -100,6 +106,8 @@ public final class PlotBoundaryActivity extends Activity {
     private static final double MIN_TRACK_SPACING_M = 2.5;
     private static final double MAX_CENTER_ACCURACY_M = 1000.0;
     private static final long LOCATION_TIMEOUT_MS = 30000L;
+    private static final long OFFLINE_MAP_MAX_RESOURCE_BYTES = 40_000_000L;
+    private static final long OFFLINE_MAP_PROVIDER_TILE_LIMIT = 3000L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
@@ -138,6 +146,9 @@ public final class PlotBoundaryActivity extends Activity {
     private TextView areaText;
     private Button walkButton;
     private Button retryMapButton;
+    private Button offlineMapButton;
+    private OfflineRegion activeOfflineRegion;
+    private OfflineRegion.OfflineRegionObserver activeOfflineRegionObserver;
 
     private LocationManager locationManager;
     private LocationListener locationListener;
@@ -434,6 +445,10 @@ public final class PlotBoundaryActivity extends Activity {
         farmCenterButton.setOnClickListener(v -> beginFarmCenterMapSelection());
         controls.addView(farmCenterButton, new LinearLayout.LayoutParams(-1, dp(44)));
 
+        offlineMapButton = button("تحميل خريطة المزرعة دون إنترنت", false);
+        offlineMapButton.setOnClickListener(v -> confirmOfflineMapDownload());
+        controls.addView(offlineMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
+
         LinearLayout row1 = row();
         walkButton = button("كيف تريد تحديد الأرض؟", true);
         walkButton.setOnClickListener(v -> {
@@ -477,6 +492,216 @@ public final class PlotBoundaryActivity extends Activity {
         saveButton.setOnClickListener(v -> savePlot());
         root.addView(saveButton, new LinearLayout.LayoutParams(-1, dp(52)));
         return root;
+    }
+
+
+    private void confirmOfflineMapDownload() {
+        if (offlineMapButton == null || map == null || saveInProgress) {
+            Toast.makeText(this, "انتظر حتى تجهز الخريطة أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        GeoPoint farmCenter = farm.getLatitude() != null && farm.getLongitude() != null
+                ? new GeoPoint(farm.getLatitude(), farm.getLongitude()) : null;
+        final OfflineMapPackPolicy.Bounds bounds;
+        final long estimatedTiles;
+        try {
+            bounds = OfflineMapPackPolicy.aroundFarmOrPlot(vertices, farmCenter);
+            if (bounds == null) {
+                Toast.makeText(this,
+                        "حدّد موقع المزرعة أولاً، أو ارسم حدود القطعة، ثم اطلب تنزيل الخريطة.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            estimatedTiles = OfflineMapPackPolicy.estimateTileCount(
+                    bounds, OfflineMapPackPolicy.MIN_ZOOM, OfflineMapPackPolicy.MAX_ZOOM);
+        } catch (IllegalArgumentException invalid) {
+            Toast.makeText(this, "تعذر تحديد مساحة آمنة لتنزيل الخريطة.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (estimatedTiles > OfflineMapPackPolicy.MAX_ESTIMATED_TILES) {
+            Toast.makeText(this,
+                    "المساحة كبيرة لتنزيل آمن واحد. استخدم حدود قطعة أصغر أو قرّب نطاق المزرعة.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("تنزيل خريطة المزرعة")
+                .setMessage("سيتم تنزيل خريطة المنطقة المحيطة بالمزرعة أو القطعة الحالية فقط. "
+                        + "التقدير المحافظ: " + estimatedTiles + " بلاطة عبر مستويات تقريب 12–17. "
+                        + "يُسمح لكل تنزيل بحد أقصى 3,000 بلاطة و50 ميغابايت؛ "
+                        + "يوقف RootPulse الحزمة عند 40 ميغابايت كهامش أمان. "
+                        + "قد يحتاج التنزيل إلى اتصال ووقت، ويُحفظ على هذا الهاتف فقط. "
+                        + "هذا ليس تنزيل خريطة محافظة أو دولة كاملة.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تنزيل على هذا الهاتف",
+                        (dialog, which) -> beginOfflineMapDownload(bounds))
+                .show();
+    }
+
+    private void beginOfflineMapDownload(OfflineMapPackPolicy.Bounds bounds) {
+        if (offlineMapButton != null) offlineMapButton.setEnabled(false);
+        statusText.setText("يجري فحص الخرائط المحفوظة لهذا الهاتف...");
+        OfflineManager manager = OfflineManager.getInstance(getApplicationContext());
+        manager.setOfflineMapboxTileCountLimit(OFFLINE_MAP_PROVIDER_TILE_LIMIT);
+        final String boundsKey = String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f",
+                bounds.south, bounds.west, bounds.north, bounds.east);
+        manager.listOfflineRegions(new OfflineManager.ListOfflineRegionsCallback() {
+            @Override
+            public void onList(OfflineRegion[] regions) {
+                if (regions != null) {
+                    for (OfflineRegion region : regions) {
+                        if (offlineRegionBelongsToFarm(region, boundsKey)) {
+                            attachOfflineMapObserver(region);
+                            region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
+                                @Override
+                                public void onStatus(OfflineRegionStatus status) {
+                                    if (status != null && status.isComplete()) {
+                                        region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                                        updateOfflineMapStatus(
+                                                "خريطة هذه المنطقة محفوظة بالفعل دون إنترنت.",
+                                                true);
+                                    } else {
+                                        region.setDownloadState(OfflineRegion.STATE_ACTIVE);
+                                        updateOfflineMapStatus(
+                                                "استئناف تنزيل خريطة المنطقة المحفوظة سابقاً...",
+                                                false);
+                                    }
+                                }
+
+                                @Override
+                                public void onError(String error) {
+                                    updateOfflineMapStatus(
+                                            "تعذر قراءة حالة الخريطة المحفوظة. أعد المحاولة عند توفر الاتصال.",
+                                            true);
+                                }
+                            });
+                            return;
+                        }
+                    }
+                }
+                createOfflineMapRegion(manager, bounds, boundsKey);
+            }
+
+            @Override
+            public void onError(String error) {
+                updateOfflineMapStatus(
+                        "تعذر فحص مساحة الخرائط المحفوظة. لم يبدأ أي تنزيل.",
+                        true);
+            }
+        });
+    }
+
+    private boolean offlineRegionBelongsToFarm(OfflineRegion region, String boundsKey) {
+        if (region == null || region.getMetadata() == null) return false;
+        try {
+            JsonObject metadata = JsonParser.parseString(
+                    new String(region.getMetadata(), StandardCharsets.UTF_8)).getAsJsonObject();
+            return metadata.has("application")
+                    && "RootPulse".equals(metadata.get("application").getAsString())
+                    && metadata.has("farm_id")
+                    && farm.getFarmId().equals(metadata.get("farm_id").getAsString())
+                    && metadata.has("bounds_key")
+                    && boundsKey.equals(metadata.get("bounds_key").getAsString());
+        } catch (RuntimeException invalidMetadata) {
+            return false;
+        }
+    }
+
+    private void createOfflineMapRegion(
+            OfflineManager manager, OfflineMapPackPolicy.Bounds bounds, String boundsKey) {
+        LatLngBounds mapBounds = new LatLngBounds.Builder()
+                .include(new LatLng(bounds.north, bounds.east))
+                .include(new LatLng(bounds.south, bounds.west))
+                .build();
+        OfflineTilePyramidRegionDefinition definition =
+                new OfflineTilePyramidRegionDefinition(
+                        MAP_STYLE_URI, mapBounds,
+                        OfflineMapPackPolicy.MIN_ZOOM,
+                        OfflineMapPackPolicy.MAX_ZOOM, 1.0f);
+        JsonObject metadata = new JsonObject();
+        metadata.addProperty("application", "RootPulse");
+        metadata.addProperty("schema_version", 1);
+        metadata.addProperty("farm_id", farm.getFarmId());
+        metadata.addProperty("bounds_key", boundsKey);
+        metadata.addProperty("created_at_epoch_ms", System.currentTimeMillis());
+        manager.createOfflineRegion(
+                definition, metadata.toString().getBytes(StandardCharsets.UTF_8),
+                new OfflineManager.CreateOfflineRegionCallback() {
+                    @Override
+                    public void onCreate(OfflineRegion region) {
+                        attachOfflineMapObserver(region);
+                        region.setDownloadState(OfflineRegion.STATE_ACTIVE);
+                        updateOfflineMapStatus(
+                                "بدأ تنزيل خريطة المزرعة. يمكنك متابعة التقدم هنا؛ ستبقى بيانات المزرعة محفوظة محلياً.",
+                                false);
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        updateOfflineMapStatus(
+                                "تعذر بدء تنزيل الخريطة. تحقق من الاتصال ثم حاول مجدداً.",
+                                true);
+                    }
+                });
+    }
+
+    private void attachOfflineMapObserver(OfflineRegion region) {
+        activeOfflineRegion = region;
+        activeOfflineRegionObserver = new OfflineRegion.OfflineRegionObserver() {
+            @Override
+            public void onStatusChanged(OfflineRegionStatus status) {
+                if (status == null) return;
+                long bytes = status.getCompletedResourceSize();
+                if (bytes >= OFFLINE_MAP_MAX_RESOURCE_BYTES) {
+                    region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                    updateOfflineMapStatus(
+                            "أوقف RootPulse التنزيل عند بلوغ حد الأمان 40 ميغابايت. "
+                                    + "الحزمة غير مكتملة؛ لم نعرضها كخريطة جاهزة.",
+                            true);
+                    return;
+                }
+                if (status.isComplete()) {
+                    region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                    long megabytes = bytes / (1024L * 1024L);
+                    updateOfflineMapStatus(
+                            "اكتمل حفظ خريطة المنطقة على هذا الهاتف (" + megabytes
+                                    + " ميغابايت). ستظهر عند توفر حزمة الخرائط دون إنترنت.",
+                            true);
+                    return;
+                }
+                long megabytes = bytes / (1024L * 1024L);
+                updateOfflineMapStatus(
+                        "تنزيل الخريطة جارٍ: " + status.getCompletedTileCount()
+                                + " بلاطة مكتملة، " + megabytes + " ميغابايت.",
+                        false);
+            }
+
+            @Override
+            public void onError(OfflineRegionError error) {
+                updateOfflineMapStatus(
+                        "تعذر تحميل بعض عناصر الخريطة. سيحاول MapLibre استعادتها عند عودة الاتصال.",
+                        true);
+            }
+
+            @Override
+            public void mapboxTileCountLimitExceeded(long limit) {
+                region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                updateOfflineMapStatus(
+                        "بلغ تخزين الخرائط على الهاتف الحد المتاح (" + limit
+                                + "). أوقفنا التنزيل ولم نعلن اكتمال الحزمة.",
+                        true);
+            }
+        };
+        region.setObserver(activeOfflineRegionObserver);
+    }
+
+    private void updateOfflineMapStatus(String message, boolean allowRetry) {
+        mainHandler.post(() -> {
+            if (activityDestroyed || isFinishing() || isDestroyed()) return;
+            if (statusText != null) statusText.setText(message);
+            if (offlineMapButton != null) offlineMapButton.setEnabled(allowRetry);
+        });
     }
 
     private void addPlotCropSelector(LinearLayout parent) {
@@ -1805,6 +2030,9 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (activeOfflineRegion != null) {
+            try { activeOfflineRegion.setObserver(null); } catch (RuntimeException ignored) { }
+        }
         activityDestroyed = true;
         stopLocationUpdates();
         if (fillManager != null) fillManager.onDestroy();
