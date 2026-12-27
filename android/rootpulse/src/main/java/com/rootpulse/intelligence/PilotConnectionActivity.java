@@ -208,7 +208,6 @@ public final class PilotConnectionActivity extends Activity {
         historyButton = new Button(this);
         historyButton.setText("عرض سجل الأدلة المحفوظة");
         historyButton.setEnabled(false);
-        intelligenceButton.setEnabled(false);
         historyButton.setOnClickListener(v -> loadSavedPlotEvidenceHistory());
         page.addView(historyButton);
 
@@ -761,7 +760,6 @@ public final class PilotConnectionActivity extends Activity {
             new PilotSessionStore(getApplicationContext()).clear();
             evaluateButton.setEnabled(false);
             historyButton.setEnabled(false);
-            intelligenceButton.setEnabled(false);
             intelligenceButton.setEnabled(false);
             showLoginPanel();
             statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
