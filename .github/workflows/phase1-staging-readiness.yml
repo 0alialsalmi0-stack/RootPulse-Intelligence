@@ -83,6 +83,7 @@ jobs:
         working-directory: backend/chirps
         env:
           ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -119,4 +120,32 @@ jobs:
           assert check.get("status") == "READY", "Farmer database is not READY."
           assert check.get("migration_version") == "2026_12_24_001", "Required migration is not verified."
           print("Staging /readyz: HTTP 200; farmer database READY; migration 2026_12_24_001 verified.")
+          PY
+
+          SCHEDULER_HTTP_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/scheduler-preview.json" --write-out '%{http_code}' \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "Accept: application/json" \
+            --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" \
+            --data '{"limit":1,"min_interval_hours":24,"dry_run":true}' \
+            http://127.0.0.1:8765/internal/jobs/farm-evidence-refresh || true)"
+
+          if [[ "$SCHEDULER_HTTP_CODE" != "200" ]]; then
+            echo "::error::Staging scheduler dry-run returned HTTP $SCHEDULER_HTTP_CODE. No targets should have been claimed."
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "scheduler-preview.json").read_text())
+          assert body.get("status") == "preview", "Unexpected scheduler preview status."
+          assert body.get("no_targets_claimed") is True, "Scheduler preview claimed targets."
+          assert body.get("no_snapshots_created") is True, "Scheduler preview created snapshots."
+          assert body.get("no_evidence_collected") is True, "Scheduler preview collected evidence."
+          count = body.get("eligible_due_count")
+          assert isinstance(count, int) and not isinstance(count, bool) and count >= 0
+          print(f"Staging scheduler dry-run: authenticated; {count} eligible targets; no farm data changed.")
           PY
