@@ -445,7 +445,7 @@ def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable
             "start_date": "2025-11-01",
             "end_date": "2025-11-03",
             "records": records,
-            "timezone": "UTC",
+            "timezone": "GMT",
             "api_usage_mode": "NON_COMMERCIAL_FREE_API",
             "data_license": "CC BY 4.0",
             "units": {"precipitation_sum": "mm/day"},
