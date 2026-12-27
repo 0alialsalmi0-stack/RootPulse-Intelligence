@@ -65,11 +65,14 @@ def _date(value: Any) -> date | None:
 
 
 def _datetime(value: Any) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
@@ -198,10 +201,11 @@ def _trend(observations: list[dict], key: str) -> dict:
         "direction": None,
         "slope_method": "THEIL_SEN_MEDIAN_PAIRWISE_SLOPE",
     }
-    if len(valid) < MIN_TREND_OBSERVATIONS:
+    distinct_dates = {item["date"] for item in valid}
+    if len(valid) < MIN_TREND_OBSERVATIONS or len(distinct_dates) < MIN_TREND_OBSERVATIONS:
         return {
             "status": "INSUFFICIENT_OBSERVATIONS",
-            "reason": "AT_LEAST_THREE_DISTINCT_SCENES_ARE_REQUIRED",
+            "reason": "AT_LEAST_THREE_DISTINCT_DATES_WITH_VALID_SCENES_ARE_REQUIRED",
             **base,
         }
     if span_days < MIN_TREND_SPAN_DAYS:
