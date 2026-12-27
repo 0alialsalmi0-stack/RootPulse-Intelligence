@@ -194,6 +194,7 @@ public final class ParcelIntelligencePresentation {
                 "الاستجابة غير مكتملة",
                 "غير متاح",
                 "غير متاح",
+                "لا تتوفر مشاهد كافية لاتجاه مؤشر WaPOR النسبي.",
                 "مرحلة النمو غير مقيمة حالياً.",
                 "",
                 "NOT_ASSESSED",
