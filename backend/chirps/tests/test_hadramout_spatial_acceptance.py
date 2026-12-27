@@ -252,9 +252,9 @@ def test_chirps_point_sample_is_explicitly_coarse_context_not_parcel_mean():
         "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
         "spatial_resolution": [0.05, 0.05],
         "records": [
-            {"date": "2025-11-01", "valid_pixel_count": 1},
-            {"date": "2025-11-02", "valid_pixel_count": 1},
-            {"date": "2025-11-03", "valid_pixel_count": 1},
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
         ],
     }
     result = summarize_chirps_point_context(
@@ -276,9 +276,9 @@ def test_chirps_context_rejects_missing_daily_pixel():
         "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
         "spatial_resolution": [0.05, 0.05],
         "records": [
-            {"date": "2025-11-01", "valid_pixel_count": 1},
-            {"date": "2025-11-02", "valid_pixel_count": 0},
-            {"date": "2025-11-03", "valid_pixel_count": 1},
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 0, "precipitation_mean_mm": 0.0, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
         ],
     }
     result = summarize_chirps_point_context(
@@ -384,3 +384,42 @@ def test_sentinel_polygon_support_passes_only_above_count_and_fraction_floors():
 def test_sentinel_polygon_support_rejects_invalid_or_insufficient_counts(valid, total):
     result = classify_sentinel_spatial_support(valid, total)
     assert result["status"] == "PARTIAL"
+
+def test_chirps_context_rejects_incorrect_daily_date_labels():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-04", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=date(2025, 11, 1),
+        end_date=date(2025, 11, 3),
+    )
+    assert result["status"] == "UNAVAILABLE"
+
+
+def test_chirps_context_rejects_missing_or_negative_precipitation_values():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 1, "precipitation_mean_mm": -0.1, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=date(2025, 11, 1),
+        end_date=date(2025, 11, 3),
+    )
+    assert result["status"] == "UNAVAILABLE"
