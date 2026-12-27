@@ -19,6 +19,8 @@ from shapely.geometry import Point, shape
 import requests
 
 from chirps_v3_remote import fetch_daily_geometry
+from historical_weather import fetch_historical_weather
+from rainfall_evidence_policy import summarize_multi_source_rainfall
 from copernicus_stac import search_items
 from nasa_power_daily import fetch_nasa_power_daily
 from sentinelhub_process_client import (
@@ -474,6 +476,112 @@ def _run_nasa_power(aoi: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+
+def _run_nasa_power_historical(aoi: dict[str, Any]) -> dict[str, Any]:
+    result = fetch_nasa_power_daily(
+        aoi["center_latitude"], aoi["center_longitude"], CHIRPS_START, CHIRPS_END
+    )
+    records = result.get("records", [])
+    expected_dates = [
+        (CHIRPS_START + timedelta(days=index)).isoformat()
+        for index in range((CHIRPS_END - CHIRPS_START).days + 1)
+    ]
+    valid = (
+        [item.get("date") for item in records] == expected_dates
+        and all(
+            isinstance(item.get("PRECTOTCORR"), (int, float))
+            and not isinstance(item.get("PRECTOTCORR"), bool)
+            and math.isfinite(float(item["PRECTOTCORR"]))
+            and float(item["PRECTOTCORR"]) >= 0
+            for item in records
+        )
+    )
+    return {
+        "status": "PASSED" if valid else "INCOMPLETE",
+        "source_id": result.get("source_id"),
+        "provider": result.get("provider"),
+        "dataset": result.get("dataset"),
+        "start_date": result.get("start_date"),
+        "end_date": result.get("end_date"),
+        "record_count": len(records),
+        "valid_precipitation_record_count": sum(
+            isinstance(item.get("PRECTOTCORR"), (int, float))
+            and not isinstance(item.get("PRECTOTCORR"), bool)
+            and math.isfinite(float(item["PRECTOTCORR"]))
+            and float(item["PRECTOTCORR"]) >= 0
+            for item in records
+        ),
+        "precipitation_variable": "PRECTOTCORR",
+        "precipitation_unit": result.get("units", {}).get("PRECTOTCORR"),
+        "spatial_support_class": "GRIDDED_POINT_CONTEXT_NOT_FIELD_STATION",
+        "parcel_average_supported": False,
+        "requested_coordinate": {
+            "latitude": result.get("requested_latitude"),
+            "longitude": result.get("requested_longitude"),
+        },
+        "returned_grid_coordinate": {
+            "latitude": result.get("returned_latitude"),
+            "longitude": result.get("returned_longitude"),
+        },
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+    }
+
+
+def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
+    result = fetch_historical_weather(
+        aoi["center_latitude"], aoi["center_longitude"], CHIRPS_START, CHIRPS_END
+    )
+    records = result.get("records", [])
+    expected_dates = [
+        (CHIRPS_START + timedelta(days=index)).isoformat()
+        for index in range((CHIRPS_END - CHIRPS_START).days + 1)
+    ]
+    valid = (
+        [item.get("date") for item in records] == expected_dates
+        and all(
+            isinstance(item.get("precipitation_sum"), (int, float))
+            and not isinstance(item.get("precipitation_sum"), bool)
+            and math.isfinite(float(item["precipitation_sum"]))
+            and float(item["precipitation_sum"]) >= 0
+            for item in records
+        )
+    )
+    return {
+        "status": "PASSED" if valid else "INCOMPLETE",
+        "source_id": result.get("source_id"),
+        "provider": result.get("provider"),
+        "dataset": result.get("dataset"),
+        "model_id": result.get("model_id"),
+        "start_date": result.get("start_date"),
+        "end_date": result.get("end_date"),
+        "record_count": len(records),
+        "valid_precipitation_record_count": sum(
+            isinstance(item.get("precipitation_sum"), (int, float))
+            and not isinstance(item.get("precipitation_sum"), bool)
+            and math.isfinite(float(item["precipitation_sum"]))
+            and float(item["precipitation_sum"]) >= 0
+            for item in records
+        ),
+        "precipitation_variable": "precipitation_sum",
+        "precipitation_unit": result.get("units", {}).get("precipitation_sum"),
+        "spatial_support_class": "MODEL_GRID_POINT_CONTEXT_NOT_FIELD_STATION",
+        "parcel_average_supported": False,
+        "requested_coordinate": {
+            "latitude": result.get("requested_latitude"),
+            "longitude": result.get("requested_longitude"),
+        },
+        "returned_grid_coordinate": {
+            "latitude": result.get("grid_cell_latitude"),
+            "longitude": result.get("grid_cell_longitude"),
+        },
+        "cache_status": result.get("cache_status"),
+        "usage_mode": result.get("api_usage_mode"),
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_recommendation_allowed": False,
+    }
+
+
 def summarize_chirps_point_context(
     result: dict[str, Any],
     latitude: float,
@@ -706,12 +814,15 @@ def run_acceptance() -> dict[str, Any]:
         "required_sources": [
             "open_meteo_forecast",
             "nasa_power_daily",
-            "chirps_v3",
+            "rainfall_evidence_multi_source",
             "sentinel2_l2a",
             "fao_wapor_v3_l1_rsm",
             "soilgrids_v2_water_retention_all_36_layers",
         ],
         "supporting_sources": [
+            "chirps_v3",
+            "nasa_power_historical",
+            "open_meteo_era5_historical",
             "sentinel1_grd",
         ],
         "areas": [],
@@ -737,6 +848,8 @@ def run_acceptance() -> dict[str, Any]:
             "open_meteo_forecast": lambda: _run_open_meteo(aoi),
             "nasa_power_daily": lambda: _run_nasa_power(aoi),
             "chirps_v3": lambda: _run_chirps(aoi),
+            "nasa_power_historical": lambda: _run_nasa_power_historical(aoi),
+            "open_meteo_era5_historical": lambda: _run_open_meteo_historical(aoi),
             "sentinel2_l2a": lambda: _run_sentinel(aoi, "sentinel-2-l2a"),
             "fao_wapor_v3_l1_rsm": lambda: _run_wapor_l1(aoi),
             "soilgrids_v2_water_retention_all_36_layers": lambda: _run_soilgrids(aoi),
@@ -752,14 +865,16 @@ def run_acceptance() -> dict[str, Any]:
         except Exception as exc:
             area_report["sources"]["sentinel1_grd"] = _safe_failure(exc)
 
+        area_report["sources"]["rainfall_evidence_multi_source"] = (
+            summarize_multi_source_rainfall(area_report["sources"])
+        )
         required_passed = all(
-            area_report["sources"].get(source_id, {}).get("status") == "PASSED"
-            or (
-                source_id == "chirps_v3"
-                and area_report["sources"].get(source_id, {}).get("status")
-                == "COARSE_CONTEXT_ONLY"
-            )
-            for source_id in required_runners
+            area_report["sources"].get(source_id, {}).get("status") in {
+                "PASSED",
+                "MULTI_SOURCE_AVAILABLE",
+                "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED",
+            }
+            for source_id in report["required_sources"]
         )
         area_report["required_sources_passed"] = required_passed
         report["areas"].append(area_report)
