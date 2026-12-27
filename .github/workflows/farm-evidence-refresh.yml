@@ -126,4 +126,4 @@ jobs:
               raise SystemExit("One or more evidence snapshots failed; inspect the safe snapshot status in Staging.")
           if claimed == 0:
               print("No farm evidence targets were due in this scheduled batch.")
-          PYY
+          PY
