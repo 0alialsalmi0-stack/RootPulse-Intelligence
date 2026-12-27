@@ -99,45 +99,33 @@
 
 ### 1.4 تفعيل الجمع التلقائي والاعتمادات والامتثال
 
-**الحالة: CONFIGURATION VERIFIED / LIVE FARM EXECUTION DEFERRED BY OWNER — Staging منشور وجاهز، وقد أكد المالك نجاح تسجيل الدخول وإنشاء مزرعة؛ جمع الأدلة على المزرعة الحقيقية والتشغيل الدوري مؤجلان إلى الاختبار النهائي بعد اكتمال جميع المراحل.**
+**الحالة: CONFIGURATION IN PROGRESS / LIVE FARM EXECUTION DEFERRED BY OWNER.**
 
-الموجود: migration `2026_12_24_001`، endpoints للقطات الأدلة، GitHub Actions scheduler، وفحوص CI للتكامل مع PostgreSQL. اجتاز الجزء البرمجي من PR #130 اختبارات CI الشاملة على رأس الفرع السابق. بناءً على تصريح صاحب المشروع بالاستخدام غير التجاري، تم ضبط `ROOTPULSE_OPEN_METEO_ACCESS_MODE=NON_COMMERCIAL` في `render.yaml` و`.env.example`، وتحديث اختبارات الإعداد وسجل شروط المزودين. هذا اختيار تشغيلي معلن، ويعاد تقييمه إذا تغير الاستخدام. أُعلن `ROOTPULSE_SCHEDULER_TOKEN` كسِر يدوي بلا قيمة، وأضيف validator مستقل لأصل HTTPS ورمز المجدول مع اختبارات وحدة، ويستدعيه workflow قبل إرسال الرمز. كشف فحص المسار التشغيلي أن أداة ترحيل قاعدة المزارعين كانت تطبق `2026_12_21_001` فقط بينما أصبح `/readyz` في المرحلة يتطلب `2026_12_24_001` أيضاً؛ تم إصلاح الأداة لتطبيق الترحيلين بالترتيب، وإضافة اختبار وحدة، وقصر Workflow الترحيل على GitHub Environment باسم `staging` وسر منفصل `ROOTPULSE_STAGING_FARM_DATABASE_URL`. اكتملت إعادة CI على رأس PR #130 كما هو موثق في تحديث القبول أدناه، واكتمل كذلك فحص Staging المنفصل في سجل PR #132 أدناه.
+#### ما تحقق
+- FastAPI Cloud Staging منشور على `https://rootpulse-staging.fastapicloud.dev`. اجتازت فحوص النشر والجاهزية: [#51898664181](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898664181) و[#51898820375](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898820375)، مع `/healthz=200` و`/readyz=200` و`farmer_database=READY`.
+- المالك أكد في المحادثة نجاح تسجيل الدخول وإنشاء مزرعة في Staging. كما أكد إعداد `ROOTPULSE_SCHEDULER_URL` كمتغير Environment و`ROOTPULSE_SCHEDULER_TOKEN` كسِر Environment داخل `staging`. لم تُقرأ القيم السرية أو بيانات المزرعة من جانب المساعد.
+- فحوص CI السابقة على قاعدة Staging أثبتت سلامة migrations وPostgreSQL وملكية المزارع، مع بقاء الوصول غير المصادق fail-closed.
+- الاستخدام غير التجاري لـOpen-Meteo مُعلن في إعداد المشروع؛ يجب استمرار الالتزام بحدود الخطة المجانية والإسناد، وإعادة تقييمه إذا تغير الاستخدام.
 
-النطاق: وضع Open-Meteo غير التجاري (اعتمد برمجياً وفق تصريح المالك)؛ إعلان `ROOTPULSE_SCHEDULER_TOKEN` كسِر يدوي دون قيمة؛ validator لأصل HTTPS وtoken؛ سجل شروط المزودين؛ ثم تحديد الاستضافة الأساسية (FastAPI Cloud أو Render)، تأكيد ربط المستودع ومسار التطبيق، Staging معتمد، إعداد الأسرار من مالك البيئة، تطبيق migration `2026_12_24_001` على قاعدة اختبار مصرح بها، التحقق من `/readyz`، تشغيل endpoint جمع الأدلة على قطعة اختبار، واختبار scheduler يدوياً ومجدولاً.
+#### العيوب المكتشفة والإصلاحات
+- تشغيل المجدول [#52026873466](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52026873466) انتهى بنجاح شكلي لكنه تخطى الجمع؛ كان Workflow يقرأ URL والرمز من repository secrets بدلاً من Environment Variable وEnvironment Secret اللذين أعدهما المالك.
+- PR #143 يصحح نطاق الأسرار: URL من `vars.ROOTPULSE_SCHEDULER_URL` والرمز من `secrets.ROOTPULSE_SCHEDULER_TOKEN`، ويرفض أي وجهة غير Staging. كما يعرض فقط أعداد الحالات دون معرفات المزارع أو اللقطات أو بياناتها.
+- يضيف PR #143 حاجزاً افتراضياً: لن يعمل endpoint المجدول إلا بعد ضبط `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH=true` في Environment `staging`. يجب أن يظل هذا المتغير غير مضبوط أثناء التطوير.
+- طلب جمع الأدلة السابق أعاد HTTP 422. PR #138 يضيف تشخيصاً منظماً للحقل والسبب، لكنه لم يدمج أو ينشر بعد. لا نعيد تشغيل الطلب على مزرعة المالك أثناء التطوير.
 
-معيار القبول: اختيار منصة Staging واحدة وتأكيد ربطها بالمستودع ومسار التطبيق؛ الترحيل ينجح في قاعدة Staging مصرح بها؛ `/readyz` يعيد HTTP 200 ويثبت المخطط المطلوب؛ مسارات المزارع تحترم المصادقة وملكية البيانات؛ endpoint جمع الأدلة يعمل على قطعة اختبار؛ scheduler job ينفذ يدوياً ثم مجدولاً ضد عنوان خدمة معتمد مع سجل نجاح/فشل؛ الأسرار لا تظهر في Git أو السجلات؛ وإسناد Open-Meteo ظاهر وحدود Free API مراقبة. لا يطبق أي وكيل migration على قاعدة حية دون موافقة صريحة.
+#### سياسة الاختبار المعتمدة
+- وفق توجيه المالك، لا تُنفذ أي عملية جمع أدلة على مزرعته الحقيقية ولا تشغيل دوري عليها قبل اكتمال جميع المراحل وموافقته على الاختبار النهائي.
+- المسموح الآن: اختبارات الوحدات والتكامل، اختبارات المصادقة بعقود اختبار، واختبارات المصادر الحية على AOIs اصطناعية لا تمثل مزارع حقيقية.
+- لا يحتاج المالك إلى إعادة إدخال URL أو الرمز إذا بقيت القيم محفوظة في Environment `staging` بالأسماء المذكورة. لا تضبط `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH` الآن.
 
-#### سجل تحقق قاعدة Staging والتشغيل المعزول — 26 ديسمبر 2026
+#### معيار القبول البرمجي في 1.4
+1. نجاح CI على الرأس الحالي لـPR #143.
+2. قراءة URL من Environment Variables والرمز من Environment Secrets، مع رفض Production.
+3. اختبار الحاجز الافتراضي الذي يمنع الوصول إلى بيانات المزارع حتى opt-in صريح.
+4. استمرار Staging جاهزاً ونجاح اختبارات المصادقة وملكية المزارع.
+5. تسجيل تأجيل جمع الأدلة الحي على مزرعة المالك إلى الاختبار النهائي، دون اعتباره اختباراً فاشلاً أو تشغيله مبكراً.
 
-- أُنشئ PR #132 لإضافة `.github/workflows/phase1-staging-readiness.yml`، ثم دُمج بعد مراجعة الملف ونجاح جميع فحوص CI. رأس PR المختبَر: `39c59df6278e186795a8b49f94cde2b3ef644f2b`؛ التزام الدمج إلى `main`: `2b7a8d3747010441f19c1eec50a275be4f2faa10`.
-- تشغيل Staging [#51892258926](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51892258926): نجحت جميع الخطوات؛ تحقق Workflow من أن سر `ROOTPULSE_STAGING_FARM_DATABASE_URL` يطابق مشروع Staging المتوقع ويرفض مرجع Production، ثم شغّل FastAPI على GitHub Runner محلياً. أعاد `/readyz` حالة HTTP 200، وأثبت `farmer_database=READY` ووجود migration `2026_12_24_001`.
-- تشغيل Phase 5 الشامل على SHA نفسه [#51892278661](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51892278661): اكتملت بنجاح وظائف Backend Full Suite، وLive Source Smoke/Provenance، وPostgreSQL Shared Cache/ Farmer Store Integration، وAndroid Unit/Instrumentation/APK/AAR، وPhase 5 Acceptance Gate.
-- تقارير المصادر الحية في التشغيل نفسه سجلت CHIRPS v3 وOpen-Meteo وNASA POWER Daily وWaPOR L1/L2 وSoilGrids وSentinel-1/2 ضمن نتائج القبول المحددة. **NASA POWER SMAP Daily لم يوفر أياماً صالحة لليمن (0 valid days) وبقي غير متاح**؛ لا يرقى نجاح بقية منتجات NASA POWER إلى إثبات SMAP. تقارير WaPOR تصف رطوبة نسبية مشتقة/نموذجية، لا قياساً حجمياً مباشراً لرطوبة منطقة الجذور.
-- قبول النوافذ الجغرافية استعمل مضلعات تحقق اصطناعية تمثل الساحل والوادي والهضبة، لا مزارع حقيقية ولا معايرة ميدانية. Sentinel-1/2 وWaPOR لا تثبت وحدها دقة حقلية ولا تسمح بتوصية ري تشغيلية.
-- تشغيل Android المستقل [#51892278656](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51892278656) نجح في وظيفتي البناء/اختبارات الوحدة واختبارات SQLite/AAR/Host Sandbox instrumentation.
-- #### سجل نشر FastAPI Cloud Staging والتحقق بعد النشر — 26 ديسمبر 2026
-
-- أضيف Workflow نشر مستقل `.github/workflows/fastapi-cloud-staging-deploy.yml` على الفرع `phase-01/fastapi-cloud-staging-deploy-2026-12-26`. يستخدم GitHub Environment `staging` فقط، ويتطلب `FASTAPI_CLOUD_TOKEN` و`FASTAPI_CLOUD_APP_ID`، ويرفض أي فرع آخر أو App ID غير UUID. لم يستخدم أسرار أي Environment من بيئات Production.
-- نجح نشر FastAPI Cloud في التشغيل [#51898664181](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898664181)، ثم أعيد النشر مع بوابة التحقق بعد النشر في التشغيل [#51898820375](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/51898820375). سجّل FastAPI Cloud إنشاء Deployment `rootpulse-staging` ورفع الملفات وظهور الخدمة على `https://rootpulse-staging.fastapicloud.dev`.
-- بوابة ما بعد النشر في التشغيل #51898820375 نجحت: `/healthz=200`، `/readyz=200`، `farmer_database=READY`، والتحقق من migration `2026_12_24_001`.
-- اختبار آمن بلا اعتماد إلى `GET /v1/farms` أعاد HTTP 503 برسالة أن مصادقة API غير مهيأة. هذا سلوك fail-closed؛ لم تُقرأ بيانات مزارع ولم يحدث وصول غير مصادق. مسارات المزارع تتطلب جلسة Pilot JWT بهوية مالك؛ رمز الخدمة وحده لا ينشئ هوية مالك.
-- أرسل فحص المجدول طلباً داخلياً تجريبياً يحمل رمزاً غير صحيح ثابتاً ولا يمكنه تنفيذ أي تحديث عند رفضه. أعاد HTTP 503، ما يثبت أن `ROOTPULSE_SCHEDULER_TOKEN` غير مهيأ في Runtime Staging؛ لم تُطالب أي قطعة ولم تُنشأ لقطة.
-- فشل أمر `fastapi cloud env list` باستخدام Deploy Token في إكمال قراءة metadata؛ لذلك لا ندعي جرد جميع متغيرات Runtime أو قراءة أي قيمة سرية. إثبات النشر وفحص HTTP مستقلان عن صلاحية إدارة إعدادات التطبيق.
-- أكد المالك في المحادثة نجاح تسجيل الدخول وإنشاء مزرعة في Staging، وأكد إعداد `ROOTPULSE_SCHEDULER_URL` كـEnvironment Variable و`ROOTPULSE_SCHEDULER_TOKEN` كـEnvironment Secret داخل `staging`. لم تُقرأ القيم السرية أو بيانات المزرعة من جانب المساعد.
-- بقي طلب جمع الأدلة السابق يعيد HTTP 422؛ PR #138 يضيف تشخيصاً منظماً للحقل/السبب لكنه لم يدمج أو ينشر بعد. لا نعيد تشغيل الطلب على مزرعة المالك أثناء التطوير.
-- إعداد المجدول يُصحح في PR #143. المتغير `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH` يجب أن يظل غير مضبوط أثناء التطوير؛ جمع الأدلة والتشغيل المجدول على مزرعة حقيقية مؤجلان إلى الاختبار النهائي بعد اكتمال جميع المراحل.
-- تبقى 1.4 `IN_PROGRESS / BLOCKED_EXTERNAL` حتى نجاح الاختبارات أعلاه. لا تبدأ 1.5 أو المرحلة الثانية قبل ذلك. لا تُعدل Production ولا تُفعّل المجدول الحي هناك، ولا تصدر أوامر ري تشغيلية.
-
-- لذلك يبقى 1.4 `IN_PROGRESS / BLOCKED_EXTERNAL`، ولا تبدأ 1.5 ولا المرحلة الثانية. لا تُطبق migration على Production، ولا تُفعّل الجدولة الحية، ولا تُصدر أوامر ري تشغيلية بناءً على هذه الاختبارات.
-
-#### سجل إصلاح ربط مجدول Staging — 27 ديسمبر 2026
-
-- فحص التشغيل المجدول [#52026873466](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52026873466) كشف أن نتيجة workflow كانت success مع تخطي الجمع؛ السبب أن الـworkflow كان يقرأ URL والرمز من repository secrets، بينما إعداد المالك وضع ROOTPULSE_SCHEDULER_URL كـEnvironment Variable وROOTPULSE_SCHEDULER_TOKEN كـEnvironment Secret داخل staging.
-- PR #143 يربط job ببيئة staging، يقرأ URL من vars والرمز من secrets، ويرفض أي أصل غير https://rootpulse-staging.fastapicloud.dev. كما يحفظ استجابة JSON في ملف مؤقت ويطبع أعداد الحالات فقط دون معرفات المزارع أو اللقطات أو الأسرار.
-- بناءً على توجيه المالك بعدم اختبار المزرعة الفعلية قبل اكتمال جميع المراحل، أضيف حاجز افتراضي: لا يعمل refresh على أي مزرعة حقيقية إلا بعد ضبط متغير ROOTPULSE_ENABLE_LIVE_FARM_REFRESH=true في Environment staging. سيبقى المتغير غير مضبوط أثناء التطوير؛ وبذلك لن تنفذ أحداث cron أو workflow_dispatch جمعاً حياً على مزرعة المالك.
-- CI الكامل على رأس PR #143 `9852d46f6612b4a1567db8df72131cfd5a63b591` نجح: Backend، PostgreSQL، Android Unit/Instrumentation/APK/AAR، Live Source Smoke/Provenance، وPhase 5 Acceptance Gate. PR #143 أصبح Ready for Review وmergeable، لكنه لم يدمج.
-- تهيئة المجدول واختبار عقده البرمجي يمكن قبولها في 1.4 بعد CI؛ أما جمع الأدلة على مزرعة حقيقية والتشغيل الدوري فمؤجلان إلى الاختبار النهائي بعد اكتمال جميع المراحل، وفق توجيه المالك. لا تضبط ROOTPULSE_ENABLE_LIVE_FARM_REFRESH قبل ذلك.
-- لا يحتاج المالك إلى إعادة إدخال URL أو الرمز إذا كانت القيم لا تزال محفوظة في Environment staging بالأسماء نفسها. لا يُطلب أي تغيير على Production.
+PR #143 الحالي على SHA `7907a9f96637c052349daa53d98065ed26e9284a`؛ CI لهذا الرأس قيد الإعادة بعد إضافة حاجز الاختبار المؤجل. لا تُعلن 1.4 مقبولة قبل نجاحه. بعد ذلك يمكن بدء 1.5 باختبارات CI والمصادر وAOIs الاصطناعية فقط؛ ولا تبدأ المرحلة الثانية قبل قبول 1.5.
 
 ### 1.5 اختبارات التغطية وبوابة قبول المرحلة الأولى
 
