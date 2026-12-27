@@ -741,6 +741,7 @@ public final class PlotBoundaryActivity extends Activity {
                 .setItems(new String[]{
                         "لدي ملف أو نقاط لحدود الأرض",
                         "لدي رابط موقع من خرائط Google",
+                        "لدي إحداثيات موقع المزرعة",
                         "أنا داخل المزرعة الآن"
                 }, (dialog, which) -> {
                     if (which == 0) {
@@ -748,6 +749,8 @@ public final class PlotBoundaryActivity extends Activity {
                     } else if (which == 1) {
                         importSharedFarmLocation();
                     } else if (which == 2) {
+                        chooseFarmCenter();
+                    } else if (which == 3) {
                         confirmUseDeviceLocation();
                     }
                 })
