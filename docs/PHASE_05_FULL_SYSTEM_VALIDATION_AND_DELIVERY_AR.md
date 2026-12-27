@@ -79,8 +79,25 @@
 
 ## التحقق التكاملي بعد دمج تغييرات المرحلة الأولى — 27 ديسمبر 2026
 
-**نطاق التحقق:** تشغيل بوابة Phase 5 على شجرة واحدة تجمع تغييرات PR #144 (EasyField) وPR #145 (Android crop-independent evidence snapshots) بعد دمجهما إلى main. رأس main عند إعداد طلب التحقق: `d640a0766001d99b2a4eb52431fecdfa32f205b9`.
+**النتيجة النهائية:** [PR #148](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/148) مدمج إلى main بالالتزام `7bbc4e3fd4f24ec7c6b2bb8722742f8ef44aca9e`. التحقق المتكامل [workflow run #52065451152](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52065451152) على head `1d5d884419e11279329650f650b89df66b1241b8` انتهى `completed/success`. جميع الوظائف الخمس ناجحة، بما فيها Phase 5 Acceptance Gate.
 
-هذا التحديث توثيقي فقط ولا يغير سلوك التطبيق. الغرض من طلب التحقق هو إثبات توافق التغييرين بعد الدمج، لأن نجاح workflow لكل PR منفرداً لا يغني عن اختبار الشجرة المتكاملة نفسها.
+### النتائج
 
-**قرار القبول المبدئي:** لا تسجل بوابة التكامل نجاحاً حتى تنتهي جميع وظائف Phase 5 على طلب التحقق الحالي، وتُراجع نتائج Backend وAndroid instrumentation وPostgreSQL وLive Source وAcceptance Gate. إذا تعذر مزود خارجي أو فشل اختبار، توثق النتيجة ولا تُخفى ولا تتحول إلى نجاح.
+- Backend: 876 tests passed، 611 warnings، line coverage 84%، مع JUnit/Coverage artifact.
+- PostgreSQL: 21 tests passed في cache persistence/sharing/TTL وfarmer migrations/ownership وfarmer-store/idempotency/owner isolation.
+- Android: 77 instrumentation tests passed على محاكي API 30 (RootPulse 63، integration AAR 12، Genoua Sandbox 2)، مع نجاح APKs وrelease AAR وGradle checks.
+- Hadramout: 3 AOI fixtures اصطناعية تمثل الساحل والوادي والهضبة، واجتازت قبول المصادر المطلوبة في النوافذ الثلاث.
+- WaPOR v3: اختبارات مضلع L1-RSM-D وL2-RSM-D نجحت؛ الإحصاءات وعدد البكسلات والوحدات والـscale/offset والتغطية طابقت استخراجاً مستقلاً باستخدام Rasterio.
+- Sentinel-2 L2A indicators وSentinel-1 GRD terrain-corrected GAMMA0 اجتازا اختبارات وصول/معالجة على AOI اصطناعي، مع رفع التقارير.
+- Artifacts: Backend reports، Android APK/AAR، instrumentation reports، live source report، Hadramout multi-AOI، WaPOR L1/L2، Sentinel-1/2. كلها متاحة في صفحة تشغيل #52065451152.
+
+### حالات التدهور والحدود العلمية
+
+- CHIRPS v3 المباشر كان `unavailable_external_transport` بسبب timeout عند الاتصال بـ`data.chc.ucsb.edu`. لذلك يصف التقرير الكلي حالة مصادر المطر بأنها `degraded_external_provider_unavailable`. ClimateSERV CHIRPS v2 lineage وOpen-Meteo ERA5 وNASA POWER نجحت كمصادر مستقلة، ولم يُسمَّ أي منها CHIRPS v3 أو يُستخدم بديلاً صامتاً عنه.
+- NASA POWER SMAP daily alias لم يعطِ بكسلات يمنية صالحة (0 valid days)؛ لا تُحوّل الفجوة إلى قيمة صفر أو تُملأ من مصدر آخر. مسار NSIDC SMAP L4 Harmony مسار مستقل مختلف.
+- AOIs اصطناعية وليست قطع مزارع؛ المنتجات الشبكية ليست متوسطات مضلع قطعة. NDVI/NDMI مؤشرات نباتية سطحية وليست رطوبة جذور، وWaPOR RSM تقدير نسبي وليس رطوبة حجمية مباشرة، وSentinel-1 backscatter ليس قياساً لرطوبة التربة.
+- التقارير تمنع إصدار توصية تشغيلية (`operational_recommendation_allowed=false`) ولا تدّعي تحققاً حقلياً (`field_accuracy_validated=false`).
+
+### الحالة
+
+نجحت بوابة Phase 5 الآلية على شجرة #144+#145 معاً. هذا لا يغلق قبول المرحلة الأولى ميدانياً، ولا يثبت دقة الحدود أو ملاءمة التوصية لمحصول معين، ولا يعني أن التطبيق الأصلي لجنوة مدمج. تبقى عناصر 1.4/1.5 الموضحة أعلاه خارج القبول الآلي، وتظل بيئة الإنتاج دون أي تغيير.
