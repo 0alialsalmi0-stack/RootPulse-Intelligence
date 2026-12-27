@@ -379,14 +379,75 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         createOperationsTable(db);
         createPlotWaterBalanceStatesTable(db);
 
-        db.execSQL("INSERT INTO " + TABLE_FARMS
-                + " SELECT * FROM rootpulse_v8_farms");
-        db.execSQL("INSERT INTO " + TABLE_PLOTS
-                + " SELECT * FROM rootpulse_v8_plots");
-        db.execSQL("INSERT INTO " + TABLE_OPERATIONS
-                + " SELECT * FROM rootpulse_v8_operations");
-        db.execSQL("INSERT INTO " + TABLE_PLOT_WATER_BALANCE_STATES
-                + " SELECT * FROM rootpulse_v8_water_balance");
+        db.execSQL("INSERT INTO " + TABLE_FARMS + " ("
+                + COL_FARM_ID + ", " + COL_NAME + ", " + COL_LATITUDE + ", "
+                + COL_LONGITUDE + ", " + COL_AREA_HA + ", " + COL_CROP_CODE + ", "
+                + COL_CULTIVAR + ", " + COL_PLANTING_DATE + ", " + COL_SOIL_TYPE + ", "
+                + COL_FIELD_CAPACITY + ", " + COL_WILTING_POINT + ", "
+                + COL_SOIL_PARAMETER_SOURCE + ", " + COL_SOIL_PARAMETER_QUALITY + ", "
+                + COL_IRRIGATION_METHOD + ", " + COL_WATER_SOURCE + ", "
+                + COL_FLOW_RATE + ", " + COL_APPLICATION_EFFICIENCY + ", "
+                + COL_LOCATION_SOURCE + ", " + COL_CREATED_AT + ") "
+                + "SELECT " + COL_FARM_ID + ", " + COL_NAME + ", " + COL_LATITUDE + ", "
+                + COL_LONGITUDE + ", " + COL_AREA_HA + ", " + COL_CROP_CODE + ", "
+                + COL_CULTIVAR + ", " + COL_PLANTING_DATE + ", " + COL_SOIL_TYPE + ", "
+                + COL_FIELD_CAPACITY + ", " + COL_WILTING_POINT + ", "
+                + COL_SOIL_PARAMETER_SOURCE + ", " + COL_SOIL_PARAMETER_QUALITY + ", "
+                + COL_IRRIGATION_METHOD + ", " + COL_WATER_SOURCE + ", "
+                + COL_FLOW_RATE + ", " + COL_APPLICATION_EFFICIENCY + ", "
+                + COL_LOCATION_SOURCE + ", " + COL_CREATED_AT
+                + " FROM rootpulse_v8_farms");
+        db.execSQL("INSERT INTO " + TABLE_PLOTS + " ("
+                + COL_PLOT_ID + ", " + COL_FARM_ID + ", " + COL_PLOT_NAME + ", "
+                + COL_GEOMETRY_GEOJSON + ", " + COL_PLOT_AREA_HA + ", "
+                + COL_PLOT_CROP_CODE + ", " + COL_PLOT_CULTIVAR + ", "
+                + COL_PLOT_PLANTING_DATE + ", " + COL_CROP_STAGE_CODE + ", "
+                + COL_PLOT_SOIL_TYPE + ", " + COL_PLOT_FC + ", " + COL_PLOT_WP + ", "
+                + COL_PLOT_SOIL_SOURCE + ", " + COL_PLOT_SOIL_QUALITY + ", "
+                + COL_PLOT_IRRIGATION_METHOD + ", " + COL_PLOT_FLOW_RATE + ", "
+                + COL_PLOT_EFFICIENCY + ", " + COL_PLOT_CREATED_AT + ", "
+                + COL_UPDATED_AT + ") SELECT " + COL_PLOT_ID + ", " + COL_FARM_ID
+                + ", " + COL_PLOT_NAME + ", " + COL_GEOMETRY_GEOJSON + ", "
+                + COL_PLOT_AREA_HA + ", " + COL_PLOT_CROP_CODE + ", "
+                + COL_PLOT_CULTIVAR + ", " + COL_PLOT_PLANTING_DATE + ", "
+                + COL_CROP_STAGE_CODE + ", " + COL_PLOT_SOIL_TYPE + ", "
+                + COL_PLOT_FC + ", " + COL_PLOT_WP + ", " + COL_PLOT_SOIL_SOURCE
+                + ", " + COL_PLOT_SOIL_QUALITY + ", " + COL_PLOT_IRRIGATION_METHOD
+                + ", " + COL_PLOT_FLOW_RATE + ", " + COL_PLOT_EFFICIENCY + ", "
+                + COL_PLOT_CREATED_AT + ", " + COL_UPDATED_AT
+                + " FROM rootpulse_v8_plots");
+        db.execSQL("INSERT INTO " + TABLE_OPERATIONS + " ("
+                + COL_OPERATION_ID + ", " + COL_OPERATION_FARM_ID + ", "
+                + COL_OPERATION_PLOT_ID + ", " + COL_OPERATION_TYPE + ", "
+                + COL_OPERATION_OCCURRED_AT + ", " + COL_OPERATION_WATER_DEPTH_MM + ", "
+                + COL_OPERATION_QUANTITY_BASIS + ", " + COL_OPERATION_SOURCE + ", "
+                + COL_OPERATION_NOTES + ", " + COL_OPERATION_CREATED_AT + ") SELECT "
+                + COL_OPERATION_ID + ", " + COL_OPERATION_FARM_ID + ", "
+                + COL_OPERATION_PLOT_ID + ", " + COL_OPERATION_TYPE + ", "
+                + COL_OPERATION_OCCURRED_AT + ", " + COL_OPERATION_WATER_DEPTH_MM + ", "
+                + COL_OPERATION_QUANTITY_BASIS + ", " + COL_OPERATION_SOURCE + ", "
+                + COL_OPERATION_NOTES + ", " + COL_OPERATION_CREATED_AT
+                + " FROM rootpulse_v8_operations");
+        db.execSQL("INSERT INTO " + TABLE_PLOT_WATER_BALANCE_STATES + " ("
+                + COL_STATE_PLOT_ID + ", " + COL_STATE_DATE + ", "
+                + COL_STATE_DEPLETION_MIN + ", " + COL_STATE_DEPLETION_MAX + ", "
+                + COL_STATE_TAW_MIN + ", " + COL_STATE_TAW_MAX + ", "
+                + COL_STATE_RAW_MIN + ", " + COL_STATE_RAW_MAX + ", "
+                + COL_STATE_STATUS + ", " + COL_STATE_SCENARIO_COUNT + ", "
+                + COL_STATE_VALID_SCENARIO_COUNT + ", " + COL_STATE_MODEL_VERSION + ", "
+                + COL_STATE_PROVENANCE_JSON + ", " + COL_STATE_INITIALIZATION_MODE + ", "
+                + COL_STATE_INITIALIZATION_REASON + ", " + COL_STATE_SEMANTICS + ", "
+                + COL_STATE_CREATED_AT + ") SELECT " + COL_STATE_PLOT_ID + ", "
+                + COL_STATE_DATE + ", " + COL_STATE_DEPLETION_MIN + ", "
+                + COL_STATE_DEPLETION_MAX + ", " + COL_STATE_TAW_MIN + ", "
+                + COL_STATE_TAW_MAX + ", " + COL_STATE_RAW_MIN + ", "
+                + COL_STATE_RAW_MAX + ", " + COL_STATE_STATUS + ", "
+                + COL_STATE_SCENARIO_COUNT + ", " + COL_STATE_VALID_SCENARIO_COUNT
+                + ", " + COL_STATE_MODEL_VERSION + ", " + COL_STATE_PROVENANCE_JSON
+                + ", " + COL_STATE_INITIALIZATION_MODE + ", "
+                + COL_STATE_INITIALIZATION_REASON + ", " + COL_STATE_SEMANTICS
+                + ", " + COL_STATE_CREATED_AT
+                + " FROM rootpulse_v8_water_balance");
 
         db.execSQL("DROP TABLE rootpulse_v8_water_balance");
         db.execSQL("DROP TABLE rootpulse_v8_operations");
