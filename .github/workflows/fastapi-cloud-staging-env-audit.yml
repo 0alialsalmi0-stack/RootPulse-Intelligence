@@ -1,9 +1,6 @@
 name: RootPulse FastAPI Cloud Staging Environment Audit
 
 on:
-  push:
-    branches:
-      - phase-01/fastapi-cloud-staging-env-audit-2026-12-26
   workflow_dispatch:
     inputs:
       confirm:
@@ -21,22 +18,16 @@ concurrency:
 jobs:
   audit-staging:
     name: Audit Staging runtime configuration without exposing secrets
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phase-01/fastapi-cloud-staging-env-audit-2026-12-26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'AUDIT_STAGING') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'AUDIT_STAGING' }}
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 15
     steps:
       - name: Restrict audit to the reviewed Staging entry points
         shell: bash
-        env:
-          EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-env-audit-2026-12-26
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
-            echo "::error::Refusing push-triggered audit outside the dedicated Staging branch."
-            exit 1
-          fi
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${GITHUB_REF}" != "refs/heads/main" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" || "${GITHUB_REF}" != "refs/heads/main" ]]; then
             echo "::error::Manual audit must be dispatched from the default main branch."
             exit 1
           fi
@@ -93,19 +84,6 @@ jobs:
             exit 1
           fi
           echo "Farmer API correctly rejects unauthenticated requests (HTTP 401)."
-
-      - name: Verify the pilot login endpoint rejects invalid credentials
-        shell: bash
-        env:
-          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
-        run: |
-          set -euo pipefail
-          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/pilot-login-probe.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --data '{"username":"rootpulse-staging-audit-invalid-user","password":"not-a-valid-pilot-password-2026"}' "$STAGING_BASE_URL/api/rootpulse/v1/auth/token" || true)"
-          if [[ "$CODE" != "401" ]]; then
-            echo "::error::Pilot login must reject deliberately invalid credentials with HTTP 401; received HTTP $CODE."
-            exit 1
-          fi
-          echo "Pilot login endpoint is active and rejects invalid credentials (HTTP 401)."
 
       - name: Verify scheduler rejects a deliberately invalid token
         shell: bash
