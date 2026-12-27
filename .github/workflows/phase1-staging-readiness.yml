@@ -86,8 +86,28 @@ jobs:
           ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
         run: |
           set -euo pipefail
-          PYTHONPATH=. python -m scheduler_config > "$RUNNER_TEMP/scheduler-origin.txt"
-          echo "Staging scheduler origin and secret shape validated; secret value was not printed."
+          if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_URL is missing from the staging Environment variables."
+            exit 1
+          fi
+          if [[ -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_TOKEN was not provided to this job. Add it as an Environment secret under staging (not only as a variable); never share or print its value."
+            exit 1
+          fi
+          if [[ ! "${ROOTPULSE_SCHEDULER_TOKEN}" =~ ^[A-Za-z0-9._~-]{32,}$ ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_TOKEN is present but does not meet the minimum format/length requirement. Replace it in the staging Environment secret; do not print it."
+            exit 1
+          fi
+          if ! PYTHONPATH=. python -m scheduler_config > "$RUNNER_TEMP/scheduler-origin.txt"; then
+            echo "::error::Staging scheduler origin validation failed. Check that the URL is a bare HTTPS origin and the token is valid; secret values are never printed."
+            exit 1
+          fi
+          SCHEDULER_ORIGIN="$(cat "$RUNNER_TEMP/scheduler-origin.txt")"
+          if [[ "$SCHEDULER_ORIGIN" != "https://rootpulse-staging.fastapicloud.dev" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_URL does not match the approved Staging service origin."
+            exit 1
+          fi
+          echo "Staging scheduler origin and secret format validated; no secret value was printed."
 
       - name: Start FastAPI and verify /readyz against Staging
         working-directory: backend/chirps

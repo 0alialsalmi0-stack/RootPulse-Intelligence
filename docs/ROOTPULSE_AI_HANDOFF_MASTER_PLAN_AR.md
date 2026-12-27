@@ -138,3 +138,14 @@ The canonical product roadmap remains five phases only. Phase 1.1, 1.2 and 1.3 a
 Latest PR #130 head inspected: `1ab3be9871dce8430a6a372c697128592c7333d7`. Full-system run `51870851129` passed Backend (839 tests), Android (69 emulator tests), PostgreSQL integration, Rainfall/API and Container Build, but failed the live Hadramout AOI acceptance because CHIRPS v3 was unavailable in all three windows. Do not mark the final gate passed or suppress that provider status.
 
 No production database migration, scheduler activation, secret modification or deployment is authorized by this record. The current FastAPI Cloud production database must not be used as a staging substitute.
+
+
+## آخر تحقق تنفيذي — 27 ديسمبر 2026
+
+- الفرع الحالي PR #144: `phase-01/easyfield-location-review-2026-12-27`، الرأس `dba0393f9e0590c926865b663994a3b7c90ead71`، مفتوح Draft وغير مدمج.
+- GitHub Actions أكد أن سر DSN يطابق مشروع RootPulse-Staging المنفصل؛ لم يُكشف DSN أو أي سر.
+- Staging Readiness توقف قبل `/readyz`: أصل scheduler صحيح لكن سر `ROOTPULSE_SCHEDULER_TOKEN` كان فارغاً في سياق الوظيفة. يلزم وجوده كـ Environment secret في `staging` تحت الاسم الحرفي.
+- Android CI نجح (Unit/APK/Instrumentation) وCHIRPS integration نجح. Rainfall/API وBackend تعثرا على اختبارين قديمين فقط يتوقعان صيغة workflow سابقة؛ Phase 5 فشل تبعاً لفشل Backend. أضيف إصلاح للاختبارين وتشخيص غياب السر في commit لاحق، ولا يُقبل إلا بعد نتائج CI على الرأس الجديد.
+- لم يثبت تطبيق migration `2026_12_24_001`، ولا نجاح `/readyz` أو dry-run. يجب ألا يتم تنفيذ migration إلا على Staging المنفصل وبعد مراجعة المالك.
+- سبب HTTP 422 وحفظ/استرجاع التقييم ما يزال مفتوحاً. 1.5 أيضاً غير مقبولة بسبب البحث الإداري، روابط المواقع، اختبار Offline maps والاتصال الضعيف/تعارض المزامنة، واختبار Android فعلي مع مستخدم غير متخصص.
+- أبقِ التحديثات الحية معطلة. لا دمج إلى main أو نشر Production أو بدء المرحلة الثانية قبل اكتمال بوابات 1.4 و1.5.

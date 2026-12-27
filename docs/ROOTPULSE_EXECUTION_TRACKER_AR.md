@@ -431,3 +431,29 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 - provenance يصف طريقة التقاط كل رأس، ولا يجعل الحدود مسحاً مساحياً أو إثبات ملكية أو تحققاً حقلياً.
 - لم يُدمج PR #144، ولم يُنشر Production، ولم تُطبق migration على قاعدة مزرعة تشغيلية، ولم يُفعّل live farm refresh.
 - مراحل المنتج 2–5 تبقى `NOT_STARTED` كقبول رسمي. لا يبدأ تنفيذها المعتمد قبل اجتياز 1.4 و1.5 ومعيار خروج المرحلة الأولى على SHA واحد.
+
+
+---
+
+## تحقق جديد على الرأس `dba0393f9e0590c926865b663994a3b7c90ead71` — 27 ديسمبر 2026
+
+**PR #144:** مفتوح وDraft وغير مدمج؛ base `main` عند `48db2b6556f95ffc3e07b1a4579c625fd653a91e`. هذه النتائج تخص الرأس أعلاه فقط ولا تُنقل إلى رأس لاحق.
+
+### نتائج CI الفعلية
+- Android Build/Unit/Instrumentation: **SUCCESS** — run [#52054792237](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52054792237).
+- CHIRPS integration: **SUCCESS** — run [#52054792322](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52054792322). هذا نجاح لمسار التكامل الآلي ولا يثبت توافر كل منتجات المزود الحية لكل AOI.
+- Rainfall/API: **FAILURE** — run [#52054792323](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52054792323): 872 passed و2 failed. السببان اختباران غير محدثين بعد تغيير workflow: اختبار migration ما زال يتوقع متغير الفرع القديم المفرد، واختبار scheduler ما زال يتوقع خرج `enabled=false` وسلوكاً سابقاً. compile نجح.
+- Backend Full Suite: **FAILURE** — job ضمن run [#52054792275](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52054792275): 872 passed و2 failed لنفس اختباري التوافق أعلاه؛ فشل بوابة Phase 5 نتيجة فشل Backend.
+- PostgreSQL shared cache وLive Source Smoke وAndroid acceptance jobs ضمن run Phase 5 نجحت بحسب check-runs، لكن لا تتجاوز فشل Backend ولا تجعل Gate ناجحة.
+- Staging Readiness: **FAILURE** — run [#52054785943](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52054785943). خطوة التحقق من DSN نجحت وطبعت فقط `Database target verified: RootPulse-Staging`. عنوان `ROOTPULSE_SCHEDULER_URL` الذي وصل للوظيفة هو أصل Staging المعتمد، لكن `ROOTPULSE_SCHEDULER_TOKEN` وصل فارغاً؛ لذلك فشل `scheduler_config` وتخطى التشغيل فحص `/readyz` والـdry-run. لم تُكشف أي قيمة سرية في السجل.
+
+### ما تبقى بعد هذا التحقق
+1. تم تحديث اختبارات migration وscheduler لتطابق حواجز branch names وسلوك `mode=live / dry_run / disabled` الحالي، كما أضيف تشخيص صريح لغياب Scheduler Token دون طباعته. يلزم انتظار CI على الالتزام الجديد قبل اعتبار إصلاح الاختبارين ناجحاً.
+2. إجراء مالك البيئة المطلوب: التأكد من وجود `ROOTPULSE_SCHEDULER_TOKEN` في **Settings → Environments → staging → Environment secrets** بالاسم الحرفي، لا في Variables فقط. لا تشارك القيمة. تحقق أيضاً من الحد الأدنى للطول (32 حرفاً) وعدم وجود مسافات بادئة/لاحقة؛ لا تغيّر أصل URL الذي ظهر صحيحاً.
+3. لم يثبت تشغيل `Staging Farmer Database Migrations` على قاعدة Staging؛ لا تعتبر migration `2026_12_24_001` مطبقة قبل نجاح سجل workflow.
+4. بعد توفر السر، يعاد تشغيل `RootPulse Phase 1.4 Staging Readiness` على الفرع الحالي مع `VERIFY_STAGING`، ويجب أن يثبت `/readyz=200` وFarmer DB READY وmigration `2026_12_24_001` والـscheduler dry-run غير المعدّل.
+5. سبب HTTP 422 الخاص بتقييم المزرعة وتأكيد كتابة/قراءة Assessment ما يزال مفتوحاً. لا تجرِ تقييماً حياً على مزرعة المالك.
+6. 1.5 ما تزال غير مقبولة: البحث الإداري، التحقق من الروابط، Offline maps على جهاز حقيقي، اختبار قطع الاتصال/المزامنة والتعارضات، وتجربة المستخدم غير المتخصص.
+7. أبقِ `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH` غير مضبوط أو `false`. لا دمج أو Production deploy أو migration على Production.
+
+**قرار القبول:** المرحلة الأولى لم تكتمل بعد. نجاح قاعدة Staging في فحص الهوية ونجاح Android لا يعوضان غياب Scheduler Token أو فشل CI أو اختبارات EasyField والجهاز الفعلي.

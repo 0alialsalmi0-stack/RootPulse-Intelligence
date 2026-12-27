@@ -94,7 +94,7 @@ def test_refresh_workflow_uses_staging_environment_and_rejects_production_origin
     assert "farm-evidence-refresh-response.json" in workflow
     assert "snapshot_status_" in workflow
 
-def test_refresh_workflow_is_disabled_for_real_farms_until_owner_opt_in():
+def test_refresh_workflow_is_live_disabled_by_default_and_manual_dispatch_is_non_mutating():
     repository_root = Path(__file__).resolve().parents[3]
     workflow = (
         repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
@@ -102,6 +102,26 @@ def test_refresh_workflow_is_disabled_for_real_farms_until_owner_opt_in():
 
     assert "id: live_refresh_guard" in workflow
     assert "ROOTPULSE_ENABLE_LIVE_FARM_REFRESH: ${{ vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH }}" in workflow
-    assert "enabled=false" in workflow
-    assert "Live farm refresh disabled; no farm data will be accessed." in workflow
-    assert workflow.count("if: steps.live_refresh_guard.outputs.enabled == 'true'") == 1
+    assert 'if [[ "${ROOTPULSE_ENABLE_LIVE_FARM_REFRESH:-}" == "true" ]]' in workflow
+    assert 'echo "mode=live" >> "$GITHUB_OUTPUT"' in workflow
+    assert 'elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]' in workflow
+    assert 'echo "mode=dry_run" >> "$GITHUB_OUTPUT"' in workflow
+    assert 'echo "mode=disabled" >> "$GITHUB_OUTPUT"' in workflow
+    assert "if: steps.live_refresh_guard.outputs.mode != 'disabled'" in workflow
+    assert """REQUEST_BODY='{"limit":1,"min_interval_hours":24,"dry_run":true}'""" in workflow
+    assert "no_targets_claimed" in workflow
+    assert "no_snapshots_created" in workflow
+    assert "no_evidence_collected" in workflow
+
+
+def test_staging_readiness_checks_scheduler_environment_secret_without_logging_it():
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (
+        repository_root / ".github" / "workflows" / "phase1-staging-readiness.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}" in workflow
+    assert "ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}" in workflow
+    assert 'if [[ -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]' in workflow
+    assert "Add it as an Environment secret under staging" in workflow
+    assert "echo \"$ROOTPULSE_SCHEDULER_TOKEN\"" not in workflow
