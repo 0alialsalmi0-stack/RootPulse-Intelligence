@@ -143,15 +143,18 @@ public final class RootPulseGatewayClientTest {
     @Test
     public void preservesSafe422DiagnosticAndRequestIdWithoutLeakingSecrets() throws Exception {
         String requestId = "123e4567-e89b-12d3-a456-426614174000";
-        String body = "{\\"detail\\":{\\"request_id\\":\\""+requestId+"\\","
-                + "\\"error\\":\\"farm_assessment_failed\\","
-                + "\\"detail\\":\\"Farm location is missing. token=do-not-show "
-                + "https://provider.example/private?signature=hidden\\"}}";
+        com.google.gson.JsonObject detail = new com.google.gson.JsonObject();
+        detail.addProperty("request_id", requestId);
+        detail.addProperty("error", "farm_assessment_failed");
+        detail.addProperty("detail", "Farm location is missing. token=do-not-show "
+                + "https://provider.example/private?signature=hidden");
+        com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+        body.add("detail", detail);
         FakeHttpsConnection fake = new FakeHttpsConnection(
                 new URL("https://gateway.example/api/rootpulse/v1/farms/"
                         + "123e4567-e89b-12d3-a456-426614174000/plots/"
                         + "123e4567-e89b-12d3-a456-426614174001/assessments/evaluate"),
-                422, body);
+                422, body.toString());
         RootPulseGatewayClient client = new RootPulseGatewayClient(
                 "https://gateway.example", () -> "session-token", url -> fake);
 
