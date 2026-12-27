@@ -49,3 +49,21 @@
 - المرحلة الأولى ما زالت IN_PROGRESS وليست مقبولة. 1.4 فيها نجاح جاهزية Staging/dry-run، لكن جمع المزارع الحي مؤجل وفق قرار المالك، وتقييم ترخيص الاستخدام لكل مزود لا يزال مطلوباً. 1.5 لم تُقبل بعد؛ عناصر القبول الخارجي المتبقية تشمل البحث الإداري للمواقع، تغطية روابط الخرائط المختصرة، اختبار Offline بلا اتصال على هاتف فعلي، اختبار ضعف الشبكة/تعارض المزامنة، وتجربة مستخدم غير متخصص على جهاز Android فعلي.
 - لا تبدأ المرحلة الثانية قبل إغلاق 1.4 و1.5 ومعيار خروج المرحلة الأولى على SHA واحد موثق. لا تنشر Production، ولا تطبق migration على Production، ولا تغيّر إعدادات/أسرار الاستضافة دون تفويض منفصل.
 - آخر وثيقة تفصيلية لمسار المزارع: `docs/FARMER_ONBOARDING_AR.md`. معيار EasyField: `docs/ROOTPULSE_EASYFIELD_PHASE1_PLAN_AR.md`. سجل الحالة والأدلة: `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md`.
+
+
+## حالة التحقق التكاملي بعد دمج تغييرات المرحلة الأولى — 27 ديسمبر 2026
+
+- رأس `main` الحالي عند كتابة هذا السجل: `7bbc4e3fd4f24ec7c6b2bb8722742f8ef44aca9e`.
+- PR #148 مدمج إلى `main` بعد نجاح التحقق التكاملي على شجرة تجمع كود PR #144 وPR #145. Merge SHA: `7bbc4e3fd4f24ec7c6b2bb8722742f8ef44aca9e`.
+- Phase 5 run [#52065451152](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52065451152) انتهى `completed/success`، وجميع وظائفه الخمس ناجحة: Android Unit/Instrumentation/APK/AAR، Backend Full Suite/API/Coverage، PostgreSQL Shared Cache/Owner Isolation، Live Source Smoke/Spatial Acceptance، وPhase 5 Acceptance Gate.
+- Backend: `876 passed`, `611 warnings`, إجمالي تغطية الأسطر `84%`، مع رفع JUnit/Coverage artifacts.
+- PostgreSQL integration: 21 اختباراً ناجحاً (3 shared cache، 4 migrations/ownership/repeatability، 14 farmer-store/idempotency/owner isolation).
+- Android emulator API 30 instrumentation: 77 اختباراً ناجحاً دون failures (63 RootPulse، 12 Integration AAR، 2 Genoua Sandbox). كما نجح بناء APKs وrelease AAR وGradle checks، ورُفعت APK/AAR وتقارير instrumentation كـartifacts. هذا محاكي CI وليس قبولاً على هاتف المستخدم أو مستخدم مزارع فعلي.
+- Live-source/spatial artifacts: قبول ثلاث نوافذ AOI اصطناعية تمثل ساحل حضرموت ووادي حضرموت والهضبة؛ نجاح Open-Meteo/NASA POWER في النوافذ الثلاث، Sentinel-2 L2A، WaPOR L1/L2 RSM والتحقق المستقل من Rasterio، Sentinel-1 GRD terrain-corrected gamma0، ومجموعة SoilGrids. هذه AOIs ليست قطع مزارع ولا قياسات أرضية.
+- **تدهور مصدر يجب عدم إخفائه:** تقرير `real_data_report.json` سجّل `overall_status=degraded_external_provider_unavailable` لأن الوصول المباشر إلى CHIRPS v3 COG انتهى بمهلة اتصال بالخادم. ClimateSERV/CHIRPS v2 lineage وOpen-Meteo ERA5 وNASA POWER نجحت في فحوصها المستقلة؛ لم يُستخدم أي منها كبديل يحمل تسمية CHIRPS v3، وظلت حالة المطر `MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED`.
+- NASA POWER SMAP daily alias لم يُرجع valid Yemen pixels (0 valid days في نقطة الاختبار)، وهذا لا يساوي قيمة صفر؛ مسار NSIDC SMAP L4 Harmony مختلف ومستقل. تُحفظ الفجوة كـno-valid-data ولا تُملأ من مصدر آخر.
+- Sentinel-2 NDVI/NDMI مؤشرات سطحية للنبات وليست قياساً لرطوبة منطقة الجذور. WaPOR RSM تقدير رطوبة نسبي مشتق من الاستشعار/النموذج وليس قياساً حجمياً مباشراً. Sentinel-1 backscatter ليس قياس رطوبة تربة. جميع تقارير القبول ثبّتت `operational_recommendation_allowed=false` و`field_accuracy_validated=false`.
+- Staging Readiness run [#52057883938](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52057883938), attempt 3، ناجح: DB Staging منفصلة، scheduler credentials/origin validated، `/readyz=200`، وآخر migration `2026_12_24_001`، وdry-run بأربعة أهداف دون claim/create/collect. لا deploy ولا live farm refresh نُفّذ.
+- PR #135 هو طلب السحب الوحيد الباقي مفتوحاً؛ لا يدمج كما هو، لأن workflow المضمن قد ينفّذ live evidence refresh على بيانات مزارع فعلية عند dispatch. يلزم فصل ذلك وتدقيق read-only audit/deploy scope وإعادة CI.
+- المرحلة الأولى لا تزال `IN_PROGRESS / NOT ACCEPTED`: 1.4 يتطلب قرار شروط استخدام/تراخيص المصادر ويظل live farm refresh مؤجلاً؛ 1.5 يتطلب البحث الإداري للمواقع، توسيع روابط Maps المختصرة بتصميم خصوصية/موافقة، اختبار Offline بلا اتصال على هاتف فعلي، اختبارات مزامنة/تعارض/ضعف شبكة، وتجربة مستخدم غير متخصص على هاتف حقيقي. لا تبدأ المرحلة الثانية قبل اجتياز بوابة الخروج على SHA واحد موثق.
+- لا تنشر Production، ولا تطبق migrations على Production، ولا تفعل `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH`، ولا تدّع أن جمع الأدلة توصية ري أو أن تغطية جميع المحاصيل اكتملت.
