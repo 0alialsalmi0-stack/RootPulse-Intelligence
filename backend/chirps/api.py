@@ -1508,6 +1508,11 @@ async def get_saved_plot_intelligence(
         farm, plot = await run_in_threadpool(
             lambda: (get_farm(owner, farm_id), get_plot(owner, farm_id, plot_id))
         )
+        try:
+            farm_timezone = ZoneInfo(str(farm.get("timezone") or "UTC"))
+        except (ZoneInfoNotFoundError, TypeError, ValueError):
+            farm_timezone = timezone.utc
+        as_of_date = datetime.now(farm_timezone).date()
         snapshots = await run_in_threadpool(
             list_evidence_snapshots,
             owner,
@@ -1527,7 +1532,7 @@ async def get_saved_plot_intelligence(
             plot=plot,
             snapshots=snapshots,
             assessments=assessments,
-            as_of_date=date.today(),
+            as_of_date=as_of_date,
         )
         return {
             "data": result,
