@@ -1557,7 +1557,7 @@ public final class PlotBoundaryActivity extends Activity {
         activityResumed = false;
         if (walking) {
             walking = false;
-            if (walkButton != null) walkButton.setText("تسجيل بالمشي");
+            if (walkButton != null) walkButton.setText("كيف تريد تحديد الأرض؟");
         }
         stopLocationUpdates();
         if (mapView != null) mapView.onPause();
