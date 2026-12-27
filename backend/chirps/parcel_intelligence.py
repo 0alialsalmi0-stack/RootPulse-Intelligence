@@ -98,7 +98,7 @@ def _snapshot_sort_key(row: dict) -> tuple:
 
 
 def _sentinel_observations(snapshots: list[dict], farm_id: str,
-                           plot_id: str) -> list[dict]:
+                           plot_id: str, as_of_date: date) -> list[dict]:
     selected: dict[str, dict] = {}
     for row in sorted(snapshots, key=_snapshot_sort_key):
         if str(row.get("farm_id")) != farm_id or str(row.get("plot_id")) != plot_id:
@@ -113,6 +113,8 @@ def _sentinel_observations(snapshots: list[dict], farm_id: str,
         if scene.get("status") != "USABLE_SURFACE_INDICATORS":
             continue
         acquired = _datetime(scene.get("acquired_at"))
+        if acquired is None or acquired.date() > as_of_date:
+            continue
         valid_count = scene.get("valid_pixel_count")
         valid_fraction = _finite(scene.get("valid_pixel_fraction"), minimum=0, maximum=1)
         ndvi = _finite(scene.get("ndvi_median"), minimum=-1, maximum=1)
@@ -236,7 +238,7 @@ def _trend(observations: list[dict], key: str) -> dict:
 
 
 def _wapor_observations(snapshots: list[dict], farm_id: str,
-                        plot_id: str) -> list[dict]:
+                        plot_id: str, as_of_date: date) -> list[dict]:
     selected: dict[tuple[str, str], dict] = {}
     for row in sorted(snapshots, key=_snapshot_sort_key):
         if str(row.get("farm_id")) != farm_id or str(row.get("plot_id")) != plot_id:
@@ -264,6 +266,8 @@ def _wapor_observations(snapshots: list[dict], farm_id: str,
         coverage = _finite(summary.get("geometry_coverage_fraction"), minimum=0, maximum=1)
         if (
             raw_mean is None or unit is None or scale is None or scale == 0
+            or unit.lower() not in {"%", "percent", "percentage", "1", "-", "fraction", "dimensionless"}
+            or period_end > as_of_date
             or isinstance(count, bool) or not isinstance(count, int) or count < 3
             or valid_fraction is None or valid_fraction < 0.5
             or coverage is None or coverage < 0.9
@@ -537,10 +541,10 @@ def build_parcel_intelligence(
         if str(row.get("farm_id")) != farm_id or str(row.get("plot_id")) != plot_id:
             raise ParcelIntelligenceError("Evidence history contains a different farm or plot.")
 
-    sentinel = _sentinel_observations(valid_snapshots, farm_id, plot_id)
+    sentinel = _sentinel_observations(valid_snapshots, farm_id, plot_id, reference_day)
     sentinel_ndvi = _trend(sentinel, "ndvi")
     sentinel_ndmi = _trend(sentinel, "ndmi")
-    wapor = _wapor_observations(valid_snapshots, farm_id, plot_id)
+    wapor = _wapor_observations(valid_snapshots, farm_id, plot_id, reference_day)
     wapor_rsm_trend = _trend(wapor, "value_percent")
 
     forecast = _daily_series(
