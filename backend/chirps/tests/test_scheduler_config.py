@@ -93,3 +93,11 @@ def test_refresh_workflow_uses_staging_environment_and_rejects_production_origin
     assert "repository Actions secrets" not in workflow
     assert "farm-evidence-refresh-response.json" in workflow
     assert "snapshot_status_" in workflow
+
+def test_refresh_workflow_is_disabled_for_real_farms_until_owner_opt_in():
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (
+        repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "if: vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH == 'true'" in workflow
