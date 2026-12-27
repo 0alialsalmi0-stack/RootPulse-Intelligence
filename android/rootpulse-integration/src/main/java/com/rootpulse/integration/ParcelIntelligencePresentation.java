@@ -15,6 +15,7 @@ public final class ParcelIntelligencePresentation {
     private final String statusArabic;
     private final String ndviDirectionArabic;
     private final String ndmiDirectionArabic;
+    private final String waporTrendArabic;
     private final String phenologySummaryArabic;
     private final String cropCode;
     private final String rootZoneStatus;
@@ -29,6 +30,7 @@ public final class ParcelIntelligencePresentation {
             String statusArabic,
             String ndviDirectionArabic,
             String ndmiDirectionArabic,
+            String waporTrendArabic,
             String phenologySummaryArabic,
             String cropCode,
             String rootZoneStatus,
@@ -41,6 +43,7 @@ public final class ParcelIntelligencePresentation {
         this.statusArabic = statusArabic;
         this.ndviDirectionArabic = ndviDirectionArabic;
         this.ndmiDirectionArabic = ndmiDirectionArabic;
+        this.waporTrendArabic = waporTrendArabic;
         this.phenologySummaryArabic = phenologySummaryArabic;
         this.cropCode = cropCode;
         this.rootZoneStatus = rootZoneStatus;
@@ -69,6 +72,7 @@ public final class ParcelIntelligencePresentation {
         JsonObject timeSeries = object(data, "time_series");
         JsonObject sentinel = object(timeSeries, "sentinel2_surface_indicators");
         JsonObject wapor = object(timeSeries, "wapor_relative_soil_moisture_index");
+        JsonObject waporTrend = object(wapor, "descriptive_trend");
         JsonObject quality = object(data, "data_quality");
         JsonObject policy = object(data, "policy");
 
@@ -93,6 +97,7 @@ public final class ParcelIntelligencePresentation {
                 stateArabic(state),
                 ndviDirection,
                 ndmiDirection,
+                relativeTrend(waporTrend),
                 stageSummary,
                 string(crop, "crop_code"),
                 string(waterBalance, "status"),
@@ -113,6 +118,20 @@ public final class ParcelIntelligencePresentation {
                 return "اتجاه هبوطي وصفي في المؤشر.";
             default:
                 return "لا يظهر اتجاه واضح في المؤشر.";
+        }
+    }
+
+    private static String relativeTrend(JsonObject trend) {
+        if (trend == null || !"DESCRIPTIVE_TREND_AVAILABLE".equals(string(trend, "status"))) {
+            return "لا تتوفر مشاهد كافية لاتجاه مؤشر WaPOR النسبي.";
+        }
+        switch (string(trend, "direction")) {
+            case "INCREASING":
+                return "اتجاه صعودي وصفي في مؤشر WaPOR النسبي، وليس قياساً مباشراً لرطوبة الجذور.";
+            case "DECREASING":
+                return "اتجاه هبوطي وصفي في مؤشر WaPOR النسبي، وليس قياساً مباشراً لرطوبة الجذور.";
+            default:
+                return "لا يظهر اتجاه واضح في مؤشر WaPOR النسبي.";
         }
     }
 
@@ -189,6 +208,7 @@ public final class ParcelIntelligencePresentation {
     public String getStatusArabic() { return statusArabic; }
     public String getNdviDirectionArabic() { return ndviDirectionArabic; }
     public String getNdmiDirectionArabic() { return ndmiDirectionArabic; }
+    public String getWaporTrendArabic() { return waporTrendArabic; }
     public String getPhenologySummaryArabic() { return phenologySummaryArabic; }
     public String getCropCode() { return cropCode; }
     public String getRootZoneStatus() { return rootZoneStatus; }
