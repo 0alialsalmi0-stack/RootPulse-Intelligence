@@ -31,8 +31,9 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"time_series\":{"
                 + "\"sentinel2_surface_indicators\":{\"observations\":[{}, {}, {}]},"
                 + "\"wapor_relative_soil_moisture_index\":{\"observations\":[{}],"
-                + "\"descriptive_trend\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\","
-                + "\"direction\":\"DECREASING\"}}},"
+                + "\"descriptive_trends_by_mapset\":{"
+                + "\"L1-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"DECREASING\"},"
+                + "\"L2-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"INCREASING\"}}}},"
                 + "\"root_zone_context\":{\"water_balance\":{\"status\":\"UNAVAILABLE\"}},"
                 + "\"data_quality\":{\"latest_remote_observation_age_days\":9},"
                 + "\"policy\":{\"field_accuracy_validated\":false}}}").getAsJsonObject();
@@ -50,8 +51,10 @@ public final class ParcelIntelligencePresentationTest {
         assertEquals("TOMATO", view.getCropCode());
         assertEquals(3, view.getSentinelObservationCount());
         assertEquals(1, view.getWaporObservationCount());
-        assertTrue(view.getWaporTrendArabic().contains("هبوطي"));
-        assertTrue(view.getWaporTrendArabic().contains("ليس قياساً"));
+        assertTrue(view.getWaporL1TrendArabic().contains("هبوطي"));
+        assertTrue(view.getWaporL1TrendArabic().contains("ليس قياساً"));
+        assertTrue(view.getWaporL2TrendArabic().contains("صعودي"));
+        assertTrue(view.getWaporL2TrendArabic().contains("ليس قياساً"));
         assertEquals(Integer.valueOf(9), view.getLatestObservationAgeDays());
         assertFalse(view.isFieldAccuracyValidated());
         assertFalse(view.isOperationalRecommendationAllowed());
