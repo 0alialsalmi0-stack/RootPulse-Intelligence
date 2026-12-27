@@ -6,6 +6,8 @@ import pytest
 import requests
 from shapely.geometry import Point, shape
 
+import hadramout_spatial_acceptance as acceptance
+
 from hadramout_spatial_acceptance import (
     AOI_PATH,
     REQUIRED_AOI_IDS,
@@ -423,3 +425,61 @@ def test_chirps_context_rejects_missing_or_negative_precipitation_values():
         end_date=date(2025, 11, 3),
     )
     assert result["status"] == "UNAVAILABLE"
+
+
+def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable(monkeypatch):
+    from rainfall_evidence_policy import summarize_multi_source_rainfall
+
+    records = [
+        {"date": f"2025-11-0{day}", "precipitation_sum": 1.0}
+        for day in (1, 2, 3)
+    ]
+    monkeypatch.setattr(
+        acceptance,
+        "fetch_historical_weather",
+        lambda *args, **kwargs: {
+            "source_id": "open_meteo_era5_seamless_reanalysis",
+            "provider": "Open-Meteo",
+            "dataset": "ERA5-Seamless reanalysis",
+            "model_id": "era5_seamless",
+            "start_date": "2025-11-01",
+            "end_date": "2025-11-03",
+            "records": records,
+            "timezone": "UTC",
+            "api_usage_mode": "NON_COMMERCIAL_FREE_API",
+            "data_license": "CC BY 4.0",
+            "units": {"precipitation_sum": "mm/day"},
+            "requested_latitude": 15.0,
+            "requested_longitude": 48.0,
+            "grid_cell_latitude": 15.0,
+            "grid_cell_longitude": 48.0,
+            "cache_status": "NETWORK",
+        },
+    )
+    open_meteo = acceptance._run_open_meteo_historical({
+        "center_latitude": 15.0,
+        "center_longitude": 48.0,
+    })
+    assert open_meteo["status"] == "PASSED"
+    assert open_meteo["time_standard"] == "UTC"
+    assert open_meteo["valid_precipitation_record_count"] == 3
+
+    nasa_power = {
+        "status": "PASSED",
+        "source_id": "nasa_power_daily",
+        "record_count": 3,
+        "valid_precipitation_record_count": 3,
+        "precipitation_unit": "mm/day",
+        "time_standard": "UTC",
+        "start_date": "2025-11-01",
+        "end_date": "2025-11-03",
+        "parcel_average_supported": False,
+    }
+    summary = summarize_multi_source_rainfall({
+        "chirps_v3": {"status": "UNAVAILABLE"},
+        "nasa_power_historical": nasa_power,
+        "open_meteo_era5_historical": open_meteo,
+    })
+    assert summary["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
+    assert summary["available_distinct_source_count"] == 2
+    assert summary["available_independent_lineage_count"] == 2
