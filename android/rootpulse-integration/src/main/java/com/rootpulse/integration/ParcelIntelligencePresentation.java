@@ -1,0 +1,211 @@
+package com.rootpulse.integration;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+/**
+ * Farmer-facing, non-diagnostic presentation of the parcel intelligence API.
+ * The view never authorizes an irrigation instruction or turns an unknown
+ * result into a positive/negative crop-health conclusion.
+ */
+public final class ParcelIntelligencePresentation {
+    public enum State { AVAILABLE, INSUFFICIENT_DATA, PARTIAL, INVALID_RESPONSE }
+
+    private final State state;
+    private final String summaryArabic;
+    private final String statusArabic;
+    private final String ndviDirectionArabic;
+    private final String ndmiDirectionArabic;
+    private final String phenologySummaryArabic;
+    private final String cropCode;
+    private final String rootZoneStatus;
+    private final int sentinelObservationCount;
+    private final int waporObservationCount;
+    private final Integer latestObservationAgeDays;
+    private final boolean fieldAccuracyValidated;
+
+    private ParcelIntelligencePresentation(
+            State state,
+            String summaryArabic,
+            String statusArabic,
+            String ndviDirectionArabic,
+            String ndmiDirectionArabic,
+            String phenologySummaryArabic,
+            String cropCode,
+            String rootZoneStatus,
+            int sentinelObservationCount,
+            int waporObservationCount,
+            Integer latestObservationAgeDays,
+            boolean fieldAccuracyValidated) {
+        this.state = state;
+        this.summaryArabic = summaryArabic;
+        this.statusArabic = statusArabic;
+        this.ndviDirectionArabic = ndviDirectionArabic;
+        this.ndmiDirectionArabic = ndmiDirectionArabic;
+        this.phenologySummaryArabic = phenologySummaryArabic;
+        this.cropCode = cropCode;
+        this.rootZoneStatus = rootZoneStatus;
+        this.sentinelObservationCount = sentinelObservationCount;
+        this.waporObservationCount = waporObservationCount;
+        this.latestObservationAgeDays = latestObservationAgeDays;
+        this.fieldAccuracyValidated = fieldAccuracyValidated;
+    }
+
+    public static ParcelIntelligencePresentation fromJson(JsonObject response) {
+        JsonObject data = unwrap(response);
+        if (data == null
+                || !"ROOTPULSE_PARCEL_INTELLIGENCE_V1".equals(string(data, "schema_version"))) {
+            return invalid();
+        }
+
+        State state = state(string(data, "status"));
+        JsonObject crop = object(data, "crop_context");
+        JsonObject inference = object(crop, "crop_inference");
+        JsonObject phenology = object(crop, "phenology_reference");
+        JsonObject vegetation = object(data, "vegetation_change_screen");
+        JsonObject ndvi = object(vegetation, "ndvi");
+        JsonObject ndmi = object(vegetation, "ndmi");
+        JsonObject rootZone = object(data, "root_zone_context");
+        JsonObject waterBalance = object(rootZone, "water_balance");
+        JsonObject timeSeries = object(data, "time_series");
+        JsonObject sentinel = object(timeSeries, "sentinel2_surface_indicators");
+        JsonObject wapor = object(timeSeries, "wapor_relative_soil_moisture_index");
+        JsonObject quality = object(data, "data_quality");
+        JsonObject policy = object(data, "policy");
+
+        String summary = string(data, "farmer_summary_ar");
+        if (summary.isEmpty() || crop == null || vegetation == null || policy == null) {
+            return invalid();
+        }
+        String ndviDirection = direction(ndvi);
+        String ndmiDirection = direction(ndmi);
+        String stageStatus = string(phenology, "status");
+        String stageCode = string(phenology, "resolved_stage_code");
+        String stageSummary = "NOT_ASSESSED".equals(stageStatus)
+                || stageStatus.isEmpty()
+                || stageCode.isEmpty()
+                ? "مرحلة النمو غير مقيمة حالياً."
+                : "مرحلة نمو مرجعية محتملة؛ ليست مشاهدة مباشرة للمحصول.";
+        Integer ageDays = integerOrNull(quality, "latest_remote_observation_age_days");
+
+        return new ParcelIntelligencePresentation(
+                state,
+                summary,
+                stateArabic(state),
+                ndviDirection,
+                ndmiDirection,
+                stageSummary,
+                string(crop, "crop_code"),
+                string(waterBalance, "status"),
+                arraySize(object(sentinel, "observations"), "observations"),
+                arraySize(object(wapor, "observations"), "observations"),
+                ageDays,
+                booleanValue(policy, "field_accuracy_validated", false));
+    }
+
+    private static String direction(JsonObject trend) {
+        if (trend == null || !"DESCRIPTIVE_TREND_AVAILABLE".equals(string(trend, "status"))) {
+            return "بيانات غير كافية لإظهار اتجاه زمني.";
+        }
+        switch (string(trend, "direction")) {
+            case "INCREASING":
+                return "اتجاه صعودي وصفي في المؤشر.";
+            case "DECREASING":
+                return "اتجاه هبوطي وصفي في المؤشر.";
+            default:
+                return "لا يظهر اتجاه واضح في المؤشر.";
+        }
+    }
+
+    private static State state(String value) {
+        switch (value) {
+            case "TEMPORAL_INDICATORS_AVAILABLE":
+                return State.AVAILABLE;
+            case "INSUFFICIENT_TEMPORAL_EVIDENCE":
+            case "NO_COMPLETED_EVIDENCE_HISTORY":
+                return State.INSUFFICIENT_DATA;
+            case "PARTIAL":
+                return State.PARTIAL;
+            default:
+                return State.PARTIAL;
+        }
+    }
+
+    private static String stateArabic(State state) {
+        switch (state) {
+            case AVAILABLE: return "تتوفر مؤشرات زمنية وصفية";
+            case INSUFFICIENT_DATA: return "البيانات الحالية غير كافية";
+            case PARTIAL: return "النتيجة جزئية";
+            default: return "تعذر قراءة النتيجة";
+        }
+    }
+
+    private static JsonObject unwrap(JsonObject response) {
+        if (response == null) return null;
+        return response.has("data") && response.get("data").isJsonObject()
+                ? response.getAsJsonObject("data") : response;
+    }
+
+    private static JsonObject object(JsonObject source, String key) {
+        if (source == null || !source.has(key) || !source.get(key).isJsonObject()) return null;
+        return source.getAsJsonObject(key);
+    }
+
+    private static String string(JsonObject source, String key) {
+        if (source == null || !source.has(key) || source.get(key).isJsonNull()
+                || !source.get(key).isJsonPrimitive()) return "";
+        try { return source.get(key).getAsString(); }
+        catch (RuntimeException ignored) { return ""; }
+    }
+
+    private static boolean booleanValue(JsonObject source, String key, boolean fallback) {
+        if (source == null || !source.has(key) || !source.get(key).isJsonPrimitive()) return fallback;
+        try { return source.get(key).getAsBoolean(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static Integer integerOrNull(JsonObject source, String key) {
+        if (source == null || !source.has(key) || source.get(key).isJsonNull()) return null;
+        try { return source.get(key).getAsInt(); }
+        catch (RuntimeException ignored) { return null; }
+    }
+
+    private static int arraySize(JsonObject source, String key) {
+        if (source == null || !source.has(key) || !source.get(key).isJsonArray()) return 0;
+        return source.getAsJsonArray(key).size();
+    }
+
+    private static ParcelIntelligencePresentation invalid() {
+        return new ParcelIntelligencePresentation(
+                State.INVALID_RESPONSE,
+                "تعذر قراءة حالة القطعة. لم تصدر تعليمات ري.",
+                "الاستجابة غير مكتملة",
+                "غير متاح",
+                "غير متاح",
+                "مرحلة النمو غير مقيمة حالياً.",
+                "",
+                "NOT_ASSESSED",
+                0,
+                0,
+                null,
+                false);
+    }
+
+    public State getState() { return state; }
+    public String getSummaryArabic() { return summaryArabic; }
+    public String getStatusArabic() { return statusArabic; }
+    public String getNdviDirectionArabic() { return ndviDirectionArabic; }
+    public String getNdmiDirectionArabic() { return ndmiDirectionArabic; }
+    public String getPhenologySummaryArabic() { return phenologySummaryArabic; }
+    public String getCropCode() { return cropCode; }
+    public String getRootZoneStatus() { return rootZoneStatus; }
+    public int getSentinelObservationCount() { return sentinelObservationCount; }
+    public int getWaporObservationCount() { return waporObservationCount; }
+    public Integer getLatestObservationAgeDays() { return latestObservationAgeDays; }
+
+    /** This integration presentation never grants field validation. */
+    public boolean isFieldAccuracyValidated() { return fieldAccuracyValidated; }
+
+    /** Quantitative irrigation remains blocked until its separate release gate. */
+    public boolean isOperationalRecommendationAllowed() { return false; }
+}
