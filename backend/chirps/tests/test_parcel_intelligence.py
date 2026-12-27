@@ -1,0 +1,286 @@
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from parcel_intelligence import (
+    ParcelIntelligenceError,
+    build_parcel_intelligence,
+)
+
+
+FARM = {
+    "farm_id": "farm-1",
+    "latitude": 15.5,
+    "longitude": 48.2,
+    "timezone": "Asia/Aden",
+}
+PLOT = {
+    "plot_id": "plot-1",
+    "crop_code": "TOMATO",
+    "planting_date": date(2026, 10, 1),
+}
+
+
+def snapshot(day_offset, *, ndvi=None, ndmi=None, item_id=None,
+             pixel_count=50, pixel_fraction=0.8, source_status="AVAILABLE"):
+    acquired = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(days=day_offset)
+    sources = {}
+    if ndvi is not None or ndmi is not None:
+        sources["sentinel2"] = {
+            "status": source_status,
+            "processed_scene": {
+                "status": "USABLE_SURFACE_INDICATORS",
+                "item_id": item_id or f"scene-{day_offset}",
+                "acquired_at": acquired.isoformat().replace("+00:00", "Z"),
+                "valid_pixel_count": pixel_count,
+                "valid_pixel_fraction": pixel_fraction,
+                "ndvi_median": ndvi,
+                "ndmi_median": ndmi,
+            },
+        }
+    return {
+        "farm_id": "farm-1",
+        "plot_id": "plot-1",
+        "snapshot_id": f"snapshot-{day_offset}-{item_id or 'a'}",
+        "assessment_date": acquired.date(),
+        "status": "COMPLETE",
+        "started_at": acquired + timedelta(hours=1),
+        "completed_at": acquired + timedelta(hours=1, minutes=1),
+        "result": {
+            "farm_id": "farm-1",
+            "plot_id": "plot-1",
+            "assessment_date": acquired.date().isoformat(),
+            "sources": sources,
+        },
+    }
+
+
+def build(rows, *, plot=None, assessments=None):
+    return build_parcel_intelligence(
+        farm=FARM,
+        plot=plot or PLOT,
+        snapshots=rows,
+        assessments=assessments or [],
+        as_of_date=date(2026, 12, 27),
+    )
+
+
+def test_three_distinct_scenes_produce_descriptive_surface_index_trends_only():
+    rows = [
+        snapshot(0, ndvi=0.30, ndmi=0.08),
+        snapshot(30, ndvi=0.42, ndmi=0.11),
+        snapshot(60, ndvi=0.51, ndmi=0.14),
+    ]
+
+    result = build(rows)
+
+    assert result["status"] == "TEMPORAL_INDICATORS_AVAILABLE"
+    assert result["vegetation_change_screen"]["ndvi"]["status"] == (
+        "DESCRIPTIVE_TREND_AVAILABLE"
+    )
+    assert result["vegetation_change_screen"]["ndvi"]["direction"] == "INCREASING"
+    assert result["vegetation_change_screen"]["ndmi"]["direction"] == "INCREASING"
+    assert len(result["time_series"]["sentinel2_surface_indicators"]["observations"]) == 3
+    assert result["time_series"]["sentinel2_surface_indicators"]["missing_months_interpolated"] is False
+    assert result["vegetation_change_screen"]["diagnosis"] is False
+    assert result["vegetation_change_screen"]["root_zone_moisture_inferred_from_indices"] is False
+    assert result["policy"]["operational_recommendation_allowed"] is False
+    assert result["policy"]["irrigation_instruction"] is None
+
+
+def test_two_scenes_do_not_get_promoted_to_a_trend():
+    result = build([
+        snapshot(0, ndvi=0.3, ndmi=0.1),
+        snapshot(60, ndvi=0.5, ndmi=0.2),
+    ])
+
+    trend = result["vegetation_change_screen"]["ndvi"]
+    assert trend["status"] == "INSUFFICIENT_OBSERVATIONS"
+    assert trend["slope_per_day"] is None
+    assert trend["direction"] is None
+
+
+def test_duplicate_scenes_from_repeated_snapshots_are_not_counted_twice():
+    rows = [
+        snapshot(0, ndvi=0.3, ndmi=0.1, item_id="same-scene"),
+        snapshot(0, ndvi=0.3, ndmi=0.1, item_id="same-scene"),
+        snapshot(60, ndvi=0.5, ndmi=0.2, item_id="later-scene"),
+    ]
+
+    result = build(rows)
+    trend = result["vegetation_change_screen"]["ndvi"]
+
+    assert len(result["time_series"]["sentinel2_surface_indicators"]["observations"]) == 2
+    assert trend["status"] == "INSUFFICIENT_OBSERVATIONS"
+
+
+def test_scene_with_insufficient_pixels_is_not_used():
+    result = build([
+        snapshot(0, ndvi=0.3, ndmi=0.1, pixel_count=10),
+        snapshot(30, ndvi=0.4, ndmi=0.2),
+        snapshot(60, ndvi=0.5, ndmi=0.3),
+    ])
+
+    observations = result["time_series"]["sentinel2_surface_indicators"]["observations"]
+    assert len(observations) == 2
+    assert result["vegetation_change_screen"]["ndvi"]["status"] == (
+        "INSUFFICIENT_OBSERVATIONS"
+    )
+
+
+def test_wapor_rsm_is_kept_separate_and_never_labelled_volumetric_root_moisture():
+    rows = []
+    for offset, value in ((0, 0.35), (10, 0.42)):
+        row = snapshot(offset)
+        row["result"]["sources"]["wapor"] = {
+            "status": "AVAILABLE",
+            "polygon_summary": {
+                "mapset_code": "L1-RSM-D",
+                "variable": "RSM",
+                "temporal_support": {"end_date": (date(2026, 10, 1) + timedelta(days=offset)).isoformat()},
+                "unit": "fraction",
+                "scale_factor": 0.001,
+                "statistics": {"mean": value},
+                "valid_pixel_count": 8,
+                "valid_pixel_fraction": 0.75,
+                "geometry_coverage_fraction": 1.0,
+                "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+                "not_direct_root_zone_measurement": True,
+                "source_id": "fao_wapor_v3_l1",
+            },
+        }
+        rows.append(row)
+
+    result = build(rows)
+    wapor = result["time_series"]["wapor_relative_soil_moisture_index"]
+
+    assert len(wapor["observations"]) == 2
+    assert wapor["observations"][0]["value_percent"] == pytest.approx(35.0)
+    assert wapor["not_volumetric_soil_moisture"] is True
+    assert wapor["not_direct_root_zone_measurement"] is True
+    assert "wapor_relative_soil_moisture_index" in result["time_series"]
+    assert "root_zone_context" in result
+
+
+def test_forecast_and_reanalysis_weather_remain_distinct_and_rain_is_raw():
+    row = snapshot(60, ndvi=0.4, ndmi=0.2)
+    row["result"]["sources"]["weather"] = {
+        "status": "AVAILABLE",
+        "evidence": {
+            "source_id": "open_meteo_forecast",
+            "records": [
+                {"date": "2026-11-30", "et0_fao_evapotranspiration": 5.2, "precipitation_sum": 3.0}
+            ],
+        },
+    }
+    row["result"]["sources"]["historical_weather"] = {
+        "status": "AVAILABLE",
+        "evidence": {
+            "source_id": "open_meteo_era5_seamless_reanalysis",
+            "records": [
+                {"date": "2026-11-29", "et0_fao_evapotranspiration": 4.7, "precipitation_sum": 2.0}
+            ],
+        },
+    }
+
+    result = build([row])
+    forecast = result["time_series"]["open_meteo_forecast"]
+    historical = result["time_series"]["open_meteo_era5_reanalysis"]
+
+    assert forecast["et0_reference"][0]["value"] == pytest.approx(5.2)
+    assert historical["et0_reference"][0]["value"] == pytest.approx(4.7)
+    assert forecast["et0_reference"][0]["source_id"] != historical["et0_reference"][0]["source_id"]
+    assert forecast["raw_precipitation_is_effective_rainfall"] is False
+    assert historical["raw_precipitation_is_effective_rainfall"] is False
+
+
+def test_crop_selection_is_not_represented_as_machine_inference():
+    result = build([], plot={"plot_id": "plot-1", "crop_code": "TOMATO", "planting_date": None})
+
+    assert result["crop_context"]["status"] == "FARMER_REPORTED_OR_SELECTED"
+    assert result["crop_context"]["crop_inference"]["status"] == "NOT_ASSESSED"
+    assert result["crop_context"]["crop_inference"]["probability"] is None
+    assert result["crop_context"]["phenology_reference"]["status"] == "PLANTING_DATE_MISSING"
+    assert result["crop_context"]["phenology_reference"]["is_observed_stage"] is False
+
+
+def test_phenology_from_planting_date_is_explicitly_a_reference_not_an_observation():
+    result = build(
+        [],
+        plot={
+            "plot_id": "plot-1",
+            "crop_code": "TOMATO",
+            "planting_date": date(2026, 10, 1),
+        },
+    )
+    phenology = result["crop_context"]["phenology_reference"]
+
+    assert phenology["status"] == "STAGE_RESOLVED"
+    assert phenology["evidence_class"] == "HISTORICAL_REFERENCE"
+    assert phenology["is_observed_stage"] is False
+    assert phenology["operational_use_allowed"] is False
+
+
+def test_root_zone_sensitivity_is_never_reported_as_probability():
+    assessment = {
+        "farm_id": "farm-1",
+        "plot_id": "plot-1",
+        "assessment_date": date(2026, 12, 1),
+        "status": "PARTIAL",
+        "created_at": datetime(2026, 12, 1, tzinfo=timezone.utc),
+        "result": {
+            "assessment": {
+                "evidence": {
+                    "root_zone_water_balance": {
+                        "available": False,
+                        "status": "UNAVAILABLE",
+                        "reason": "WATER_BALANCE_NOT_CONTINUOUS",
+                    }
+                }
+            },
+            "forecast_water_balance": {
+                "status": "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED",
+                "scenario_count": 4,
+                "range_semantics": "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY_NOT_PROVEN_BOUNDS",
+                "initial_state_range_supplied": False,
+            },
+            "historical_root_zone_spinup": {"status": "DEFERRED"},
+        },
+    }
+
+    result = build([], assessments=[assessment])
+    water = result["root_zone_context"]
+
+    assert water["water_balance"]["available"] is False
+    assert water["forecast_sensitivity"]["status"] == (
+        "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED"
+    )
+    assert water["forecast_sensitivity"]["sensitivity_is_probability"] is False
+    assert water["operational_recommendation_allowed"] is False
+
+
+def test_wrong_farm_or_plot_snapshot_is_rejected():
+    row = snapshot(0, ndvi=0.3, ndmi=0.1)
+    row["plot_id"] = "another-plot"
+
+    with pytest.raises(ParcelIntelligenceError, match="different farm or plot"):
+        build([row])
+
+
+def test_non_finite_or_out_of_range_index_is_ignored_not_clamped():
+    row = snapshot(0, ndvi=5.0, ndmi=float("nan"))
+    result = build([row])
+
+    assert result["time_series"]["sentinel2_surface_indicators"]["observations"] == []
+    assert result["vegetation_change_screen"]["ndvi"]["status"] == "NOT_ASSESSED"
+
+
+def test_incomplete_history_is_reported_without_claiming_a_missing_value_is_zero():
+    row = snapshot(0, ndvi=0.3, ndmi=0.1)
+    row["status"] = "FAILED"
+
+    result = build([row])
+
+    assert result["status"] == "NO_COMPLETED_EVIDENCE_HISTORY"
+    assert result["data_quality"]["usable_snapshot_count"] == 0
+    assert result["data_quality"]["no_data_converted_to_zero"] is False
