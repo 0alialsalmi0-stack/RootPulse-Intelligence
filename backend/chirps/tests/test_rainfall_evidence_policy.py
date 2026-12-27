@@ -125,3 +125,11 @@ def test_mixed_units_or_local_day_boundaries_are_rejected():
     })
     assert result["status"] == "SINGLE_SOURCE_DEGRADED"
     assert result["rejected_sources"]["nasa_power_historical"] == "INCOMPATIBLE_UNIT_OR_TIME_STANDARD"
+
+def test_unavailable_provider_is_reported_as_unavailable_not_identity_mismatch():
+    result = summarize_multi_source_rainfall({
+        "chirps_v3": {"status": "UNAVAILABLE"},
+        "nasa_power_historical": source("PASSED", "nasa_power_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["rejected_sources"]["chirps_v3"] == "UNAVAILABLE"
