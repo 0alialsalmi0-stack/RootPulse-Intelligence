@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Call the bounded RootPulse refresh endpoint
         env:
-          ROOTPULSE_SCHEDULER_URL: ${{ secrets.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
           ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
         shell: bash
         run: |
@@ -28,7 +28,7 @@ jobs:
 
           if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" || -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
             if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-              echo "::error::Set ROOTPULSE_SCHEDULER_URL and ROOTPULSE_SCHEDULER_TOKEN in the staging Environment secrets."
+              echo "::error::Set ROOTPULSE_SCHEDULER_URL in staging Environment variables and ROOTPULSE_SCHEDULER_TOKEN in staging Environment secrets."
               exit 1
             fi
             echo "Scheduled refresh skipped: scheduler secrets are not configured."
