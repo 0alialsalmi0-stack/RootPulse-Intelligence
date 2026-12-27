@@ -417,7 +417,7 @@ public final class GuidedFarmSetupActivity extends Activity {
     private void buildStepOne(LinearLayout panel) {
         addStepHeading(panel, "١ من ٣ — عرّف مزرعتك",
                 "أدخل اسماً بسيطاً تعرف به المزرعة. لا تحتاج إلى حساب مساحتها؛ سنحسب مساحة كل قطعة من حدودها المحفوظة.");
-        nameField = addInput(panel, "اسم المزرعة", "مثال: مزرعة الوادي");
+        nameField = addInput(panel, "اسم المزرعة (اختياري)", "مثال: مزرعة الوادي");
         addSpeakButton(panel,
                 "اكتب اسم المزرعة. لا تدخل المساحة أو الإحداثيات أو قياسات فنية؛ سنحسب المساحات من حدود القطع التي ترسمها.");
     }
@@ -666,7 +666,6 @@ public final class GuidedFarmSetupActivity extends Activity {
         errorText.setText("");
         try {
             if (step == 0) {
-                requiredText(nameField, "اسم المزرعة");
                 showStep(1);
             } else if (step == 1) {
                 selectedCropCode();
@@ -684,7 +683,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         saving = true;
         nextButton.setEnabled(false);
         try {
-            String name = requiredText(nameField, "اسم المزرعة");
+            String name = value(nameField);
+            if (name.isEmpty()) name = "مزرعة جديدة";
             if (name.length() > 100) {
                 throw new IllegalArgumentException("اسم المزرعة يجب ألا يتجاوز 100 حرف.");
             }
