@@ -21,7 +21,13 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"phenology_reference\":{\"status\":\"STAGE_RESOLVED\",\"resolved_stage_code\":\"MID_SEASON\"}},"
                 + "\"vegetation_change_screen\":{"
                 + "\"ndvi\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"INCREASING\"},"
-                + "\"ndmi\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}},"
+                + "\"ndmi\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
+                + "\"ndvi_historical_deviation\":{"
+                + "\"status\":\"DESCRIPTIVE_HISTORICAL_DEVIATION_AVAILABLE\","
+                + "\"absolute_departure\":0.14},"
+                + "\"ndmi_historical_deviation\":{"
+                + "\"status\":\"DESCRIPTIVE_HISTORICAL_DEVIATION_AVAILABLE\","
+                + "\"absolute_departure\":-0.03}},"
                 + "\"time_series\":{"
                 + "\"sentinel2_surface_indicators\":{\"observations\":[{}, {}, {}]},"
                 + "\"wapor_relative_soil_moisture_index\":{\"observations\":[{}],"
@@ -37,6 +43,9 @@ public final class ParcelIntelligencePresentationTest {
         assertTrue(view.getSummaryArabic().contains("رصود فضائية"));
         assertTrue(view.getNdviDirectionArabic().contains("صعودي"));
         assertTrue(view.getNdmiDirectionArabic().contains("غير كافية"));
+        assertTrue(view.getNdviHistoricalDeviationArabic().contains("أعلى من وسيط"));
+        assertTrue(view.getNdviHistoricalDeviationArabic().contains("ليست تشخيصاً"));
+        assertTrue(view.getNdmiHistoricalDeviationArabic().contains("أقل من وسيط"));
         assertTrue(view.getPhenologySummaryArabic().contains("ليست مشاهدة مباشرة"));
         assertEquals("TOMATO", view.getCropCode());
         assertEquals(3, view.getSentinelObservationCount());
