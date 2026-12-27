@@ -85,7 +85,6 @@ public final class GuidedFarmSetupActivity extends Activity {
     private Button nextButton;
 
     private EditText nameField;
-    private EditText areaField;
     private EditText latitudeField;
     private EditText longitudeField;
     private Spinner cropSelector;
@@ -190,7 +189,6 @@ public final class GuidedFarmSetupActivity extends Activity {
         super.onSaveInstanceState(outState);
         outState.putBoolean("guided_screen_initialized", nameField != null);
         saveField(outState, "farm_name", nameField);
-        saveField(outState, "farm_area", areaField);
         saveField(outState, "latitude", latitudeField);
         saveField(outState, "longitude", longitudeField);
         saveField(outState, "cultivar", cultivarField);
@@ -228,7 +226,6 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void restoreScreenState(Bundle state) {
         restoreField(state, "farm_name", nameField);
-        restoreField(state, "farm_area", areaField);
         restoreField(state, "latitude", latitudeField);
         restoreField(state, "longitude", longitudeField);
         restoreField(state, "cultivar", cultivarField);
@@ -289,7 +286,6 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void populateExistingFarm() {
         nameField.setText(editingFarm.getName());
-        areaField.setText(Double.toString(editingFarm.getAreaHectares()));
         int cropPosition = cropCodes.indexOf(editingFarm.getCropCode());
         if (cropPosition > 0) {
             cropSelector.setSelection(cropPosition);
@@ -420,12 +416,10 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void buildStepOne(LinearLayout panel) {
         addStepHeading(panel, "١ من ٣ — عرّف مزرعتك",
-                "ابدأ باسم بسيط للمزرعة، ثم أدخل مساحتها التقريبية إذا كانت معروفة.");
+                "أدخل اسماً بسيطاً تعرف به المزرعة. لا تحتاج إلى حساب مساحتها؛ سنحسب مساحة كل قطعة من حدودها المحفوظة.");
         nameField = addInput(panel, "اسم المزرعة", "مثال: مزرعة الوادي");
-        areaField = addInput(panel, "المساحة التقريبية (هكتار)",
-                "مثال: 1.5", decimalInput());
         addSpeakButton(panel,
-                "اكتب اسم المزرعة والمساحة التقريبية. المساحة تساعد في حساب إجمالي كمية المياه، ويجب ألا تدخل رقماً تخمينياً.");
+                "اكتب اسم المزرعة. لا تدخل المساحة أو الإحداثيات أو قياسات فنية؛ سنحسب المساحات من حدود القطع التي ترسمها.");
     }
 
     private void buildStepTwo(LinearLayout panel) {
@@ -673,7 +667,6 @@ public final class GuidedFarmSetupActivity extends Activity {
         try {
             if (step == 0) {
                 requiredText(nameField, "اسم المزرعة");
-                requiredNumber(areaField, "المساحة");
                 showStep(1);
             } else if (step == 1) {
                 selectedCropCode();
@@ -692,12 +685,8 @@ public final class GuidedFarmSetupActivity extends Activity {
         nextButton.setEnabled(false);
         try {
             String name = requiredText(nameField, "اسم المزرعة");
-            double area = requiredNumber(areaField, "المساحة التقريبية");
             if (name.length() > 100) {
                 throw new IllegalArgumentException("اسم المزرعة يجب ألا يتجاوز 100 حرف.");
-            }
-            if (area > 100000.0) {
-                throw new IllegalArgumentException("المساحة يجب ألا تتجاوز 100,000 هكتار.");
             }
             String cropCode = selectedCropCode();
             String plantingDate = editingFarm == null || plantingDateChanged
@@ -706,6 +695,9 @@ public final class GuidedFarmSetupActivity extends Activity {
             Double savedLatitude = latitude;
             Double savedLongitude = longitude;
             String savedLocationSource = locationSource;
+            // Farm-level area is not requested from the farmer. Plot areas are
+            // computed from validated boundaries; preserve only an old recorded value.
+            Double farmArea = editingFarm == null ? null : editingFarm.getAreaHectares();
 
             // Preserve legacy scientific metadata on edits. The farmer-facing
             // onboarding no longer asks for laboratory or engineering values.
@@ -725,7 +717,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             final FarmProfile farm;
             if (!updating) {
                 farm = FarmProfile.create(
-                        name, savedLatitude, savedLongitude, area, cropCode,
+                        name, savedLatitude, savedLongitude, farmArea, cropCode,
                         cultivar, plantingDate, soilType,
                         fieldCapacity, wiltingPoint, soilSource,
                         irrigationMethod, waterSource, flowRate, efficiency,
@@ -734,7 +726,7 @@ public final class GuidedFarmSetupActivity extends Activity {
             } else {
                 farm = new FarmProfile(
                         editingFarm.getFarmId(), name, savedLatitude, savedLongitude,
-                        area, cropCode, cultivar, plantingDate, soilType,
+                        farmArea, cropCode, cultivar, plantingDate, soilType,
                         fieldCapacity, wiltingPoint, soilSource,
                         fieldCapacity == null ? "UNKNOWN" : "USER_ENTERED_UNVERIFIED",
                         irrigationMethod, waterSource, flowRate, efficiency,
@@ -1019,7 +1011,7 @@ public final class GuidedFarmSetupActivity extends Activity {
         }
         String prompt;
         if (step == 0) {
-            prompt = "الخطوة الأولى. اكتب اسم المزرعة ومساحتها التقريبية.";
+            prompt = "الخطوة الأولى. اكتب اسم المزرعة فقط. مساحة القطع تُحسب من حدودها.";
         } else if (step == 1) {
             prompt = "الخطوة الثانية. اختر المحصول ومصدر المياه وطريقة الري.";
         } else {
