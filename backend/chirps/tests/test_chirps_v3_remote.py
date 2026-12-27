@@ -138,3 +138,46 @@ def test_remote_cog_error_preserves_deepest_gdal_cause(monkeypatch):
             date(2025, 11, 1),
             "rnl",
         )
+
+def test_remote_cog_uses_bounded_connection_and_read_timeouts(monkeypatch):
+    captured = {}
+
+    class CaptureEnv:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+    monkeypatch.setattr(chirps_v3_remote.rasterio, "Env", CaptureEnv)
+    monkeypatch.setattr(
+        chirps_v3_remote,
+        "extract_raster",
+        lambda path, geometry: {
+            "pixel_count": 1,
+            "valid_pixel_count": 1,
+            "precipitation_mean_mm": 1.0,
+            "precipitation_max_mm": 1.0,
+            "precipitation_unit": "mm/day",
+            "spatial_aggregation": "single_containing_pixel",
+            "sampling_method": "containing_pixel",
+            "raster_crs": "EPSG:4326",
+            "raster_resolution": [0.05, 0.05],
+            "raster_nodata": -9999,
+            "raster_width": 7200,
+            "raster_height": 3600,
+        },
+    )
+    chirps_v3_remote.fetch_daily_geometry(
+        {"type": "Point", "coordinates": [49.124, 14.543]},
+        date(2025, 11, 1),
+        date(2025, 11, 1),
+        "rnl",
+    )
+
+    assert captured["GDAL_HTTP_CONNECTTIMEOUT"] == "15"
+    assert captured["GDAL_HTTP_TIMEOUT"] == "45"
+    assert captured["GDAL_HTTP_MAX_RETRY"] == "1"
