@@ -29,6 +29,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -39,6 +41,9 @@ import com.google.gson.JsonPrimitive;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.FarmPlotBoundaryRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
+import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
 import com.rootpulse.intelligence.geo.FarmLocationLinkParser;
 import com.rootpulse.intelligence.models.FarmProfile;
@@ -64,6 +69,8 @@ import org.maplibre.android.utils.ColorUtils;
 import com.rootpulse.intelligence.geo.GeoPoint;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -121,6 +128,10 @@ public final class PlotBoundaryActivity extends Activity {
     private Symbol currentLocationSymbol;
 
     private EditText nameInput;
+    private Spinner cropSelector;
+    private final List<String> plotCropCodes = new ArrayList<>();
+    private final List<String> plotCropLabels = new ArrayList<>();
+    private ArrayAdapter<String> plotCropAdapter;
     private TextView statusText;
     private TextView areaText;
     private Button walkButton;
@@ -396,6 +407,8 @@ public final class PlotBoundaryActivity extends Activity {
         nameInput.setTextDirection(View.TEXT_DIRECTION_RTL);
         controls.addView(nameInput, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        addPlotCropSelector(controls);
+
         areaText = smallText("المساحة: أضف الحدود أو راجع الاقتراح الأولي.");
         controls.addView(areaText);
         statusText = smallText("جارٍ تحميل خريطة OpenFreeMap...");
@@ -456,6 +469,94 @@ public final class PlotBoundaryActivity extends Activity {
         saveButton.setOnClickListener(v -> savePlot());
         root.addView(saveButton, new LinearLayout.LayoutParams(-1, dp(52)));
         return root;
+    }
+
+    private void addPlotCropSelector(LinearLayout parent) {
+        parent.addView(smallText("محصول هذه القطعة"));
+        cropSelector = new Spinner(this);
+        cropSelector.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        cropSelector.setMinimumHeight(dp(52));
+        cropSelector.setContentDescription("المحصول الخاص بهذه القطعة");
+
+        plotCropCodes.clear();
+        plotCropLabels.clear();
+        plotCropCodes.add("");
+        plotCropLabels.add("🌱 اختر محصول القطعة");
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), HadramoutReferenceDataRepository.CROP_ASSET);
+            List<CropReferenceCatalog.CropReferenceRecord> crops =
+                    new ArrayList<>(catalog.getCrops().values());
+            Collections.sort(crops, new Comparator<CropReferenceCatalog.CropReferenceRecord>() {
+                @Override
+                public int compare(
+                        CropReferenceCatalog.CropReferenceRecord first,
+                        CropReferenceCatalog.CropReferenceRecord second) {
+                    String a = first.getNameArabic();
+                    String b = second.getNameArabic();
+                    if (a == null) return b == null ? 0 : 1;
+                    if (b == null) return -1;
+                    return a.compareToIgnoreCase(b);
+                }
+            });
+            for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
+                addPlotCropOption(crop.getCode(),
+                        crop.getNameArabic() == null ? crop.getCode() : crop.getNameArabic());
+            }
+        } catch (Exception unavailable) {
+            // Keep the selector explicit and fail closed; never substitute the farm crop
+            // when the reference catalogue cannot be loaded.
+        }
+        ensurePlotCropOption(farm.getCropCode(), "محصول المزرعة المسجل");
+        plotCropAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, plotCropLabels);
+        plotCropAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        cropSelector.setAdapter(plotCropAdapter);
+        cropSelector.setEnabled(plotCropCodes.size() > 1);
+        parent.addView(cropSelector, new LinearLayout.LayoutParams(-1, dp(52)));
+        selectPlotCropCode(farm.getCropCode());
+    }
+
+    private void addPlotCropOption(String code, String label) {
+        if (code == null || code.trim().isEmpty() || plotCropCodes.contains(code)) return;
+        plotCropCodes.add(code);
+        plotCropLabels.add("🌱 " + label);
+    }
+
+    private void ensurePlotCropOption(String code, String labelPrefix) {
+        if (code == null || code.trim().isEmpty() || plotCropCodes.contains(code)) return;
+        addPlotCropOption(code, labelPrefix + ": " + code);
+        if (plotCropAdapter != null) plotCropAdapter.notifyDataSetChanged();
+    }
+
+    private void selectPlotCropCode(String code) {
+        if (cropSelector == null || code == null || code.trim().isEmpty()) return;
+        ensurePlotCropOption(code, "المحصول المسجل سابقاً");
+        int index = plotCropCodes.indexOf(code);
+        if (index > 0) cropSelector.setSelection(index);
+    }
+
+    private String selectedPlotCropCodeOrNull() {
+        if (cropSelector == null) return null;
+        int position = cropSelector.getSelectedItemPosition();
+        return position > 0 && position < plotCropCodes.size()
+                ? plotCropCodes.get(position) : null;
+    }
+
+    private String selectedPlotCropCode() {
+        String code = selectedPlotCropCodeOrNull();
+        if (code == null) {
+            throw new IllegalArgumentException("اختر محصول هذه القطعة من القائمة.");
+        }
+        return code;
+    }
+
+    static String resolveSelectedPlotCropCode(List<String> codes, int position) {
+        if (codes == null || position <= 0 || position >= codes.size()
+                || codes.get(position) == null || codes.get(position).trim().isEmpty()) {
+            throw new IllegalArgumentException("اختر محصول هذه القطعة من القائمة.");
+        }
+        return codes.get(position);
     }
 
     private void configureMapStyle() {
@@ -1348,6 +1449,7 @@ public final class PlotBoundaryActivity extends Activity {
                 editing = plot;
                 pendingEditingPlotId = null;
                 nameInput.setText(plot.getName());
+                selectPlotCropCode(plot.getCropCode());
                 vertices.clear();
                 vertices.addAll(result);
                 suggestedBoundary = false;
@@ -1371,6 +1473,14 @@ public final class PlotBoundaryActivity extends Activity {
             return;
         }
         final String requestedName = nameInput.getText().toString().trim();
+        final String requestedCropCode;
+        try {
+            requestedCropCode = selectedPlotCropCode();
+        } catch (IllegalArgumentException invalidCrop) {
+            statusText.setText(invalidCrop.getMessage());
+            Toast.makeText(this, invalidCrop.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
         final FarmProfile farmSnapshot = farm;
         final PlotProfile editingSnapshot = editing;
         final List<GeoPoint> boundarySnapshot = new ArrayList<>(vertices);
@@ -1400,7 +1510,7 @@ public final class PlotBoundaryActivity extends Activity {
                 if (editingSnapshot == null) {
                     result = PlotProfile.create(
                             farmSnapshot.getFarmId(), resolvedName, geometry, area,
-                            farmSnapshot.getCropCode(), farmSnapshot.getCultivar(),
+                            requestedCropCode, farmSnapshot.getCultivar(),
                             farmSnapshot.getPlantingDateIso(), "", farmSnapshot.getSoilType(),
                             farmSnapshot.getFieldCapacity(), farmSnapshot.getWiltingPoint(),
                             farmSnapshot.getSoilParameterSource(),
@@ -1411,7 +1521,7 @@ public final class PlotBoundaryActivity extends Activity {
                     result = new PlotProfile(
                             editingSnapshot.getPlotId(), farmSnapshot.getFarmId(),
                             resolvedName, geometry, area,
-                            editingSnapshot.getCropCode(), editingSnapshot.getCultivar(),
+                            requestedCropCode, editingSnapshot.getCultivar(),
                             editingSnapshot.getPlantingDateIso(),
                             editingSnapshot.getCropStageCode(), editingSnapshot.getSoilType(),
                             editingSnapshot.getFieldCapacity(), editingSnapshot.getWiltingPoint(),
@@ -1476,6 +1586,7 @@ public final class PlotBoundaryActivity extends Activity {
         suggestedBoundary = state.getBoolean("suggested_boundary", false);
         userEditedBoundary = state.getBoolean("user_edited_boundary", false);
         nameInput.setText(state.getString("plot_name", ""));
+        selectPlotCropCode(state.getString("plot_crop_code", farm.getCropCode()));
         String editingId = state.getString("editing_plot_id");
         if (editingId != null) {
             pendingEditingPlotId = editingId;
@@ -1505,6 +1616,7 @@ public final class PlotBoundaryActivity extends Activity {
                     }
                     editing = restoredPlot;
                     pendingEditingPlotId = null;
+                    selectPlotCropCode(restoredPlot.getCropCode());
                     if (saveButton != null) saveButton.setEnabled(true);
                     statusText.setText("تمت استعادة بيانات القطعة. راجع الحدود قبل الحفظ.");
                 });
@@ -1535,6 +1647,7 @@ public final class PlotBoundaryActivity extends Activity {
         out.putBoolean("suggested_boundary", suggestedBoundary);
         out.putBoolean("user_edited_boundary", userEditedBoundary);
         out.putString("plot_name", nameInput == null ? "" : nameInput.getText().toString());
+        out.putString("plot_crop_code", selectedPlotCropCodeOrNull());
         out.putString("editing_plot_id", editing != null
                 ? editing.getPlotId() : pendingEditingPlotId);
         if (mapView != null) mapView.onSaveInstanceState(out);
