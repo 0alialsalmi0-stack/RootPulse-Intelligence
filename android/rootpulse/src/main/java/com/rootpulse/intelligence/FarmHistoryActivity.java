@@ -163,9 +163,9 @@ public final class FarmHistoryActivity extends Activity {
                     + "\nالمحصول: " + selected.getCropCode()
                     + "\nالصنف: " + cultivar
                     + "\nتاريخ الزراعة: " + planting
-                    + (selected.getAreaHectares() == null
-                    ? "\nمساحة المزرعة: تُحسب من حدود القطع المحفوظة"
-                    : String.format(Locale.ROOT, "\nالمساحة المسجلة: %.3f هكتار", selected.getAreaHectares()))
+                    + String.format(Locale.ROOT,
+                    "\nمساحة القطعة المحسوبة من الحدود: %.3f هكتار",
+                    selected.getAreaHectares())
                     + "\nحالة بيانات التربة: " + soilQuality
                     + "\nالحدود: مضلع GeoJSON محفوظ محليًا");
         } else {
