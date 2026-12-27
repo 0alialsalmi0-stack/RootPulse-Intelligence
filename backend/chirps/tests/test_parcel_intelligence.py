@@ -121,12 +121,12 @@ def test_legacy_persisted_assessments_feed_temporal_series_without_new_snapshots
 
 def test_historical_vegetation_deviation_requires_six_dates_and_is_not_a_health_class():
     rows = [
-        snapshot(0, ndvi=0.20, ndmi=0.08),
-        snapshot(20, ndvi=0.30, ndmi=0.12),
-        snapshot(40, ndvi=0.25, ndmi=0.10),
-        snapshot(60, ndvi=0.28, ndmi=0.11),
-        snapshot(80, ndvi=0.24, ndmi=0.09),
-        snapshot(100, ndvi=0.60, ndmi=0.25),
+        snapshot(-30, ndvi=0.20, ndmi=0.08),
+        snapshot(-12, ndvi=0.30, ndmi=0.12),
+        snapshot(6, ndvi=0.25, ndmi=0.10),
+        snapshot(24, ndvi=0.28, ndmi=0.11),
+        snapshot(42, ndvi=0.24, ndmi=0.09),
+        snapshot(60, ndvi=0.60, ndmi=0.25),
     ]
 
     result = build(rows)
