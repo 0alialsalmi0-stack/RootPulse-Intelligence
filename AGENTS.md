@@ -36,18 +36,16 @@
 - عند استئناف نموذج جديد أو فقدان الذاكرة، أعد قراءة هذه الملفات وسجل التنفيذ قبل اتخاذ أي قرار. لا تعتمد على ملخص محادثة أو ذاكرة سابقة بدلاً من المستودع.
 - تعليمات هذا الملف ودستور المنتج أحدث وأعلى أولوية من الافتراضات أو الحلول العامة أو وثائق تاريخية متعارضة؛ وعند تعارض توثيق قديم مع رؤية المستخدم، سجّل التعارض وحدّثه مع الحفاظ على سجل التغيير ولا تتبع القديم بصمت.
 
-## الحالة التنفيذية — 27 ديسمبر 2026 (آخر تدقيق)
+## الحالة التنفيذية — 27 ديسمبر 2026 (بعد دمج EasyField ومسار الأدلة)
 
-- النقاط المقبولة سابقاً: 1.1 و1.2 و1.3 فقط، وفق SHAs وأدلة القبول التاريخية في سجل التنفيذ؛ قبولها لا يغلق المرحلة الأولى.
-- PR #144 هو فرع التجميع الحالي phase-01/easyfield-location-review-2026-12-27. لا تنشئ مسارات موازية لإصلاحات EasyField أو readiness؛ أدرجها في هذا الفرع، ثم اختبرها على SHA واحد.
-- PR #135 وPR #136 طلبان متداخلان خاصان بـStaging: لا تدمجهما جنباً إلى جنب. تم نقل وظائف فريدة منهما إلى PR #144: حفظ عنوان Staging مستقلاً عن جلسة الدخول قصيرة العمر، وتوحيد إثبات أحدث migration. لا تضف Workflow ينفّذ live evidence refresh ضمن هذا الفرع.
-- PR #141 قديم ومتعارض ومتداخل مع #144؛ لا تدمجه. بعد دمج #144 على نحو سليم، أغلقه باعتباره مستبدلاً.
-- آخر رأس فُحص قبل هذا التحديث: b26932e85932ed744988aa2d716b52b7fe314b4b. على الرأس السابق 6641e7a777c16c7e1c82933e071eaf1ee63fe0f8 نجحت جميع بوابات الكود الآلية: Android، Backend، Rainfall/API، CHIRPS، Container، PostgreSQL cache، Live Source Smoke، Phase 5. فشل Staging Readiness لأن ROOTPULSE_SCHEDULER_TOKEN لم يصل إلى وظيفة GitHub Actions في Environment staging.
-- تحقق GitHub Actions أن ROOTPULSE_STAGING_FARM_DATABASE_URL يشير إلى RootPulse-Staging منفصل عن Production. عنوان ROOTPULSE_SCHEDULER_URL صحيح، لكن ROOTPULSE_SCHEDULER_TOKEN وصل فارغاً. يجب أن يكون Environment secret بالاسم الحرفي في Settings → Environments → staging → Environment secrets، وألا يرسل مالكه قيمته إلى المحادثة.
-- خدمة Staging المنشورة تُرجع latest_migration_version=2026_12_24_001 مع migration_version=2026_12_21_001. تحقق Android وworkflow يجب أن يعتمدا latest_migration_version، أو migration_version=2026_12_24_001 فقط كتوافق مع خوادم أقدم. لا تعتبر migration_version=2026_12_21_001 وحده كافياً.
-- تطبيق Android يجب أن يحتفظ بعنوان Staging المختار في تفضيل محلي غير سري مستقل عن Bearer Token؛ انتهاء جلسة 30 دقيقة لا يجوز أن يعيد التطبيق إلى Production تلقائياً.
-- أضيف اختبار API يمر عبر evaluate_farm_evidence الحقيقي باستخدام collector وassessor اصطناعيين بلا شبكة. هذا regression test لمسار API/pipeline وليس دليلاً على حل HTTP 422 التاريخي. سبب 422 الحقيقي لا يثبت إلا بعد الحصول على request ID/detail من Staging أو إعادة إنتاج مكافئة.
-- لا يثبت نجاح /readyz أو scheduler dry-run حتى يصل ROOTPULSE_SCHEDULER_TOKEN إلى الوظيفة وتنجح بوابة readiness. لا تضبط ROOTPULSE_ENABLE_LIVE_FARM_REFRESH=true.
-- 1.5 لم تُقبل: البحث الإداري للمواقع، توسيع روابط Maps المختصرة، اختبار Offline بلا اتصال على هاتف فعلي، اختبارات تعارض المزامنة/ضعف الشبكة، وتجربة المستخدم غير المتخصص على هاتف فعلي ما زالت مفتوحة. تم تصحيح نص عداد Offline ليعكس الحد البرمجي 2,400 بلاطة و40 MB.
-- لا تبدأ المرحلة الثانية قبل اجتياز 1.4 و1.5 ومعيار خروج المرحلة الأولى على SHA واحد موثق. لا تنشر Production ولا تطبق migrations على Production.
-- آخر وثيقة تفصيلية لمسار المزارع: docs/FARMER_ONBOARDING_AR.md. معيار EasyField: docs/ROOTPULSE_EASYFIELD_PHASE1_PLAN_AR.md. سجل الحالة والأدلة: docs/ROOTPULSE_EXECUTION_TRACKER_AR.md.
+- رأس main الحالي عند إعداد هذا التحديث: `8954a98e5edf59946bf44d224a79f4b2bc5a0ac9`.
+- دُمج PR #144 إلى main بالالتزام `e0203d0f2059dc83a88e0980ec02ffda6738abfe` بعد نجاح بوابات Phase 5 وAndroid وRainfall/API وCHIRPS وContainer على رأس PR. شمل EasyField، وتأكيد GPS الصريح، ومسار المزرعة البعيدة، وفصل مركز المزرعة عن حدود القطع، وتعديلات الحفظ والمزامنة وreadiness.
+- دُمج PR #145 إلى main بالالتزام `8954a98e5edf59946bf44d224a79f4b2bc5a0ac9` بعد نجاح Phase 5 وAndroid CI على رأس PR. شاشة Android Pilot تستخدم الآن `/evidence/collect` وسجل Evidence Snapshots المستقل عن المحصول، ولا تعرض جمع الأدلة كتوصية ري.
+- Staging Readiness run [#52057883938](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52057883938)، المحاولة 3، اكتمل بنجاح: قاعدة البيانات حُددت RootPulse-Staging، وفحص Scheduler URL/secret shape نجح، و`/readyz=200` مع Farmer DB READY وآخر migration `2026_12_24_001`، ونجح Scheduler dry-run المصادق مع 4 أهداف مؤهلة دون حجز أهداف أو إنشاء snapshots أو جمع أدلة. هذا فحص Staging غير متلف عبر API محلي في CI متصل بقاعدة Staging، وليس اختبار هاتف حقيقي أو إثبات تنفيذ live farm refresh.
+- Main post-merge CI: Container وRainfall/API وCHIRPS على الرأس `e0203d0...` نجحت؛ Android على الرأس النهائي `8954a98...` يجري التحقق منه. لا تسجل Android instrumentation على main كناجح حتى ينتهي run #52064870098 بنجاح.
+- أُغلق PR #141 لأنه متداخل ومتعارض وقد استُبدل بـ#144. أُغلق #136 لأنه تكرار قديم لمسار Staging deploy. أُغلق #103 لأن دليل Render/Neon قديم ولا يصف FastAPI Cloud Staging الحالي. أُغلق #94 لأنه وثيقة تاريخية ذات ترقيم/حالة مراحل متقادمة. أُضيفت تعليقات توضح سبب كل إغلاق.
+- PR #135 باقٍ مفتوحاً للمراجعة فقط، ولا يُدمج كما هو: يتطلب فصل/إزالة workflow الذي ينفّذ live evidence refresh على بيانات المزارع، ثم إعادة تأسيس مسار deploy/audit للقراءة فقط على main الحالي وتشغيل CI. لا تُشغّل deploy أو refresh.
+- لا تضبط `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH=true`؛ أبقه unset أو false. لا تستخدم أي بيانات مزرعة حقيقية في الاختبار الحالي.
+- المرحلة الأولى ما زالت IN_PROGRESS وليست مقبولة. 1.4 فيها نجاح جاهزية Staging/dry-run، لكن جمع المزارع الحي مؤجل وفق قرار المالك، وتقييم ترخيص الاستخدام لكل مزود لا يزال مطلوباً. 1.5 لم تُقبل بعد؛ عناصر القبول الخارجي المتبقية تشمل البحث الإداري للمواقع، تغطية روابط الخرائط المختصرة، اختبار Offline بلا اتصال على هاتف فعلي، اختبار ضعف الشبكة/تعارض المزامنة، وتجربة مستخدم غير متخصص على جهاز Android فعلي.
+- لا تبدأ المرحلة الثانية قبل إغلاق 1.4 و1.5 ومعيار خروج المرحلة الأولى على SHA واحد موثق. لا تنشر Production، ولا تطبق migration على Production، ولا تغيّر إعدادات/أسرار الاستضافة دون تفويض منفصل.
+- آخر وثيقة تفصيلية لمسار المزارع: `docs/FARMER_ONBOARDING_AR.md`. معيار EasyField: `docs/ROOTPULSE_EASYFIELD_PHASE1_PLAN_AR.md`. سجل الحالة والأدلة: `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md`.
