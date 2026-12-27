@@ -10,7 +10,7 @@ import com.rootpulse.integration.GatewaySyncOutbox;
 /** Offline-first local database with explicit, non-destructive migrations. */
 public final class FarmDatabaseHelper extends SQLiteOpenHelper {
     public static final String DATABASE_NAME = "rootpulse_local.db";
-    public static final int DATABASE_VERSION = 7;
+    public static final int DATABASE_VERSION = 8;
 
     public static final String TABLE_FARMS = "farm_profiles";
     public static final String COL_FARM_ID = "farm_id";
@@ -97,13 +97,24 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
+        createFarmProfilesTable(db, false);
+        createPlotsTable(db);
+        createOperationsTable(db);
+        createPlotWaterBalanceStatesTable(db);
+        GatewaySyncOutbox.installSchema(db);
+        GatewayRemoteIdMap.installSchema(db);
+    }
+
+    static void createFarmProfilesTable(SQLiteDatabase db, boolean requireArea) {
         db.execSQL(
                 "CREATE TABLE " + TABLE_FARMS + " ("
                         + COL_FARM_ID + " TEXT PRIMARY KEY NOT NULL, "
                         + COL_NAME + " TEXT NOT NULL, "
                         + COL_LATITUDE + " REAL NULL, "
                         + COL_LONGITUDE + " REAL NULL, "
-                        + COL_AREA_HA + " REAL NOT NULL CHECK (" + COL_AREA_HA + " > 0), "
+                        + COL_AREA_HA + (requireArea ? " REAL NOT NULL CHECK (" + COL_AREA_HA
+                        + " > 0), " : " REAL NULL CHECK (" + COL_AREA_HA
+                        + " IS NULL OR " + COL_AREA_HA + " > 0), ")
                         + COL_CROP_CODE + " TEXT NOT NULL, "
                         + COL_CULTIVAR + " TEXT NULL, "
                         + COL_PLANTING_DATE + " TEXT NULL, "
@@ -137,14 +148,9 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         );
         db.execSQL("CREATE INDEX idx_farm_profiles_crop ON "
                 + TABLE_FARMS + "(" + COL_CROP_CODE + ")");
-        createPlotsTable(db);
-        createOperationsTable(db);
-        createPlotWaterBalanceStatesTable(db);
-        GatewaySyncOutbox.installSchema(db);
-        GatewayRemoteIdMap.installSchema(db);
     }
 
-    private static void createOperationsTable(SQLiteDatabase db) {
+    static void createOperationsTable(SQLiteDatabase db) {
         db.execSQL(
                 "CREATE TABLE IF NOT EXISTS " + TABLE_OPERATIONS + " ("
                         + COL_OPERATION_ID + " TEXT PRIMARY KEY NOT NULL, "
@@ -194,7 +200,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 + COL_OPERATION_OCCURRED_AT + " DESC)");
     }
 
-    private static void createPlotsTable(SQLiteDatabase db) {
+    static void createPlotsTable(SQLiteDatabase db) {
         db.execSQL(
                 "CREATE TABLE IF NOT EXISTS " + TABLE_PLOTS + " ("
                         + COL_PLOT_ID + " TEXT PRIMARY KEY NOT NULL, "
@@ -235,7 +241,7 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 + "ON " + TABLE_PLOTS + "(" + COL_PLOT_CROP_CODE + ")");
     }
 
-    private static void createPlotWaterBalanceStatesTable(SQLiteDatabase db) {
+    static void createPlotWaterBalanceStatesTable(SQLiteDatabase db) {
         db.execSQL(
                 "CREATE TABLE IF NOT EXISTS " + TABLE_PLOT_WATER_BALANCE_STATES + " ("
                         + COL_STATE_PLOT_ID + " TEXT NOT NULL, "
@@ -311,6 +317,108 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
                 + COL_STATE_DATE + " DESC)");
     }
 
+    /**
+     * Rebuilds the local relation family to make farm-level area nullable.
+     * Plot area remains required and is calculated from validated WGS84 geometry.
+     *
+     * The rebuild is atomic under SQLiteOpenHelper's upgrade transaction. Child
+     * rows are copied to temporary tables before the old parent/child tables are
+     * dropped, then restored in FK order. No data is replaced by a guessed area.
+     */
+    static void migrateFarmAreaToNullable(SQLiteDatabase db) {
+        if (!hasColumns(db, TABLE_FARMS, new String[]{
+                COL_FARM_ID, COL_NAME, COL_LATITUDE, COL_LONGITUDE, COL_AREA_HA,
+                COL_CROP_CODE, COL_CULTIVAR, COL_PLANTING_DATE, COL_SOIL_TYPE,
+                COL_FIELD_CAPACITY, COL_WILTING_POINT, COL_SOIL_PARAMETER_SOURCE,
+                COL_SOIL_PARAMETER_QUALITY, COL_IRRIGATION_METHOD, COL_WATER_SOURCE,
+                COL_FLOW_RATE, COL_APPLICATION_EFFICIENCY, COL_LOCATION_SOURCE,
+                COL_CREATED_AT
+        }) || !hasColumns(db, TABLE_PLOTS, new String[]{
+                COL_PLOT_ID, COL_FARM_ID, COL_PLOT_NAME, COL_GEOMETRY_GEOJSON,
+                COL_PLOT_AREA_HA, COL_PLOT_CROP_CODE, COL_PLOT_CULTIVAR,
+                COL_PLOT_PLANTING_DATE, COL_CROP_STAGE_CODE, COL_PLOT_SOIL_TYPE,
+                COL_PLOT_FC, COL_PLOT_WP, COL_PLOT_SOIL_SOURCE, COL_PLOT_SOIL_QUALITY,
+                COL_PLOT_IRRIGATION_METHOD, COL_PLOT_FLOW_RATE, COL_PLOT_EFFICIENCY,
+                COL_PLOT_CREATED_AT, COL_UPDATED_AT
+        }) || !hasColumns(db, TABLE_OPERATIONS, new String[]{
+                COL_OPERATION_ID, COL_OPERATION_FARM_ID, COL_OPERATION_PLOT_ID,
+                COL_OPERATION_TYPE, COL_OPERATION_OCCURRED_AT,
+                COL_OPERATION_WATER_DEPTH_MM, COL_OPERATION_QUANTITY_BASIS,
+                COL_OPERATION_SOURCE, COL_OPERATION_NOTES, COL_OPERATION_CREATED_AT
+        }) || !hasColumns(db, TABLE_PLOT_WATER_BALANCE_STATES, new String[]{
+                COL_STATE_PLOT_ID, COL_STATE_DATE, COL_STATE_DEPLETION_MIN,
+                COL_STATE_DEPLETION_MAX, COL_STATE_TAW_MIN, COL_STATE_TAW_MAX,
+                COL_STATE_RAW_MIN, COL_STATE_RAW_MAX, COL_STATE_STATUS,
+                COL_STATE_SCENARIO_COUNT, COL_STATE_VALID_SCENARIO_COUNT,
+                COL_STATE_MODEL_VERSION, COL_STATE_PROVENANCE_JSON,
+                COL_STATE_INITIALIZATION_MODE, COL_STATE_INITIALIZATION_REASON,
+                COL_STATE_SEMANTICS, COL_STATE_CREATED_AT
+        })) {
+            // Some very early development/test databases used deliberately
+            // partial schemas. Do not destructively reinterpret them as v7.
+            return;
+        }
+
+        db.execSQL("CREATE TEMP TABLE rootpulse_v8_farms AS SELECT * FROM "
+                + TABLE_FARMS);
+        db.execSQL("CREATE TEMP TABLE rootpulse_v8_plots AS SELECT * FROM "
+                + TABLE_PLOTS);
+        db.execSQL("CREATE TEMP TABLE rootpulse_v8_operations AS SELECT * FROM "
+                + TABLE_OPERATIONS);
+        db.execSQL("CREATE TEMP TABLE rootpulse_v8_water_balance AS SELECT * FROM "
+                + TABLE_PLOT_WATER_BALANCE_STATES);
+
+        // Drop dependent tables before the parent to respect enabled FK checks.
+        db.execSQL("DROP TABLE " + TABLE_PLOT_WATER_BALANCE_STATES);
+        db.execSQL("DROP TABLE " + TABLE_OPERATIONS);
+        db.execSQL("DROP TABLE " + TABLE_PLOTS);
+        db.execSQL("DROP TABLE " + TABLE_FARMS);
+
+        createFarmProfilesTable(db, false);
+        createPlotsTable(db);
+        createOperationsTable(db);
+        createPlotWaterBalanceStatesTable(db);
+
+        db.execSQL("INSERT INTO " + TABLE_FARMS
+                + " SELECT * FROM rootpulse_v8_farms");
+        db.execSQL("INSERT INTO " + TABLE_PLOTS
+                + " SELECT * FROM rootpulse_v8_plots");
+        db.execSQL("INSERT INTO " + TABLE_OPERATIONS
+                + " SELECT * FROM rootpulse_v8_operations");
+        db.execSQL("INSERT INTO " + TABLE_PLOT_WATER_BALANCE_STATES
+                + " SELECT * FROM rootpulse_v8_water_balance");
+
+        db.execSQL("DROP TABLE rootpulse_v8_water_balance");
+        db.execSQL("DROP TABLE rootpulse_v8_operations");
+        db.execSQL("DROP TABLE rootpulse_v8_plots");
+        db.execSQL("DROP TABLE rootpulse_v8_farms");
+
+        try (android.database.Cursor violations =
+                     db.rawQuery("PRAGMA foreign_key_check", null)) {
+            if (violations.moveToFirst()) {
+                throw new IllegalStateException(
+                        "Foreign-key validation failed while making farm area optional.");
+            }
+        }
+    }
+
+    private static boolean hasColumns(
+            SQLiteDatabase db, String table, String[] requiredColumns) {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        try (android.database.Cursor cursor =
+                     db.rawQuery("PRAGMA table_info(" + table + ")", null)) {
+            while (cursor.moveToNext()) {
+                found.add(cursor.getString(
+                        cursor.getColumnIndexOrThrow("name")));
+            }
+        }
+        if (found.isEmpty()) return false;
+        for (String column : requiredColumns) {
+            if (!found.contains(column)) return false;
+        }
+        return true;
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) {
@@ -350,10 +458,13 @@ public final class FarmDatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 6) {
             createPlotWaterBalanceStatesTable(db);
         }
+        if (oldVersion < 8) {
+            migrateFarmAreaToNullable(db);
+        }
         // Additive sync tables are installed for both fresh and upgraded local databases.
         GatewaySyncOutbox.installSchema(db);
         GatewayRemoteIdMap.installSchema(db);
-        if (newVersion > 7) {
+        if (newVersion > 8) {
             throw new IllegalStateException(
                     "No database migration is registered from version "
                             + oldVersion + " to " + newVersion
