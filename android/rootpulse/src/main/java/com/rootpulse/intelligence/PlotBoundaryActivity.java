@@ -103,6 +103,7 @@ public final class PlotBoundaryActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private final List<GeoPoint> vertices = new ArrayList<>();
+    private final List<JsonObject> vertexProvenance = new ArrayList<>();
     private volatile boolean activityDestroyed;
     private boolean saveInProgress;
     private boolean editingLoadPending;
@@ -262,12 +263,15 @@ public final class PlotBoundaryActivity extends Activity {
                     return true;
                 }
                 if (suggestedBoundary) {
-                    vertices.clear();
+                    clearVertexData();
                     suggestedBoundary = false;
                     statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
                 }
                 userEditedBoundary = true;
-                vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
+                appendVertex(new GeoPoint(point.getLatitude(), point.getLongitude()),
+                        BoundaryVertexProvenance.capture(
+                                BoundaryVertexProvenance.MAP_DRAWN, "TOUCH_MAP",
+                                System.currentTimeMillis(), null, null));
                 refreshBoundary();
                 return true;
             });
@@ -442,6 +446,9 @@ public final class PlotBoundaryActivity extends Activity {
         undo.setOnClickListener(v -> {
             if (!vertices.isEmpty()) {
                 vertices.remove(vertices.size() - 1);
+                if (!vertexProvenance.isEmpty()) {
+                    vertexProvenance.remove(vertexProvenance.size() - 1);
+                }
                 suggestedBoundary = false;
                 userEditedBoundary = true;
                 refreshBoundary();
@@ -450,7 +457,7 @@ public final class PlotBoundaryActivity extends Activity {
         Button clear = button("مسح الرسم", false);
         clear.setOnClickListener(v -> {
             if (walking) stopWalking();
-            vertices.clear();
+            clearVertexData();
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
@@ -560,6 +567,52 @@ public final class PlotBoundaryActivity extends Activity {
         return codes.get(position);
     }
 
+    private void appendVertex(GeoPoint point, JsonObject provenance) {
+        vertices.add(point);
+        vertexProvenance.add(provenance == null
+                ? BoundaryVertexProvenance.legacyUnknown() : provenance.deepCopy());
+    }
+
+    private void clearVertexData() {
+        vertices.clear();
+        vertexProvenance.clear();
+    }
+
+    private void replaceAllVertices(
+            List<GeoPoint> points, String source, String method,
+            long capturedAtEpochMillis, Float gpsAccuracyMeters) {
+        clearVertexData();
+        for (GeoPoint point : points) {
+            appendVertex(point, BoundaryVertexProvenance.capture(
+                    source, method, capturedAtEpochMillis, gpsAccuracyMeters, null));
+        }
+    }
+
+    private String encodeVertexProvenance() {
+        JsonArray array = new JsonArray();
+        for (int i = 0; i < vertices.size(); i++) {
+            JsonObject item = i < vertexProvenance.size()
+                    ? vertexProvenance.get(i).deepCopy()
+                    : BoundaryVertexProvenance.legacyUnknown();
+            item.addProperty("vertex_index", i);
+            array.add(item);
+        }
+        return array.toString();
+    }
+
+    private JsonArray alignVertexProvenance(
+            List<GeoPoint> rawVertices,
+            List<JsonObject> rawProvenance,
+            List<GeoPoint> normalizedVertices) {
+        List<JsonObject> safe = new ArrayList<>();
+        for (int i = 0; i < rawVertices.size(); i++) {
+            safe.add(i < rawProvenance.size()
+                    ? rawProvenance.get(i).deepCopy()
+                    : BoundaryVertexProvenance.legacyUnknown());
+        }
+        return BoundaryVertexProvenance.align(rawVertices, safe, normalizedVertices);
+    }
+
     private void configureMapStyle() {
         if (mapStyle == null) return;
         mapStyle.addImage(VERTEX_ICON, createDotBitmap(Color.rgb(21, 110, 68)), false);
@@ -603,6 +656,17 @@ public final class PlotBoundaryActivity extends Activity {
                     if (index >= 0 && index < vertices.size()) {
                         LatLng point = symbol.getLatLng();
                         vertices.set(index, new GeoPoint(point.getLatitude(), point.getLongitude()));
+                        String previousSource = index < vertexProvenance.size()
+                                && vertexProvenance.get(index).has("source")
+                                ? vertexProvenance.get(index).get("source").getAsString()
+                                : BoundaryVertexProvenance.LEGACY_UNKNOWN;
+                        JsonObject edited = BoundaryVertexProvenance.capture(
+                                BoundaryVertexProvenance.MAP_DRAGGED, "DRAG_VERTEX",
+                                System.currentTimeMillis(), null, previousSource);
+                        while (vertexProvenance.size() <= index) {
+                            vertexProvenance.add(BoundaryVertexProvenance.legacyUnknown());
+                        }
+                        vertexProvenance.set(index, edited);
                         suggestedBoundary = false;
                         userEditedBoundary = true;
                         refreshBoundary();
@@ -945,8 +1009,10 @@ public final class PlotBoundaryActivity extends Activity {
                         }
                         List<GeoPoint> checked = PlotGeometry.normalize(entered);
                         PlotGeometry.areaHectares(checked);
-                        vertices.clear();
-                        vertices.addAll(checked);
+                        replaceAllVertices(checked,
+                                BoundaryVertexProvenance.MANUAL_COORDINATES,
+                                "PASTED_OR_TYPED_COORDINATES",
+                                System.currentTimeMillis(), null);
                         suggestedBoundary = false;
                         userEditedBoundary = true;
                         zoomToBoundary();
@@ -1245,7 +1311,7 @@ public final class PlotBoundaryActivity extends Activity {
         }
 
         stopLocationUpdates();
-        vertices.clear();
+        clearVertexData();
         suggestedBoundary = false;
         userEditedBoundary = true;
         walking = true;
@@ -1270,7 +1336,12 @@ public final class PlotBoundaryActivity extends Activity {
         GeoPoint point = new GeoPoint(location.getLatitude(), location.getLongitude());
         if (vertices.isEmpty()
                 || vertices.get(vertices.size() - 1).distanceToAsDouble(point) >= MIN_TRACK_SPACING_M) {
-            vertices.add(point);
+            appendVertex(point, BoundaryVertexProvenance.capture(
+                    BoundaryVertexProvenance.GPS_WALK, "GPS_TRACE",
+                    location.getTime() > 0L ? location.getTime() : System.currentTimeMillis(),
+                    location.hasAccuracy() && location.getAccuracy() > 0.0f
+                            ? location.getAccuracy() : null,
+                    null));
             refreshBoundary();
             map.animateCamera(CameraUpdateFactory.newLatLng(
                     new LatLng(point.getLatitude(), point.getLongitude())), 250);
@@ -1348,8 +1419,18 @@ public final class PlotBoundaryActivity extends Activity {
         if (saveInProgress || plotGeometryLoading) return;
         try {
             List<GeoPoint> scaled = PlotGeometry.scale(vertices, factor);
-            vertices.clear();
-            vertices.addAll(scaled);
+            List<JsonObject> previous = new ArrayList<>();
+            for (JsonObject item : vertexProvenance) previous.add(item.deepCopy());
+            clearVertexData();
+            long transformedAt = System.currentTimeMillis();
+            for (int i = 0; i < scaled.size(); i++) {
+                String previousSource = i < previous.size() && previous.get(i).has("source")
+                        ? previous.get(i).get("source").getAsString()
+                        : BoundaryVertexProvenance.LEGACY_UNKNOWN;
+                appendVertex(scaled.get(i), BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.GEOMETRIC_TRANSFORM,
+                        "SCALE_AROUND_CENTROID", transformedAt, null, previousSource));
+            }
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
@@ -1488,6 +1569,8 @@ public final class PlotBoundaryActivity extends Activity {
         final FarmProfile farmSnapshot = farm;
         final PlotProfile editingSnapshot = editing;
         final List<GeoPoint> boundarySnapshot = new ArrayList<>(vertices);
+        final List<JsonObject> provenanceSnapshot = new ArrayList<>();
+        for (JsonObject item : vertexProvenance) provenanceSnapshot.add(item.deepCopy());
         saveInProgress = true;
         setBoundaryInputsEnabled(false);
         saveButton.setEnabled(false);
@@ -1509,7 +1592,10 @@ public final class PlotBoundaryActivity extends Activity {
 
                 List<GeoPoint> checked = PlotGeometry.normalize(boundarySnapshot);
                 double area = PlotGeometry.areaHectares(checked);
-                String geometry = PlotGeometry.toGeoJson(checked);
+                JsonArray alignedProvenance = alignVertexProvenance(
+                        boundarySnapshot, provenanceSnapshot, checked);
+                String geometry = PlotGeometry.toGeoJsonWithProvenance(
+                        checked, alignedProvenance);
 
                 if (editingSnapshot == null) {
                     result = PlotProfile.create(
@@ -1587,6 +1673,8 @@ public final class PlotBoundaryActivity extends Activity {
                 vertices.add(new GeoPoint(latitudes[i], longitudes[i]));
             }
         }
+        vertexProvenance.addAll(BoundaryVertexProvenance.fromJsonArray(
+                state.getString("boundary_vertex_provenance"), vertices.size()));
         suggestedBoundary = state.getBoolean("suggested_boundary", false);
         userEditedBoundary = state.getBoolean("user_edited_boundary", false);
         nameInput.setText(state.getString("plot_name", ""));
@@ -1648,6 +1736,7 @@ public final class PlotBoundaryActivity extends Activity {
         }
         out.putDoubleArray("boundary_lat", latitudes);
         out.putDoubleArray("boundary_lon", longitudes);
+        out.putString("boundary_vertex_provenance", encodeVertexProvenance());
         out.putBoolean("suggested_boundary", suggestedBoundary);
         out.putBoolean("user_edited_boundary", userEditedBoundary);
         out.putString("plot_name", nameInput == null ? "" : nameInput.getText().toString());
