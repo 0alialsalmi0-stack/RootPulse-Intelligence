@@ -87,7 +87,8 @@ def test_refresh_workflow_uses_staging_environment_and_rejects_production_origin
     assert "    environment: staging" in workflow
     assert "EXPECTED_STAGING_ORIGIN=\"https://rootpulse-staging.fastapicloud.dev\"" in workflow
     assert "Refusing scheduled refresh: destination is not the approved Staging origin." in workflow
-    assert "secrets.ROOTPULSE_SCHEDULER_URL" in workflow
+    assert "vars.ROOTPULSE_SCHEDULER_URL" in workflow
+    assert "secrets.ROOTPULSE_SCHEDULER_URL" not in workflow
     assert "secrets.ROOTPULSE_SCHEDULER_TOKEN" in workflow
     assert "repository Actions secrets" not in workflow
     assert "farm-evidence-refresh-response.json" in workflow
