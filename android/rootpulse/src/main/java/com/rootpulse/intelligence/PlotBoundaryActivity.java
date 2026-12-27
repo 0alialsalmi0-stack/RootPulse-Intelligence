@@ -401,26 +401,15 @@ public final class PlotBoundaryActivity extends Activity {
         controls.addView(retryMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
 
         LinearLayout row1 = row();
-        Button manual = button("رسم يدوي", false);
-        manual.setOnClickListener(v -> {
-            if (walking) stopWalking(); else stopLocationUpdates();
-            walking = false;
-            walkButton.setText("تسجيل بالمشي");
-            statusText.setText("انقر على الخريطة لإضافة زوايا القطعة. اضغط مطولاً على العلامة واسحبها لتعديلها.");
-        });
-        walkButton = button("تسجيل بالمشي", true);
+        walkButton = button("كيف تريد تحديد الأرض؟", true);
         walkButton.setOnClickListener(v -> {
-            if (walking) stopWalking(); else requestWalkPermission();
+            if (walking) stopWalking(); else showBoundaryMethods();
         });
-        Button locateAgain = button("موقعي الآن", false);
-        locateAgain.setOnClickListener(v -> confirmUseDeviceLocation());
-        addWeighted(row1, manual);
         addWeighted(row1, walkButton);
-        addWeighted(row1, locateAgain);
         controls.addView(row1);
 
         LinearLayout row2 = row();
-        Button undo = button("تراجع", false);
+        Button undo = button("تراجع عن آخر نقطة", false);
         undo.setOnClickListener(v -> {
             if (!vertices.isEmpty()) {
                 vertices.remove(vertices.size() - 1);
@@ -429,42 +418,21 @@ public final class PlotBoundaryActivity extends Activity {
                 refreshBoundary();
             }
         });
-        Button clear = button("مسح الحدود", false);
+        Button clear = button("مسح الرسم", false);
         clear.setOnClickListener(v -> {
             if (walking) stopWalking();
             vertices.clear();
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
-            statusText.setText("تم مسح الرسم. انقر على الخريطة أو ابدأ تسجيل المسار.");
+            statusText.setText("تم مسح الرسم. افتح «كيف تريد تحديد الأرض؟» لاختيار طريقة جديدة.");
         });
-        Button proposal = button("اقتراح أولي", false);
-        proposal.setOnClickListener(v -> createProposalFromBestCenter());
+        Button existing = button("قطعة محفوظة", false);
+        existing.setOnClickListener(v -> chooseExistingPlot());
         addWeighted(row2, undo);
         addWeighted(row2, clear);
-        addWeighted(row2, proposal);
+        addWeighted(row2, existing);
         controls.addView(row2);
-
-        LinearLayout row3 = row();
-        Button shrink = button("تصغير 5٪", false);
-        shrink.setOnClickListener(v -> scaleBoundary(0.95));
-        Button enlarge = button("تكبير 5٪", false);
-        enlarge.setOnClickListener(v -> scaleBoundary(1.05));
-        Button existing = button("قطع محفوظة", false);
-        existing.setOnClickListener(v -> chooseExistingPlot());
-        addWeighted(row3, shrink);
-        addWeighted(row3, enlarge);
-        addWeighted(row3, existing);
-        controls.addView(row3);
-
-        LinearLayout row4 = row();
-        Button farmCenter = button("موقع المزرعة", false);
-        farmCenter.setOnClickListener(v -> chooseFarmCenter());
-        Button manualBoundary = button("إدخال الحدود يدوياً", false);
-        manualBoundary.setOnClickListener(v -> enterBoundaryCoordinates());
-        addWeighted(row4, farmCenter);
-        addWeighted(row4, manualBoundary);
-        controls.addView(row4);
 
         saveButton = button("حفظ حدود القطعة", true);
         saveButton.setTextSize(16);
@@ -627,6 +595,47 @@ public final class PlotBoundaryActivity extends Activity {
         } else if (!walking && vertices.size() >= 3 && userEditedBoundary) {
             statusText.setText("راجع شكل الحدود. اسحب العلامات لتعديلها أو أضف نقاطاً أو احذف آخر نقطة.");
         }
+    }
+
+    private void showBoundaryMethods() {
+        final String[] methods = {
+                "ارسم الزوايا على الخريطة",
+                "أمشي حول الأرض لتسجيل الحدود",
+                "أدخل نقاط الحدود يدوياً",
+                "حدد موقع المزرعة على الخريطة أو بالإحداثيات",
+                "استخدم موقع الهاتف (إذا كنت داخل المزرعة)",
+                "أنشئ شكلاً تقريبياً للمراجعة فقط"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("اختر الطريقة الأسهل لك")
+                .setItems(methods, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            if (walking) stopWalking();
+                            else stopLocationUpdates();
+                            statusText.setText("انقر على زوايا الأرض بالترتيب. اسحب أي نقطة لتصحيحها.");
+                            break;
+                        case 1:
+                            requestWalkPermission();
+                            break;
+                        case 2:
+                            enterBoundaryCoordinates();
+                            break;
+                        case 3:
+                            chooseFarmCenter();
+                            break;
+                        case 4:
+                            confirmUseDeviceLocation();
+                            break;
+                        case 5:
+                            createProposalFromBestCenter();
+                            break;
+                        default:
+                            break;
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void confirmUseDeviceLocation() {
@@ -1129,7 +1138,7 @@ public final class PlotBoundaryActivity extends Activity {
         suggestedBoundary = false;
         userEditedBoundary = true;
         walking = true;
-        walkButton.setText("إيقاف التسجيل");
+        walkButton.setText("إيقاف تسجيل المشي");
         statusText.setText("بدأ التسجيل. امشِ حول حد القطعة ببطء، وابقَ في مكان مفتوح للحصول على إشارة أفضل.");
         refreshBoundary();
         try {
@@ -1177,7 +1186,7 @@ public final class PlotBoundaryActivity extends Activity {
 
     private void stopWalking() {
         walking = false;
-        if (walkButton != null) walkButton.setText("تسجيل بالمشي");
+        if (walkButton != null) walkButton.setText("كيف تريد تحديد الأرض؟");
         stopLocationUpdates();
         if (vertices.size() < 3) {
             statusText.setText("أوقف التسجيل. يلزم ثلاث نقاط على الأقل لتكوين حدود صالحة.");
