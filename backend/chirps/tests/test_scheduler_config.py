@@ -75,5 +75,20 @@ def test_refresh_workflow_validates_origin_before_posting_scheduler_secret():
     assert "--tlsv1.2" in workflow
     assert "--location" not in workflow
     assert "--fail-with-body" not in workflow
-    assert "--output /dev/null" in workflow
+    assert "--output /dev/null" not in workflow
 
+
+def test_refresh_workflow_uses_staging_environment_and_rejects_production_origin():
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (
+        repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "    environment: staging" in workflow
+    assert "EXPECTED_STAGING_ORIGIN=\"https://rootpulse-staging.fastapicloud.dev\"" in workflow
+    assert "Refusing scheduled refresh: destination is not the approved Staging origin." in workflow
+    assert "secrets.ROOTPULSE_SCHEDULER_URL" in workflow
+    assert "secrets.ROOTPULSE_SCHEDULER_TOKEN" in workflow
+    assert "repository Actions secrets" not in workflow
+    assert "farm-evidence-refresh-response.json" in workflow
+    assert "snapshot_status_" in workflow
