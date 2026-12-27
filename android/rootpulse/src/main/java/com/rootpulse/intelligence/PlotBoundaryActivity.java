@@ -47,6 +47,7 @@ import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepositor
 import com.rootpulse.intelligence.geo.PlotGeometry;
 import com.rootpulse.intelligence.geo.BoundaryVertexProvenance;
 import com.rootpulse.intelligence.geo.FarmLocationLinkParser;
+import com.rootpulse.intelligence.geo.OfflineMapPackPolicy;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 
