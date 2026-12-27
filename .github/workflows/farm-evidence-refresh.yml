@@ -15,27 +15,44 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    environment: staging
     timeout-minutes: 20
     steps:
-      - name: Call the bounded RootPulse refresh endpoint
+      - name: Guard live farm refresh
+        id: live_refresh_guard
         env:
-          ROOTPULSE_SCHEDULER_URL: ${{ secrets.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_ENABLE_LIVE_FARM_REFRESH: ${{ vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH }}
+        shell: bash
+        run: |
+          if [[ "${ROOTPULSE_ENABLE_LIVE_FARM_REFRESH:-}" == "true" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Live farm refresh explicitly enabled."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Live farm refresh disabled; no farm data will be accessed."
+          fi
+
+      - name: Call the bounded RootPulse refresh endpoint
+        if: steps.live_refresh_guard.outputs.enabled == 'true'
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
           ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
 
           if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" || -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
-            if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-              echo "::error::Set ROOTPULSE_SCHEDULER_URL and ROOTPULSE_SCHEDULER_TOKEN in repository Actions secrets."
-              exit 1
-            fi
-            echo "Scheduled refresh skipped: scheduler secrets are not configured."
-            exit 0
+            echo "::error::Set ROOTPULSE_SCHEDULER_URL in staging Environment variables and ROOTPULSE_SCHEDULER_TOKEN in staging Environment secrets."
+            exit 1
           fi
 
           ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"
           ROOTPULSE_SCHEDULER_URL="${ROOTPULSE_SCHEDULER_URL%/}"
+          EXPECTED_STAGING_ORIGIN="https://rootpulse-staging.fastapicloud.dev"
+          if [[ "$ROOTPULSE_SCHEDULER_URL" != "$EXPECTED_STAGING_ORIGIN" ]]; then
+            echo "::error::Refusing scheduled refresh: destination is not the approved Staging origin."
+            exit 1
+          fi
 
           curl \
             --proto '=https' \
@@ -50,6 +67,37 @@ jobs:
             --header "Accept: application/json" \
             --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" \
             --data '{"limit":1,"min_interval_hours":24}' \
-            --output /dev/null \
+            --output "$RUNNER_TEMP/farm-evidence-refresh-response.json" \
             --write-out "Evidence refresh endpoint returned HTTP %{http_code}\\n" \
             "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh"
+
+          python - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          response_path = Path(os.environ["RUNNER_TEMP"]) / "farm-evidence-refresh-response.json"
+          payload = json.loads(response_path.read_text(encoding="utf-8"))
+          if not isinstance(payload, dict) or payload.get("status") != "completed":
+              raise SystemExit("Evidence refresh did not return a completed batch.")
+          outcomes = payload.get("outcomes")
+          claimed = payload.get("claimed")
+          if isinstance(claimed, bool) or not isinstance(claimed, int) or claimed < 0:
+              raise SystemExit("Evidence refresh returned an invalid claimed count.")
+          if not isinstance(outcomes, list) or len(outcomes) != claimed:
+              raise SystemExit("Evidence refresh outcome count does not match claimed targets.")
+          statuses = Counter(
+              item.get("status") for item in outcomes
+              if isinstance(item, dict) and isinstance(item.get("status"), str)
+          )
+          if sum(statuses.values()) != claimed:
+              raise SystemExit("Evidence refresh returned malformed outcomes.")
+          print(f"Evidence refresh batch completed; claimed={claimed}.")
+          for status, count in sorted(statuses.items()):
+              print(f"snapshot_status_{status.lower()}={count}")
+          if statuses.get("FAILED", 0):
+              raise SystemExit("One or more evidence snapshots failed; inspect the safe snapshot status in Staging.")
+          if claimed == 0:
+              print("No farm evidence targets were due in this scheduled batch.")
+          PY
