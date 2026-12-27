@@ -258,6 +258,41 @@ public final class RootPulseGatewayClientTest {
 
 
     @Test
+    public void readsSavedPlotIntelligenceFromTheOwnerScopedGatewayPath() throws Exception {
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+        String plotId = "123e4567-e89b-12d3-a456-426614174001";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + farmId + "/plots/" + plotId + "/intelligence"),
+                200, "{\"data\":{\"status\":\"INSUFFICIENT_TEMPORAL_EVIDENCE\"}}");
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayClient.GatewayResponse response =
+                client.getSavedPlotIntelligence(farmId, plotId);
+
+        assertEquals(200, response.getStatusCode());
+        assertEquals("GET", fake.getRequestMethod());
+        assertEquals("Bearer session-token", fake.headers.get("Authorization"));
+        assertNull(fake.headers.get("Idempotency-Key"));
+        assertTrue(fake.getURL().getPath().endsWith("/intelligence"));
+        assertTrue(response.getBody().contains("INSUFFICIENT_TEMPORAL_EVIDENCE"));
+    }
+
+    @Test
+    public void rejectsInvalidParcelIntelligenceIdentifiersBeforeNetworkCall() {
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token",
+                url -> { throw new AssertionError("Network must not be called"); });
+        String farmId = "123e4567-e89b-12d3-a456-426614174000";
+
+        assertThrows(IllegalArgumentException.class,
+                () -> client.getSavedPlotIntelligence("farm-1", "plot-1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> client.getSavedPlotIntelligence(farmId, "../other"));
+    }
+
+    @Test
     public void readsOneSavedPlotEvidenceSnapshotWithAuthenticatedOwnerScopedPath() throws Exception {
         String farmId = "123e4567-e89b-12d3-a456-426614174000";
         String plotId = "123e4567-e89b-12d3-a456-426614174001";
