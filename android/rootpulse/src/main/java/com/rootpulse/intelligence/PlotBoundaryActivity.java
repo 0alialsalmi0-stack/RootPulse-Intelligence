@@ -19,6 +19,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -130,6 +131,7 @@ public final class PlotBoundaryActivity extends Activity {
     private boolean resumeLocationAfterSettings;
     private boolean resumeWalkAfterSettings;
     private boolean pendingAutoLocate;
+    private boolean selectingFarmCenter;
     private boolean mapInitialized;
     private PlotProfile editing;
     private Bundle pendingRestoreState;
@@ -227,8 +229,8 @@ public final class PlotBoundaryActivity extends Activity {
                 retryMapButton.setVisibility(View.VISIBLE);
             }
         });
-        requestLocationOnEntryOnce();
-
+        // Never center a farm map on the handset automatically. The handset may be
+        // hundreds of kilometres away; location is used only after an explicit choice.
         mapView.getMapAsync(mapLibreMap -> {
             if (activityDestroyed || isFinishing() || isDestroyed()) return;
             map = mapLibreMap;
@@ -236,6 +238,12 @@ public final class PlotBoundaryActivity extends Activity {
             map.getUiSettings().setTiltGesturesEnabled(false);
             map.addOnMapClickListener(point -> {
                 if (saveInProgress || walking || fillManager == null) return false;
+                if (selectingFarmCenter) {
+                    selectingFarmCenter = false;
+                    persistFarmCenter(new GeoPoint(point.getLatitude(), point.getLongitude()),
+                            FarmProfile.LOCATION_MANUAL);
+                    return true;
+                }
                 if (suggestedBoundary) {
                     vertices.clear();
                     suggestedBoundary = false;
@@ -324,7 +332,8 @@ public final class PlotBoundaryActivity extends Activity {
                 -2, dp(44), Gravity.TOP | Gravity.END);
         locateParams.setMargins(dp(8), dp(8), dp(8), 0);
         mapFrame.addView(locate, locateParams);
-        locate.setOnClickListener(v -> requestCurrentLocation());
+        locate.setText("موقعي الآن");
+        locate.setOnClickListener(v -> confirmUseDeviceLocation());
 
         LinearLayout zoomControls = new LinearLayout(this);
         zoomControls.setOrientation(LinearLayout.VERTICAL);
@@ -403,8 +412,8 @@ public final class PlotBoundaryActivity extends Activity {
         walkButton.setOnClickListener(v -> {
             if (walking) stopWalking(); else requestWalkPermission();
         });
-        Button locateAgain = button("تحديد موقعي", false);
-        locateAgain.setOnClickListener(v -> requestCurrentLocation());
+        Button locateAgain = button("موقعي الآن", false);
+        locateAgain.setOnClickListener(v -> confirmUseDeviceLocation());
         addWeighted(row1, manual);
         addWeighted(row1, walkButton);
         addWeighted(row1, locateAgain);
@@ -447,6 +456,15 @@ public final class PlotBoundaryActivity extends Activity {
         addWeighted(row3, enlarge);
         addWeighted(row3, existing);
         controls.addView(row3);
+
+        LinearLayout row4 = row();
+        Button farmCenter = button("موقع المزرعة", false);
+        farmCenter.setOnClickListener(v -> chooseFarmCenter());
+        Button manualBoundary = button("إدخال الحدود يدوياً", false);
+        manualBoundary.setOnClickListener(v -> enterBoundaryCoordinates());
+        addWeighted(row4, farmCenter);
+        addWeighted(row4, manualBoundary);
+        controls.addView(row4);
 
         saveButton = button("حفظ حدود القطعة", true);
         saveButton.setTextSize(16);
@@ -609,6 +627,169 @@ public final class PlotBoundaryActivity extends Activity {
         } else if (!walking && vertices.size() >= 3 && userEditedBoundary) {
             statusText.setText("راجع شكل الحدود. اسحب العلامات لتعديلها أو أضف نقاطاً أو احذف آخر نقطة.");
         }
+    }
+
+    private void confirmUseDeviceLocation() {
+        new AlertDialog.Builder(this)
+                .setTitle("استخدام موقع الهاتف")
+                .setMessage("استخدم هذا الخيار فقط إذا كنت واقفاً داخل المزرعة. إذا كانت المزرعة في محافظة أو مدينة أخرى، اختر موقع المزرعة من الخريطة أو أدخل إحداثياتها.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("أنا داخل المزرعة", (dialog, which) -> requestCurrentLocation())
+                .show();
+    }
+
+    private void chooseFarmCenter() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText latitudeInput = new EditText(this);
+        latitudeInput.setSingleLine(true);
+        latitudeInput.setInputType(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        latitudeInput.setHint("خط العرض (Latitude)");
+        EditText longitudeInput = new EditText(this);
+        longitudeInput.setSingleLine(true);
+        longitudeInput.setInputType(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        longitudeInput.setHint("خط الطول (Longitude)");
+        if (farm.getLatitude() != null && farm.getLongitude() != null) {
+            latitudeInput.setText(String.format(Locale.ROOT, "%.7f", farm.getLatitude()));
+            longitudeInput.setText(String.format(Locale.ROOT, "%.7f", farm.getLongitude()));
+        }
+        form.addView(latitudeInput);
+        form.addView(longitudeInput);
+        new AlertDialog.Builder(this)
+                .setTitle("أين تقع المزرعة؟")
+                .setMessage("أدخل إحداثيات المزرعة نفسها، وليس موقع هاتفك إذا كنت بعيداً عنها.")
+                .setView(form)
+                .setNegativeButton("إلغاء", null)
+                .setNeutralButton("اختيار من الخريطة", (dialog, which) -> {
+                    selectingFarmCenter = true;
+                    statusText.setText("حرّك الخريطة حتى تصل إلى المزرعة، ثم انقر مرة واحدة على وسطها.");
+                    Toast.makeText(this, "انقر على وسط المزرعة في الخريطة.", Toast.LENGTH_LONG).show();
+                })
+                .setPositiveButton("حفظ الموقع", (dialog, which) -> {
+                    try {
+                        double lat = parseCoordinate(latitudeInput.getText().toString());
+                        double lon = parseCoordinate(longitudeInput.getText().toString());
+                        persistFarmCenter(new GeoPoint(lat, lon), FarmProfile.LOCATION_MANUAL);
+                    } catch (IllegalArgumentException invalid) {
+                        Toast.makeText(this, invalid.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private double parseCoordinate(String raw) {
+        String value = normalizeCoordinateText(raw).trim();
+        if (value.isEmpty()) throw new IllegalArgumentException("أدخل الإحداثيات أولاً.");
+        final double parsed;
+        try {
+            parsed = Double.parseDouble(value);
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("صيغة الإحداثيات غير صحيحة. استخدم أرقاماً عشرية مثل 15.8889596.");
+        }
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+            throw new IllegalArgumentException("الإحداثيات غير صالحة.");
+        }
+        return parsed;
+    }
+
+    private String normalizeCoordinateText(String raw) {
+        StringBuilder normalized = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c >= '٠' && c <= '٩') c = (char) ('0' + (c - '٠'));
+            else if (c >= '۰' && c <= '۹') c = (char) ('0' + (c - '۰'));
+            if (c == '٫') c = '.';
+            if (c != '٬') normalized.append(c);
+        }
+        return normalized.toString();
+    }
+
+    private void persistFarmCenter(GeoPoint center, String source) {
+        if (center.getLatitude() < -90.0 || center.getLatitude() > 90.0
+                || center.getLongitude() < -180.0 || center.getLongitude() > 180.0) {
+            Toast.makeText(this, "خط العرض يجب أن يكون بين -90 و90، وخط الطول بين -180 و180.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        statusText.setText("جارٍ حفظ موقع المزرعة...");
+        FarmProfile updated = farm.withLocation(
+                center.getLatitude(), center.getLongitude(), source);
+        databaseExecutor.execute(() -> {
+            Exception failure = null;
+            try {
+                if (farms.update(updated) != 1) {
+                    throw new IllegalStateException("لم يتم تحديث موقع المزرعة.");
+                }
+            } catch (Exception error) {
+                failure = error;
+            }
+            final Exception error = failure;
+            mainHandler.post(() -> {
+                if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                if (error != null) {
+                    statusText.setText("تعذر حفظ موقع المزرعة. لم تتغير البيانات المحفوظة.");
+                    Toast.makeText(this, "تعذر حفظ موقع المزرعة.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                farm = updated;
+                map.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                        new LatLng(center.getLatitude(), center.getLongitude()), 17.0), 500);
+                if (suggestedBoundary && !userEditedBoundary) {
+                    createSuggestedBoundary(center, false);
+                } else {
+                    statusText.setText("تم حفظ موقع المزرعة. هذا مركز تقريبي للملاحة فقط؛ الحدود تحتاج تحديداً مستقلاً.");
+                }
+            });
+        });
+    }
+
+    private void enterBoundaryCoordinates() {
+        EditText input = new EditText(this);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setMinLines(5);
+        input.setMaxLines(10);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setHint("أدخل نقطة في كل سطر بهذا الترتيب: خط العرض، خط الطول\n15.8889000, 48.5616000\n15.8890000, 48.5620000\n15.8885000, 48.5621000");
+        new AlertDialog.Builder(this)
+                .setTitle("إدخال زوايا الأرض")
+                .setMessage("أدخل 3 نقاط على الأقل، نقطة واحدة في كل سطر، بالترتيب حول حدود الأرض. لا تدخل نقطة المركز هنا.")
+                .setView(input)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("مراجعة النقاط", (dialog, which) -> {
+                    try {
+                        List<GeoPoint> entered = new ArrayList<>();
+                        String[] lines = input.getText().toString().split("\\r?\\n");
+                        for (String line : lines) {
+                            String cleaned = normalizeCoordinateText(line)
+                                    .replace("[", "").replace("]", "")
+                                    .replace("(", "").replace(")", "").trim();
+                            if (cleaned.isEmpty()) continue;
+                            String[] pair = cleaned.split("[,\\s]+");
+                            if (pair.length != 2) {
+                                throw new IllegalArgumentException("كل سطر يجب أن يحتوي خط العرض ثم خط الطول، مفصولين بفاصلة.");
+                            }
+                            entered.add(new GeoPoint(
+                                    Double.parseDouble(pair[0]), Double.parseDouble(pair[1])));
+                        }
+                        List<GeoPoint> checked = PlotGeometry.normalize(entered);
+                        PlotGeometry.areaHectares(checked);
+                        vertices.clear();
+                        vertices.addAll(checked);
+                        suggestedBoundary = false;
+                        userEditedBoundary = true;
+                        zoomToBoundary();
+                        refreshBoundary();
+                        statusText.setText("تم إدخال النقاط والتحقق من شكلها. راجع تطابقها مع الأرض قبل الحفظ.");
+                    } catch (Exception invalid) {
+                        String message = invalid.getMessage() == null
+                                ? "تعذر قراءة نقاط الحدود." : invalid.getMessage();
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
     }
 
     private void requestLocationOnEntryOnce() {
