@@ -548,7 +548,8 @@ public final class PlotBoundaryActivity extends Activity {
         if (code == null) {
             throw new IllegalArgumentException("اختر محصول هذه القطعة من القائمة.");
         }
-        return code;
+        return resolveSelectedPlotCropCode(plotCropCodes,
+                cropSelector == null ? 0 : cropSelector.getSelectedItemPosition());
     }
 
     static String resolveSelectedPlotCropCode(List<String> codes, int position) {
