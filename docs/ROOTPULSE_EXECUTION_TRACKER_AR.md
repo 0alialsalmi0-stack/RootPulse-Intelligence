@@ -191,7 +191,17 @@ PR #143 يتضمن حاجز الاختبار المؤجل؛ تُعتمد نتا�
 - 2.3: عرض اتجاهات NDVI/NDMI، مع مقارنة أحدث قيمة بوسيط الرصود السابقة للقطعة عند وجود ستة تواريخ على الأقل خلال 90 يوماً، وحساب MAD وصفي دون عتبات صحة/إجهاد أو احتمالات. المقارنة غير مضبوطة موسمياً ولا تشخّص مرضاً ولا تُخرج فئة صحة.
 - 2.4: إعادة عرض سياق ميزان الجذور من تقييم محفوظ وحساسية التنبؤ فقط؛ لا احتمالات ولا تعليمات تشغيلية.
 - 2.5: endpoint محمي للقراءة فقط GET /api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/intelligence، مع عرض عربي داخل Android Pilot مستقل.
-- الاختبارات الجديدة: backend/chirps/tests/test_parcel_intelligence.py تغطي المسارات الزمنية، المصادر والدقات المنفصلة، المشاهد المتعددة في اليوم واختيار أفضل دعم، المقارنة التاريخية، NoData، والبيانات المستقبلية وملكية سجلات التقييم. أضيفت اختبارات API لملكية المزرعة/القطعة، الحد 50، وقراءة فقط، واختبارات Android GatewayClient/Presentation والعرض العربي ومقاومة أي claim من الخادم بأن الدقة الحقلية أو التشغيل قد اعتُمد. نتائج CI النهائية تُثبت على أحدث SHA بعد اكتمال الجولة الحالية.
+- الاختبارات الجديدة: backend/chirps/tests/test_parcel_intelligence.py تغطي المسارات الزمنية، المصادر والدقات المنفصلة، المشاهد المتعددة في اليوم واختيار أفضل دعم، المقارنة التاريخية، NoData، والبيانات المستقبلية وملكية سجلات التقييم. أضيفت اختبارات API لملكية المزرعة/القطعة، الحد 50، وقراءة فقط، واختبارات Android GatewayClient/Presentation والعرض العربي ومقاومة أي claim من الخادم بأن الدقة الحقلية أو التشغيل قد اعتُمد. نتائج CI على الالتزام المرشح `6271931c3c6d816106b6ba87755fbc6e050ea24a`:
+
+- بوابة Phase 5 Full-System Validation: [run #52072170108](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52072170108) — `completed/success`، وجميع الوظائف الخمس ناجحة، بما فيها Phase 5 Acceptance Gate.
+- Backend Full Suite: `901 passed`، وline coverage `84%`، مع رفع `phase5-backend-validation-reports`.
+- PostgreSQL Shared Cache Integration: `success`.
+- Android Build/Unit/APK/AAR/Gradle وAndroid Instrumentation على محاكي API 30: `success`، مع رفع `phase5-android-deliverables` و`phase5-android-instrumentation-reports`.
+- Live Source Smoke/Spatial Acceptance: `success`. قبلت نوافذ AOI الاصطناعية الثلاث (الساحل/الوادي/الهضبة)؛ نجح WaPOR L1 وL2 بمقارنة Rasterio مستقلة، وSentinel-2 L2A وSentinel-1 GRD RTC. رُفعت تقارير `phase1-hadramout-multi-aoi-acceptance` و`phase5-wapor-polygon-live-report` و`phase5-wapor-l2-polygon-live-report` و`phase5-sentinel2-live-acceptance` و`phase5-sentinel1-live-acceptance` و`phase5-live-source-report`.
+- التشغيلات المساندة على SHA نفسه: Rainfall/API [#52072170132](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52072170132)، Container [#52072170164](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52072170164)، وCHIRPS v3/Rainfall Real Data [#52072170182](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52072170182)، Android [#52072170194](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52072170194) — جميعها `completed/success`.
+- Artifacts Android وBackend وLive Source ما زالت متاحة في تشغيل Phase 5.
+
+هذه النتائج تثبت سلامة الاختبارات والنطاقات التي غطتها فقط؛ AOIs اصطناعية وليست مزارع، ولا تمثل تحققاً ميدانياً أو تصنيفاً محلياً للمحاصيل أو اعتماد توصيات ري. رأس PR #151 ما زال منفصلاً عن main؛ لم يُدمج في هذا التحديث.
 
 ### القيود المفتوحة
 - لم تُنشأ بعد مجموعة benchmark محلية موسومة للمحاصيل/الأصناف؛ لا تصنيف آلي.
