@@ -702,6 +702,7 @@ public final class PlotBoundaryActivity extends Activity {
             if (c >= '٠' && c <= '٩') c = (char) ('0' + (c - '٠'));
             else if (c >= '۰' && c <= '۹') c = (char) ('0' + (c - '۰'));
             if (c == '٫') c = '.';
+            if (c == '،') c = ',';
             if (c != '٬') normalized.append(c);
         }
         return normalized.toString();
@@ -1525,7 +1526,6 @@ public final class PlotBoundaryActivity extends Activity {
         super.onResume();
         activityResumed = true;
         if (mapView != null) mapView.onResume();
-        requestLocationOnEntryOnce();
         if (resumeWalkAfterSettings || resumeLocationAfterSettings) {
             mainHandler.post(() -> {
                 if (resumeWalkAfterSettings) {
