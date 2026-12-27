@@ -13,7 +13,7 @@ public final class FarmLocationLinkParser {
     private static final Pattern[] LINK_PATTERNS = new Pattern[] {
             Pattern.compile("@\\s*(-?\\d{1,2}(?:\\.\\d+)?)\\s*,\\s*(-?\\d{1,3}(?:\\.\\d+)?)"),
             Pattern.compile("!3d(-?\\d{1,2}(?:\\.\\d+)?)!4d(-?\\d{1,3}(?:\\.\\d+)?)"),
-            Pattern.compile("(?:[?&]|^)q=(-?\\d{1,2}(?:\\.\\d+)?)%?2?c?%?2?c?(-?\\d{1,3}(?:\\.\\d+)?)"),
+            Pattern.compile("(?:[?&])q=(-?\\d{1,2}(?:\\.\\d+)?),\\s*(-?\\d{1,3}(?:\\.\\d+)?)"),
             Pattern.compile("(?:[?&]|&)(?:ll|center|query)=(-?\\d{1,2}(?:\\.\\d+)?),\\s*(-?\\d{1,3}(?:\\.\\d+)?)"),
             Pattern.compile("geo:(-?\\d{1,2}(?:\\.\\d+)?),\\s*(-?\\d{1,3}(?:\\.\\d+)?)")
     };
