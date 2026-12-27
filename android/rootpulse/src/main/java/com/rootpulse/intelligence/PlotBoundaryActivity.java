@@ -1357,6 +1357,13 @@ public final class PlotBoundaryActivity extends Activity {
     private void savePlot() {
         if (walking) stopWalking();
         if (saveInProgress || editingLoadPending || plotGeometryLoading) return;
+        if (suggestedBoundary && !userEditedBoundary) {
+            statusText.setText("هذا شكل تقريبي فقط، وليس حدود أرضك. عدّل الزوايا على الخريطة أو ارسم حدود الأرض قبل الحفظ.");
+            Toast.makeText(this,
+                    "لا يمكن حفظ الشكل التقريبي كحدود حقيقية. راجع الزوايا وعدّلها أولاً.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         final String requestedName = nameInput.getText().toString().trim();
         final FarmProfile farmSnapshot = farm;
         final PlotProfile editingSnapshot = editing;
