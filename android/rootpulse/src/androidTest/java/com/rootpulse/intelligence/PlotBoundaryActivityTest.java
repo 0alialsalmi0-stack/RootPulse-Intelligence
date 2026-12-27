@@ -93,6 +93,52 @@ public class PlotBoundaryActivityTest {
         }
     }
 
+    @Test
+    public void eachPlotCanSelectACropIndependentFromItsParentFarm() throws Exception {
+        FarmProfile farm = FarmProfile.create(
+                "Mixed crop farm", null, null, null, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        FarmRepository seed = new FarmRepository(context);
+        try {
+            seed.insert(farm);
+        } finally {
+            seed.close();
+        }
+
+        Intent intent = new Intent(context, PlotBoundaryActivity.class);
+        intent.putExtra(PlotBoundaryActivity.EXTRA_FARM_ID, farm.getFarmId());
+        try (ActivityScenario<PlotBoundaryActivity> scenario =
+                     ActivityScenario.launch(intent)) {
+            awaitText(scenario, "حدود القطعة الزراعية");
+            scenario.onActivity(activity -> {
+                Spinner crop = findSpinner(
+                        activity.getWindow().getDecorView(),
+                        "المحصول الخاص بهذه القطعة");
+                assertNotNull(crop);
+                assertTrue(crop.getAdapter().getCount() > 2);
+                int parentDefault = crop.getSelectedItemPosition();
+                assertTrue(parentDefault > 0);
+
+                int differentCropPosition = parentDefault == 1 ? 2 : 1;
+                crop.setSelection(differentCropPosition);
+                assertEquals(differentCropPosition, crop.getSelectedItemPosition());
+
+                java.util.List<String> codes = java.util.Arrays.asList(
+                        "", "TOMATO", "MAIZE", "DATE_PALM");
+                assertEquals("MAIZE",
+                        PlotBoundaryActivity.resolveSelectedPlotCropCode(codes, 2));
+                try {
+                    PlotBoundaryActivity.resolveSelectedPlotCropCode(codes, 0);
+                    fail("The prompt option cannot be saved as a crop.");
+                } catch (IllegalArgumentException expected) {
+                    assertTrue(expected.getMessage().contains("محصول هذه القطعة"));
+                }
+            });
+        }
+    }
+
     private void awaitText(
             ActivityScenario<PlotBoundaryActivity> scenario,
             String expected
