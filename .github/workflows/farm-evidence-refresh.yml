@@ -18,7 +18,22 @@ jobs:
     environment: staging
     timeout-minutes: 20
     steps:
+      - name: Guard live farm refresh
+        id: live_refresh_guard
+        env:
+          ROOTPULSE_ENABLE_LIVE_FARM_REFRESH: ${{ vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH }}
+        shell: bash
+        run: |
+          if [[ "${ROOTPULSE_ENABLE_LIVE_FARM_REFRESH:-}" == "true" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Live farm refresh explicitly enabled."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Live farm refresh disabled; no farm data will be accessed."
+          fi
+
       - name: Call the bounded RootPulse refresh endpoint
+        if: steps.live_refresh_guard.outputs.enabled == 'true'
         env:
           ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
           ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
@@ -27,12 +42,8 @@ jobs:
           set -euo pipefail
 
           if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" || -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
-            if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-              echo "::error::Set ROOTPULSE_SCHEDULER_URL in staging Environment variables and ROOTPULSE_SCHEDULER_TOKEN in staging Environment secrets."
-              exit 1
-            fi
-            echo "Scheduled refresh skipped: scheduler secrets are not configured."
-            exit 0
+            echo "::error::Set ROOTPULSE_SCHEDULER_URL in staging Environment variables and ROOTPULSE_SCHEDULER_TOKEN in staging Environment secrets."
+            exit 1
           fi
 
           ROOTPULSE_SCHEDULER_URL="$(PYTHONPATH=backend/chirps python -m scheduler_config)"
