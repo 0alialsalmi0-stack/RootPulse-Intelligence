@@ -1117,11 +1117,26 @@ async def evaluate_saved_farmer_plot(
             lambda: (get_farm(owner, farm_id), get_plot(owner, farm_id, plot_id))
         )
         if farm["latitude"] is None or farm["longitude"] is None:
-            raise HTTPException(status_code=422, detail="Farm location must be saved before assessment.")
+            raise HTTPException(status_code=422, detail={
+                "request_id": request_id,
+                "error": "FARM_LOCATION_REQUIRED",
+                "detail": "Save the farm's actual location before assessment.",
+                "field": "farm.latitude, farm.longitude",
+            })
         if not farm["timezone"]:
-            raise HTTPException(status_code=422, detail="Farm timezone must be saved before assessment.")
+            raise HTTPException(status_code=422, detail={
+                "request_id": request_id,
+                "error": "FARM_TIMEZONE_REQUIRED",
+                "detail": "The farm timezone is missing. Set the farm timezone before assessment.",
+                "field": "farm.timezone",
+            })
         if not plot["crop_code"]:
-            raise HTTPException(status_code=422, detail="Plot crop_code must be saved before assessment.")
+            raise HTTPException(status_code=422, detail={
+                "request_id": request_id,
+                "error": "PLOT_CROP_REQUIRED",
+                "detail": "Select a crop for this plot before crop assessment.",
+                "field": "plot.crop_code",
+            })
 
         operations = await run_in_threadpool(list_operations, owner, farm_id)
         water_balance = dict(payload.water_balance or {})
@@ -1203,7 +1218,12 @@ async def collect_saved_plot_evidence(
         if farm["latitude"] is None or farm["longitude"] is None:
             raise HTTPException(
                 status_code=422,
-                detail="Farm location must be saved before evidence collection.",
+                detail={
+                    "request_id": request_id,
+                    "error": "FARM_LOCATION_REQUIRED",
+                    "detail": "Save the farm's actual location before evidence collection.",
+                    "field": "farm.latitude, farm.longitude",
+                },
             )
         snapshot = await run_in_threadpool(
             start_evidence_snapshot,

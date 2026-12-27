@@ -1514,3 +1514,65 @@ def test_saved_plot_evidence_collection_returns_conflict_when_another_run_is_act
     )
 
     assert response.status_code == 409
+
+
+def test_saved_plot_evidence_collection_returns_actionable_missing_farm_location(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": None,
+        "longitude": None,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": None,
+    })
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/evidence/collect",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-27", "forecast_days": 7},
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["error"] == "FARM_LOCATION_REQUIRED"
+    assert detail["field"] == "farm.latitude, farm.longitude"
+    assert detail["request_id"]
+
+
+def test_saved_plot_assessment_returns_actionable_missing_crop_and_location(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.2,
+        "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": None,
+        "planting_date": None,
+        "geometry_geojson": None,
+    })
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-27", "forecast_days": 7},
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["error"] == "PLOT_CROP_REQUIRED"
+    assert detail["field"] == "plot.crop_code"
+    assert detail["request_id"]
