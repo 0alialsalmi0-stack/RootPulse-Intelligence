@@ -58,6 +58,7 @@ import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.module.http.HttpRequestUtil;
 import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
 import org.maplibre.android.offline.OfflineRegionError;
@@ -84,6 +85,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import okhttp3.Dispatcher;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+
 /**
  * Farmer-first plot editor rendered with MapLibre Native and OpenFreeMap.
  * The saved polygon remains the source of truth; the map centre is only a
@@ -108,7 +113,8 @@ public final class PlotBoundaryActivity extends Activity {
     private static final double MAX_CENTER_ACCURACY_M = 1000.0;
     private static final long LOCATION_TIMEOUT_MS = 30000L;
     private static final long OFFLINE_MAP_MAX_RESOURCE_BYTES = 40_000_000L;
-    private static final long OFFLINE_MAP_PROVIDER_TILE_LIMIT = 3000L;
+    private static final long OFFLINE_MAP_PROVIDER_TILE_LIMIT = 6000L;
+    private static volatile boolean mapHttpClientConfigured;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
@@ -171,6 +177,7 @@ public final class PlotBoundaryActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         MapLibre.getInstance(this);
+        configureMapHttpClient();
 
         String farmId = getIntent().getStringExtra(EXTRA_FARM_ID);
         if (farmId == null || farmId.trim().isEmpty()) {
@@ -607,6 +614,24 @@ public final class PlotBoundaryActivity extends Activity {
         } catch (RuntimeException invalidMetadata) {
             return false;
         }
+    }
+
+    private static synchronized void configureMapHttpClient() {
+        if (mapHttpClientConfigured) return;
+        Dispatcher dispatcher = new Dispatcher();
+        dispatcher.setMaxRequests(4);
+        dispatcher.setMaxRequestsPerHost(4);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .addInterceptor(chain -> {
+                    Request identified = chain.request().newBuilder()
+                            .header("User-Agent", "RootPulse-Android/1.0 (OpenFreeMap offline maps)")
+                            .build();
+                    return chain.proceed(identified);
+                })
+                .build();
+        HttpRequestUtil.setOkHttpClient(client);
+        mapHttpClientConfigured = true;
     }
 
     private void createOfflineMapRegion(
