@@ -115,6 +115,7 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
                 "end_date": accepted[0]["end_date"],
             }
 
+    chirps_available = any(item["source_id"] == "chirps_v3" for item in accepted)
     return {
         "status": status,
         "minimum_distinct_sources": MIN_DISTINCT_RAINFALL_SOURCES,
@@ -124,6 +125,12 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         "available_sources": accepted,
         "rejected_sources": rejected,
         "common_time_window": common_window,
+        "common_calendar_date_range": common_window,
+        "daily_observation_window_equivalence": (
+            "NOT_ASSERTED_CHIRPS_DAILY_IS_PENTAD_DISAGGREGATED"
+            if chirps_available else "UTC_DAILY_WINDOWS"
+        ),
+        "daily_cross_provider_value_comparison_performed": False,
         "provider_values_merged": False,
         "provider_values_averaged": False,
         "missing_values_filled_from_other_provider": False,
@@ -131,8 +138,9 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         "raw_precipitation_is_effective_rainfall": False,
         "operational_irrigation_recommendation_allowed": False,
         "scientific_note": (
-            "Availability means distinct products with at least two non-overlapping lineage families exist for the same dates; "
-            "it does not establish agreement, local accuracy, parcel-scale "
+            "Availability means distinct products with at least two non-overlapping lineage families exist for the same calendar-date labels. "
+            "CHIRPS daily labels are pentad-disaggregated and are not asserted to be uniform observation windows. "
+            "This check does not compare or validate values, establish local accuracy, parcel-scale "
             "support, effective rainfall, or permission to issue irrigation advice."
         ),
     }
