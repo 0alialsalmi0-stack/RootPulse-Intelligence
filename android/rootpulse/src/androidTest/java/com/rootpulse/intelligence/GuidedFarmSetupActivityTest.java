@@ -15,7 +15,6 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.rule.GrantPermissionRule;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
@@ -33,12 +32,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
-    @Rule
-    public GrantPermissionRule locationPermissions = GrantPermissionRule.grant(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-    );
-
     private Context context;
 
     @Before
@@ -234,9 +227,9 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
-                assertNotNull(findButton(root, "📍 أنا داخل المزرعة — استخدم موقعي"));
-                assertNotNull(findButton(root, "عدم استخدام موقع الهاتف"));
-                assertTrue(findTextContaining(root, "لا يرسم حدود الحقل") != null);
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertTrue(findTextContaining(root, "ولا يرسم حدود الأرض") != null);
                 assertNull(findTextContaining(root, "FC"));
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
@@ -262,6 +255,27 @@ public class GuidedFarmSetupActivityTest {
             assertNull(saved.getWiltingPoint());
         } finally {
             verifyRepository.close();
+        }
+    }
+
+    @Test
+    public void doesNotRequestLocationPermissionUntilFarmerExplicitlyChoosesFarmGps() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Remote farm");
+                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
+                findButton(root, "التالي").performClick();
+                findButton(root, "التالي").performClick();
+
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+            });
         }
     }
 
