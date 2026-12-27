@@ -1,0 +1,72 @@
+from rainfall_evidence_policy import summarize_multi_source_rainfall
+
+
+def source(status, source_id, *, start="2025-11-01", end="2025-11-03"):
+    return {
+        "status": status,
+        "source_id": source_id,
+        "record_count": 3,
+        "start_date": start,
+        "end_date": end,
+        "parcel_average_supported": False,
+    }
+
+
+def test_two_independent_historical_sources_allow_context_when_chirps_is_down():
+    result = summarize_multi_source_rainfall({
+        "chirps_v3": {"status": "UNAVAILABLE"},
+        "nasa_power_historical": source("PASSED", "nasa_power_historical"),
+        "open_meteo_era5_historical": source("PASSED", "open_meteo_era5_historical"),
+    })
+    assert result["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
+    assert result["available_independent_source_count"] == 2
+    assert result["provider_values_merged"] is False
+    assert result["provider_values_averaged"] is False
+    assert result["missing_values_filled_from_other_provider"] is False
+    assert result["operational_irrigation_recommendation_allowed"] is False
+
+
+def test_chirps_plus_one_independent_provider_is_multi_source():
+    result = summarize_multi_source_rainfall({
+        "chirps_v3": source("COARSE_CONTEXT_ONLY", "chirps_v3"),
+        "nasa_power_historical": source("PASSED", "nasa_power_historical"),
+    })
+    assert result["status"] == "MULTI_SOURCE_AVAILABLE"
+    assert result["available_independent_source_count"] == 2
+
+
+def test_one_source_is_degraded_not_accepted_as_redundant():
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": source("PASSED", "nasa_power_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["available_independent_source_count"] == 1
+
+
+def test_no_source_is_unavailable():
+    result = summarize_multi_source_rainfall({})
+    assert result["status"] == "UNAVAILABLE"
+    assert result["available_independent_source_count"] == 0
+
+
+def test_different_time_windows_are_not_compared_as_one_period():
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": source("PASSED", "nasa_power_historical"),
+        "open_meteo_era5_historical": source(
+            "PASSED", "open_meteo_era5_historical",
+            start="2025-11-02", end="2025-11-04",
+        ),
+    })
+    assert result["status"] == "INCOMPATIBLE_TIME_WINDOWS"
+    assert result["common_time_window"] is None
+
+
+def test_missing_non_parcel_support_flag_is_rejected():
+    invalid = source("PASSED", "nasa_power_historical")
+    invalid.pop("parcel_average_supported")
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": invalid,
+        "open_meteo_era5_historical": source("PASSED", "open_meteo_era5_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["rejected_sources"]["nasa_power_historical"] == "POINT_GRID_NOT_EXPLICITLY_NON_PARCEL"
