@@ -35,6 +35,15 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
             continue
 
         status = result.get("status")
+        allowed_status = (
+            status == "COARSE_CONTEXT_ONLY"
+            if source_id == "chirps_v3"
+            else status == "PASSED"
+        )
+        if not allowed_status:
+            rejected[source_id] = str(status or "MISSING_STATUS")
+            continue
+
         if result.get("source_id") != EXPECTED_PROVIDER_SOURCE_IDS[source_id]:
             rejected[source_id] = "PROVIDER_IDENTITY_MISMATCH"
             continue
