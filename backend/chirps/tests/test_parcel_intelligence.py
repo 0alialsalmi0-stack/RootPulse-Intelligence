@@ -22,7 +22,7 @@ PLOT = {
 
 
 def snapshot(day_offset, *, ndvi=None, ndmi=None, item_id=None,
-             pixel_count=50, pixel_fraction=0.8, source_status="AVAILABLE"):
+             pixel_count=50, pixel_fraction=0.8, source_status="USABLE_SURFACE_INDICATORS"):
     acquired = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(days=day_offset)
     sources = {}
     if ndvi is not None or ndmi is not None:
