@@ -1525,6 +1525,7 @@ async def get_saved_plot_intelligence(
             owner,
             farm_id,
             plot_id,
+            limit=50,
         )
         result = await run_in_threadpool(
             build_parcel_intelligence,
