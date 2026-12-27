@@ -247,14 +247,11 @@ public final class RootPulseGatewayClient {
 
     /** Read the descriptive temporal intelligence view for one saved plot. */
     public GatewayResponse getSavedPlotIntelligence(
-            String remoteFarmId, String remotePlotId, int limit) throws IOException {
+            String remoteFarmId, String remotePlotId) throws IOException {
         String farmId = requireUuidPathSegment(remoteFarmId);
         String plotId = requireUuidPathSegment(remotePlotId);
-        if (limit < 1 || limit > 50) {
-            throw new IllegalArgumentException("Intelligence history limit must be from 1 to 50.");
-        }
         return execute("GET", "farms/" + farmId + "/plots/" + plotId
-                + "/intelligence?limit=" + limit, null);
+                + "/intelligence", null);
     }
 
     /** Read one immutable evidence snapshot, including its source payload and provenance. */
