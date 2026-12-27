@@ -192,6 +192,7 @@ def test_fresh_exact_request_cache_skips_second_era5_network_call(tmp_path):
 def test_explicit_gmt_timezone_aligns_daily_rainfall_with_utc_sources():
     body = payload()
     body["timezone"] = "GMT"
+    body["utc_offset_seconds"] = 0
     session = FakeSession(body)
     result = fetch_historical_weather(
         15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
