@@ -266,6 +266,7 @@ public class GuidedFarmSetupActivityTest {
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Remote farm");
                 findEditTextByHint(root, "مثال: 1.5").setText("1.0");
                 findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
 
                 assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
