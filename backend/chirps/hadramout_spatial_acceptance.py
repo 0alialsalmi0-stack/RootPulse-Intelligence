@@ -573,7 +573,7 @@ def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
         ),
         "precipitation_variable": "precipitation_sum",
         "precipitation_unit": result.get("units", {}).get("precipitation_sum"),
-        "time_standard": "UTC" if result.get("timezone") == "GMT" else None,
+        "time_standard": "UTC" if result.get("timezone") == "UTC" else None,
         "spatial_support_class": "MODEL_GRID_POINT_CONTEXT_NOT_FIELD_STATION",
         "parcel_average_supported": False,
         "requested_coordinate": {
