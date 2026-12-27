@@ -494,39 +494,45 @@ public final class GuidedFarmSetupActivity extends Activity {
 
     private void buildStepThree(LinearLayout panel) {
         addStepHeading(panel, "٣ من ٣ — أين تقع المزرعة؟",
-                "مهم: موقع هاتفك ليس بالضرورة موقع المزرعة. إذا كنت في صنعاء والمزرعة في حضرموت، لا تستخدم GPS الهاتف. بعد حفظ المزرعة يمكنك تحديد موقعها على الخريطة أو إدخال إحداثياتها يدوياً.");
-        Button locate = actionButton("📍 أنا داخل المزرعة — استخدم موقعي", true);
-        locate.setOnClickListener(v -> requestFarmLocation());
+                "اختر هذا الخيار فقط إذا كنت واقفاً داخل المزرعة الآن. إذا كانت مزرعتك في مكان آخر، لا تستخدم موقع هاتفك؛ احفظ المزرعة وحدد مكانها لاحقاً من الخريطة.");
+        Button locate = actionButton("📍 أنا داخل المزرعة الآن", true);
+        locate.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("تأكيد موقع المزرعة")
+                    .setMessage("هل أنت واقف الآن داخل المزرعة التي تريد تسجيلها؟")
+                    .setPositiveButton("نعم، حدّد موقعي", (dialog, which) -> requestFarmLocation())
+                    .setNegativeButton("لا، المزرعة بعيدة", (dialog, which) -> {
+                        removePendingLocationUpdate();
+                        resumeLocationOnForeground = false;
+                        latitude = null;
+                        longitude = null;
+                        locationSource = FarmProfile.LOCATION_UNKNOWN;
+                        locationStatus.setText("لم نستخدم موقع الهاتف. يمكنك تحديد موقع المزرعة من الخريطة بعد الحفظ.");
+                    })
+                    .setNeutralButton("إلغاء", null)
+                    .show();
+        });
         panel.addView(locate);
         locationStatus = text(
-                "لم يتم تحديد الموقع بعد. يمكنك المتابعة، ثم اختيار موقع المزرعة من الخريطة أو إدخال إحداثياتها يدوياً.",
+                "لم نحدد موقعاً بعد. إذا كنت في صنعاء ومزرعتك في حضرموت، اختر «المزرعة بعيدة» ولا تستخدم GPS.",
                 15, COLOR_MUTED, false);
         locationStatus.setPadding(0, dp(10), 0, dp(12));
         panel.addView(locationStatus);
-        Button openLocationSettings = actionButton("إعدادات الموقع في الهاتف", false);
-        openLocationSettings.setOnClickListener(v -> {
-            pendingLocationSettingsReturn = true;
-            startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-        });
-        panel.addView(openLocationSettings);
-        Button clearLocation = actionButton("عدم استخدام موقع الهاتف", false);
+        Button clearLocation = actionButton("سأحدد موقعها لاحقاً", false);
         clearLocation.setOnClickListener(v -> {
-            // An in-flight GPS fix must not silently overwrite the farmer's
-            // explicit decision to skip or clear the location.
             removePendingLocationUpdate();
             resumeLocationOnForeground = false;
-            locationPermissionPromptAttempted = true;
             latitude = null;
             longitude = null;
             locationSource = FarmProfile.LOCATION_UNKNOWN;
-            locationStatus.setText("لم يتم حفظ موقع. يمكنك إضافته لاحقاً.");
+            locationStatus.setText("لم نستخدم موقع الهاتف. يمكنك تحديد موقع المزرعة من الخريطة بعد الحفظ.");
         });
         panel.addView(clearLocation);
         panel.addView(text(
-                "سيُستخدم الموقع لربط المزرعة بمصادر الطقس والبيانات الفضائية المتاحة. تحديد نقطة واحدة لا يرسم حدود الحقل؛ تحليل صور الأقمار على مستوى الحقل يحتاج حدوداً موثقة.",
+                "موقع المزرعة نقطة مرجعية فقط، ولا يرسم حدود الأرض. سنطلب منك تحديد الحدود في خطوة مستقلة.",
                 14, COLOR_MUTED, false));
         addSpeakButton(panel,
-                "استخدم موقع الهاتف فقط إذا كنت واقفاً داخل المزرعة. إذا كانت المزرعة بعيدة، تابع دون GPS؛ بعد الحفظ تستطيع تحديد موقعها على الخريطة أو إدخال إحداثياتها يدوياً.");
+                "إذا كنت واقفاً داخل المزرعة اضغط أنا داخل المزرعة الآن ثم أكد. إذا كانت المزرعة بعيدة، اختر سأحدد موقعها لاحقاً. لن نستخدم موقع هاتفك تلقائياً.");
     }
 
     private void addCropSelector(LinearLayout parent) {
@@ -652,20 +658,14 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void maybeStartLocationCapture() {
-        if (activityDestroyed || locationPermissionPromptAttempted
-                || latitude != null || locationStatus == null) return;
-        locationPermissionPromptAttempted = true;
-        if (hasAnyLocationPermission()) {
-            locationStatus.setText("جارٍ تحديد موقع المزرعة تلقائياً...");
-            mainHandler.post(this::acquireFarmLocation);
-            return;
+        // Location is never requested or read automatically when this step opens.
+        // The farmer must explicitly confirm that the handset is physically inside
+        // the farm before requestFarmLocation() can ask for permission or capture GPS.
+        if (activityDestroyed || locationStatus == null) return;
+        if (latitude == null || longitude == null) {
+            locationStatus.setText(
+                    "لم نحدد موقعاً بعد. اضغط «أنا داخل المزرعة الآن» فقط إذا كنت واقفاً داخلها، وإلا حدد الموقع لاحقاً من الخريطة.");
         }
-        locationStatus.setText(
-                "نحتاج إذن الموقع مرة واحدة لتحديد مكان المزرعة. اسمح بالوصول أثناء الاستخدام، أو تخطَّ هذه الخطوة.");
-        requestPermissions(new String[]{
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-        }, REQUEST_LOCATION);
     }
 
     private void advance() {
@@ -812,10 +812,17 @@ public final class GuidedFarmSetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingLocationSettingsReturn || resumeLocationOnForeground) {
+        if (pendingLocationSettingsReturn) {
             pendingLocationSettingsReturn = false;
+            if (locationStatus != null && latitude == null) {
+                locationStatus.setText(
+                        "لم نستخدم موقع الهاتف. اضغط «أنا داخل المزرعة الآن» إذا كنت داخلها، أو حدد الموقع لاحقاً.");
+            }
+        }
+        if (resumeLocationOnForeground) {
             resumeLocationOnForeground = false;
             if (step == 2 && hasAnyLocationPermission()) {
+                // Resume only a GPS capture that the farmer explicitly started.
                 mainHandler.post(this::acquireFarmLocation);
             }
         }
