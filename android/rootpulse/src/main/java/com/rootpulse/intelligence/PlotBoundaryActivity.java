@@ -680,11 +680,10 @@ public final class PlotBoundaryActivity extends Activity {
                 if (status == null) return;
                 long bytes = status.getCompletedResourceSize();
                 if (bytes >= OFFLINE_MAP_MAX_RESOURCE_BYTES) {
-                    region.setDownloadState(OfflineRegion.STATE_INACTIVE);
-                    updateOfflineMapStatus(
-                            "أوقف RootPulse التنزيل عند بلوغ حد الأمان 40 ميغابايت. "
-                                    + "الحزمة غير مكتملة؛ لم نعرضها كخريطة جاهزة.",
-                            true);
+                    deleteIncompleteOfflineMapRegion(region,
+                            "أوقف RootPulse التنزيل عند بلوغ حد الأمان 40 ميغابايت، "
+                                    + "وحذف الحزمة غير المكتملة لتحرير المساحة. "
+                                    + "جرّب تحديد نطاق أصغر.");
                     return;
                 }
                 if (status.isComplete()) {
@@ -712,14 +711,47 @@ public final class PlotBoundaryActivity extends Activity {
 
             @Override
             public void mapboxTileCountLimitExceeded(long limit) {
-                region.setDownloadState(OfflineRegion.STATE_INACTIVE);
-                updateOfflineMapStatus(
+                deleteIncompleteOfflineMapRegion(region,
                         "بلغ تخزين الخرائط على الهاتف الحد المتاح (" + limit
-                                + "). أوقفنا التنزيل ولم نعلن اكتمال الحزمة.",
-                        true);
+                                + "). حُذفت الحزمة الجزئية ولم تُعرض كخريطة جاهزة.");
             }
         };
         region.setObserver(activeOfflineRegionObserver);
+    }
+
+    private void deleteIncompleteOfflineMapRegion(
+            OfflineRegion region, String completionMessage) {
+        if (region == null) {
+            updateOfflineMapStatus(completionMessage, true);
+            return;
+        }
+        if (activeOfflineRegion == region) {
+            activeOfflineRegion = null;
+            activeOfflineRegionObserver = null;
+        }
+        try {
+            region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+            region.setObserver(null);
+            region.delete(new OfflineRegion.OfflineRegionDeleteCallback() {
+                @Override
+                public void onDelete() {
+                    updateOfflineMapStatus(completionMessage, true);
+                }
+
+                @Override
+                public void onError(String error) {
+                    updateOfflineMapStatus(
+                            completionMessage + " تعذر حذف سجل الحزمة الجزئية تلقائياً؛ "
+                                    + "لا تعتبرها خريطة Offline مكتملة.",
+                            true);
+                }
+            });
+        } catch (RuntimeException cleanupFailure) {
+            updateOfflineMapStatus(
+                    completionMessage + " تعذر تنظيف سجل الحزمة تلقائياً؛ "
+                            + "لا تعتبرها خريطة Offline مكتملة.",
+                    true);
+        }
     }
 
     private void updateOfflineMapStatus(String message, boolean allowRetry) {
