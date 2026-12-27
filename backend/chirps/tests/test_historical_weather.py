@@ -47,24 +47,34 @@ def payload():
 
 
 class FakeResponse:
-    def __init__(self, body):
+    def __init__(self, body, status_code=200):
         self.body = body
+        self.status_code = status_code
 
     def raise_for_status(self):
-        return None
+        if self.status_code >= 400:
+            response = requests.Response()
+            response.status_code = self.status_code
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=response)
 
     def json(self):
         return self.body
 
 
 class FakeSession:
-    def __init__(self, body=None, error=None):
+    def __init__(self, body=None, error=None, sequence=None):
         self.body = body
         self.error = error
+        self.sequence = list(sequence or [])
         self.calls = []
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
+        if self.sequence:
+            item = self.sequence.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
         if self.error:
             raise self.error
         return FakeResponse(self.body)
@@ -159,13 +169,57 @@ def test_rejects_inconsistent_temperature_and_humidity_ranges():
         )
 
 
-def test_network_failure_is_not_replaced_with_fabricated_data():
+def test_transient_connection_failure_retries_then_returns_valid_data(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("historical_weather.time.sleep", sleeps.append)
+    session = FakeSession(sequence=[
+        requests.ConnectionError("temporary network failure"),
+        FakeResponse(payload()),
+    ])
+    result = fetch_historical_weather(
+        15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+        session=session, now=NOW,
+    )
+    assert result["records"][0]["precipitation_sum"] == 2.0
+    assert len(session.calls) == 2
+    assert sleeps == [1.0]
+
+
+def test_retryable_server_error_retries_but_permanent_client_error_does_not(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("historical_weather.time.sleep", sleeps.append)
+    retrying = FakeSession(sequence=[
+        FakeResponse({}, status_code=503),
+        FakeResponse(payload()),
+    ])
+    result = fetch_historical_weather(
+        15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+        session=retrying, now=NOW,
+    )
+    assert result["records"][0]["precipitation_sum"] == 2.0
+    assert len(retrying.calls) == 2
+    assert sleeps == [1.0]
+
+    permanent = FakeSession(sequence=[FakeResponse({}, status_code=400)])
     with pytest.raises(HistoricalWeatherError):
         fetch_historical_weather(
             15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
-            session=FakeSession(error=requests.ConnectionError("offline")),
-            now=NOW,
+            session=permanent, now=NOW,
         )
+    assert len(permanent.calls) == 1
+
+
+def test_repeated_network_failure_is_not_replaced_with_fabricated_data(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("historical_weather.time.sleep", sleeps.append)
+    session = FakeSession(error=requests.ConnectionError("offline"))
+    with pytest.raises(HistoricalWeatherError):
+        fetch_historical_weather(
+            15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+            session=session, now=NOW,
+        )
+    assert len(session.calls) == 3
+    assert sleeps == [1.0, 2.0]
 
 
 def test_fresh_exact_request_cache_skips_second_era5_network_call(tmp_path):
@@ -188,3 +242,31 @@ def test_fresh_exact_request_cache_skips_second_era5_network_call(tmp_path):
     assert second["cache_status"] == "FRESH_CACHE"
     assert second["retrieved_at_utc"] == first["retrieved_at_utc"]
     assert second_session.calls == []
+
+def test_explicit_gmt_timezone_aligns_daily_rainfall_with_utc_sources():
+    body = payload()
+    body["timezone"] = "GMT"
+    body["utc_offset_seconds"] = 0
+    session = FakeSession(body)
+    result = fetch_historical_weather(
+        15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+        session=session, now=NOW, timezone_name="GMT",
+    )
+    assert session.calls[0][1]["params"]["timezone"] == "GMT"
+    assert result["timezone"] == "GMT"
+
+
+def test_explicit_timezone_rejects_provider_returning_a_different_day_boundary():
+    with pytest.raises(HistoricalWeatherError, match="unexpected time zone"):
+        fetch_historical_weather(
+            15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+            session=FakeSession(payload()), now=NOW, timezone_name="GMT",
+        )
+
+
+def test_rejects_invalid_explicit_timezone():
+    with pytest.raises(ValueError, match="valid IANA"):
+        fetch_historical_weather(
+            15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
+            session=FakeSession(payload()), now=NOW, timezone_name="Not/A_Real_Zone",
+        )

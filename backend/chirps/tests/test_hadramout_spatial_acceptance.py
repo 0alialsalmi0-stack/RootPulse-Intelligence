@@ -6,6 +6,12 @@ import pytest
 import requests
 from shapely.geometry import Point, shape
 
+import requests
+
+import hadramout_spatial_acceptance as acceptance
+
+from historical_weather import HistoricalWeatherError
+
 from hadramout_spatial_acceptance import (
     AOI_PATH,
     REQUIRED_AOI_IDS,
@@ -252,9 +258,9 @@ def test_chirps_point_sample_is_explicitly_coarse_context_not_parcel_mean():
         "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
         "spatial_resolution": [0.05, 0.05],
         "records": [
-            {"date": "2025-11-01", "valid_pixel_count": 1},
-            {"date": "2025-11-02", "valid_pixel_count": 1},
-            {"date": "2025-11-03", "valid_pixel_count": 1},
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
         ],
     }
     result = summarize_chirps_point_context(
@@ -276,9 +282,9 @@ def test_chirps_context_rejects_missing_daily_pixel():
         "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
         "spatial_resolution": [0.05, 0.05],
         "records": [
-            {"date": "2025-11-01", "valid_pixel_count": 1},
-            {"date": "2025-11-02", "valid_pixel_count": 0},
-            {"date": "2025-11-03", "valid_pixel_count": 1},
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 0, "precipitation_mean_mm": 0.0, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
         ],
     }
     result = summarize_chirps_point_context(
@@ -384,3 +390,117 @@ def test_sentinel_polygon_support_passes_only_above_count_and_fraction_floors():
 def test_sentinel_polygon_support_rejects_invalid_or_insufficient_counts(valid, total):
     result = classify_sentinel_spatial_support(valid, total)
     assert result["status"] == "PARTIAL"
+
+def test_chirps_context_rejects_incorrect_daily_date_labels():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-04", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=date(2025, 11, 1),
+        end_date=date(2025, 11, 3),
+    )
+    assert result["status"] == "UNAVAILABLE"
+
+
+def test_chirps_context_rejects_missing_or_negative_precipitation_values():
+    payload = {
+        "dataset_version": "3.0",
+        "product": "rnl",
+        "daily_disaggregation_source": "ECMWF ERA5 reanalysis",
+        "spatial_resolution": [0.05, 0.05],
+        "records": [
+            {"date": "2025-11-01", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-02", "valid_pixel_count": 1, "precipitation_mean_mm": -0.1, "precipitation_unit": "mm/day"},
+            {"date": "2025-11-03", "valid_pixel_count": 1, "precipitation_mean_mm": 1.2, "precipitation_unit": "mm/day"},
+        ],
+    }
+    result = summarize_chirps_point_context(
+        payload, 14.540433,
+        start_date=date(2025, 11, 1),
+        end_date=date(2025, 11, 3),
+    )
+    assert result["status"] == "UNAVAILABLE"
+
+
+def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable(monkeypatch):
+    from rainfall_evidence_policy import summarize_multi_source_rainfall
+
+    records = [
+        {"date": f"2025-11-0{day}", "precipitation_sum": 1.0}
+        for day in (1, 2, 3)
+    ]
+    monkeypatch.setattr(
+        acceptance,
+        "fetch_historical_weather",
+        lambda *args, **kwargs: {
+            "source_id": "open_meteo_era5_seamless_reanalysis",
+            "provider": "Open-Meteo",
+            "dataset": "ERA5-Seamless reanalysis",
+            "model_id": "era5_seamless",
+            "start_date": "2025-11-01",
+            "end_date": "2025-11-03",
+            "records": records,
+            "timezone": "GMT",
+            "api_usage_mode": "NON_COMMERCIAL_FREE_API",
+            "data_license": "CC BY 4.0",
+            "units": {"precipitation_sum": "mm/day"},
+            "requested_latitude": 15.0,
+            "requested_longitude": 48.0,
+            "grid_cell_latitude": 15.0,
+            "grid_cell_longitude": 48.0,
+            "cache_status": "NETWORK",
+        },
+    )
+    open_meteo = acceptance._run_open_meteo_historical({
+        "center_latitude": 15.0,
+        "center_longitude": 48.0,
+    })
+    assert open_meteo["status"] == "PASSED"
+    assert open_meteo["time_standard"] == "UTC"
+    assert open_meteo["valid_precipitation_record_count"] == 3
+
+    nasa_power = {
+        "status": "PASSED",
+        "source_id": "nasa_power_daily",
+        "record_count": 3,
+        "valid_precipitation_record_count": 3,
+        "precipitation_unit": "mm/day",
+        "time_standard": "UTC",
+        "start_date": "2025-11-01",
+        "end_date": "2025-11-03",
+        "parcel_average_supported": False,
+    }
+    summary = acceptance._summarize_chirps_outage_fallback({
+        "nasa_power_historical": nasa_power,
+        "open_meteo_era5_historical": open_meteo,
+    })
+    assert summary["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
+    assert summary["available_distinct_source_count"] == 2
+    assert summary["available_independent_lineage_count"] == 2
+
+    unavailable_open_meteo = acceptance._summarize_chirps_outage_fallback({
+        "nasa_power_historical": nasa_power,
+        "open_meteo_era5_historical": {"status": "UNAVAILABLE"},
+    })
+    assert unavailable_open_meteo["status"] == "SINGLE_SOURCE_DEGRADED"
+
+
+def test_historical_provider_failure_report_uses_safe_reason_code_only():
+    error = HistoricalWeatherError(
+        "Open-Meteo historical weather request failed (ReadTimeout)."
+    )
+    error.__cause__ = requests.Timeout("sensitive URL and query details")
+    result = acceptance._safe_failure(error)
+    assert result["status"] == "UNAVAILABLE"
+    assert result["reason_code"] == "NETWORK_TIMEOUT"
+    assert "sensitive URL" not in str(result)
+    assert "ReadTimeout" not in result["detail"]

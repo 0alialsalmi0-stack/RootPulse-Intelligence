@@ -53,6 +53,26 @@ CHIRPS_MAX_DAYS_PER_REQUEST = 31
 CHIRPS_FINAL_START_DATE = date(1981, 1, 1)
 HISTORICAL_WEATHER_WINDOW_DAYS = 90
 HISTORICAL_WEATHER_PUBLICATION_LAG_DAYS = 5
+CHIRPS_TRANSPORT_FAILURE_MARKERS = (
+    "couldn't connect to server",
+    "could not connect to server",
+    "failed to connect",
+    "connection timed out",
+    "connection timeout",
+    "could not resolve host",
+    "temporary failure in name resolution",
+    "name or service not known",
+    "network is unreachable",
+    "no route to host",
+    "connection refused",
+    "ssl connection timeout",
+)
+
+
+def _is_chirps_transport_failure(error: Exception) -> bool:
+    """Avoid retrying CHIRPS SAT against the same host after a transport failure."""
+    message = str(error).lower()
+    return any(marker in message for marker in CHIRPS_TRANSPORT_FAILURE_MARKERS)
 
 
 class FarmEvidenceCollectionError(ValueError):
@@ -1579,6 +1599,8 @@ def collect_farm_evidence(
                 selected_product = "rnl"
             except Exception as exc:
                 primary_error = exc
+                if _is_chirps_transport_failure(exc):
+                    raise
                 # CHIRPS v3 SAT daily allocation is available from 1998.
                 # It shares CHIRPS v3 pentadal totals with RNL but allocates
                 # daily rainfall using IMERG Late rather than ERA5. Keep the

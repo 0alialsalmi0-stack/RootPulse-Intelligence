@@ -6,8 +6,9 @@ does not by itself establish non-commercial use: use that supports a business,
 commercial product/service, promotion, advertising, or client work may require
 a commercial licence. The operator must explicitly classify the deployment;
 missing mode fails closed. Commercial access requires a customer API key.
-Historical/archive endpoints require Professional or Enterprise according to
-the current provider pricing documentation.
+For commercial access, historical/archive endpoints require Professional or
+Enterprise; the free tier supports historical access only for non-commercial
+use under the provider's terms.
 """
 from __future__ import annotations
 

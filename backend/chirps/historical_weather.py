@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import math
 import sqlite3
+import time
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
@@ -27,6 +29,34 @@ MAX_INTERVAL_DAYS = 366
 REANALYSIS_PUBLICATION_DELAY_DAYS = 5
 HISTORICAL_RESPONSE_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
 MODEL_ID = "era5_seamless"
+HISTORICAL_HTTP_MAX_ATTEMPTS = 3
+HISTORICAL_HTTP_RETRY_DELAYS_SECONDS = (1.0, 2.0)
+HISTORICAL_RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+
+
+def _get_historical_response(client, url, params, headers):
+    """Retry only transient transport and retryable HTTP failures."""
+    for attempt in range(HISTORICAL_HTTP_MAX_ATTEMPTS):
+        try:
+            response = client.get(
+                url,
+                params=params,
+                timeout=(15, 45),
+                headers=headers,
+            )
+            response.raise_for_status()
+            return response
+        except requests.RequestException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            retryable = (
+                isinstance(exc, (requests.Timeout, requests.ConnectionError))
+                or status in HISTORICAL_RETRYABLE_HTTP_STATUSES
+            )
+            if not retryable or attempt >= HISTORICAL_HTTP_MAX_ATTEMPTS - 1:
+                raise
+            time.sleep(HISTORICAL_HTTP_RETRY_DELAYS_SECONDS[attempt])
+
+
 
 DAILY_VARIABLES = (
     "temperature_2m_mean",
@@ -183,6 +213,7 @@ def fetch_historical_weather(
     session=None,
     cache=None,
     now: datetime | None = None,
+    timezone_name: str = "auto",
 ):
     """Fetch ERA5-Seamless daily reanalysis and a transparent daily FAO-56 cross-check.
 
@@ -210,13 +241,21 @@ def fetch_historical_weather(
     except OpenMeteoAccessError as exc:
         raise HistoricalWeatherError(str(exc)) from exc
 
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        raise ValueError("timezone_name must be 'auto' or a valid IANA time zone.")
+    if timezone_name != "auto":
+        try:
+            ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone_name must be 'auto' or a valid IANA time zone.") from exc
+
     params = {
         "latitude": latitude,
         "longitude": longitude,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "daily": ",".join(DAILY_VARIABLES),
-        "timezone": "auto",
+        "timezone": timezone_name,
         "wind_speed_unit": "ms",
         "precipitation_unit": "mm",
         "temperature_unit": "celsius",
@@ -239,16 +278,15 @@ def fetch_historical_weather(
     else:
         client = session or requests.Session()
         try:
-            response = client.get(
+            response = _get_historical_response(
+                client,
                 access["url"],
-                params=params,
-                timeout=(15, 45),
-                headers={
+                params,
+                {
                     "Accept": "application/json",
                     "User-Agent": "RootPulse-Intelligence/1.0",
                 },
             )
-            response.raise_for_status()
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
             raise HistoricalWeatherError(
@@ -282,9 +320,11 @@ def fetch_historical_weather(
     returned_latitude = _finite(payload.get("latitude"), "returned latitude", -90, 90)
     returned_longitude = _finite(payload.get("longitude"), "returned longitude", -180, 180)
     elevation = _finite(payload.get("elevation"), "returned elevation", -500, 6000)
-    timezone_name = payload.get("timezone")
-    if not isinstance(timezone_name, str) or not timezone_name.strip():
+    returned_timezone = payload.get("timezone")
+    if not isinstance(returned_timezone, str) or not returned_timezone.strip():
         raise HistoricalWeatherError("Historical weather timezone is missing.")
+    if timezone_name != "auto" and returned_timezone != timezone_name:
+        raise HistoricalWeatherError("Historical weather returned an unexpected time zone.")
 
     by_date = {}
     for index, day_text in enumerate(dates):
@@ -380,7 +420,7 @@ def fetch_historical_weather(
             "ERA5-Seamless combines datasets with different grid resolutions; "
             "there is no single resolution for all returned variables."
         ),
-        "timezone": timezone_name,
+        "timezone": returned_timezone,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "retrieved_at_utc": retrieved_at_utc,
