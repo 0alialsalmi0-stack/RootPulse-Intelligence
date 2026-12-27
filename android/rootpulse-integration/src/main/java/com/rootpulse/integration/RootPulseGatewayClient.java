@@ -1,6 +1,9 @@
 package com.rootpulse.integration;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -384,13 +387,94 @@ public final class RootPulseGatewayClient {
                     ? connection.getInputStream() : connection.getErrorStream();
             String response = readLimited(stream, MAX_RESPONSE_BYTES);
             if (status < 200 || status >= 300) {
-                throw new RootPulseGatewayException(status,
-                        "RootPulse gateway returned HTTP " + status + ".");
+                throw parseGatewayFailure(status, response);
             }
             return new GatewayResponse(status, response);
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+
+    /**
+     * Extracts only bounded, non-secret diagnostics from a JSON error response.
+     * Raw response bodies are never attached to exceptions or written to logs.
+     */
+    private static RootPulseGatewayException parseGatewayFailure(
+            int status, String responseBody) {
+        String errorCode = "";
+        String requestId = "";
+        String detail = "";
+        try {
+            JsonObject root = JsonParser.parseString(responseBody).getAsJsonObject();
+            JsonElement rawDetail = root.get("detail");
+            if (rawDetail != null && rawDetail.isJsonPrimitive()
+                    && rawDetail.getAsJsonPrimitive().isString()) {
+                detail = rawDetail.getAsString();
+            } else if (rawDetail != null && rawDetail.isJsonObject()) {
+                JsonObject object = rawDetail.getAsJsonObject();
+                errorCode = safeCode(stringValue(object, "error"));
+                requestId = safeRequestId(stringValue(object, "request_id"));
+                detail = stringValue(object, "detail");
+            } else if (rawDetail != null && rawDetail.isJsonArray()) {
+                JsonArray errors = rawDetail.getAsJsonArray();
+                if (!errors.isEmpty() && errors.get(0).isJsonObject()) {
+                    JsonObject first = errors.get(0).getAsJsonObject();
+                    detail = stringValue(first, "msg");
+                    JsonElement location = first.get("loc");
+                    if (location != null && location.isJsonArray()) {
+                        StringBuilder path = new StringBuilder();
+                        for (JsonElement part : location.getAsJsonArray()) {
+                            if (!part.isJsonPrimitive()) continue;
+                            String value = part.getAsString();
+                            if (!value.matches("[A-Za-z0-9_]{1,48}")) continue;
+                            if (path.length() > 0) path.append('.');
+                            path.append(value);
+                        }
+                        if (path.length() > 0) detail = path + ": " + detail;
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Gateways may return non-JSON or malformed error bodies.
+        }
+
+        detail = sanitizeDiagnostic(detail);
+        StringBuilder message = new StringBuilder(
+                "RootPulse gateway returned HTTP ").append(status).append('.');
+        if (!errorCode.isEmpty()) message.append(" Code: ").append(errorCode).append('.');
+        if (!requestId.isEmpty()) message.append(" Request ID: ").append(requestId).append('.');
+        if (!detail.isEmpty()) message.append(' ').append(detail);
+        return new RootPulseGatewayException(
+                status, message.toString(), errorCode, requestId, detail);
+    }
+
+    private static String stringValue(JsonObject object, String key) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()
+                || !object.get(key).isJsonPrimitive()
+                || !object.getAsJsonPrimitive(key).isString()) return "";
+        return object.get(key).getAsString();
+    }
+
+    private static String safeCode(String value) {
+        return value != null && value.matches("[A-Za-z0-9_-]{1,64}") ? value : "";
+    }
+
+    private static String safeRequestId(String value) {
+        return value != null && value.matches("[A-Fa-f0-9-]{16,64}") ? value : "";
+    }
+
+    private static String sanitizeDiagnostic(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        String safe = value.replaceAll("[\\p{Cntrl}]", " ")
+                .replaceAll("(?i)https?://[^\\s]+", "[رابط محجوب]")
+                .replaceAll("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}", "$1[محجوب]")
+                .replaceAll("(?i)(token|secret|password|authorization)\\s*[:=]\\s*[^\\s,;]+",
+                        "$1=[محجوب]")
+                .replaceAll("[\\s]{2,}", " ")
+                .trim();
+        if (safe.length() > 220) safe = safe.substring(0, 220).trim();
+        return safe;
     }
 
     private static boolean isCoordinate(
