@@ -60,15 +60,6 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
             rejected[source_id] = "INCOMPLETE_PRECIPITATION_RECORDS"
             continue
 
-        allowed_status = (
-            status == "COARSE_CONTEXT_ONLY"
-            if source_id == "chirps_v3"
-            else status == "PASSED"
-        )
-        if not allowed_status:
-            rejected[source_id] = str(status or "MISSING_STATUS")
-            continue
-
         start_date = result.get("start_date")
         end_date = result.get("end_date")
         if not isinstance(start_date, str) or not isinstance(end_date, str) or not start_date or not end_date:
