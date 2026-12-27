@@ -79,7 +79,7 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void preventsMovingForwardWithoutFarmNameAndArea() {
+    public void preventsMovingForwardWithoutFarmName() {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
@@ -217,8 +217,7 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Simple farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.25");
-                findButton(root, "التالي").performClick();
+                                findButton(root, "التالي").performClick();
 
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
@@ -226,6 +225,7 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
+                assertNull(findEditTextByHint(root, "مثال: 1.5"));
                 assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
                 assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
                 assertTrue(findTextContaining(root, "ولا يرسم حدود الأرض") != null);
@@ -245,6 +245,8 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             FarmProfile saved = verifyRepository.getAll().get(0);
             assertEquals("Simple farm", saved.getName());
+            assertNull("Farm area must remain unknown until a plot polygon is saved.",
+                    saved.getAreaHectares());
             assertEquals("", saved.getPlantingDateIso());
             assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
             assertEquals("WELL", saved.getWaterSource());
@@ -264,8 +266,7 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Remote farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
-                findButton(root, "التالي").performClick();
+                                findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
 
@@ -309,6 +310,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             assertEquals(FarmProfile.LOCATION_UNKNOWN,
                     verifyRepository.getAll().get(0).getLocationSource());
+            assertNull(verifyRepository.getAll().get(0).getAreaHectares());
         } finally {
             verifyRepository.close();
         }
@@ -321,8 +323,7 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Lifecycle farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.5");
-                findButton(root, "التالي").performClick();
+                                findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
                 findSpinnerAt(root, 2).setSelection(1);
@@ -335,6 +336,7 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findText(root, "الخطوة 3 من 3"));
                 assertEquals("Lifecycle farm",
                         findEditTextByHint(root, "مثال: مزرعة الوادي").getText().toString());
+                assertNull(findEditTextByHint(root, "مثال: 1.5"));
                 assertEquals(1, findSpinnerAt(root, 1).getSelectedItemPosition());
                 assertEquals(1, findSpinnerAt(root, 2).getSelectedItemPosition());
             });
