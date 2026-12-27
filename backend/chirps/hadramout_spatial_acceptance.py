@@ -608,6 +608,12 @@ def summarize_chirps_point_context(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "record_count": len(records),
+        "valid_precipitation_record_count": sum(
+            isinstance(record.get("valid_pixel_count"), int)
+            and not isinstance(record.get("valid_pixel_count"), bool)
+            and record.get("valid_pixel_count") >= 1
+            for record in records
+        ),
         "valid_pixel_counts": [record.get("valid_pixel_count") for record in records],
         "spatial_resolution_degrees": result.get("spatial_resolution"),
         "approximate_grid_cell_width_km_at_aoi_latitude": round(cell_width_km, 3),
@@ -801,6 +807,12 @@ def run_acceptance() -> dict[str, Any]:
         "aoi_policy": "Synthetic regional windows only; not farm parcels or field measurements.",
         "test_periods": {
             "chirps_v3": {"start": CHIRPS_START.isoformat(), "end": CHIRPS_END.isoformat()},
+            "multi_source_rainfall_comparison": {
+                "start": CHIRPS_START.isoformat(),
+                "end": CHIRPS_END.isoformat(),
+                "minimum_independent_sources": 2,
+                "products_are_not_merged": True,
+            },
             "sentinel": {
                 "start": (datetime.now(timezone.utc) - timedelta(days=SENTINEL_LOOKBACK_DAYS)).date().isoformat(),
                 "end": datetime.now(timezone.utc).date().isoformat(),
@@ -899,6 +911,9 @@ def run_acceptance() -> dict[str, Any]:
         "sentinel_indices_are_surface_indicators": True,
         "wapor_relative_soil_moisture_is_not_volumetric_root_zone_measurement": True,
         "chirps_daily_values_are_disaggregated": True,
+        "rainfall_products_are_not_merged_or_averaged": True,
+        "rainfall_missing_values_are_not_filled_from_other_providers": True,
+        "multi_source_rainfall_is_not_a_field_measurement": True,
         "raw_precipitation_is_not_effective_rainfall": True,
         "no_missing_value_is_replaced_with_zero": True,
         "quantitative_irrigation_recommendation_allowed": False,
