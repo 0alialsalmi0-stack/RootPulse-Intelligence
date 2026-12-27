@@ -83,7 +83,7 @@ public final class FarmDataBundleCodec {
                 FarmProfile farm = new FarmProfile(
                         string(o, "farmId"), string(o, "name"),
                         nullableDouble(o, "latitude"), nullableDouble(o, "longitude"),
-                        number(o, "areaHectares"), string(o, "cropCode"),
+                        nullableDouble(o, "areaHectares"), string(o, "cropCode"),
                         string(o, "cultivar"), string(o, "plantingDateIso"),
                         string(o, "soilType"), nullableDouble(o, "fieldCapacity"),
                         nullableDouble(o, "wiltingPoint"), string(o, "soilParameterSource"),
