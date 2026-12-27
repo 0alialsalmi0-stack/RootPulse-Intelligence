@@ -148,6 +148,19 @@ public class FarmRepositoryTest {
     }
 
     @Test
+    public void savesAndReadsFarmWithUnknownAreaAsNull() {
+        FarmProfile farm = FarmProfile.create(
+                "Area not yet known", null, null, null, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+        FarmProfile loaded = repository.getById(farm.getFarmId());
+        assertNotNull(loaded);
+        assertNull(loaded.getAreaHectares());
+    }
+
+    @Test
     public void migratesVersionOneDatabaseWithSoilProvenanceColumns() {
         android.database.sqlite.SQLiteDatabase legacy =
                 android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
