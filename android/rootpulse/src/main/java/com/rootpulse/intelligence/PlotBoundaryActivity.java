@@ -29,6 +29,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -39,8 +41,13 @@ import com.google.gson.JsonPrimitive;
 import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.FarmPlotBoundaryRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
+import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
+import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
+import com.rootpulse.intelligence.geo.BoundaryVertexProvenance;
 import com.rootpulse.intelligence.geo.FarmLocationLinkParser;
+import com.rootpulse.intelligence.geo.OfflineMapPackPolicy;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 
@@ -51,6 +58,12 @@ import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.module.http.HttpRequestUtil;
+import org.maplibre.android.offline.OfflineManager;
+import org.maplibre.android.offline.OfflineRegion;
+import org.maplibre.android.offline.OfflineRegionError;
+import org.maplibre.android.offline.OfflineRegionStatus;
+import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition;
 import org.maplibre.android.plugins.annotation.FillManager;
 import org.maplibre.android.plugins.annotation.FillOptions;
 import org.maplibre.android.plugins.annotation.LineManager;
@@ -64,10 +77,17 @@ import org.maplibre.android.utils.ColorUtils;
 import com.rootpulse.intelligence.geo.GeoPoint;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import okhttp3.Dispatcher;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
 
 /**
  * Farmer-first plot editor rendered with MapLibre Native and OpenFreeMap.
@@ -92,10 +112,14 @@ public final class PlotBoundaryActivity extends Activity {
     private static final double MIN_TRACK_SPACING_M = 2.5;
     private static final double MAX_CENTER_ACCURACY_M = 1000.0;
     private static final long LOCATION_TIMEOUT_MS = 30000L;
+    private static final long OFFLINE_MAP_MAX_RESOURCE_BYTES = 40_000_000L;
+    private static final long OFFLINE_MAP_PROVIDER_TILE_LIMIT = 6000L;
+    private static volatile boolean mapHttpClientConfigured;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private final List<GeoPoint> vertices = new ArrayList<>();
+    private final List<JsonObject> vertexProvenance = new ArrayList<>();
     private volatile boolean activityDestroyed;
     private boolean saveInProgress;
     private boolean editingLoadPending;
@@ -121,10 +145,17 @@ public final class PlotBoundaryActivity extends Activity {
     private Symbol currentLocationSymbol;
 
     private EditText nameInput;
+    private Spinner cropSelector;
+    private final List<String> plotCropCodes = new ArrayList<>();
+    private final List<String> plotCropLabels = new ArrayList<>();
+    private ArrayAdapter<String> plotCropAdapter;
     private TextView statusText;
     private TextView areaText;
     private Button walkButton;
     private Button retryMapButton;
+    private Button offlineMapButton;
+    private OfflineRegion activeOfflineRegion;
+    private OfflineRegion.OfflineRegionObserver activeOfflineRegionObserver;
 
     private LocationManager locationManager;
     private LocationListener locationListener;
@@ -146,6 +177,7 @@ public final class PlotBoundaryActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         MapLibre.getInstance(this);
+        configureMapHttpClient();
 
         String farmId = getIntent().getStringExtra(EXTRA_FARM_ID);
         if (farmId == null || farmId.trim().isEmpty()) {
@@ -251,12 +283,15 @@ public final class PlotBoundaryActivity extends Activity {
                     return true;
                 }
                 if (suggestedBoundary) {
-                    vertices.clear();
+                    clearVertexData();
                     suggestedBoundary = false;
                     statusText.setText("بدأ رسم حدود جديدة. أضف نقاط الزوايا بالترتيب.");
                 }
                 userEditedBoundary = true;
-                vertices.add(new GeoPoint(point.getLatitude(), point.getLongitude()));
+                appendVertex(new GeoPoint(point.getLatitude(), point.getLongitude()),
+                        BoundaryVertexProvenance.capture(
+                                BoundaryVertexProvenance.MAP_DRAWN, "TOUCH_MAP",
+                                System.currentTimeMillis(), null, null));
                 refreshBoundary();
                 return true;
             });
@@ -396,6 +431,8 @@ public final class PlotBoundaryActivity extends Activity {
         nameInput.setTextDirection(View.TEXT_DIRECTION_RTL);
         controls.addView(nameInput, new LinearLayout.LayoutParams(-1, dp(48)));
 
+        addPlotCropSelector(controls);
+
         areaText = smallText("المساحة: أضف الحدود أو راجع الاقتراح الأولي.");
         controls.addView(areaText);
         statusText = smallText("جارٍ تحميل خريطة OpenFreeMap...");
@@ -410,6 +447,16 @@ public final class PlotBoundaryActivity extends Activity {
         });
         controls.addView(retryMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
 
+        Button farmCenterButton = button(
+                farm.getLatitude() != null && farm.getLongitude() != null
+                        ? "تعديل موقع المزرعة" : "تحديد موقع المزرعة", false);
+        farmCenterButton.setOnClickListener(v -> beginFarmCenterMapSelection());
+        controls.addView(farmCenterButton, new LinearLayout.LayoutParams(-1, dp(44)));
+
+        offlineMapButton = button("تحميل خريطة المزرعة دون إنترنت", false);
+        offlineMapButton.setOnClickListener(v -> confirmOfflineMapDownload());
+        controls.addView(offlineMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
+
         LinearLayout row1 = row();
         walkButton = button("كيف تريد تحديد الأرض؟", true);
         walkButton.setOnClickListener(v -> {
@@ -423,6 +470,9 @@ public final class PlotBoundaryActivity extends Activity {
         undo.setOnClickListener(v -> {
             if (!vertices.isEmpty()) {
                 vertices.remove(vertices.size() - 1);
+                if (!vertexProvenance.isEmpty()) {
+                    vertexProvenance.remove(vertexProvenance.size() - 1);
+                }
                 suggestedBoundary = false;
                 userEditedBoundary = true;
                 refreshBoundary();
@@ -431,7 +481,7 @@ public final class PlotBoundaryActivity extends Activity {
         Button clear = button("مسح الرسم", false);
         clear.setOnClickListener(v -> {
             if (walking) stopWalking();
-            vertices.clear();
+            clearVertexData();
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
@@ -450,6 +500,400 @@ public final class PlotBoundaryActivity extends Activity {
         saveButton.setOnClickListener(v -> savePlot());
         root.addView(saveButton, new LinearLayout.LayoutParams(-1, dp(52)));
         return root;
+    }
+
+
+    private void confirmOfflineMapDownload() {
+        if (offlineMapButton == null || map == null || saveInProgress) {
+            Toast.makeText(this, "انتظر حتى تجهز الخريطة أولاً.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        GeoPoint farmCenter = farm.getLatitude() != null && farm.getLongitude() != null
+                ? new GeoPoint(farm.getLatitude(), farm.getLongitude()) : null;
+        final OfflineMapPackPolicy.Bounds bounds;
+        final long estimatedTiles;
+        try {
+            bounds = OfflineMapPackPolicy.aroundFarmOrPlot(vertices, farmCenter);
+            if (bounds == null) {
+                Toast.makeText(this,
+                        "حدّد موقع المزرعة أولاً، أو ارسم حدود القطعة، ثم اطلب تنزيل الخريطة.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            estimatedTiles = OfflineMapPackPolicy.estimateTileCount(
+                    bounds, OfflineMapPackPolicy.MIN_ZOOM, OfflineMapPackPolicy.MAX_ZOOM);
+        } catch (IllegalArgumentException invalid) {
+            Toast.makeText(this, "تعذر تحديد مساحة آمنة لتنزيل الخريطة.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (estimatedTiles > OfflineMapPackPolicy.MAX_ESTIMATED_TILES) {
+            Toast.makeText(this,
+                    "المساحة كبيرة لتنزيل آمن واحد. استخدم حدود قطعة أصغر أو قرّب نطاق المزرعة.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("تنزيل خريطة المزرعة")
+                .setMessage("سيتم تنزيل خريطة المنطقة المحيطة بالمزرعة أو القطعة الحالية فقط. "
+                        + "التقدير المحافظ: " + estimatedTiles + " بلاطة عبر مستويات تقريب 12–17. "
+                        + "الحد الأقصى لكل تنزيل 2,400 بلاطة و40 ميغابايت. "
+                        + "قد يحتاج التنزيل إلى اتصال ووقت، ويُحفظ على هذا الهاتف فقط. "
+                        + "هذا ليس تنزيل خريطة محافظة أو دولة كاملة.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تنزيل على هذا الهاتف",
+                        (dialog, which) -> beginOfflineMapDownload(bounds))
+                .show();
+    }
+
+    private void beginOfflineMapDownload(OfflineMapPackPolicy.Bounds bounds) {
+        if (offlineMapButton != null) offlineMapButton.setEnabled(false);
+        statusText.setText("يجري فحص الخرائط المحفوظة لهذا الهاتف...");
+        OfflineManager manager = OfflineManager.getInstance(getApplicationContext());
+        manager.setOfflineMapboxTileCountLimit(OFFLINE_MAP_PROVIDER_TILE_LIMIT);
+        final String boundsKey = String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f",
+                bounds.south, bounds.west, bounds.north, bounds.east);
+        manager.listOfflineRegions(new OfflineManager.ListOfflineRegionsCallback() {
+            @Override
+            public void onList(OfflineRegion[] regions) {
+                if (regions != null) {
+                    for (OfflineRegion region : regions) {
+                        if (offlineRegionBelongsToFarm(region, boundsKey)) {
+                            attachOfflineMapObserver(region);
+                            region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
+                                @Override
+                                public void onStatus(OfflineRegionStatus status) {
+                                    if (status != null && status.isComplete()) {
+                                        region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                                        updateOfflineMapStatus(
+                                                "خريطة هذه المنطقة محفوظة بالفعل دون إنترنت.",
+                                                true);
+                                    } else {
+                                        region.setDownloadState(OfflineRegion.STATE_ACTIVE);
+                                        updateOfflineMapStatus(
+                                                "استئناف تنزيل خريطة المنطقة المحفوظة سابقاً...",
+                                                false);
+                                    }
+                                }
+
+                                @Override
+                                public void onError(String error) {
+                                    updateOfflineMapStatus(
+                                            "تعذر قراءة حالة الخريطة المحفوظة. أعد المحاولة عند توفر الاتصال.",
+                                            true);
+                                }
+                            });
+                            return;
+                        }
+                    }
+                }
+                createOfflineMapRegion(manager, bounds, boundsKey);
+            }
+
+            @Override
+            public void onError(String error) {
+                updateOfflineMapStatus(
+                        "تعذر فحص مساحة الخرائط المحفوظة. لم يبدأ أي تنزيل.",
+                        true);
+            }
+        });
+    }
+
+    private boolean offlineRegionBelongsToFarm(OfflineRegion region, String boundsKey) {
+        if (region == null || region.getMetadata() == null) return false;
+        try {
+            JsonObject metadata = JsonParser.parseString(
+                    new String(region.getMetadata(), StandardCharsets.UTF_8)).getAsJsonObject();
+            return metadata.has("application")
+                    && "RootPulse".equals(metadata.get("application").getAsString())
+                    && metadata.has("farm_id")
+                    && farm.getFarmId().equals(metadata.get("farm_id").getAsString())
+                    && metadata.has("bounds_key")
+                    && boundsKey.equals(metadata.get("bounds_key").getAsString());
+        } catch (RuntimeException invalidMetadata) {
+            return false;
+        }
+    }
+
+    private static synchronized void configureMapHttpClient() {
+        if (mapHttpClientConfigured) return;
+        Dispatcher dispatcher = new Dispatcher();
+        dispatcher.setMaxRequests(4);
+        dispatcher.setMaxRequestsPerHost(4);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .addInterceptor(chain -> {
+                    Request identified = chain.request().newBuilder()
+                            .header("User-Agent", "RootPulse-Android/1.0 (OpenFreeMap offline maps)")
+                            .build();
+                    return chain.proceed(identified);
+                })
+                .build();
+        HttpRequestUtil.setOkHttpClient(client);
+        mapHttpClientConfigured = true;
+    }
+
+    private void createOfflineMapRegion(
+            OfflineManager manager, OfflineMapPackPolicy.Bounds bounds, String boundsKey) {
+        LatLngBounds mapBounds = new LatLngBounds.Builder()
+                .include(new LatLng(bounds.north, bounds.east))
+                .include(new LatLng(bounds.south, bounds.west))
+                .build();
+        OfflineTilePyramidRegionDefinition definition =
+                new OfflineTilePyramidRegionDefinition(
+                        MAP_STYLE_URI, mapBounds,
+                        OfflineMapPackPolicy.MIN_ZOOM,
+                        OfflineMapPackPolicy.MAX_ZOOM, 1.0f);
+        JsonObject metadata = new JsonObject();
+        metadata.addProperty("application", "RootPulse");
+        metadata.addProperty("schema_version", 1);
+        metadata.addProperty("farm_id", farm.getFarmId());
+        metadata.addProperty("bounds_key", boundsKey);
+        metadata.addProperty("created_at_epoch_ms", System.currentTimeMillis());
+        manager.createOfflineRegion(
+                definition, metadata.toString().getBytes(StandardCharsets.UTF_8),
+                new OfflineManager.CreateOfflineRegionCallback() {
+                    @Override
+                    public void onCreate(OfflineRegion region) {
+                        attachOfflineMapObserver(region);
+                        region.setDownloadState(OfflineRegion.STATE_ACTIVE);
+                        updateOfflineMapStatus(
+                                "بدأ تنزيل خريطة المزرعة. يمكنك متابعة التقدم هنا؛ ستبقى بيانات المزرعة محفوظة محلياً.",
+                                false);
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        updateOfflineMapStatus(
+                                "تعذر بدء تنزيل الخريطة. تحقق من الاتصال ثم حاول مجدداً.",
+                                true);
+                    }
+                });
+    }
+
+    private void attachOfflineMapObserver(OfflineRegion region) {
+        activeOfflineRegion = region;
+        activeOfflineRegionObserver = new OfflineRegion.OfflineRegionObserver() {
+            @Override
+            public void onStatusChanged(OfflineRegionStatus status) {
+                if (status == null) return;
+                long bytes = status.getCompletedResourceSize();
+                if (bytes >= OFFLINE_MAP_MAX_RESOURCE_BYTES) {
+                    deleteIncompleteOfflineMapRegion(region,
+                            "أوقف RootPulse التنزيل عند بلوغ حد الأمان 40 ميغابايت، "
+                                    + "وحذف الحزمة غير المكتملة لتحرير المساحة. "
+                                    + "جرّب تحديد نطاق أصغر.");
+                    return;
+                }
+                if (status.isComplete()) {
+                    region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+                    long megabytes = bytes / (1024L * 1024L);
+                    updateOfflineMapStatus(
+                            "اكتمل حفظ خريطة المنطقة على هذا الهاتف (" + megabytes
+                                    + " ميغابايت). ستظهر عند توفر حزمة الخرائط دون إنترنت.",
+                            true);
+                    return;
+                }
+                long megabytes = bytes / (1024L * 1024L);
+                updateOfflineMapStatus(
+                        "تنزيل الخريطة جارٍ: " + status.getCompletedTileCount()
+                                + " بلاطة مكتملة، " + megabytes + " ميغابايت.",
+                        false);
+            }
+
+            @Override
+            public void onError(OfflineRegionError error) {
+                updateOfflineMapStatus(
+                        "تعذر تحميل بعض عناصر الخريطة. سيحاول MapLibre استعادتها عند عودة الاتصال.",
+                        true);
+            }
+
+            @Override
+            public void mapboxTileCountLimitExceeded(long limit) {
+                deleteIncompleteOfflineMapRegion(region,
+                        "بلغ تخزين الخرائط على الهاتف الحد المتاح (" + limit
+                                + "). حُذفت الحزمة الجزئية ولم تُعرض كخريطة جاهزة.");
+            }
+        };
+        region.setObserver(activeOfflineRegionObserver);
+    }
+
+    private void deleteIncompleteOfflineMapRegion(
+            OfflineRegion region, String completionMessage) {
+        if (region == null) {
+            updateOfflineMapStatus(completionMessage, true);
+            return;
+        }
+        if (activeOfflineRegion == region) {
+            activeOfflineRegion = null;
+            activeOfflineRegionObserver = null;
+        }
+        try {
+            region.setDownloadState(OfflineRegion.STATE_INACTIVE);
+            region.setObserver(null);
+            region.delete(new OfflineRegion.OfflineRegionDeleteCallback() {
+                @Override
+                public void onDelete() {
+                    updateOfflineMapStatus(completionMessage, true);
+                }
+
+                @Override
+                public void onError(String error) {
+                    updateOfflineMapStatus(
+                            completionMessage + " تعذر حذف سجل الحزمة الجزئية تلقائياً؛ "
+                                    + "لا تعتبرها خريطة Offline مكتملة.",
+                            true);
+                }
+            });
+        } catch (RuntimeException cleanupFailure) {
+            updateOfflineMapStatus(
+                    completionMessage + " تعذر تنظيف سجل الحزمة تلقائياً؛ "
+                            + "لا تعتبرها خريطة Offline مكتملة.",
+                    true);
+        }
+    }
+
+    private void updateOfflineMapStatus(String message, boolean allowRetry) {
+        mainHandler.post(() -> {
+            if (activityDestroyed || isFinishing() || isDestroyed()) return;
+            if (statusText != null) statusText.setText(message);
+            if (offlineMapButton != null) offlineMapButton.setEnabled(allowRetry);
+        });
+    }
+
+    private void addPlotCropSelector(LinearLayout parent) {
+        parent.addView(smallText("محصول هذه القطعة"));
+        cropSelector = new Spinner(this);
+        cropSelector.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        cropSelector.setMinimumHeight(dp(52));
+        cropSelector.setContentDescription("المحصول الخاص بهذه القطعة");
+
+        plotCropCodes.clear();
+        plotCropLabels.clear();
+        plotCropCodes.add("");
+        plotCropLabels.add("🌱 اختر محصول القطعة");
+        try {
+            CropReferenceCatalog catalog = CropReferenceCatalogLoader.load(
+                    getAssets(), HadramoutReferenceDataRepository.CROP_ASSET);
+            List<CropReferenceCatalog.CropReferenceRecord> crops =
+                    new ArrayList<>(catalog.getCrops().values());
+            Collections.sort(crops, new Comparator<CropReferenceCatalog.CropReferenceRecord>() {
+                @Override
+                public int compare(
+                        CropReferenceCatalog.CropReferenceRecord first,
+                        CropReferenceCatalog.CropReferenceRecord second) {
+                    String a = first.getNameArabic();
+                    String b = second.getNameArabic();
+                    if (a == null) return b == null ? 0 : 1;
+                    if (b == null) return -1;
+                    return a.compareToIgnoreCase(b);
+                }
+            });
+            for (CropReferenceCatalog.CropReferenceRecord crop : crops) {
+                addPlotCropOption(crop.getCode(),
+                        crop.getNameArabic() == null ? crop.getCode() : crop.getNameArabic());
+            }
+        } catch (Exception unavailable) {
+            // Keep the selector explicit and fail closed; never substitute the farm crop
+            // when the reference catalogue cannot be loaded.
+        }
+        ensurePlotCropOption(farm.getCropCode(), "محصول المزرعة المسجل");
+        plotCropAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, plotCropLabels);
+        plotCropAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        cropSelector.setAdapter(plotCropAdapter);
+        cropSelector.setEnabled(plotCropCodes.size() > 1);
+        parent.addView(cropSelector, new LinearLayout.LayoutParams(-1, dp(52)));
+        selectPlotCropCode(farm.getCropCode());
+    }
+
+    private void addPlotCropOption(String code, String label) {
+        if (code == null || code.trim().isEmpty() || plotCropCodes.contains(code)) return;
+        plotCropCodes.add(code);
+        plotCropLabels.add("🌱 " + label);
+    }
+
+    private void ensurePlotCropOption(String code, String labelPrefix) {
+        if (code == null || code.trim().isEmpty() || plotCropCodes.contains(code)) return;
+        addPlotCropOption(code, labelPrefix + ": " + code);
+        if (plotCropAdapter != null) plotCropAdapter.notifyDataSetChanged();
+    }
+
+    private void selectPlotCropCode(String code) {
+        if (cropSelector == null || code == null || code.trim().isEmpty()) return;
+        ensurePlotCropOption(code, "المحصول المسجل سابقاً");
+        int index = plotCropCodes.indexOf(code);
+        if (index > 0) cropSelector.setSelection(index);
+    }
+
+    private String selectedPlotCropCodeOrNull() {
+        if (cropSelector == null) return null;
+        int position = cropSelector.getSelectedItemPosition();
+        return position > 0 && position < plotCropCodes.size()
+                ? plotCropCodes.get(position) : null;
+    }
+
+    private String selectedPlotCropCode() {
+        String code = selectedPlotCropCodeOrNull();
+        if (code == null) {
+            throw new IllegalArgumentException("اختر محصول هذه القطعة من القائمة.");
+        }
+        return resolveSelectedPlotCropCode(plotCropCodes,
+                cropSelector == null ? 0 : cropSelector.getSelectedItemPosition());
+    }
+
+    static String resolveSelectedPlotCropCode(List<String> codes, int position) {
+        if (codes == null || position <= 0 || position >= codes.size()
+                || codes.get(position) == null || codes.get(position).trim().isEmpty()) {
+            throw new IllegalArgumentException("اختر محصول هذه القطعة من القائمة.");
+        }
+        return codes.get(position);
+    }
+
+    private void appendVertex(GeoPoint point, JsonObject provenance) {
+        vertices.add(point);
+        vertexProvenance.add(provenance == null
+                ? BoundaryVertexProvenance.legacyUnknown() : provenance.deepCopy());
+    }
+
+    private void clearVertexData() {
+        vertices.clear();
+        vertexProvenance.clear();
+    }
+
+    private void replaceAllVertices(
+            List<GeoPoint> points, String source, String method,
+            long capturedAtEpochMillis, Float gpsAccuracyMeters) {
+        clearVertexData();
+        for (GeoPoint point : points) {
+            appendVertex(point, BoundaryVertexProvenance.capture(
+                    source, method, capturedAtEpochMillis, gpsAccuracyMeters, null));
+        }
+    }
+
+    private String encodeVertexProvenance() {
+        JsonArray array = new JsonArray();
+        for (int i = 0; i < vertices.size(); i++) {
+            JsonObject item = i < vertexProvenance.size()
+                    ? vertexProvenance.get(i).deepCopy()
+                    : BoundaryVertexProvenance.legacyUnknown();
+            item.addProperty("vertex_index", i);
+            array.add(item);
+        }
+        return array.toString();
+    }
+
+    private JsonArray alignVertexProvenance(
+            List<GeoPoint> rawVertices,
+            List<JsonObject> rawProvenance,
+            List<GeoPoint> normalizedVertices) {
+        List<JsonObject> safe = new ArrayList<>();
+        for (int i = 0; i < rawVertices.size(); i++) {
+            safe.add(i < rawProvenance.size()
+                    ? rawProvenance.get(i).deepCopy()
+                    : BoundaryVertexProvenance.legacyUnknown());
+        }
+        return BoundaryVertexProvenance.align(rawVertices, safe, normalizedVertices);
     }
 
     private void configureMapStyle() {
@@ -495,6 +939,17 @@ public final class PlotBoundaryActivity extends Activity {
                     if (index >= 0 && index < vertices.size()) {
                         LatLng point = symbol.getLatLng();
                         vertices.set(index, new GeoPoint(point.getLatitude(), point.getLongitude()));
+                        String previousSource = index < vertexProvenance.size()
+                                && vertexProvenance.get(index).has("source")
+                                ? vertexProvenance.get(index).get("source").getAsString()
+                                : BoundaryVertexProvenance.LEGACY_UNKNOWN;
+                        JsonObject edited = BoundaryVertexProvenance.capture(
+                                BoundaryVertexProvenance.MAP_DRAGGED, "DRAG_VERTEX",
+                                System.currentTimeMillis(), null, previousSource);
+                        while (vertexProvenance.size() <= index) {
+                            vertexProvenance.add(BoundaryVertexProvenance.legacyUnknown());
+                        }
+                        vertexProvenance.set(index, edited);
                         suggestedBoundary = false;
                         userEditedBoundary = true;
                         refreshBoundary();
@@ -608,44 +1063,58 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void showBoundaryMethods() {
-        final String[] methods = {
-                "ارسم الزوايا على الخريطة",
-                "أمشي حول الأرض لتسجيل الحدود",
-                "أدخل نقاط الحدود يدوياً",
-                "حدد موقع المزرعة على الخريطة أو بالإحداثيات",
-                "لدي رابط موقع من خرائط Google",
-                "استخدم موقع الهاتف (إذا كنت داخل المزرعة)"
-        };
         new AlertDialog.Builder(this)
-                .setTitle("اختر الطريقة الأسهل لك")
-                .setItems(methods, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            if (walking) stopWalking();
-                            else stopLocationUpdates();
-                            statusText.setText("انقر على زوايا الأرض بالترتيب. اسحب أي نقطة لتصحيحها.");
-                            break;
-                        case 1:
-                            requestWalkPermission();
-                            break;
-                        case 2:
-                            enterBoundaryCoordinates();
-                            break;
-                        case 3:
-                            chooseFarmCenter();
-                            break;
-                        case 4:
-                            importSharedFarmLocation();
-                            break;
-                        case 5:
-                            confirmUseDeviceLocation();
-                            break;
-                        default:
-                            break;
+                .setTitle("كيف تريد تحديد حدود أرضك؟")
+                .setItems(new String[]{
+                        "أرسم حدود أرضي على الصورة",
+                        "أمشي حول الأرض لتسجيل حدودها"
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        if (walking) stopWalking();
+                        else stopLocationUpdates();
+                        statusText.setText("المس زوايا أرضك بالترتيب. يمكنك سحب أي زاوية لتعديلها.");
+                    } else if (which == 1) {
+                        requestWalkPermission();
                     }
                 })
+                .setNeutralButton("طرق أخرى", (dialog, which) -> showOtherBoundaryMethods())
                 .setNegativeButton("إلغاء", null)
                 .show();
+    }
+
+    private void showOtherBoundaryMethods() {
+        new AlertDialog.Builder(this)
+                .setTitle("طرق أخرى")
+                .setItems(new String[]{
+                        "لدي ملف أو نقاط لحدود الأرض",
+                        "لدي رابط موقع من خرائط Google",
+                        "لدي إحداثيات موقع المزرعة",
+                        "أنا داخل المزرعة الآن"
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        enterBoundaryCoordinates();
+                    } else if (which == 1) {
+                        importSharedFarmLocation();
+                    } else if (which == 2) {
+                        chooseFarmCenter();
+                    } else if (which == 3) {
+                        confirmUseDeviceLocation();
+                    }
+                })
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    private void beginFarmCenterMapSelection() {
+        if (map == null || saveInProgress) {
+            statusText.setText("انتظر حتى تجهز الخريطة ثم حاول مرة أخرى.");
+            return;
+        }
+        if (walking) stopWalking();
+        stopLocationUpdates();
+        selectingFarmCenter = true;
+        statusText.setText("حرّك الخريطة إلى مزرعتك، ثم اضغط مرة واحدة على وسطها. هذه نقطة للموقع وليست حدود الأرض.");
+        Toast.makeText(this, "قرّب إلى مزرعتك ثم اضغط على وسطها مرة واحدة.", Toast.LENGTH_LONG).show();
     }
 
     private void importSharedFarmLocation() {
@@ -823,8 +1292,10 @@ public final class PlotBoundaryActivity extends Activity {
                         }
                         List<GeoPoint> checked = PlotGeometry.normalize(entered);
                         PlotGeometry.areaHectares(checked);
-                        vertices.clear();
-                        vertices.addAll(checked);
+                        replaceAllVertices(checked,
+                                BoundaryVertexProvenance.MANUAL_COORDINATES,
+                                "PASTED_OR_TYPED_COORDINATES",
+                                System.currentTimeMillis(), null);
                         suggestedBoundary = false;
                         userEditedBoundary = true;
                         zoomToBoundary();
@@ -1123,7 +1594,7 @@ public final class PlotBoundaryActivity extends Activity {
         }
 
         stopLocationUpdates();
-        vertices.clear();
+        clearVertexData();
         suggestedBoundary = false;
         userEditedBoundary = true;
         walking = true;
@@ -1148,7 +1619,12 @@ public final class PlotBoundaryActivity extends Activity {
         GeoPoint point = new GeoPoint(location.getLatitude(), location.getLongitude());
         if (vertices.isEmpty()
                 || vertices.get(vertices.size() - 1).distanceToAsDouble(point) >= MIN_TRACK_SPACING_M) {
-            vertices.add(point);
+            appendVertex(point, BoundaryVertexProvenance.capture(
+                    BoundaryVertexProvenance.GPS_WALK, "GPS_TRACE",
+                    location.getTime() > 0L ? location.getTime() : System.currentTimeMillis(),
+                    location.hasAccuracy() && location.getAccuracy() > 0.0f
+                            ? location.getAccuracy() : null,
+                    null));
             refreshBoundary();
             map.animateCamera(CameraUpdateFactory.newLatLng(
                     new LatLng(point.getLatitude(), point.getLongitude())), 250);
@@ -1226,8 +1702,18 @@ public final class PlotBoundaryActivity extends Activity {
         if (saveInProgress || plotGeometryLoading) return;
         try {
             List<GeoPoint> scaled = PlotGeometry.scale(vertices, factor);
-            vertices.clear();
-            vertices.addAll(scaled);
+            List<JsonObject> previous = new ArrayList<>();
+            for (JsonObject item : vertexProvenance) previous.add(item.deepCopy());
+            clearVertexData();
+            long transformedAt = System.currentTimeMillis();
+            for (int i = 0; i < scaled.size(); i++) {
+                String previousSource = i < previous.size() && previous.get(i).has("source")
+                        ? previous.get(i).get("source").getAsString()
+                        : BoundaryVertexProvenance.LEGACY_UNKNOWN;
+                appendVertex(scaled.get(i), BoundaryVertexProvenance.capture(
+                        BoundaryVertexProvenance.GEOMETRIC_TRANSFORM,
+                        "SCALE_AROUND_CENTROID", transformedAt, null, previousSource));
+            }
             suggestedBoundary = false;
             userEditedBoundary = true;
             refreshBoundary();
@@ -1285,6 +1771,7 @@ public final class PlotBoundaryActivity extends Activity {
         statusText.setText("جارٍ تحميل هندسة القطعة المحفوظة...");
         databaseExecutor.execute(() -> {
             List<GeoPoint> loadedVertices = new ArrayList<>();
+            List<JsonObject> loadedProvenance = new ArrayList<>();
             Exception loadError = null;
             try {
                 if (!farm.getFarmId().equals(plot.getFarmId())) {
@@ -1312,10 +1799,13 @@ public final class PlotBoundaryActivity extends Activity {
                             xy.get(1).getAsDouble(), xy.get(0).getAsDouble()));
                 }
                 PlotGeometry.areaHectares(loadedVertices);
+                loadedProvenance = BoundaryVertexProvenance.fromGeoJson(
+                        json, loadedVertices.size());
             } catch (Exception invalid) {
                 loadError = invalid;
             }
             final List<GeoPoint> result = loadedVertices;
+            final List<JsonObject> resultProvenance = loadedProvenance;
             final Exception error = loadError;
             mainHandler.post(() -> {
                 if (activityDestroyed || isFinishing() || isDestroyed()) return;
@@ -1331,8 +1821,12 @@ public final class PlotBoundaryActivity extends Activity {
                 editing = plot;
                 pendingEditingPlotId = null;
                 nameInput.setText(plot.getName());
-                vertices.clear();
+                selectPlotCropCode(plot.getCropCode());
+                clearVertexData();
                 vertices.addAll(result);
+                for (JsonObject item : resultProvenance) {
+                    vertexProvenance.add(item.deepCopy());
+                }
                 suggestedBoundary = false;
                 userEditedBoundary = true;
                 setBoundaryInputsEnabled(true);
@@ -1354,9 +1848,19 @@ public final class PlotBoundaryActivity extends Activity {
             return;
         }
         final String requestedName = nameInput.getText().toString().trim();
+        final String requestedCropCode;
+        try {
+            requestedCropCode = selectedPlotCropCode();
+        } catch (IllegalArgumentException invalidCrop) {
+            statusText.setText(invalidCrop.getMessage());
+            Toast.makeText(this, invalidCrop.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
         final FarmProfile farmSnapshot = farm;
         final PlotProfile editingSnapshot = editing;
         final List<GeoPoint> boundarySnapshot = new ArrayList<>(vertices);
+        final List<JsonObject> provenanceSnapshot = new ArrayList<>();
+        for (JsonObject item : vertexProvenance) provenanceSnapshot.add(item.deepCopy());
         saveInProgress = true;
         setBoundaryInputsEnabled(false);
         saveButton.setEnabled(false);
@@ -1378,12 +1882,15 @@ public final class PlotBoundaryActivity extends Activity {
 
                 List<GeoPoint> checked = PlotGeometry.normalize(boundarySnapshot);
                 double area = PlotGeometry.areaHectares(checked);
-                String geometry = PlotGeometry.toGeoJson(checked);
+                JsonArray alignedProvenance = alignVertexProvenance(
+                        boundarySnapshot, provenanceSnapshot, checked);
+                String geometry = PlotGeometry.toGeoJsonWithProvenance(
+                        checked, alignedProvenance);
 
                 if (editingSnapshot == null) {
                     result = PlotProfile.create(
                             farmSnapshot.getFarmId(), resolvedName, geometry, area,
-                            farmSnapshot.getCropCode(), farmSnapshot.getCultivar(),
+                            requestedCropCode, farmSnapshot.getCultivar(),
                             farmSnapshot.getPlantingDateIso(), "", farmSnapshot.getSoilType(),
                             farmSnapshot.getFieldCapacity(), farmSnapshot.getWiltingPoint(),
                             farmSnapshot.getSoilParameterSource(),
@@ -1394,7 +1901,7 @@ public final class PlotBoundaryActivity extends Activity {
                     result = new PlotProfile(
                             editingSnapshot.getPlotId(), farmSnapshot.getFarmId(),
                             resolvedName, geometry, area,
-                            editingSnapshot.getCropCode(), editingSnapshot.getCultivar(),
+                            requestedCropCode, editingSnapshot.getCultivar(),
                             editingSnapshot.getPlantingDateIso(),
                             editingSnapshot.getCropStageCode(), editingSnapshot.getSoilType(),
                             editingSnapshot.getFieldCapacity(), editingSnapshot.getWiltingPoint(),
@@ -1456,9 +1963,12 @@ public final class PlotBoundaryActivity extends Activity {
                 vertices.add(new GeoPoint(latitudes[i], longitudes[i]));
             }
         }
+        vertexProvenance.addAll(BoundaryVertexProvenance.fromJsonArray(
+                state.getString("boundary_vertex_provenance"), vertices.size()));
         suggestedBoundary = state.getBoolean("suggested_boundary", false);
         userEditedBoundary = state.getBoolean("user_edited_boundary", false);
         nameInput.setText(state.getString("plot_name", ""));
+        selectPlotCropCode(state.getString("plot_crop_code", farm.getCropCode()));
         String editingId = state.getString("editing_plot_id");
         if (editingId != null) {
             pendingEditingPlotId = editingId;
@@ -1488,6 +1998,7 @@ public final class PlotBoundaryActivity extends Activity {
                     }
                     editing = restoredPlot;
                     pendingEditingPlotId = null;
+                    selectPlotCropCode(restoredPlot.getCropCode());
                     if (saveButton != null) saveButton.setEnabled(true);
                     statusText.setText("تمت استعادة بيانات القطعة. راجع الحدود قبل الحفظ.");
                 });
@@ -1515,9 +2026,11 @@ public final class PlotBoundaryActivity extends Activity {
         }
         out.putDoubleArray("boundary_lat", latitudes);
         out.putDoubleArray("boundary_lon", longitudes);
+        out.putString("boundary_vertex_provenance", encodeVertexProvenance());
         out.putBoolean("suggested_boundary", suggestedBoundary);
         out.putBoolean("user_edited_boundary", userEditedBoundary);
         out.putString("plot_name", nameInput == null ? "" : nameInput.getText().toString());
+        out.putString("plot_crop_code", selectedPlotCropCodeOrNull());
         out.putString("editing_plot_id", editing != null
                 ? editing.getPlotId() : pendingEditingPlotId);
         if (mapView != null) mapView.onSaveInstanceState(out);
@@ -1574,6 +2087,9 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (activeOfflineRegion != null) {
+            try { activeOfflineRegion.setObserver(null); } catch (RuntimeException ignored) { }
+        }
         activityDestroyed = true;
         stopLocationUpdates();
         if (fillManager != null) fillManager.onDestroy();

@@ -45,6 +45,20 @@ public class FarmDataBundleCodecTest {
     }
 
     @Test
+    public void roundTripsUnknownFarmAreaWithoutConvertingItToZero() {
+        FarmProfile farm = FarmProfile.create(
+                "Unknown-area backup", null, null, null, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        String json = FarmDataBundleCodec.exportBundle(
+                Collections.singletonList(farm), Collections.emptyList());
+        FarmProfile restored = FarmDataBundleCodec.importBundle(json)
+                .getFarms().get(0);
+        assertNull(restored.getAreaHectares());
+    }
+
+    @Test
     public void importsLegacyBackupWithoutWaterSourceAsUnknown() {
         String json = "{\"schema_version\":1,\"farms\":[{"
                 + "\"farmId\":\"legacy\",\"name\":\"Legacy farm\","

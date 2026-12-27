@@ -397,7 +397,7 @@ public final class MainActivity extends Activity {
 
         String cropName = data.cropName;
         layout.addView(text(
-                "🌱 " + cropName + (farm.getAreaHectares() > 0
+                "🌱 " + cropName + (farm.getAreaHectares() != null
                         ? "  •  " + format(farm.getAreaHectares()) + " هكتار" : ""),
                 15, COLOR_TEXT, false));
 

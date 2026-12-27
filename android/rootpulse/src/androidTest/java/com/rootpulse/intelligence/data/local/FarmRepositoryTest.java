@@ -148,23 +148,54 @@ public class FarmRepositoryTest {
     }
 
     @Test
+    public void savesAndReadsFarmWithUnknownAreaAsNull() {
+        FarmProfile farm = FarmProfile.create(
+                "Area not yet known", null, null, null, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        repository.insert(farm);
+        FarmProfile loaded = repository.getById(farm.getFarmId());
+        assertNotNull(loaded);
+        assertNull(loaded.getAreaHectares());
+    }
+
+    @Test
     public void migratesVersionOneDatabaseWithSoilProvenanceColumns() {
         android.database.sqlite.SQLiteDatabase legacy =
                 android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
                         context.getDatabasePath(FarmDatabaseHelper.DATABASE_NAME),
                         null
                 );
+        // Version-one layout before soil provenance and water_source were added.
         legacy.execSQL(
-                "CREATE TABLE " + FarmDatabaseHelper.TABLE_FARMS
-                        + " (farm_id TEXT PRIMARY KEY NOT NULL, "
+                "CREATE TABLE " + FarmDatabaseHelper.TABLE_FARMS + " ("
+                        + FarmDatabaseHelper.COL_FARM_ID + " TEXT PRIMARY KEY NOT NULL, "
+                        + FarmDatabaseHelper.COL_NAME + " TEXT NOT NULL, "
+                        + FarmDatabaseHelper.COL_LATITUDE + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_LONGITUDE + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_AREA_HA + " REAL NOT NULL, "
+                        + FarmDatabaseHelper.COL_CROP_CODE + " TEXT NOT NULL, "
+                        + FarmDatabaseHelper.COL_CULTIVAR + " TEXT NULL, "
+                        + FarmDatabaseHelper.COL_PLANTING_DATE + " TEXT NULL, "
+                        + FarmDatabaseHelper.COL_SOIL_TYPE + " TEXT NULL, "
                         + FarmDatabaseHelper.COL_FIELD_CAPACITY + " REAL NULL, "
-                        + FarmDatabaseHelper.COL_WILTING_POINT + " REAL NULL)"
+                        + FarmDatabaseHelper.COL_WILTING_POINT + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_IRRIGATION_METHOD + " TEXT NULL, "
+                        + FarmDatabaseHelper.COL_FLOW_RATE + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_APPLICATION_EFFICIENCY + " REAL NULL, "
+                        + FarmDatabaseHelper.COL_LOCATION_SOURCE + " TEXT NOT NULL, "
+                        + FarmDatabaseHelper.COL_CREATED_AT + " INTEGER NOT NULL)"
         );
         legacy.execSQL(
                 "INSERT INTO " + FarmDatabaseHelper.TABLE_FARMS
-                        + " (farm_id, " + FarmDatabaseHelper.COL_FIELD_CAPACITY
-                        + ", " + FarmDatabaseHelper.COL_WILTING_POINT + ") "
-                        + "VALUES ('LEGACY-1', 0.30, 0.15)"
+                        + " (farm_id, name, area_hectares, crop_code, "
+                        + FarmDatabaseHelper.COL_FIELD_CAPACITY + ", "
+                        + FarmDatabaseHelper.COL_WILTING_POINT + ", "
+                        + FarmDatabaseHelper.COL_LOCATION_SOURCE + ", "
+                        + FarmDatabaseHelper.COL_CREATED_AT + ") "
+                        + "VALUES ('LEGACY-1', 'Legacy farm', 1.0, 'TOMATO', "
+                        + "0.30, 0.15, 'UNKNOWN', 1790000000000)"
         );
         legacy.setVersion(1);
         legacy.close();
@@ -192,6 +223,18 @@ public class FarmRepositoryTest {
         assertTrue(hasSource);
         assertTrue(hasQuality);
         assertTrue(hasWaterSource);
+        try (android.database.Cursor areaColumn = database.rawQuery(
+                "PRAGMA table_info(" + FarmDatabaseHelper.TABLE_FARMS + ")", null)) {
+            boolean nullable = false;
+            while (areaColumn.moveToNext()) {
+                if (FarmDatabaseHelper.COL_AREA_HA.equals(
+                        areaColumn.getString(areaColumn.getColumnIndexOrThrow("name")))) {
+                    nullable = areaColumn.getInt(
+                            areaColumn.getColumnIndexOrThrow("notnull")) == 0;
+                }
+            }
+            assertTrue("Legacy version-one farms must upgrade to nullable area.", nullable);
+        }
 
         try (android.database.Cursor operationsTable = database.rawQuery(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

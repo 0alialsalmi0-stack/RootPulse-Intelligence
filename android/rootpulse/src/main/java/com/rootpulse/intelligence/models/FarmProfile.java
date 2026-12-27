@@ -25,7 +25,7 @@ public final class FarmProfile {
     private final String name;
     private final Double latitude;
     private final Double longitude;
-    private final double areaHectares;
+    private final Double areaHectares;
     private final String cropCode;
     private final String cultivar;
     private final String plantingDateIso;
@@ -46,7 +46,7 @@ public final class FarmProfile {
             String name,
             Double latitude,
             Double longitude,
-            double areaHectares,
+            Double areaHectares,
             String cropCode,
             String cultivar,
             String plantingDateIso,
@@ -73,7 +73,7 @@ public final class FarmProfile {
             String name,
             Double latitude,
             Double longitude,
-            double areaHectares,
+            Double areaHectares,
             String cropCode,
             String cultivar,
             String plantingDateIso,
@@ -96,11 +96,12 @@ public final class FarmProfile {
         if (name.trim().length() > 100) {
             throw new IllegalArgumentException("Farm name is too long.");
         }
-        if (!finite(areaHectares)
-                || areaHectares <= 0.0
-                || areaHectares > 100000.0) {
+        // Farm area is derived from saved plot boundaries where available.
+        // It remains unknown until a valid polygon exists; zero is never a proxy.
+        if (areaHectares != null && (!finite(areaHectares)
+                || areaHectares <= 0.0 || areaHectares > 100000.0)) {
             throw new IllegalArgumentException(
-                    "Farm area must be greater than 0 and at most 100000 hectares."
+                    "Farm area must be positive and at most 100000 hectares when supplied."
             );
         }
 
@@ -203,7 +204,7 @@ public final class FarmProfile {
             String name,
             Double latitude,
             Double longitude,
-            double areaHectares,
+            Double areaHectares,
             String cropCode,
             String cultivar,
             String plantingDateIso,
@@ -226,7 +227,7 @@ public final class FarmProfile {
             String name,
             Double latitude,
             Double longitude,
-            double areaHectares,
+            Double areaHectares,
             String cropCode,
             String cultivar,
             String plantingDateIso,
@@ -345,7 +346,7 @@ public final class FarmProfile {
     public String getName() { return name; }
     public Double getLatitude() { return latitude; }
     public Double getLongitude() { return longitude; }
-    public double getAreaHectares() { return areaHectares; }
+    public Double getAreaHectares() { return areaHectares; }
     public String getCropCode() { return cropCode; }
     public String getCultivar() { return cultivar; }
     public String getPlantingDateIso() { return plantingDateIso; }

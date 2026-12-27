@@ -404,7 +404,7 @@ public final class FarmRepository implements AutoCloseable {
         values.put(FarmDatabaseHelper.COL_NAME, farm.getName());
         putNullable(values, FarmDatabaseHelper.COL_LATITUDE, farm.getLatitude());
         putNullable(values, FarmDatabaseHelper.COL_LONGITUDE, farm.getLongitude());
-        values.put(FarmDatabaseHelper.COL_AREA_HA, farm.getAreaHectares());
+        putNullable(values, FarmDatabaseHelper.COL_AREA_HA, farm.getAreaHectares());
         values.put(FarmDatabaseHelper.COL_CROP_CODE, farm.getCropCode());
         values.put(FarmDatabaseHelper.COL_CULTIVAR, farm.getCultivar());
         values.put(FarmDatabaseHelper.COL_PLANTING_DATE, farm.getPlantingDateIso());
@@ -434,13 +434,13 @@ public final class FarmRepository implements AutoCloseable {
         }
     }
 
-    private static FarmProfile fromCursor(Cursor cursor) {
+    static FarmProfile fromCursor(Cursor cursor) {
         return new FarmProfile(
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_FARM_ID)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_NAME)),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_LATITUDE),
                 nullableDouble(cursor, FarmDatabaseHelper.COL_LONGITUDE),
-                cursor.getDouble(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_AREA_HA)),
+                nullableDouble(cursor, FarmDatabaseHelper.COL_AREA_HA),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_CROP_CODE)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_CULTIVAR)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_PLANTING_DATE)),
@@ -458,7 +458,7 @@ public final class FarmRepository implements AutoCloseable {
         );
     }
 
-    private static Double nullableDouble(Cursor cursor, String column) {
+    static Double nullableDouble(Cursor cursor, String column) {
         int index = cursor.getColumnIndexOrThrow(column);
         return cursor.isNull(index) ? null : cursor.getDouble(index);
     }

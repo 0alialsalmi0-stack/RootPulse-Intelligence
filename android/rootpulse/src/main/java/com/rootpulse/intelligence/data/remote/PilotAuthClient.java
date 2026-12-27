@@ -103,12 +103,18 @@ public final class PilotAuthClient {
         if (httpStatus == 200) {
             JsonObject checks = object(root, "checks");
             JsonObject database = object(checks, "farmer_database");
-            if ("ready".equals(string(root, "status"))
-                    && database != null
+            boolean databaseReady = database != null
                     && database.has("ready")
                     && database.get("ready").isJsonPrimitive()
-                    && database.get("ready").getAsBoolean()
-                    && "2026_12_21_001".equals(string(database, "migration_version"))) {
+                    && database.get("ready").getAsBoolean();
+            String latestMigration = string(database, "latest_migration_version");
+            String legacyMigration = string(database, "migration_version");
+            boolean requiredMigrationVerified =
+                    "2026_12_24_001".equals(latestMigration)
+                    || (latestMigration.isEmpty()
+                    && "2026_12_24_001".equals(legacyMigration));
+            if ("ready".equals(string(root, "status"))
+                    && databaseReady && requiredMigrationVerified) {
                 return;
             }
             throw new IOException("الخادم استجاب، لكن فحص قاعدة بيانات المزارع لم يؤكد اكتمال المخطط.");

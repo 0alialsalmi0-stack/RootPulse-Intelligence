@@ -15,7 +15,6 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.rule.GrantPermissionRule;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
@@ -24,7 +23,6 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
@@ -33,12 +31,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
-    @Rule
-    public GrantPermissionRule locationPermissions = GrantPermissionRule.grant(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-    );
-
     private Context context;
 
     @Before
@@ -87,19 +79,42 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
-    public void preventsMovingForwardWithoutFarmNameAndArea() {
+    public void farmNameIsOptionalAndDoesNotBlockMovingToCropSelection() {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
                 Button next = findButton(activity.getWindow().getDecorView(), "التالي");
                 assertNotNull(next);
                 next.performClick();
-                TextView error = findTextContaining(
-                        activity.getWindow().getDecorView(), "أدخل اسم المزرعة");
-                assertNotNull(error);
-                assertTrue(error.getText().toString().contains("من فضلك"));
-                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 1 من 3"));
+                assertNotNull(findText(activity.getWindow().getDecorView(), "الخطوة 2 من 3"));
+                assertNull(findTextContaining(activity.getWindow().getDecorView(),
+                        "أدخل اسم المزرعة"));
             });
+        }
+    }
+
+    @Test
+    public void createsFarmWithoutNameUsingReadableDefaultAndUnknownArea() throws Exception {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findButton(root, "التالي").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
+                findButton(root, "احفظ المزرعة").performClick();
+            });
+        }
+        awaitFarmCount(1);
+        FarmRepository verifyRepository = new FarmRepository(context);
+        try {
+            FarmProfile saved = verifyRepository.getAll().get(0);
+            assertEquals("مزرعة جديدة", saved.getName());
+            assertNull(saved.getAreaHectares());
+            assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
+        } finally {
+            verifyRepository.close();
         }
     }
 
@@ -225,8 +240,7 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Simple farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.25");
-                findButton(root, "التالي").performClick();
+                                findButton(root, "التالي").performClick();
 
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
@@ -234,15 +248,16 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
-                assertNotNull(findButton(root, "📍 أنا داخل المزرعة — استخدم موقعي"));
-                assertNotNull(findButton(root, "عدم استخدام موقع الهاتف"));
-                assertTrue(findTextContaining(root, "لا يرسم حدود الحقل") != null);
+                assertNull(findEditTextByHint(root, "مثال: 1.5"));
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertTrue(findTextContaining(root, "ولا يرسم حدود الأرض") != null);
                 assertNull(findTextContaining(root, "FC"));
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
 
                 // The test is explicitly verifying the no-location path.
-                findButton(root, "عدم استخدام موقع الهاتف").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
@@ -253,6 +268,8 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             FarmProfile saved = verifyRepository.getAll().get(0);
             assertEquals("Simple farm", saved.getName());
+            assertNull("Farm area must remain unknown until a plot polygon is saved.",
+                    saved.getAreaHectares());
             assertEquals("", saved.getPlantingDateIso());
             assertEquals(FarmProfile.LOCATION_UNKNOWN, saved.getLocationSource());
             assertEquals("WELL", saved.getWaterSource());
@@ -266,17 +283,45 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
+    public void doesNotRequestLocationPermissionUntilFarmerExplicitlyChoosesFarmGps() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Remote farm");
+                                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findButton(root, "التالي").performClick();
+
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+
+                // Opening the GPS option must show a confirmation first; it must
+                // not request Android permission before the farmer confirms.
+                findButton(root, "📍 أنا داخل المزرعة الآن").performClick();
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+            });
+        }
+    }
+
+    @Test
     public void canSkipLocationAndStillCreateOfflineFarm() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("No location farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
                 findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
-                findButton(root, "عدم استخدام موقع الهاتف").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
@@ -287,6 +332,7 @@ public class GuidedFarmSetupActivityTest {
             assertEquals(1, verifyRepository.getAll().size());
             assertEquals(FarmProfile.LOCATION_UNKNOWN,
                     verifyRepository.getAll().get(0).getLocationSource());
+            assertNull(verifyRepository.getAll().get(0).getAreaHectares());
         } finally {
             verifyRepository.close();
         }
@@ -299,8 +345,7 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Lifecycle farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.5");
-                findButton(root, "التالي").performClick();
+                                findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findSpinnerAt(root, 1).setSelection(1);
                 findSpinnerAt(root, 2).setSelection(1);
@@ -313,6 +358,7 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findText(root, "الخطوة 3 من 3"));
                 assertEquals("Lifecycle farm",
                         findEditTextByHint(root, "مثال: مزرعة الوادي").getText().toString());
+                assertNull(findEditTextByHint(root, "مثال: 1.5"));
                 assertEquals(1, findSpinnerAt(root, 1).getSelectedItemPosition());
                 assertEquals(1, findSpinnerAt(root, 2).getSelectedItemPosition());
             });

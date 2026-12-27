@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - phase-01/1-4-licensing-staging-readiness-2026-12-26
+      - phase-01/easyfield-location-review-2026-12-27
   workflow_dispatch:
     inputs:
       confirm:
@@ -28,10 +29,11 @@ jobs:
       - name: Restrict the check to the reviewed Phase 1.4 branch
         shell: bash
         env:
-          EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_1: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_2: phase-01/easyfield-location-review-2026-12-27
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_1}" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_2}" ]]; then
             echo "::error::Select the reviewed Phase 1.4 Staging branch. No connection was attempted."
             exit 1
           fi
@@ -77,10 +79,41 @@ jobs:
           print("Database target verified: RootPulse-Staging.")
           PY
 
+      - name: Validate Staging scheduler origin and secret shape
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ROOTPULSE_SCHEDULER_URL:-}" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_URL is missing from the staging Environment variables."
+            exit 1
+          fi
+          if [[ -z "${ROOTPULSE_SCHEDULER_TOKEN:-}" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_TOKEN was not provided to this job. Add it as an Environment secret under staging (not only as a variable); never share or print its value."
+            exit 1
+          fi
+          if [[ ! "${ROOTPULSE_SCHEDULER_TOKEN}" =~ ^[A-Za-z0-9._~-]{32,}$ ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_TOKEN is present but does not meet the minimum format/length requirement. Replace it in the staging Environment secret; do not print it."
+            exit 1
+          fi
+          if ! PYTHONPATH=. python -m scheduler_config > "$RUNNER_TEMP/scheduler-origin.txt"; then
+            echo "::error::Staging scheduler origin validation failed. Check that the URL is a bare HTTPS origin and the token is valid; secret values are never printed."
+            exit 1
+          fi
+          SCHEDULER_ORIGIN="$(cat "$RUNNER_TEMP/scheduler-origin.txt")"
+          if [[ "$SCHEDULER_ORIGIN" != "https://rootpulse-staging.fastapicloud.dev" ]]; then
+            echo "::error::ROOTPULSE_SCHEDULER_URL does not match the approved Staging service origin."
+            exit 1
+          fi
+          echo "Staging scheduler origin and secret format validated; no secret value was printed."
+
       - name: Start FastAPI and verify /readyz against Staging
         working-directory: backend/chirps
         env:
           ROOTPULSE_FARM_DATABASE_URL: ${{ secrets.ROOTPULSE_STAGING_FARM_DATABASE_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -115,6 +148,35 @@ jobs:
           assert body.get("status") == "ready", "Unexpected /readyz status."
           check = body.get("checks", {}).get("farmer_database", {})
           assert check.get("status") == "READY", "Farmer database is not READY."
-          assert check.get("migration_version") == "2026_12_24_001", "Required migration is not verified."
+          latest_migration = check.get("latest_migration_version") or check.get("migration_version")
+          assert latest_migration == "2026_12_24_001", "Required latest migration is not verified."
           print("Staging /readyz: HTTP 200; farmer database READY; migration 2026_12_24_001 verified.")
+          PY
+
+          SCHEDULER_HTTP_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/scheduler-preview.json" --write-out '%{http_code}' \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "Accept: application/json" \
+            --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" \
+            --data '{"limit":1,"min_interval_hours":24,"dry_run":true}' \
+            http://127.0.0.1:8765/internal/jobs/farm-evidence-refresh || true)"
+
+          if [[ "$SCHEDULER_HTTP_CODE" != "200" ]]; then
+            echo "::error::Staging scheduler dry-run returned HTTP $SCHEDULER_HTTP_CODE. No targets should have been claimed."
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "scheduler-preview.json").read_text())
+          assert body.get("status") == "preview", "Unexpected scheduler preview status."
+          assert body.get("no_targets_claimed") is True, "Scheduler preview claimed targets."
+          assert body.get("no_snapshots_created") is True, "Scheduler preview created snapshots."
+          assert body.get("no_evidence_collected") is True, "Scheduler preview collected evidence."
+          count = body.get("eligible_due_count")
+          assert isinstance(count, int) and not isinstance(count, bool) and count >= 0
+          print(f"Staging scheduler dry-run: authenticated; {count} eligible targets; no farm data changed.")
           PY

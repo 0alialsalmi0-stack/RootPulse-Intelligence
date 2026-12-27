@@ -140,3 +140,17 @@ Render منصة استضافة أخرى مستقلة عن FastAPI Cloud. ملف 
 ## حدود الاعتماد
 
 نجاح الاختبارات البرمجية والاتصال الحي بمزودي البيانات لا يساوي معايرة ميدانية. لا يصدر التطبيق قرار ري تشغيلي معتمد قبل اختبار قطع حقيقية وقياسات تربة متزامنة ومراجعة زراعية مستقلة.
+
+
+## تحديث تشغيلي — 27 ديسمبر 2026 (يعلو على أسماء الفروع التاريخية أعلاه)
+
+مسار التحقق الحالي هو PR #144 والفرع `phase-01/easyfield-location-review-2026-12-27`، وليس فرع PR #130 القديم. تم فحص سر قاعدة البيانات `ROOTPULSE_STAGING_FARM_DATABASE_URL` على GitHub Actions ونجح تحديده كمشروع `RootPulse-Staging` منفصل عن Production. لا تعِد استخدام DSN الإنتاج.
+
+آخر Staging Readiness run (#52054785943) لم يصل إلى `/readyz`: أصل `ROOTPULSE_SCHEDULER_URL` صحيح، لكن `ROOTPULSE_SCHEDULER_TOKEN` وصل فارغاً للوظيفة. يجب ضبطه كـ **Environment secret** داخل `staging` بالاسم الحرفي، لا كمتغير عادي؛ لا ترسل قيمته أو تسجله. بعد ضبطه، أعد `RootPulse Phase 1.4 Staging Readiness` على الفرع أعلاه مع `VERIFY_STAGING`.
+
+لتطبيق مخطط قاعدة Staging، استخدم workflow `Staging Farmer Database Migrations` على الفرع نفسه مع `APPLY_STAGING` فقط بعد التأكد من أن السر يشير إلى `RootPulse-Staging`. لم يثبت بعد أن migration `2026_12_24_001` طُبقت على هذه القاعدة؛ يجب أن يثبت ذلك سجل workflow ثم `/readyz`. لا تشغّل هذا المسار على Production.
+
+CI للرأس `dba0393f9e0590c926865b663994a3b7c90ead71`: Android وCHIRPS integration نجحا؛ Rainfall/API وBackend فشلا بسبب اختبارين قديمين لا يطابقان workflow الحالي؛ Phase 5 فشل تبعاً لذلك. راجع آخر تحقق في `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md` ولا تعتمد نتائج الرؤوس السابقة.
+## توحيد عقد readiness في بيئة Staging — 27 ديسمبر 2026
+
+قد يعرض Staging الحقل القديم migration_version=2026_12_21_001 للتوافق مع عميل أقدم، ويعرض الحقل latest_migration_version=2026_12_24_001 لإثبات ترحيل Evidence Snapshots. يجب أن تتحقق بوابة Phase 1.4 من latest_migration_version أولاً، وتستخدم migration_version كبديل فقط إذا كانت قيمته نفسها 2026_12_24_001. لا يعتبر وجود DSN وحده أو نجاح الاتصال دليلاً على تطبيق الترحيلين.

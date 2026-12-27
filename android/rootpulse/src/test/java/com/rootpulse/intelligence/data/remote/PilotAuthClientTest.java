@@ -50,8 +50,24 @@ public final class PilotAuthClientTest {
         String ready = "{\"status\":\"ready\",\"checks\":{\"farmer_database\":{"
                 + "\"ready\":true,\"configured\":true,\"reachable\":true,"
                 + "\"schema_ready\":true,\"status\":\"READY\","
-                + "\"migration_version\":\"2026_12_21_001\"}}}";
+                + "\"migration_version\":\"2026_12_21_001\","
+                + "\"latest_migration_version\":\"2026_12_24_001\"}}}";
         PilotAuthClient.assertFarmerDatabaseReady(ready, 200);
+    }
+
+    @Test
+    public void rejectsLegacyReadinessMarkerWhenLatestMigrationIsNotReported() throws Exception {
+        String legacyOnly = "{\"status\":\"ready\",\"checks\":{\"farmer_database\":{"
+                + "\"ready\":true,\"configured\":true,\"reachable\":true,"
+                + "\"schema_ready\":true,\"status\":\"READY\","
+                + "\"migration_version\":\"2026_12_21_001\"}}}";
+        try {
+            PilotAuthClient.assertFarmerDatabaseReady(legacyOnly, 200);
+            fail("A current client must verify the latest required migration.");
+        } catch (IOException expected) {
+            assertEquals("الخادم استجاب، لكن فحص قاعدة بيانات المزارع لم يؤكد اكتمال المخطط.",
+                    expected.getMessage());
+        }
     }
 
     @Test

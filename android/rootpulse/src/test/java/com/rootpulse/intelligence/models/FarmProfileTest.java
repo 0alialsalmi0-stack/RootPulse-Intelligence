@@ -94,6 +94,16 @@ public class FarmProfileTest {
     }
 
     @Test
+    public void allowsUnknownFarmAreaUntilPlotBoundaryIsSaved() {
+        FarmProfile farm = FarmProfile.create(
+                "Farm with unknown area", null, null, null, "TOMATO",
+                "", "", "", null, null, "", "", null, null,
+                FarmProfile.LOCATION_UNKNOWN
+        );
+        assertNull(farm.getAreaHectares());
+    }
+
+    @Test
     public void rejectsOnlyOneCoordinate() {
         try {
             FarmProfile.create(

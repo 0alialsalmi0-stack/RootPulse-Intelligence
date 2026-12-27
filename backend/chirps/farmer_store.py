@@ -734,6 +734,45 @@ def complete_evidence_snapshot(
         raise FarmStoreUnavailable("Could not finalize evidence collection.") from exc
 
 
+def count_due_evidence_refresh_targets(*, min_interval_hours: int = 24) -> int:
+    """Count due active plots without claiming rows, creating snapshots, or changing state."""
+    if (isinstance(min_interval_hours, bool)
+            or not isinstance(min_interval_hours, int)
+            or not 1 <= min_interval_hours <= 168):
+        raise ValueError("Evidence refresh interval must be from 1 to 168 hours.")
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """SELECT COUNT(*) AS eligible_due_count
+                   FROM rootpulse_plots p
+                   JOIN rootpulse_farms f
+                     ON f.farm_id = p.farm_id
+                    AND f.owner_subject = p.owner_subject
+                   WHERE p.archived_at IS NULL
+                     AND f.archived_at IS NULL
+                     AND f.latitude IS NOT NULL
+                     AND f.longitude IS NOT NULL
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM rootpulse_evidence_snapshots running
+                         WHERE running.plot_id = p.plot_id
+                           AND running.status = 'RUNNING'
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM rootpulse_evidence_snapshots recent
+                         WHERE recent.plot_id = p.plot_id
+                           AND recent.started_at > NOW() - make_interval(hours => %s)
+                     )""",
+                (min_interval_hours,),
+            ).fetchone()
+        return int(row["eligible_due_count"])
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, ValueError):
+        raise
+    except Exception as exc:
+        raise FarmStoreUnavailable("Could not count due evidence refresh targets.") from exc
+
+
 def claim_due_evidence_refresh_targets(
     *, limit: int = 5, min_interval_hours: int = 24,
 ) -> list[dict[str, Any]]:

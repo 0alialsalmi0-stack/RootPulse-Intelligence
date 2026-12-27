@@ -41,7 +41,6 @@ public final class FarmFormActivity extends Activity {
     private static final int COLOR_ERROR = Color.rgb(170, 35, 35);
 
     private EditText nameField;
-    private EditText areaField;
     private Spinner cropSelector;
     private final List<String> cropCodes = new ArrayList<>();
     private String cropCatalogLoadError = "";
@@ -108,8 +107,7 @@ public final class FarmFormActivity extends Activity {
         intro.setPadding(0, dp(8), 0, dp(18));
         page.addView(intro);
 
-        nameField = addField(page, "اسم المزرعة *", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
-        areaField = addField(page, "المساحة (هكتار) *", "مثال: 1.5", decimalInput());
+        nameField = addField(page, "اسم المزرعة (اختياري)", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
         addCropSelector(page);
         cultivarField = addField(page, "الصنف الزراعي (اختياري)", "اسم الصنف إن كان معروفاً", InputType.TYPE_CLASS_TEXT);
         plantingDateField = addField(page, "تاريخ الزراعة (اختياري)", "YYYY-MM-DD", InputType.TYPE_CLASS_TEXT);
@@ -257,9 +255,9 @@ public final class FarmFormActivity extends Activity {
     private void saveFarm() {
         if (saving || activityDestroyed) return;
         try {
-            String name = requiredText(nameField, "اسم المزرعة");
+            String name = value(nameField).trim();
+            if (name.isEmpty()) name = "مزرعة جديدة";
             String cropCode = selectedCropCode();
-            double area = requiredNumber(areaField, "المساحة");
 
             Double latitude = optionalNumber(latitudeField, "خط العرض");
             Double longitude = optionalNumber(longitudeField, "خط الطول");
@@ -291,7 +289,7 @@ public final class FarmFormActivity extends Activity {
                     name,
                     latitude,
                     longitude,
-                    area,
+                    null,
                     cropCode,
                     value(cultivarField),
                     normalizeDigits(value(plantingDateField)),

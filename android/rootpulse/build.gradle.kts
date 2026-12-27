@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("org.maplibre.gl:android-sdk:13.6.1")
     implementation("org.maplibre.gl:android-plugin-annotation:4.0.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
 

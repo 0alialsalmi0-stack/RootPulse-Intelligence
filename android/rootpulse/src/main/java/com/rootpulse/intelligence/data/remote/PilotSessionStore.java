@@ -26,6 +26,7 @@ public final class PilotSessionStore {
     private static final String PREFS = "rootpulse_pilot_session";
     private static final String KEY_ALIAS = "rootpulse.pilot.session.v1";
     private static final String VALUE = "encrypted_session";
+    private static final String BASE_URL = "server_base_url";
     private static final int GCM_TAG_BITS = 128;
 
     private final Context context;
@@ -35,6 +36,27 @@ public final class PilotSessionStore {
         this.context = context.getApplicationContext();
     }
 
+    /** Persist the selected HTTPS origin independently from the short-lived bearer session. */
+    public void saveBaseUrl(String baseUrl) throws IOException {
+        String normalized = PilotAuthClient.normalizeBaseUrl(baseUrl);
+        boolean saved = preferences().edit().putString(BASE_URL, normalized).commit();
+        if (!saved) throw new IOException("Could not save RootPulse server address.");
+    }
+
+    /** Restore the last selected HTTPS origin, or validate and return the build default. */
+    public String loadBaseUrl(String fallback) throws IOException {
+        String saved = preferences().getString(BASE_URL, null);
+        if (saved == null || saved.trim().isEmpty()) {
+            return PilotAuthClient.normalizeBaseUrl(fallback);
+        }
+        return PilotAuthClient.normalizeBaseUrl(saved);
+    }
+
+    public boolean hasStoredSession() {
+        String saved = preferences().getString(VALUE, null);
+        return saved != null && !saved.trim().isEmpty();
+    }
+
     public void save(String baseUrl, PilotAuthClient.Session session) throws IOException {
         if (session == null || session.getAccessToken() == null
                 || session.getSubject() == null || session.getSubject().trim().isEmpty()
@@ -42,8 +64,10 @@ public final class PilotSessionStore {
             throw new IOException("A valid authenticated pilot session is required.");
         }
         try {
+            String normalizedBaseUrl = PilotAuthClient.normalizeBaseUrl(baseUrl);
+            saveBaseUrl(normalizedBaseUrl);
             JsonObject data = new JsonObject();
-            data.addProperty("base_url", PilotAuthClient.normalizeBaseUrl(baseUrl));
+            data.addProperty("base_url", normalizedBaseUrl);
             data.addProperty("access_token", session.getAccessToken());
             data.addProperty("subject", session.getSubject());
             data.addProperty("expires_at_ms", session.getExpiresAtEpochMillis());
@@ -81,6 +105,7 @@ public final class PilotSessionStore {
             String plaintext = new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
             JsonObject data = JsonParser.parseString(plaintext).getAsJsonObject();
             String baseUrl = PilotAuthClient.normalizeBaseUrl(requiredString(data, "base_url"));
+            saveBaseUrl(baseUrl);
             String token = requiredString(data, "access_token");
             String subject = requiredString(data, "subject");
             long expiry = data.get("expires_at_ms").getAsLong();

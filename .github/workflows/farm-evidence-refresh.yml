@@ -25,18 +25,22 @@ jobs:
         shell: bash
         run: |
           if [[ "${ROOTPULSE_ENABLE_LIVE_FARM_REFRESH:-}" == "true" ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Live farm refresh explicitly enabled."
+            echo "mode=live" >> "$GITHUB_OUTPUT"
+            echo "Live farm refresh explicitly enabled for the configured Staging target."
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "mode=dry_run" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch will verify scheduler authentication and database readiness without claiming or collecting farm data."
           else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Live farm refresh disabled; no farm data will be accessed."
+            echo "mode=disabled" >> "$GITHUB_OUTPUT"
+            echo "Scheduled live refresh remains disabled; no farm data will be accessed."
           fi
 
       - name: Call the bounded RootPulse refresh endpoint
-        if: steps.live_refresh_guard.outputs.enabled == 'true'
+        if: steps.live_refresh_guard.outputs.mode != 'disabled'
         env:
           ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
           ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+          REFRESH_MODE: ${{ steps.live_refresh_guard.outputs.mode }}
         shell: bash
         run: |
           set -euo pipefail
@@ -54,6 +58,12 @@ jobs:
             exit 1
           fi
 
+          if [[ "${REFRESH_MODE}" == "dry_run" ]]; then
+            REQUEST_BODY='{"limit":1,"min_interval_hours":24,"dry_run":true}'
+          else
+            REQUEST_BODY='{"limit":1,"min_interval_hours":24,"dry_run":false}'
+          fi
+
           curl \
             --proto '=https' \
             --tlsv1.2 \
@@ -66,7 +76,7 @@ jobs:
             --header "Content-Type: application/json" \
             --header "Accept: application/json" \
             --header "X-RootPulse-Scheduler-Token: ${ROOTPULSE_SCHEDULER_TOKEN}" \
-            --data '{"limit":1,"min_interval_hours":24}' \
+            --data "$REQUEST_BODY" \
             --output "$RUNNER_TEMP/farm-evidence-refresh-response.json" \
             --write-out "Evidence refresh endpoint returned HTTP %{http_code}\\n" \
             "${ROOTPULSE_SCHEDULER_URL}/internal/jobs/farm-evidence-refresh"
@@ -79,8 +89,24 @@ jobs:
 
           response_path = Path(os.environ["RUNNER_TEMP"]) / "farm-evidence-refresh-response.json"
           payload = json.loads(response_path.read_text(encoding="utf-8"))
-          if not isinstance(payload, dict) or payload.get("status") != "completed":
-              raise SystemExit("Evidence refresh did not return a completed batch.")
+          if not isinstance(payload, dict):
+              raise SystemExit("Evidence refresh returned an invalid response.")
+
+          mode = os.environ.get("REFRESH_MODE", "")
+          if mode == "dry_run":
+              if payload.get("status") != "preview":
+                  raise SystemExit("Scheduler dry-run did not return a preview response.")
+              for key in ("no_targets_claimed", "no_snapshots_created", "no_evidence_collected"):
+                  if payload.get(key) is not True:
+                      raise SystemExit("Scheduler dry-run did not prove its non-mutating guarantees.")
+              due = payload.get("eligible_due_count")
+              if isinstance(due, bool) or not isinstance(due, int) or due < 0:
+                  raise SystemExit("Scheduler dry-run returned an invalid due count.")
+              print(f"Staging scheduler dry-run passed; eligible_due_count={due}; no farm data was changed.")
+              raise SystemExit(0)
+
+          if mode != "live" or payload.get("status") != "completed":
+              raise SystemExit("Evidence refresh did not return a completed live batch.")
           outcomes = payload.get("outcomes")
           claimed = payload.get("claimed")
           if isinstance(claimed, bool) or not isinstance(claimed, int) or claimed < 0:
