@@ -6,7 +6,11 @@ import pytest
 import requests
 from shapely.geometry import Point, shape
 
+import requests
+
 import hadramout_spatial_acceptance as acceptance
+
+from historical_weather import HistoricalWeatherError
 
 from hadramout_spatial_acceptance import (
     AOI_PATH,
@@ -483,3 +487,15 @@ def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable
     assert summary["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
     assert summary["available_distinct_source_count"] == 2
     assert summary["available_independent_lineage_count"] == 2
+
+
+def test_historical_provider_failure_report_uses_safe_reason_code_only():
+    error = HistoricalWeatherError(
+        "Open-Meteo historical weather request failed (ReadTimeout)."
+    )
+    error.__cause__ = requests.Timeout("sensitive URL and query details")
+    result = acceptance._safe_failure(error)
+    assert result["status"] == "UNAVAILABLE"
+    assert result["reason_code"] == "NETWORK_TIMEOUT"
+    assert "sensitive URL" not in str(result)
+    assert "ReadTimeout" not in result["detail"]
