@@ -31,6 +31,7 @@ def test_two_independent_historical_sources_allow_context_when_chirps_is_down():
     })
     assert result["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
     assert result["available_distinct_source_count"] == 2
+    assert result["daily_observation_window_equivalence"] == "UTC_DAILY_WINDOWS"
     assert result["provider_values_merged"] is False
     assert result["provider_values_averaged"] is False
     assert result["missing_values_filled_from_other_provider"] is False
@@ -44,6 +45,9 @@ def test_chirps_plus_one_independent_provider_is_multi_source():
     })
     assert result["status"] == "MULTI_SOURCE_AVAILABLE"
     assert result["available_distinct_source_count"] == 2
+    assert result["daily_observation_window_equivalence"] == (
+        "NOT_ASSERTED_CHIRPS_DAILY_IS_PENTAD_DISAGGREGATED"
+    )
 
 
 def test_one_source_is_degraded_not_accepted_as_redundant():
