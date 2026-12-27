@@ -118,11 +118,18 @@ public final class FarmPlotBoundaryRepository implements AutoCloseable {
                 }
             }
 
+            // This repository writes plots directly so the plot and an optional
+            // derived farm centre remain atomic. Mirror both mutations to the
+            // account-scoped outbox in the same transaction.
+            if (ownerScope != null) {
+                StandaloneSyncOutbox.enqueuePlot(db, ownerScope, plot);
+            }
+
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
-        if (anchorCreated && ownerScope != null && ownerScopeOverride == null) {
+        if (ownerScope != null && ownerScopeOverride == null) {
             StandaloneSyncScheduler.syncNow(applicationContext);
         }
         return anchorCreated;
