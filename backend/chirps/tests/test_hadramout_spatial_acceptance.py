@@ -479,14 +479,19 @@ def test_open_meteo_historical_utc_source_is_accepted_when_chirps_is_unavailable
         "end_date": "2025-11-03",
         "parcel_average_supported": False,
     }
-    summary = summarize_multi_source_rainfall({
-        "chirps_v3": {"status": "UNAVAILABLE"},
+    summary = acceptance._summarize_chirps_outage_fallback({
         "nasa_power_historical": nasa_power,
         "open_meteo_era5_historical": open_meteo,
     })
-    assert summary["status"] == "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
+    assert summary["status"] == "MULTI_SOURCE_AVAILABLE"
     assert summary["available_distinct_source_count"] == 2
     assert summary["available_independent_lineage_count"] == 2
+
+    unavailable_open_meteo = acceptance._summarize_chirps_outage_fallback({
+        "nasa_power_historical": nasa_power,
+        "open_meteo_era5_historical": {"status": "UNAVAILABLE"},
+    })
+    assert unavailable_open_meteo["status"] == "SINGLE_SOURCE_DEGRADED"
 
 
 def test_historical_provider_failure_report_uses_safe_reason_code_only():
