@@ -189,24 +189,24 @@ def test_fresh_exact_request_cache_skips_second_era5_network_call(tmp_path):
     assert second["retrieved_at_utc"] == first["retrieved_at_utc"]
     assert second_session.calls == []
 
-def test_explicit_utc_timezone_aligns_daily_rainfall_with_utc_sources():
+def test_explicit_gmt_timezone_aligns_daily_rainfall_with_utc_sources():
     body = payload()
-    body["timezone"] = "UTC"
+    body["timezone"] = "GMT"
     body["utc_offset_seconds"] = 0
     session = FakeSession(body)
     result = fetch_historical_weather(
         15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
-        session=session, now=NOW, timezone_name="UTC",
+        session=session, now=NOW, timezone_name="GMT",
     )
-    assert session.calls[0][1]["params"]["timezone"] == "UTC"
-    assert result["timezone"] == "UTC"
+    assert session.calls[0][1]["params"]["timezone"] == "GMT"
+    assert result["timezone"] == "GMT"
 
 
 def test_explicit_timezone_rejects_provider_returning_a_different_day_boundary():
     with pytest.raises(HistoricalWeatherError, match="unexpected time zone"):
         fetch_historical_weather(
             15.3, 49.1, date(2026, 11, 30), date(2026, 12, 1),
-            session=FakeSession(payload()), now=NOW, timezone_name="UTC",
+            session=FakeSession(payload()), now=NOW, timezone_name="GMT",
         )
 
 
