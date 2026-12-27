@@ -4,8 +4,13 @@ from rainfall_evidence_policy import summarize_multi_source_rainfall
 def source(status, source_id, *, start="2025-11-01", end="2025-11-03"):
     return {
         "status": status,
-        "source_id": source_id,
+        "source_id": {
+            "chirps_v3": "chirps_v3",
+            "nasa_power_historical": "nasa_power_daily",
+            "open_meteo_era5_historical": "open_meteo_era5_seamless_reanalysis",
+        }.get(source_id, source_id),
         "record_count": 3,
+        "valid_precipitation_record_count": 3,
         "start_date": start,
         "end_date": end,
         "parcel_average_supported": False,
@@ -70,3 +75,24 @@ def test_missing_non_parcel_support_flag_is_rejected():
     })
     assert result["status"] == "SINGLE_SOURCE_DEGRADED"
     assert result["rejected_sources"]["nasa_power_historical"] == "POINT_GRID_NOT_EXPLICITLY_NON_PARCEL"
+
+def test_provider_identity_mismatch_is_rejected():
+    invalid = source("PASSED", "nasa_power_historical")
+    invalid["source_id"] = "open_meteo_era5_seamless_reanalysis"
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": invalid,
+        "open_meteo_era5_historical": source("PASSED", "open_meteo_era5_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["rejected_sources"]["nasa_power_historical"] == "PROVIDER_IDENTITY_MISMATCH"
+
+
+def test_partial_precipitation_records_are_rejected():
+    invalid = source("PASSED", "nasa_power_historical")
+    invalid["valid_precipitation_record_count"] = 2
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": invalid,
+        "open_meteo_era5_historical": source("PASSED", "open_meteo_era5_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["rejected_sources"]["nasa_power_historical"] == "INCOMPLETE_PRECIPITATION_RECORDS"
