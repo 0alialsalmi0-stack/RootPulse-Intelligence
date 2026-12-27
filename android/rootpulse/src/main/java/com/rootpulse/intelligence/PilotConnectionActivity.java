@@ -19,6 +19,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import com.rootpulse.integration.AccessTokenProvider;
+import com.rootpulse.integration.EvidenceSnapshotPresentation;
 import com.rootpulse.integration.FarmEvidencePresentation;
 import com.rootpulse.integration.GatewayRemoteIdMap;
 import com.rootpulse.integration.GatewaySyncOutbox;
@@ -687,7 +688,7 @@ public final class PilotConnectionActivity extends Activity {
 
     private void evaluateSelectedPlot() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لإجراء التقييم.");
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لجمع الأدلة.");
             return;
         }
         if (!farmerDatabaseReady) {
@@ -698,7 +699,7 @@ public final class PilotConnectionActivity extends Activity {
         int plotPosition = plotSpinner.getSelectedItemPosition();
         if (farmPosition < 0 || farmPosition >= farms.size()
                 || plotPosition < 0 || plotPosition >= plots.size()) {
-            resultView.setText("اختر مزرعة وقطعة محفوظتين قبل التحليل.");
+            resultView.setText("اختر مزرعة وقطعة محفوظتين قبل جمع الأدلة.");
             return;
         }
         FarmProfile farm = farms.get(farmPosition);
