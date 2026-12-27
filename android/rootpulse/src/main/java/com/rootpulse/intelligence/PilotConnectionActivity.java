@@ -124,6 +124,12 @@ public final class PilotConnectionActivity extends Activity {
         if (configuredBaseUrl.isEmpty()) {
             configuredBaseUrl = "https://rootpulse-intelligence.fastapicloud.dev";
         }
+        try {
+            configuredBaseUrl = new PilotSessionStore(getApplicationContext())
+                    .loadBaseUrl(configuredBaseUrl);
+        } catch (IOException invalidSavedOrigin) {
+            // Keep the validated build default if a previous local preference is malformed.
+        }
         statusView = text("جارٍ التحقق من جلسة الحساب وقاعدة البيانات...", 13, false);
         statusView.setPadding(0, dp(8), 0, dp(10));
         page.addView(statusView);
@@ -242,12 +248,21 @@ public final class PilotConnectionActivity extends Activity {
             return;
         }
 
+        final String selectedBaseUrl;
+        try {
+            selectedBaseUrl = PilotAuthClient.normalizeBaseUrl(baseUrl);
+            new PilotSessionStore(getApplicationContext()).saveBaseUrl(selectedBaseUrl);
+        } catch (IOException invalidOrigin) {
+            statusView.setText("عنوان خادم RootPulse غير صالح: " + safeMessage(invalidOrigin));
+            return;
+        }
+
         setBusy(true, "جارٍ تسجيل الدخول...");
         executor.execute(() -> {
             try {
                 PilotAuthClient.Session session =
-                        PilotAuthClient.login(baseUrl, username, password);
-                sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(baseUrl);
+                        PilotAuthClient.login(selectedBaseUrl, username, password);
+                sessionBaseUrl = selectedBaseUrl;
                 accessToken = session.getAccessToken();
                 tokenExpiresAtMillis = session.getExpiresAtEpochMillis();
                 sessionSubject = session.getSubject();
@@ -306,18 +321,27 @@ public final class PilotConnectionActivity extends Activity {
     }
 
     private void restoreSavedSession() {
+        final String fallbackBaseUrl = baseUrlInput.getText().toString().trim();
         executor.execute(() -> {
             try {
-                PilotSessionStore.Session saved =
-                        new PilotSessionStore(getApplicationContext()).load();
+                PilotSessionStore sessionStore =
+                        new PilotSessionStore(getApplicationContext());
+                boolean hadSavedSession = sessionStore.hasStoredSession();
+                PilotSessionStore.Session saved = sessionStore.load();
                 if (saved == null) {
+                    String rememberedBaseUrl = sessionStore.loadBaseUrl(fallbackBaseUrl);
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        baseUrlInput.setText(rememberedBaseUrl);
                         showLoginPanel();
-                        statusView.setText("سجل الدخول مرة واحدة لربط المزارع بالخادم. ستُحفظ الجلسة بأمان على هذا الجهاز.");
+                        statusView.setText(hadSavedSession
+                                ? "انتهت صلاحية جلسة التجربة أو لم تعد صالحة (مدة الجلسة 30 دقيقة). عنوان الخادم محفوظ. أدخل اسم المستخدم وكلمة المرور وسجّل الدخول مجدداً."
+                                : "لا توجد جلسة دخول سارية. أدخل اسم المستخدم وكلمة المرور للاتصال بالخادم المحفوظ.");
                     });
                     return;
                 }
 
+                sessionStore.saveBaseUrl(saved.getBaseUrl());
                 sessionBaseUrl = PilotAuthClient.normalizeBaseUrl(saved.getBaseUrl());
                 accessToken = saved.getAccessToken();
                 tokenExpiresAtMillis = saved.getExpiresAtEpochMillis();
@@ -372,7 +396,6 @@ public final class PilotConnectionActivity extends Activity {
             }
         });
     }
-
     private void showAuthenticatedSession(String message) {
         if (loginPanel != null) loginPanel.setVisibility(View.GONE);
         if (sessionPanel != null) sessionPanel.setVisibility(View.VISIBLE);

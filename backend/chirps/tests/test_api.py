@@ -1126,6 +1126,107 @@ def test_saved_farmer_plot_assessment_replays_operations_and_persists_result(mon
     assert captured["persisted"]["result"]["assessment_status"] == "COMPLETED"
 
 
+def test_saved_farmer_plot_assessment_runs_real_pipeline_with_synthetic_evidence(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id, assessment_id = uuid4(), uuid4(), uuid4()
+    captured = {}
+    collection = {
+        "farm_id": str(farm_id),
+        "crop_code": "TOMATO",
+        "assessment_date": "2026-12-27",
+        "farm_context": {
+            "latitude": 15.2,
+            "longitude": 49.1,
+            "timezone": "Asia/Aden",
+            "planting_date_iso": None,
+        },
+        "sources": {
+            "weather": {
+                "status": "AVAILABLE",
+                "evidence": {
+                    "source_id": "open_meteo_forecast",
+                    "records": [
+                        {"date": "2026-12-27", "et0_fao_evapotranspiration": 4.7,
+                         "precipitation_sum": 0.0},
+                        {"date": "2026-12-28", "et0_fao_evapotranspiration": 4.8,
+                         "precipitation_sum": 0.0},
+                    ],
+                },
+            },
+        },
+    }
+
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm, "latitude": 15.2, "longitude": 49.1,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot, "crop_code": "TOMATO", "planting_date": None,
+        "geometry_geojson": {
+            "type": "Polygon",
+            "coordinates": [[[49.1, 15.2], [49.11, 15.2],
+                             [49.11, 15.21], [49.1, 15.21], [49.1, 15.2]]],
+        },
+    })
+    monkeypatch.setattr(api, "list_operations", lambda owner, requested_farm: [])
+
+    def fake_collect(farm_context, assessment_date, forecast_days):
+        captured["farm_context"] = farm_context
+        captured["assessment_date"] = assessment_date
+        captured["forecast_days"] = forecast_days
+        return collection
+
+    def fake_assess(payload):
+        captured["normalized_assessment"] = payload
+        return {
+            "overall_status": "EVIDENCE_REVIEW_ONLY",
+            "evidence": {},
+            "operational_recommendation_allowed": False,
+        }
+
+    def fake_spinup(**kwargs):
+        return {
+            "status": "DEFERRED",
+            "reason": "SYNTHETIC_TEST_WITHOUT_HISTORICAL_STATE",
+            "current_state_available": False,
+            "operational_recommendation_allowed": False,
+            "irrigation_instruction": None,
+        }
+
+    def fake_create_assessment(owner, requested_farm, requested_plot, **kwargs):
+        captured["persisted"] = {
+            "owner": owner, "farm_id": requested_farm, "plot_id": requested_plot, **kwargs
+        }
+        return {"assessment_id": assessment_id}
+
+    monkeypatch.setattr(evidence_pipeline, "collect_farm_evidence", fake_collect)
+    monkeypatch.setattr(evidence_pipeline, "assess_farm_evidence", fake_assess)
+    monkeypatch.setattr(evidence_pipeline, "assemble_historical_root_zone_spinup", fake_spinup)
+    monkeypatch.setattr(api, "create_assessment", fake_create_assessment)
+
+    response = client.post(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/assessments/evaluate",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_date": "2026-12-27", "forecast_days": 2},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["assessment_id"] == str(assessment_id)
+    assert body["persistence"] == "POSTGRESQL"
+    assert body["status"] == "COMPLETE"
+    assert body["data"]["assessment_status"] == "COMPLETED"
+    assert body["operational_recommendation_allowed"] is False
+    assert captured["farm_context"]["crop_code"] == "TOMATO"
+    assert captured["farm_context"]["timezone"] == "Asia/Aden"
+    assert captured["forecast_days"] == 2
+    assert captured["normalized_assessment"]["weather"]["valid_date"] == "2026-12-27"
+    assert captured["persisted"]["farm_id"] == farm_id
+    assert captured["persisted"]["plot_id"] == plot_id
+    assert captured["persisted"]["provenance"]["operational_recommendation_allowed"] is False
+
 def test_farmer_operation_endpoint_forwards_client_operation_id(monkeypatch):
     from uuid import uuid4
 
