@@ -1049,29 +1049,11 @@ public final class PlotBoundaryActivity extends Activity {
         GeoPoint devicePoint = new GeoPoint(location.getLatitude(), location.getLongitude());
         showCurrentLocation(devicePoint);
 
-        boolean farmHasSavedLocation =
-                farm.getLatitude() != null && farm.getLongitude() != null;
-        if (farmHasSavedLocation && !userEditedBoundary && suggestedBoundary) {
-            // The phone may be far from the farm. Keep the proposed polygon
-            // anchored to the saved farm location, never to the operator's
-            // current handset location.
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                    new LatLng(farm.getLatitude(), farm.getLongitude()), 18.0), 500);
-            statusText.setText("تم تحديد موقع الجهاز بدقة تقريبية ±"
-                    + Math.round(location.getAccuracy())
-                    + " م. أبقينا اقتراح الحدود حول موقع المزرعة المحفوظ، ولم نستبدله بموقع الهاتف.");
-        } else {
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                    new LatLng(devicePoint.getLatitude(), devicePoint.getLongitude()), 18.0), 500);
-            if (!farmHasSavedLocation && !userEditedBoundary
-                    && (vertices.isEmpty() || suggestedBoundary)) {
-                createSuggestedBoundary(devicePoint, true);
-            } else {
-                statusText.setText("تم توسيط الخريطة على موقع الجهاز بدقة تقريبية ±"
-                        + Math.round(location.getAccuracy())
-                        + " م. لم نغيّر حدود القطعة المحفوظة أو التي رسمتها.");
-            }
-        }
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                new LatLng(devicePoint.getLatitude(), devicePoint.getLongitude()), 18.0), 500);
+        statusText.setText("تم تحديد موقع الهاتف بدقة تقريبية ±"
+                + Math.round(location.getAccuracy())
+                + " م. راجع الموقع ثم ارسم حدود الأرض؛ لم ننشئ حدوداً تلقائياً.");
     }
 
     private void showCurrentLocation(GeoPoint point) {
@@ -1081,36 +1063,6 @@ public final class PlotBoundaryActivity extends Activity {
                 .withLatLng(new LatLng(point.getLatitude(), point.getLongitude()))
                 .withIconImage(LOCATION_ICON)
                 .withIconSize(1.0f));
-    }
-
-    private void createProposalFromBestCenter() {
-        GeoPoint center = farm.getLatitude() != null && farm.getLongitude() != null
-                ? new GeoPoint(farm.getLatitude(), farm.getLongitude())
-                : (currentLocationSymbol != null
-                ? new GeoPoint(currentLocationSymbol.getLatLng().getLatitude(),
-                    currentLocationSymbol.getLatLng().getLongitude()) : null);
-        if (center == null) {
-            requestCurrentLocation();
-            statusText.setText("نحتاج موقعاً تقريبياً داخل المزرعة لإنشاء اقتراح أولي.");
-            return;
-        }
-        createSuggestedBoundary(center, true);
-    }
-
-    private void createSuggestedBoundary(GeoPoint center, boolean zoomToFit) {
-        try {
-            List<GeoPoint> proposal = PlotGeometry.approximateRectangle(
-                    center, farm.getAreaHectares());
-            vertices.clear();
-            vertices.addAll(proposal);
-            suggestedBoundary = true;
-            userEditedBoundary = false;
-            if (zoomToFit) zoomToBoundary();
-            refreshBoundary();
-        } catch (IllegalArgumentException invalid) {
-            statusText.setText("تعذر إنشاء اقتراح أولي: " + invalid.getMessage()
-                    + " يمكنك رسم الحدود يدوياً.");
-        }
     }
 
     private void zoomToBoundary() {
