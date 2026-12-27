@@ -7,6 +7,7 @@
    عند تنفيذ النقطة 1.2 اقرأ أيضاً docs/PHASE_01_HADRAMOUT_SPATIAL_ACCEPTANCE_AR.md ومصفوفة قبول AOIs.
 4. docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md — دليل التسليم والمتابعة.
 5. الوثيقة الفنية الخاصة بالنقطة الحالية، وREADME، والاختبارات والموصلات والمخططات ذات الصلة.
+   عند تنفيذ المرحلة الثانية اقرأ أيضاً docs/PHASE_02_SENSORLESS_AGRICULTURAL_INTELLIGENCE_AR.md؛ والبوابة المؤجلة بعد المراحل الخمس في docs/FINAL_FIELD_AND_FARMER_ACCEPTANCE_GATE_AR.md.
 
 ## قواعد غير قابلة للتجاوز
 
