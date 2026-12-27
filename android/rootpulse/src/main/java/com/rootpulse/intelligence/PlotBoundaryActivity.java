@@ -80,6 +80,11 @@ public final class PlotBoundaryActivity extends Activity {
 
     private static final String MAP_STYLE_URI =
             "https://tiles.openfreemap.org/styles/liberty";
+    // Neutral Yemen overview: never imply that an unlocated farm is in Sana'a
+    // or use the handset's current position as a substitute.
+    private static final double DEFAULT_MAP_CENTER_LAT = 15.5;
+    private static final double DEFAULT_MAP_CENTER_LON = 47.5;
+    private static final double DEFAULT_MAP_ZOOM = 5.0;
     private static final String VERTEX_ICON = "rootpulse-boundary-vertex";
     private static final String LOCATION_ICON = "rootpulse-device-location";
     private static final int REQUEST_LOCATION = 862;
@@ -281,10 +286,13 @@ public final class PlotBoundaryActivity extends Activity {
                     restoreVertices(pendingRestoreState);
                     pendingRestoreState = null;
                 } else {
-                    LatLng center = farm.getLatitude() != null && farm.getLongitude() != null
+                    boolean hasFarmCenter = farm.getLatitude() != null
+                            && farm.getLongitude() != null;
+                    LatLng center = hasFarmCenter
                             ? new LatLng(farm.getLatitude(), farm.getLongitude())
-                            : new LatLng(15.3694, 47.9878);
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 17.5));
+                            : new LatLng(DEFAULT_MAP_CENTER_LAT, DEFAULT_MAP_CENTER_LON);
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(
+                            center, hasFarmCenter ? 17.5 : DEFAULT_MAP_ZOOM));
                     // A farm centre is only a location anchor. Never invent plot geometry from it.
                 }
                 mapInitialized = true;
@@ -299,7 +307,11 @@ public final class PlotBoundaryActivity extends Activity {
                 acquireCurrentLocation();
             } else if (statusText != null && !suggestedBoundary
                     && vertices.size() < 3) {
-                statusText.setText("الخريطة جاهزة. انقر لإضافة زوايا القطعة أو سجّل مسار GPS بالمشي.");
+                boolean hasFarmCenter = farm.getLatitude() != null
+                        && farm.getLongitude() != null;
+                statusText.setText(hasFarmCenter
+                        ? "الخريطة جاهزة عند موقع المزرعة. قرّب إلى أرضك ثم أضف زوايا القطعة."
+                        : "الخريطة تعرض اليمن على نطاق عام. قرّب إلى منطقة مزرعتك أولاً؛ لا نستخدم موقع الهاتف ولا نفترض أن المزرعة في صنعاء.");
             }
         });
     }
@@ -1482,12 +1494,14 @@ public final class PlotBoundaryActivity extends Activity {
             });
         }
 
-        LatLng center = vertices.isEmpty()
-                ? (farm.getLatitude() != null && farm.getLongitude() != null
+        boolean hasFarmCenter = farm.getLatitude() != null && farm.getLongitude() != null;
+        LatLng center = !vertices.isEmpty()
+                ? new LatLng(vertices.get(0).getLatitude(), vertices.get(0).getLongitude())
+                : hasFarmCenter
                 ? new LatLng(farm.getLatitude(), farm.getLongitude())
-                : new LatLng(15.3694, 47.9878))
-                : new LatLng(vertices.get(0).getLatitude(), vertices.get(0).getLongitude());
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 18.0));
+                : new LatLng(DEFAULT_MAP_CENTER_LAT, DEFAULT_MAP_CENTER_LON);
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(
+                center, vertices.isEmpty() && !hasFarmCenter ? DEFAULT_MAP_ZOOM : 18.0));
     }
 
     @Override
