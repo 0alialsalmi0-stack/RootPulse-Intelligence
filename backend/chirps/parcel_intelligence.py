@@ -23,6 +23,8 @@ MIN_SENTINEL_VALID_PIXELS = 25
 MIN_SENTINEL_VALID_FRACTION = 0.25
 MIN_TREND_OBSERVATIONS = 3
 MIN_TREND_SPAN_DAYS = 30
+MIN_DEVIATION_OBSERVATIONS = 6
+MIN_DEVIATION_SPAN_DAYS = 90
 
 
 def _mapping(value: Any) -> dict:
@@ -234,6 +236,91 @@ def _trend(observations: list[dict], key: str) -> dict:
             "They are not a calibrated crop-health score, diagnosis, "
             "root-zone moisture estimate, or irrigation trigger."
         ),
+    }
+
+
+def _historical_deviation_screen(observations: list[dict], key: str) -> dict:
+    """Describe the latest surface-index departure from this plot's own history.
+
+    This is deliberately not a health score, stress threshold, anomaly
+    probability, seasonal normalization or crop diagnosis.
+    """
+    valid = [
+        item for item in observations
+        if _date(item.get("date")) is not None and _finite(item.get(key)) is not None
+    ]
+    valid.sort(key=lambda item: item["date"])
+    if not valid:
+        return {
+            "status": "NOT_ASSESSED",
+            "reason": "NO_VALID_HISTORICAL_OBSERVATIONS",
+            "latest_value": None,
+            "prior_median": None,
+            "absolute_departure": None,
+            "robust_mad_units": None,
+        }
+
+    latest = valid[-1]
+    prior = valid[:-1]
+    span_days = (
+        (_date(valid[-1]["date"]) - _date(valid[0]["date"])).days
+        if len(valid) >= 2 else 0
+    )
+    latest_value = _finite(latest.get(key))
+    prior_values = [_finite(item.get(key)) for item in prior]
+    if (
+        len(valid) < MIN_DEVIATION_OBSERVATIONS
+        or span_days < MIN_DEVIATION_SPAN_DAYS
+    ):
+        return {
+            "status": "INSUFFICIENT_HISTORICAL_BASELINE",
+            "reason": (
+                "REQUIRES_SIX_DISTINCT_DATES_OVER_AT_LEAST_NINETY_DAYS"
+            ),
+            "observation_count": len(valid),
+            "span_days": span_days,
+            "latest_date": latest["date"],
+            "latest_value": latest_value,
+            "prior_median": median(prior_values) if prior_values else None,
+            "absolute_departure": (
+                latest_value - median(prior_values) if prior_values else None
+            ),
+            "robust_mad_units": None,
+        }
+
+    baseline = median(prior_values)
+    deviations = [abs(value - baseline) for value in prior_values]
+    mad = median(deviations)
+    departure = latest_value - baseline
+    standardized = (
+        0.67448975 * departure / mad
+        if mad > 0 else None
+    )
+    return {
+        "status": "DESCRIPTIVE_HISTORICAL_DEVIATION_AVAILABLE",
+        "reason": None,
+        "observation_count": len(valid),
+        "baseline_observation_count": len(prior_values),
+        "span_days": span_days,
+        "latest_date": latest["date"],
+        "latest_value": latest_value,
+        "prior_median": baseline,
+        "absolute_departure": departure,
+        "baseline_median_absolute_deviation": mad,
+        "robust_mad_units": standardized,
+        "standardization_status": (
+            "AVAILABLE" if standardized is not None
+            else "BASELINE_VARIABILITY_TOO_LOW_TO_STANDARDIZE"
+        ),
+        "baseline_method": "MEDIAN_OF_PRIOR_PLOT_OBSERVATIONS",
+        "interpretation": (
+            "Descriptive comparison with this plot's prior observations only. "
+            "Not a calibrated crop-health score, stress threshold, anomaly "
+            "probability, seasonal adjustment or disease diagnosis."
+        ),
+        "probability": None,
+        "health_class": None,
+        "diagnosis": False,
     }
 
 
@@ -555,6 +642,8 @@ def build_parcel_intelligence(
     sentinel = _sentinel_observations(valid_snapshots, farm_id, plot_id, reference_day)
     sentinel_ndvi = _trend(sentinel, "ndvi")
     sentinel_ndmi = _trend(sentinel, "ndmi")
+    sentinel_ndvi_deviation = _historical_deviation_screen(sentinel, "ndvi")
+    sentinel_ndmi_deviation = _historical_deviation_screen(sentinel, "ndmi")
     wapor = _wapor_observations(valid_snapshots, farm_id, plot_id, reference_day)
     wapor_rsm_trend = _trend(wapor, "value_percent")
 
@@ -656,6 +745,8 @@ def build_parcel_intelligence(
             "status": vegetation_status,
             "ndvi": sentinel_ndvi,
             "ndmi": sentinel_ndmi,
+            "ndvi_historical_deviation": sentinel_ndvi_deviation,
+            "ndmi_historical_deviation": sentinel_ndmi_deviation,
             "diagnosis": False,
             "disease_probability": None,
             "root_zone_moisture_inferred_from_indices": False,
