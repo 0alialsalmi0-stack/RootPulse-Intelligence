@@ -858,8 +858,10 @@ public final class PilotConnectionActivity extends Activity {
                 .append(presentation.getNdviHistoricalDeviationArabic()).append("\n");
         out.append("مقارنة مؤشر رطوبة الغطاء النباتي بتاريخ القطعة: ")
                 .append(presentation.getNdmiHistoricalDeviationArabic()).append("\n");
-        out.append("مؤشر WaPOR النسبي: ")
-                .append(presentation.getWaporTrendArabic()).append("\n");
+        out.append("اتجاه مؤشر WaPOR L1 (300 متر): ")
+                .append(presentation.getWaporL1TrendArabic()).append("\n");
+        out.append("اتجاه مؤشر WaPOR L2 (100 متر): ")
+                .append(presentation.getWaporL2TrendArabic()).append("\n");
         out.append("مرحلة النمو: ")
                 .append(presentation.getPhenologySummaryArabic()).append("\n");
         out.append("عدد المشاهد الفضائية المستخدمة: ")
