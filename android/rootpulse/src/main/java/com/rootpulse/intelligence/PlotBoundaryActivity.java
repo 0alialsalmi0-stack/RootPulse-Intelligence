@@ -45,6 +45,7 @@ import com.rootpulse.intelligence.data.reference.CropReferenceCatalog;
 import com.rootpulse.intelligence.data.reference.CropReferenceCatalogLoader;
 import com.rootpulse.intelligence.data.reference.HadramoutReferenceDataRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
+import com.rootpulse.intelligence.geo.BoundaryVertexProvenance;
 import com.rootpulse.intelligence.geo.FarmLocationLinkParser;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
