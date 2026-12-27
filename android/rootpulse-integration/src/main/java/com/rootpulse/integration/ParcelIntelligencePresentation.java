@@ -1,6 +1,5 @@
 package com.rootpulse.integration;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -100,7 +99,7 @@ public final class ParcelIntelligencePresentation {
                 arraySize(object(sentinel, "observations"), "observations"),
                 arraySize(object(wapor, "observations"), "observations"),
                 ageDays,
-                booleanValue(policy, "field_accuracy_validated", false));
+                false);
     }
 
     private static String direction(JsonObject trend) {
@@ -156,12 +155,6 @@ public final class ParcelIntelligencePresentation {
                 || !source.get(key).isJsonPrimitive()) return "";
         try { return source.get(key).getAsString(); }
         catch (RuntimeException ignored) { return ""; }
-    }
-
-    private static boolean booleanValue(JsonObject source, String key, boolean fallback) {
-        if (source == null || !source.has(key) || !source.get(key).isJsonPrimitive()) return fallback;
-        try { return source.get(key).getAsBoolean(); }
-        catch (RuntimeException ignored) { return fallback; }
     }
 
     private static Integer integerOrNull(JsonObject source, String key) {
