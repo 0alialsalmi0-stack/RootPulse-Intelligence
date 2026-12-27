@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - phase-01/1-4-licensing-staging-readiness-2026-12-26
+      - phase-01/easyfield-location-review-2026-12-27
   workflow_dispatch:
     inputs:
       confirm:
@@ -28,10 +29,11 @@ jobs:
       - name: Restrict the check to the reviewed Phase 1.4 branch
         shell: bash
         env:
-          EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_1: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_2: phase-01/easyfield-location-review-2026-12-27
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_1}" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_2}" ]]; then
             echo "::error::Select the reviewed Phase 1.4 Staging branch. No connection was attempted."
             exit 1
           fi
