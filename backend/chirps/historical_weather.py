@@ -226,7 +226,7 @@ def fetch_historical_weather(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "daily": ",".join(DAILY_VARIABLES),
-        "timezone": returned_timezone,
+        "timezone": timezone_name,
         "wind_speed_unit": "ms",
         "precipitation_unit": "mm",
         "temperature_unit": "celsius",
