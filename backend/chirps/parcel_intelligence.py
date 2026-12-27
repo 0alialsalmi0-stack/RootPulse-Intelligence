@@ -176,11 +176,36 @@ def _theil_sen_slope(observations: list[dict], key: str) -> float | None:
     return median(slopes) if slopes else None
 
 
+def _one_observation_per_date(observations: list[dict], key: str) -> list[dict]:
+    """Select one best-supported observation per calendar date without averaging scenes."""
+    selected: dict[str, dict] = {}
+    scores: dict[str, tuple] = {}
+    for item in observations:
+        day = _date(item.get("date"))
+        value = _finite(item.get(key))
+        if day is None or value is None:
+            continue
+        day_key = day.isoformat()
+        pixel_fraction = _finite(item.get("valid_pixel_fraction"), minimum=0, maximum=1)
+        pixel_count = item.get("valid_pixel_count")
+        if isinstance(pixel_count, bool) or not isinstance(pixel_count, int):
+            pixel_count = 0
+        acquired = _text(item.get("acquired_at")) or ""
+        item_id = _text(item.get("item_id")) or ""
+        score = (
+            pixel_fraction if pixel_fraction is not None else -1.0,
+            pixel_count,
+            acquired,
+            item_id,
+        )
+        if day_key not in scores or score > scores[day_key]:
+            selected[day_key] = item
+            scores[day_key] = score
+    return [selected[key] for key in sorted(selected)]
+
+
 def _trend(observations: list[dict], key: str) -> dict:
-    valid = [
-        item for item in observations
-        if _date(item.get("date")) is not None and _finite(item.get(key)) is not None
-    ]
+    valid = _one_observation_per_date(observations, key)
     if not valid:
         return {
             "status": "NOT_ASSESSED",
@@ -206,8 +231,7 @@ def _trend(observations: list[dict], key: str) -> dict:
         "direction": None,
         "slope_method": "THEIL_SEN_MEDIAN_PAIRWISE_SLOPE",
     }
-    distinct_dates = {item["date"] for item in valid}
-    if len(valid) < MIN_TREND_OBSERVATIONS or len(distinct_dates) < MIN_TREND_OBSERVATIONS:
+    if len(valid) < MIN_TREND_OBSERVATIONS:
         return {
             "status": "INSUFFICIENT_OBSERVATIONS",
             "reason": "AT_LEAST_THREE_DISTINCT_DATES_WITH_VALID_SCENES_ARE_REQUIRED",
@@ -245,11 +269,7 @@ def _historical_deviation_screen(observations: list[dict], key: str) -> dict:
     This is deliberately not a health score, stress threshold, anomaly
     probability, seasonal normalization or crop diagnosis.
     """
-    valid = [
-        item for item in observations
-        if _date(item.get("date")) is not None and _finite(item.get(key)) is not None
-    ]
-    valid.sort(key=lambda item: item["date"])
+    valid = _one_observation_per_date(observations, key)
     if not valid:
         return {
             "status": "NOT_ASSESSED",
@@ -645,7 +665,12 @@ def build_parcel_intelligence(
     sentinel_ndvi_deviation = _historical_deviation_screen(sentinel, "ndvi")
     sentinel_ndmi_deviation = _historical_deviation_screen(sentinel, "ndmi")
     wapor = _wapor_observations(valid_snapshots, farm_id, plot_id, reference_day)
-    wapor_rsm_trend = _trend(wapor, "value_percent")
+    wapor_l1 = [item for item in wapor if item.get("mapset_code") == "L1-RSM-D"]
+    wapor_l2 = [item for item in wapor if item.get("mapset_code") == "L2-RSM-D"]
+    wapor_rsm_trends = {
+        "L1-RSM-D": _trend(wapor_l1, "value_percent"),
+        "L2-RSM-D": _trend(wapor_l2, "value_percent"),
+    }
 
     forecast = _daily_series(
         valid_snapshots, farm_id, plot_id, "weather", "open_meteo_forecast",
@@ -691,7 +716,10 @@ def build_parcel_intelligence(
     )
     has_temporal_evidence = (
         vegetation_status == "SURFACE_TEMPORAL_INDICATORS_AVAILABLE"
-        or wapor_rsm_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+        or any(
+            trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+            for trend in wapor_rsm_trends.values()
+        )
         or historical_et0_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
     )
     data_status = (
@@ -706,7 +734,10 @@ def build_parcel_intelligence(
             "تتوفر مؤشرات نباتية من صور فضائية في تواريخ متعددة. يعرض النظام اتجاهها وصفياً؛ "
             "ولا يثبت ذلك سبب التغير أو يشخّص مرضاً أو يقيس رطوبة الجذور."
         )
-    elif wapor_rsm_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE":
+    elif any(
+        trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+        for trend in wapor_rsm_trends.values()
+    ):
         summary = (
             "تتوفر سلسلة زمنية لمؤشر WaPOR النسبي. يعرض النظام اتجاه المؤشر فقط؛ "
             "ولا يمثل ذلك قياساً حجمياً لرطوبة التربة أو قراءة مباشرة لمنطقة الجذور."
@@ -765,7 +796,7 @@ def build_parcel_intelligence(
             },
             "wapor_relative_soil_moisture_index": {
                 "observations": wapor,
-                "descriptive_trend": wapor_rsm_trend,
+                "descriptive_trends_by_mapset": wapor_rsm_trends,
                 "not_volumetric_soil_moisture": True,
                 "not_direct_root_zone_measurement": True,
             },
