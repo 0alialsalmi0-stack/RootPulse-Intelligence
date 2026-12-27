@@ -535,3 +535,55 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 - لا تستخدم AOIs الاصطناعية كأنها حقول فعلية ولا ترفع نتائج المصدر إلى دقة أو اعتماد أعلى مما تثبته بياناته.
 - لا تصف جمع الأدلة بأنه تحليل محصول أو توصية ري. دعم المحاصيل يتطلب مراجع وتحققاً لكل محصول/منطقة في المراحل اللاحقة.
 - لا تعلن اكتمال المرحلة الأولى أو جاهزية الإنتاج أو تكامل جنوة الأصلي اعتماداً على CI أو الدمج وحدهما.
+
+
+---
+
+## نتائج التحقق التكاملي بعد دمج PR #148 — 27 ديسمبر 2026
+
+**رأس main بعد الدمج:** `7bbc4e3fd4f24ec7c6b2bb8722742f8ef44aca9e`.
+**PR #148:** [test: validate merged Phase 1 EasyField and evidence flow together](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/pull/148)، مدمج squash بالالتزام أعلاه.
+**Phase 5 integrated run:** [#52065451152](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52065451152)، head `1d5d884419e11279329650f650b89df66b1241b8`، `completed/success`. احتوى التشغيل على شجرة واحدة تجمع تغييرات EasyField في #144 وتغييرات Android evidence flow في #145. بوابة Phase 5 النهائية نفسها انتهت success.
+
+### ملخص نتائج CI المتكاملة
+
+| المجال | النتيجة | التفاصيل |
+|---|---|---|
+| Backend full suite | SUCCESS | 876 passed، 611 warnings، 84% line coverage |
+| PostgreSQL | SUCCESS | 21 اختباراً: cache TTL/sharing، migrations/ownership، farmer-store/idempotency/owner isolation |
+| Android | SUCCESS | 77 instrumentation tests على API 30: RootPulse 63، Integration 12، Genoua Sandbox 2؛ لا failures |
+| Android delivery | SUCCESS | APKs + release AAR + Gradle checks، وتقارير المحاكي مرفوعة |
+| Live-source AOIs | SUCCESS WITH SOURCE DEGRADATION | 3 synthetic AOIs تمثل الساحل والوادي والهضبة؛ تقارير المصدر لكل منها مرفوعة |
+| WaPOR polygon | SUCCESS | L1 وL2 RSM، ومقارنة مستقلّة مع Rasterio تطابقت فيها الإحصاءات وعدد البكسلات والوحدة والـscale/offset والتغطية |
+| Sentinel-2 | SUCCESS | L2A indicators على AOI اصطناعي؛ NDVI/NDMI مؤشرات سطح نباتي فقط |
+| Sentinel-1 | SUCCESS | GRD terrain-corrected GAMMA0، DEM Copernicus 30 m، speckle filter؛ ليس قياس رطوبة تربة |
+| Phase 5 Acceptance Gate | SUCCESS | جميع الوظائف التابعة للبوابة اكتملت بنجاح |
+
+### توضيح تدهور CHIRPS وحدود البيانات
+
+- اختبار المصدر المباشر CHIRPS v3 COG لم ينجح في النقل بسبب مهلة اتصال بالخادم `data.chc.ucsb.edu`. سجل تقرير المصادر `unavailable_external_transport`، وصُنّف overall report `degraded_external_provider_unavailable`.
+- ClimateSERV CHIRPS v2 lineage نجح، وOpen-Meteo ERA5 وNASA POWER نجحا كمصادر مستقلة منفصلة. لم تدمج المنتجات ولم يُسمَّ CHIRPS v2 أو ERA5 باسم CHIRPS v3؛ ظلت حالة توفر المطر لكل AOI `MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED`.
+- NASA POWER SMAP daily alias أظهر `no_valid_yemen_pixels`/0 valid days في نقطة الاختبار. لا تُستبدل هذه الحالة بصفر أو بسلسلة مصدر آخر؛ مسار NSIDC SMAP L4 Harmony مستقل ببيانات وتعريف زمني/مكاني مختلفين.
+- AOIs الثلاثة اصطناعية ومخصصة لقبول النطاقات المكانية؛ ليست حدود مزارع أو قياسات حقليّة. بيانات Open-Meteo/NASA POWER نقاط شبكية/سياق نمذجي وليست متوسطات مضلع قطعة.
+- WaPOR RSM تقدير نسبي مشتق وليس volumetric root-zone measurement. Sentinel-2 NDVI/NDMI مؤشرات سطحية، ولا تُستنتج منها رطوبة الجذور. Sentinel-1 gamma0 backscatter لا يثبت رطوبة التربة. كل التقارير وضعت `operational_recommendation_allowed=false` و`field_accuracy_validated=false`.
+
+### Artifacts المرفوعة إلى تشغيل #52065451152
+
+- `phase5-backend-validation-reports`
+- `phase5-android-deliverables`
+- `phase5-android-instrumentation-reports`
+- `phase5-live-source-report`
+- `phase1-hadramout-multi-aoi-acceptance`
+- `phase5-wapor-polygon-live-report`
+- `phase5-wapor-l2-polygon-live-report`
+- `phase5-sentinel1-live-acceptance`
+- `phase5-sentinel2-live-acceptance`
+
+كل الملفات أعلاه متاحة عبر صفحة [GitHub Actions run #52065451152](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52065451152)، ولا ترفع artifacts حدود AOI الاختبارية إلى صفة مزارع حقيقية.
+
+### حالة الخروج بعد الاختبار
+
+- اجتياز Phase 5 Acceptance Gate الآلي لا يقبل المرحلة الأولى ميدانياً.
+- 1.4 لا تزال تحتاج قرار شروط/تراخيص كل مصدر، ولا يُسمح بتشغيل live farm refresh ضمن هذا العمل.
+- 1.5 ما تزال تحتاج بحث المواقع الإداري، معالجة روابط Maps المختصرة بسياسة خصوصية واضحة، قبول خرائط Offline بلا إنترنت على هاتف حقيقي، اختبارات المزامنة/تعارض التعديلات/ضعف الشبكة، وتجربة مستخدم غير متخصص على هاتف حقيقي.
+- لا إعلان عن دقة حقلية أو توصيات ري تشغيلية أو تكامل جنوة الأصلي أو دعم كل المحاصيل قبل استكمال مراحل التحقق المناسبة.
