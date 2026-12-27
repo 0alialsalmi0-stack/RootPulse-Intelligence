@@ -19,7 +19,8 @@ EXPECTED_PROVIDER_SOURCE_IDS = {
     "nasa_power_historical": "nasa_power_daily",
     "open_meteo_era5_historical": "open_meteo_era5_seamless_reanalysis",
 }
-MIN_INDEPENDENT_RAINFALL_SOURCES = 2
+MIN_DISTINCT_RAINFALL_SOURCES = 2
+MIN_INDEPENDENT_RAINFALL_LINEAGES = 2
 
 
 def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
@@ -36,6 +37,12 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         status = result.get("status")
         if result.get("source_id") != EXPECTED_PROVIDER_SOURCE_IDS[source_id]:
             rejected[source_id] = "PROVIDER_IDENTITY_MISMATCH"
+            continue
+        if source_id == "chirps_v3" and (
+            result.get("product") != "rnl"
+            or result.get("daily_disaggregation_source") != "ECMWF ERA5 reanalysis"
+        ):
+            rejected[source_id] = "UNEXPECTED_CHIRPS_DAILY_LINEAGE"
             continue
 
         record_count = result.get("record_count")
@@ -81,7 +88,7 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         })
 
     lineage_families = {item["lineage_family"] for item in accepted}
-    if len(accepted) < MIN_INDEPENDENT_RAINFALL_SOURCES:
+    if len(accepted) < MIN_DISTINCT_RAINFALL_SOURCES:
         status = "SINGLE_SOURCE_DEGRADED" if accepted else "UNAVAILABLE"
         common_window = None
     else:
@@ -89,7 +96,7 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         if len(windows) != 1:
             status = "INCOMPATIBLE_TIME_WINDOWS"
             common_window = None
-        elif len(lineage_families) < MIN_INDEPENDENT_RAINFALL_SOURCES:
+        elif len(lineage_families) < MIN_INDEPENDENT_RAINFALL_LINEAGES:
             status = "SINGLE_LINEAGE_DEGRADED"
             common_window = None
         else:
@@ -106,7 +113,8 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "status": status,
-        "minimum_distinct_sources": MIN_INDEPENDENT_RAINFALL_SOURCES,
+        "minimum_distinct_sources": MIN_DISTINCT_RAINFALL_SOURCES,
+        "minimum_independent_lineages": MIN_INDEPENDENT_RAINFALL_LINEAGES,
         "available_distinct_source_count": len(accepted),
         "available_independent_lineage_count": len(lineage_families),
         "available_sources": accepted,
@@ -119,7 +127,7 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         "raw_precipitation_is_effective_rainfall": False,
         "operational_irrigation_recommendation_allowed": False,
         "scientific_note": (
-            "Availability means independent products exist for the same dates; "
+            "Availability means distinct products with at least two non-overlapping lineage families exist for the same dates; "
             "it does not establish agreement, local accuracy, parcel-scale "
             "support, effective rainfall, or permission to issue irrigation advice."
         ),
