@@ -275,6 +275,14 @@ public class GuidedFarmSetupActivityTest {
                         activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
                 assertEquals(PackageManager.PERMISSION_DENIED,
                         activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+
+                // Opening the GPS option must show a confirmation first; it must
+                // not request Android permission before the farmer confirms.
+                findButton(root, "📍 أنا داخل المزرعة الآن").performClick();
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
             });
         }
     }
