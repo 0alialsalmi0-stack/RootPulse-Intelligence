@@ -318,7 +318,6 @@ public class GuidedFarmSetupActivityTest {
             scenario.onActivity(activity -> {
                 View root = activity.getWindow().getDecorView();
                 findEditTextByHint(root, "مثال: مزرعة الوادي").setText("No location farm");
-                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
                 findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
