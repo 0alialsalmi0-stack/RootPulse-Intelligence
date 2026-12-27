@@ -162,6 +162,76 @@ def test_wapor_rsm_is_kept_separate_and_never_labelled_volumetric_root_moisture(
     assert "root_zone_context" in result
 
 
+def test_wapor_rsm_time_series_can_show_a_relative_trend_without_becoming_root_moisture():
+    rows = []
+    for offset, value in ((0, 0.30), (30, 0.40), (60, 0.55)):
+        row = snapshot(offset)
+        row["result"]["sources"]["wapor"] = {
+            "status": "AVAILABLE",
+            "polygon_summary": {
+                "mapset_code": "L1-RSM-D",
+                "variable": "RSM",
+                "temporal_support": {
+                    "end_date": (date(2026, 10, 1) + timedelta(days=offset)).isoformat()
+                },
+                "unit": "fraction",
+                "scale_factor": 0.001,
+                "statistics": {"mean": value},
+                "valid_pixel_count": 8,
+                "valid_pixel_fraction": 0.75,
+                "geometry_coverage_fraction": 1.0,
+                "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+                "not_direct_root_zone_measurement": True,
+                "source_id": "fao_wapor_v3_l1",
+            },
+        }
+        rows.append(row)
+
+    result = build(rows)
+    wapor = result["time_series"]["wapor_relative_soil_moisture_index"]
+
+    assert result["status"] == "TEMPORAL_INDICATORS_AVAILABLE"
+    assert wapor["descriptive_trend"]["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+    assert wapor["descriptive_trend"]["direction"] == "INCREASING"
+    assert wapor["not_volumetric_soil_moisture"] is True
+    assert wapor["not_direct_root_zone_measurement"] is True
+    assert result["vegetation_change_screen"]["status"] == (
+        "INSUFFICIENT_SURFACE_TEMPORAL_EVIDENCE"
+    )
+    assert result["policy"]["operational_recommendation_allowed"] is False
+
+
+def test_reanalysis_time_series_can_be_available_without_claiming_vegetation_change():
+    row = snapshot(60)
+    records = []
+    for offset, value in ((0, 4.0), (30, 4.5), (60, 5.0)):
+        records.append({
+            "date": (date(2026, 10, 1) + timedelta(days=offset)).isoformat(),
+            "et0_fao_evapotranspiration": value,
+            "precipitation_sum": 0.0,
+        })
+    row["result"]["sources"]["historical_weather"] = {
+        "status": "AVAILABLE",
+        "evidence": {
+            "source_id": "open_meteo_era5_seamless_reanalysis",
+            "records": records,
+        },
+    }
+
+    result = build([row])
+
+    assert result["status"] == "TEMPORAL_INDICATORS_AVAILABLE"
+    assert result["vegetation_change_screen"]["status"] == (
+        "INSUFFICIENT_SURFACE_TEMPORAL_EVIDENCE"
+    )
+    trend = result["time_series"]["open_meteo_era5_reanalysis"]["et0_reference_trend"]
+    assert trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+    assert trend["direction"] == "INCREASING"
+    assert result["time_series"]["open_meteo_era5_reanalysis"][
+        "raw_precipitation_is_effective_rainfall"
+    ] is False
+
+
 def test_forecast_and_reanalysis_weather_remain_distinct_and_rain_is_raw():
     row = snapshot(60, ndvi=0.4, ndmi=0.2)
     row["result"]["sources"]["weather"] = {
