@@ -34,7 +34,8 @@ public final class EvidenceSnapshotPresentationTest {
         JsonObject response = JsonParser.parseString(
                 "{\"snapshot_id\":\"snapshot-2\",\"status\":\"PARTIAL\",\"persistence\":\"POSTGRESQL\","
                 + "\"source_statuses\":{\"weather\":\"AVAILABLE\","
-                + "\"sentinel2\":\"NO_VALID_DATA\",\"wapor\":\"UNAVAILABLE\"}}")
+                + "\"sentinel2\":\"NO_VALID_DATA\",\"wapor\":\"UNAVAILABLE\"},"
+                + "\"operational_recommendation_allowed\":false}")
                 .getAsJsonObject();
 
         EvidenceSnapshotPresentation view =
@@ -51,7 +52,8 @@ public final class EvidenceSnapshotPresentationTest {
     public void failedSnapshotWithNoSourcesIsAValidSavedAttempt() {
         JsonObject response = JsonParser.parseString(
                 "{\"snapshot_id\":\"snapshot-3\",\"status\":\"FAILED\",\"persistence\":\"POSTGRESQL\","
-                + "\"source_statuses\":{},\"error_code\":\"COLLECTION_FAILED\"}")
+                + "\"source_statuses\":{},\"error_code\":\"COLLECTION_FAILED\","
+                + "\"operational_recommendation_allowed\":false}")
                 .getAsJsonObject();
 
         EvidenceSnapshotPresentation view =
@@ -68,7 +70,8 @@ public final class EvidenceSnapshotPresentationTest {
                 "{\"status\":\"COMPLETE\",\"source_statuses\":{}}").getAsJsonObject();
         JsonObject unknown = JsonParser.parseString(
                 "{\"snapshot_id\":\"snapshot-4\",\"status\":\"SUCCESS\","
-                + "\"source_statuses\":{}}").getAsJsonObject();
+                + "\"source_statuses\":{},\"persistence\":\"POSTGRESQL\","
+                + "\"operational_recommendation_allowed\":false}").getAsJsonObject();
 
         assertEquals(EvidenceSnapshotPresentation.State.INVALID_RESPONSE,
                 EvidenceSnapshotPresentation.fromJson(noId).getState());
@@ -99,7 +102,8 @@ public final class EvidenceSnapshotPresentationTest {
     public void nonStringSourceStatusFailsClosed() {
         JsonObject response = JsonParser.parseString(
                 "{\"snapshot_id\":\"snapshot-5\",\"status\":\"PARTIAL\","
-                + "\"source_statuses\":{\"weather\":true}}").getAsJsonObject();
+                + "\"source_statuses\":{\"weather\":true},\"persistence\":\"POSTGRESQL\","
+                + "\"operational_recommendation_allowed\":false}").getAsJsonObject();
 
         assertEquals(EvidenceSnapshotPresentation.State.INVALID_RESPONSE,
                 EvidenceSnapshotPresentation.fromJson(response).getState());
