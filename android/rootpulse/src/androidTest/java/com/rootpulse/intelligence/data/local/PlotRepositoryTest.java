@@ -169,6 +169,22 @@ public class PlotRepositoryTest {
                 assertEquals(15.205, payload.get("latitude").getAsDouble(), 0.000001);
                 assertEquals(49.105, payload.get("longitude").getAsDouble(), 0.000001);
             }
+            try (Cursor cursor = db.query(
+                    GatewaySyncOutbox.TABLE,
+                    new String[]{"owner_scope", "entity_type", "entity_id",
+                            "event_type", "payload_json"},
+                    "owner_scope = ? AND entity_type = ? AND entity_id = ?",
+                    new String[]{"owner-test-001", "PLOT", plot.getPlotId()},
+                    null, null, "created_at_ms DESC", "1")) {
+                assertTrue("The saved plot geometry must enter the authenticated owner's outbox.",
+                        cursor.moveToFirst());
+                assertEquals("PLOT_UPSERT", cursor.getString(3));
+                JsonObject payload = JsonParser.parseString(cursor.getString(4)).getAsJsonObject();
+                assertEquals("TOMATO", payload.get("crop_code").getAsString());
+                assertEquals(7500.0, payload.get("area_m2").getAsDouble(), 0.000001);
+                assertEquals("Polygon",
+                        payload.getAsJsonObject("geometry_geojson").get("type").getAsString());
+            }
         } finally {
             helper.close();
         }
