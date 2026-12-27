@@ -457,3 +457,38 @@ Kc/Kcb وp وعمق الجذور ومراحل النمو والاحتياجات 
 7. أبقِ `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH` غير مضبوط أو `false`. لا دمج أو Production deploy أو migration على Production.
 
 **قرار القبول:** المرحلة الأولى لم تكتمل بعد. نجاح قاعدة Staging في فحص الهوية ونجاح Android لا يعوضان غياب Scheduler Token أو فشل CI أو اختبارات EasyField والجهاز الفعلي.
+---
+
+## تحديث التدقيق والدمج المتسلسل — 27 ديسمبر 2026
+
+الرأس الحالي بعد إصلاحات التكامل: b26932e85932ed744988aa2d716b52b7fe314b4b. PR #144 لا يزال Draft ومفتوحاً؛ لا تنقل نتائج الرأس السابق إليه قبل انتهاء CI الحالي.
+
+### ما تم إصلاحه في PR #144
+- تم نقل إصلاح استمرار عنوان Staging من PR #136: عنوان HTTPS محفوظ بشكل مستقل عن الرمز قصير العمر، ومسح جلسة الدخول لا يمسح إعداد الخادم. أضيف Android instrumentation test لاستعادة عنوان Staging بعد انتهاء الجلسة.
+- تم نقل عقد أحدث migration من PR #135: Android يقبل latest_migration_version=2026_12_24_001، ويقبل migration_version=2026_12_24_001 فقط كحل توافق للخادم الأقدم. لا يقبل migration_version=2026_12_21_001 وحده.
+- تم تعديل Phase 1.4 Staging Readiness للتحقق من latest_migration_version أو marker القديم الكامل 2026_12_24_001.
+- تم تصحيح نص تنزيل الخرائط دون اتصال لحدود التنفيذ: 2,400 بلاطة و40 MB.
+- أضيف اختبار مسار API حقيقي يستخدم evaluate_farm_evidence مع collector وassessor اصطناعيين بلا شبكة، ويثبت مسار تقييم القطعة المحفوظة وحفظ assessment في mock persistence. لا يثبت ذلك سبب HTTP 422 التاريخي على Staging.
+
+### نتائج CI على الرأس السابق 6641e7a777c16c7e1c82933e071eaf1ee63fe0f8
+- Android Build/Unit/Instrumentation/APK/AAR: SUCCESS.
+- Backend Full Suite/API Contract: SUCCESS.
+- Rainfall/API: SUCCESS.
+- CHIRPS integration: SUCCESS.
+- Container Build: SUCCESS.
+- PostgreSQL Shared Cache: SUCCESS.
+- Live Source Smoke/Provenance: SUCCESS.
+- Phase 5 Acceptance Gate: SUCCESS.
+- Staging Readiness: FAILURE لأن ROOTPULSE_SCHEDULER_TOKEN وصل فارغاً إلى Environment staging. نجح فحص DSN، وأكد أن RootPulse-Staging منفصل. لم يصل الاختبار إلى /readyz أو scheduler dry-run.
+
+كل إصلاحات هذا التحديث تنتظر نتائج CI جديدة على الرأس b26932e85932ed744988aa2d716b52b7fe314b4b.
+
+### ما يلزم من مالك البيئة
+1. ضبط ROOTPULSE_SCHEDULER_TOKEN كـ GitHub Environment secret داخل staging، بالاسم الحرفي وبنفس الرمز الموجود في FastAPI Staging، بطول 32+ حرفاً بلا padding. لا تشارك القيمة.
+2. تشغيل Staging Farmer Database Migrations على فرع PR #144 مع APPLY_STAGING بعد التحقق من أن الوجهة هي RootPulse-Staging فقط.
+3. تشغيل RootPulse Phase 1.4 Staging Readiness على فرع PR #144 مع VERIFY_STAGING، وإثبات /readyz=200 وFarmer DB READY وlatest migration 2026_12_24_001 وscheduler dry-run غير المعدّل.
+4. عدم تفعيل ROOTPULSE_ENABLE_LIVE_FARM_REFRESH؛ يجب أن يبقى unset أو false.
+5. بعد نجاح staging، يلزم اختبار هاتف فعلي لعنوان Staging بعد انتهاء الجلسة، ومزرعة بعيدة، وحفظ الحدود، والتنزيل Offline ثم فصل الشبكة وإعادة المزامنة.
+
+### قرار القبول
+1.4 ما زالت غير مقبولة حتى يثبت التشغيل على Staging وحفظ/استرجاع تقييم حقيقي آمن مع حسم 422. 1.5 غير مقبولة حتى اجتياز البحث المكاني والروابط واختبارات Offline/weak network والجهاز. لا تعتبر المرحلة الأولى مكتملة ولا تبدأ المرحلة الثانية قبل قبول كامل المعايير على SHA واحد.

@@ -151,3 +151,6 @@ Render منصة استضافة أخرى مستقلة عن FastAPI Cloud. ملف 
 لتطبيق مخطط قاعدة Staging، استخدم workflow `Staging Farmer Database Migrations` على الفرع نفسه مع `APPLY_STAGING` فقط بعد التأكد من أن السر يشير إلى `RootPulse-Staging`. لم يثبت بعد أن migration `2026_12_24_001` طُبقت على هذه القاعدة؛ يجب أن يثبت ذلك سجل workflow ثم `/readyz`. لا تشغّل هذا المسار على Production.
 
 CI للرأس `dba0393f9e0590c926865b663994a3b7c90ead71`: Android وCHIRPS integration نجحا؛ Rainfall/API وBackend فشلا بسبب اختبارين قديمين لا يطابقان workflow الحالي؛ Phase 5 فشل تبعاً لذلك. راجع آخر تحقق في `docs/ROOTPULSE_EXECUTION_TRACKER_AR.md` ولا تعتمد نتائج الرؤوس السابقة.
+## توحيد عقد readiness في بيئة Staging — 27 ديسمبر 2026
+
+قد يعرض Staging الحقل القديم migration_version=2026_12_21_001 للتوافق مع عميل أقدم، ويعرض الحقل latest_migration_version=2026_12_24_001 لإثبات ترحيل Evidence Snapshots. يجب أن تتحقق بوابة Phase 1.4 من latest_migration_version أولاً، وتستخدم migration_version كبديل فقط إذا كانت قيمته نفسها 2026_12_24_001. لا يعتبر وجود DSN وحده أو نجاح الاتصال دليلاً على تطبيق الترحيلين.

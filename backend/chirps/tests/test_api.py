@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
+import farm_evidence_pipeline as evidence_pipeline
 
 
 client = TestClient(api.app)

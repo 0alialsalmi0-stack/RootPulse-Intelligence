@@ -149,3 +149,13 @@ No production database migration, scheduler activation, secret modification or d
 - لم يثبت تطبيق migration `2026_12_24_001`، ولا نجاح `/readyz` أو dry-run. يجب ألا يتم تنفيذ migration إلا على Staging المنفصل وبعد مراجعة المالك.
 - سبب HTTP 422 وحفظ/استرجاع التقييم ما يزال مفتوحاً. 1.5 أيضاً غير مقبولة بسبب البحث الإداري، روابط المواقع، اختبار Offline maps والاتصال الضعيف/تعارض المزامنة، واختبار Android فعلي مع مستخدم غير متخصص.
 - أبقِ التحديثات الحية معطلة. لا دمج إلى main أو نشر Production أو بدء المرحلة الثانية قبل اكتمال بوابات 1.4 و1.5.
+
+## تحديث توحيد طلبات السحب — 27 ديسمبر 2026
+
+- PR #135 وPR #136 متداخلان: كلاهما يضيف Workflow نشر Staging ويعدل readiness وfarmer-store، بينما #136 يضيف استمرار عنوان Staging بعد انتهاء الجلسة، و#135 يحمل تحسينات تحقق marker وحماية workflow. تم نقل التغييرات الفريدة الضرورية إلى فرع PR #144؛ لا تدمجهما بجانب #144.
+- PR #141 قديم ومتعارض ومتداخل مع EasyField في #144؛ لا تدمجه.
+- عقد readiness يجب أن يثبت latest_migration_version=2026_12_24_001، أو migration_version=2026_12_24_001 في خادم أقدم لا يعرض latest_migration_version. لا تقبل migration_version=2026_12_21_001 وحده.
+- أصل Staging سبق التحقق منه، وكذلك DSN RootPulse-Staging. العائق الخارجي الوحيد الذي فشل في latest check هو عدم تمرير ROOTPULSE_SCHEDULER_TOKEN كـ Environment secret في staging. لا تطلب قيمته في المحادثة.
+- رأس PR #144 الحالي هو b26932e85932ed744988aa2d716b52b7fe314b4b؛ انتظر نتائج جميع check-runs عليه. لا تخلط نتائج الرؤوس السابقة بنتيجة الرأس الحالي.
+- اختبار API الجديد يمر عبر خط تقييم حقيقي مع أدلة اصطناعية. لا يثبت سبب HTTP 422 الأصلي في Staging؛ احصل على request ID/detail من نسخة العميل المحدثة أو أعد إنتاج المشكلة على بيانات اختبار غير حقيقية.
+- لا تدمج أو تنشر Production قبل نجاح CI الحالي، Staging migrations/readiness/dry-run، ومراجعة diff. لا تقبل 1.5 دون physical Android/offline/weak-network acceptance.
