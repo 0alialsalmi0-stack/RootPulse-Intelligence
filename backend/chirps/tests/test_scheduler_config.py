@@ -100,4 +100,8 @@ def test_refresh_workflow_is_disabled_for_real_farms_until_owner_opt_in():
         repository_root / ".github" / "workflows" / "farm-evidence-refresh.yml"
     ).read_text(encoding="utf-8")
 
-    assert "if: vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH == 'true'" in workflow
+    assert "id: live_refresh_guard" in workflow
+    assert "ROOTPULSE_ENABLE_LIVE_FARM_REFRESH: ${{ vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH }}" in workflow
+    assert "enabled=false" in workflow
+    assert "Live farm refresh disabled; no farm data will be accessed." in workflow
+    assert workflow.count("if: steps.live_refresh_guard.outputs.enabled == 'true'") == 3
