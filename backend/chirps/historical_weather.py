@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
@@ -183,6 +184,7 @@ def fetch_historical_weather(
     session=None,
     cache=None,
     now: datetime | None = None,
+    timezone_name: str = "auto",
 ):
     """Fetch ERA5-Seamless daily reanalysis and a transparent daily FAO-56 cross-check.
 
@@ -210,13 +212,21 @@ def fetch_historical_weather(
     except OpenMeteoAccessError as exc:
         raise HistoricalWeatherError(str(exc)) from exc
 
+    if not isinstance(timezone_name, str) or not timezone_name.strip():
+        raise ValueError("timezone_name must be 'auto' or a valid IANA time zone.")
+    if timezone_name != "auto":
+        try:
+            ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("timezone_name must be 'auto' or a valid IANA time zone.") from exc
+
     params = {
         "latitude": latitude,
         "longitude": longitude,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "daily": ",".join(DAILY_VARIABLES),
-        "timezone": "auto",
+        "timezone": returned_timezone,
         "wind_speed_unit": "ms",
         "precipitation_unit": "mm",
         "temperature_unit": "celsius",
@@ -282,9 +292,11 @@ def fetch_historical_weather(
     returned_latitude = _finite(payload.get("latitude"), "returned latitude", -90, 90)
     returned_longitude = _finite(payload.get("longitude"), "returned longitude", -180, 180)
     elevation = _finite(payload.get("elevation"), "returned elevation", -500, 6000)
-    timezone_name = payload.get("timezone")
-    if not isinstance(timezone_name, str) or not timezone_name.strip():
+    returned_timezone = payload.get("timezone")
+    if not isinstance(returned_timezone, str) or not returned_timezone.strip():
         raise HistoricalWeatherError("Historical weather timezone is missing.")
+    if timezone_name != "auto" and returned_timezone != timezone_name:
+        raise HistoricalWeatherError("Historical weather returned an unexpected time zone.")
 
     by_date = {}
     for index, day_text in enumerate(dates):
