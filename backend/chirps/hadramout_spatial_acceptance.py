@@ -19,7 +19,7 @@ from shapely.geometry import Point, shape
 import requests
 
 from chirps_v3_remote import fetch_daily_geometry
-from historical_weather import fetch_historical_weather
+from historical_weather import HistoricalWeatherError, fetch_historical_weather
 from rainfall_evidence_policy import summarize_multi_source_rainfall
 from copernicus_stac import search_items
 from nasa_power_daily import fetch_nasa_power_daily
@@ -63,10 +63,40 @@ MIN_SENTINEL_VALID_PIXEL_FRACTION = 0.25
 
 
 def _safe_failure(exc: Exception) -> dict[str, str]:
-    """Record the error class only; provider exception text may contain secrets."""
+    """Emit a bounded failure category without provider text, URLs, or credentials."""
+    reason_code = "PROVIDER_FAILURE"
+    if isinstance(exc, HistoricalWeatherError):
+        cause = exc.__cause__
+        status = getattr(getattr(cause, "response", None), "status_code", None)
+        message = str(exc).lower()
+        if isinstance(cause, requests.Timeout):
+            reason_code = "NETWORK_TIMEOUT"
+        elif isinstance(cause, requests.ConnectionError):
+            reason_code = "NETWORK_CONNECTION_FAILURE"
+        elif status == 429:
+            reason_code = "UPSTREAM_RATE_LIMITED"
+        elif status in {408, 425, 500, 502, 503, 504}:
+            reason_code = "UPSTREAM_TRANSIENT_HTTP_FAILURE"
+        elif status is not None:
+            reason_code = "UPSTREAM_HTTP_REJECTION"
+        elif "unexpected time zone" in message:
+            reason_code = "TIMEZONE_MISMATCH"
+        elif "unit" in message:
+            reason_code = "UNIT_VALIDATION_FAILURE"
+        elif "temperature" in message or "humidity" in message or "wind speed" in message:
+            reason_code = "PHYSICAL_RANGE_VALIDATION_FAILURE"
+        elif "date" in message or "day" in message:
+            reason_code = "DATE_WINDOW_VALIDATION_FAILURE"
+        elif "daily object" in message:
+            reason_code = "MISSING_DAILY_PAYLOAD"
+        elif "request failed" in message:
+            reason_code = "UPSTREAM_REQUEST_FAILURE"
+        else:
+            reason_code = "RESPONSE_VALIDATION_FAILURE"
     return {
         "status": "UNAVAILABLE",
         "error_type": type(exc).__name__,
+        "reason_code": reason_code,
         "detail": "Provider failure details omitted for sensitive-data safety.",
     }
 
