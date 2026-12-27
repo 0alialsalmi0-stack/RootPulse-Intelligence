@@ -11,6 +11,8 @@ def source(status, source_id, *, start="2025-11-01", end="2025-11-03"):
         }.get(source_id, source_id),
         "record_count": 3,
         "valid_precipitation_record_count": 3,
+        "precipitation_unit": "mm/day",
+        "time_standard": "UTC",
         "start_date": start,
         "end_date": end,
         "parcel_average_supported": False,
@@ -109,3 +111,13 @@ def test_chirps_rnl_and_era5_reanalysis_are_not_counted_as_two_independent_linea
     assert result["status"] == "SINGLE_LINEAGE_DEGRADED"
     assert result["available_distinct_source_count"] == 2
     assert result["available_independent_lineage_count"] == 1
+
+def test_mixed_units_or_local_day_boundaries_are_rejected():
+    invalid = source("PASSED", "nasa_power_historical")
+    invalid["time_standard"] = "Asia/Aden"
+    result = summarize_multi_source_rainfall({
+        "nasa_power_historical": invalid,
+        "open_meteo_era5_historical": source("PASSED", "open_meteo_era5_historical"),
+    })
+    assert result["status"] == "SINGLE_SOURCE_DEGRADED"
+    assert result["rejected_sources"]["nasa_power_historical"] == "INCOMPATIBLE_UNIT_OR_TIME_STANDARD"
