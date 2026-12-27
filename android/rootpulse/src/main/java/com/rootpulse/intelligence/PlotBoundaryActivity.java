@@ -661,7 +661,7 @@ public final class PlotBoundaryActivity extends Activity {
                         new AlertDialog.Builder(this)
                                 .setTitle("تأكيد موقع المزرعة")
                                 .setMessage(String.format(Locale.ROOT,
-                                        "خط العرض: %.7f\\nخط الطول: %.7f\\n\\nهل هذا موقع مزرعتك؟",
+                                        "خط العرض: %.7f\nخط الطول: %.7f\n\nهل هذا موقع مزرعتك؟",
                                         point.getLatitude(), point.getLongitude()))
                                 .setNegativeButton("تعديل", null)
                                 .setPositiveButton("نعم، احفظ الموقع", (confirm, selected) ->
