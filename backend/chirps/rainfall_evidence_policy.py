@@ -14,6 +14,11 @@ RAINFALL_SOURCE_IDS = (
     "nasa_power_historical",
     "open_meteo_era5_historical",
 )
+EXPECTED_PROVIDER_SOURCE_IDS = {
+    "chirps_v3": "chirps_v3",
+    "nasa_power_historical": "nasa_power_daily",
+    "open_meteo_era5_historical": "open_meteo_era5_seamless_reanalysis",
+}
 MIN_INDEPENDENT_RAINFALL_SOURCES = 2
 
 
@@ -29,6 +34,21 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
             continue
 
         status = result.get("status")
+        if result.get("source_id") != EXPECTED_PROVIDER_SOURCE_IDS[source_id]:
+            rejected[source_id] = "PROVIDER_IDENTITY_MISMATCH"
+            continue
+
+        record_count = result.get("record_count")
+        valid_count = result.get("valid_precipitation_record_count")
+        if (
+            isinstance(record_count, bool) or not isinstance(record_count, int)
+            or record_count < 3
+            or isinstance(valid_count, bool) or not isinstance(valid_count, int)
+            or valid_count != record_count
+        ):
+            rejected[source_id] = "INCOMPLETE_PRECIPITATION_RECORDS"
+            continue
+
         allowed_status = (
             status == "COARSE_CONTEXT_ONLY"
             if source_id == "chirps_v3"
@@ -36,11 +56,6 @@ def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
         )
         if not allowed_status:
             rejected[source_id] = str(status or "MISSING_STATUS")
-            continue
-
-        record_count = result.get("record_count")
-        if isinstance(record_count, bool) or not isinstance(record_count, int) or record_count < 3:
-            rejected[source_id] = "INSUFFICIENT_RECORD_COUNT"
             continue
 
         start_date = result.get("start_date")
