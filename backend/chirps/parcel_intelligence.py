@@ -508,8 +508,29 @@ def build_parcel_intelligence(
     if not isinstance(reference_day, date) or isinstance(reference_day, datetime):
         raise ParcelIntelligenceError("as_of_date must be a calendar date.")
 
+    assessment_evidence_records = []
+    for assessment in assessments or []:
+        if not isinstance(assessment, dict) or assessment.get("status") not in {"COMPLETE", "PARTIAL"}:
+            continue
+        assessment_result = _mapping(assessment.get("result"))
+        collection = _mapping(assessment_result.get("collection"))
+        if not isinstance(collection.get("sources"), dict):
+            continue
+        created_at = assessment.get("created_at")
+        assessment_evidence_records.append({
+            "farm_id": assessment.get("farm_id"),
+            "plot_id": assessment.get("plot_id"),
+            "snapshot_id": f"assessment-{assessment.get('assessment_id') or assessment.get('request_id') or ''}",
+            "assessment_date": assessment.get("assessment_date"),
+            "status": assessment.get("status"),
+            "started_at": created_at,
+            "completed_at": created_at,
+            "result": assessment_result,
+            "evidence_record_type": "LEGACY_PERSISTED_ASSESSMENT_COLLECTION",
+        })
+
     valid_snapshots = [
-        row for row in snapshots
+        row for row in list(snapshots) + assessment_evidence_records
         if isinstance(row, dict) and row.get("status") in {"COMPLETE", "PARTIAL"}
     ]
     for row in valid_snapshots:
@@ -662,6 +683,7 @@ def build_parcel_intelligence(
         "root_zone_context": root_zone,
         "data_quality": {
             "persisted_snapshot_count": len(snapshots),
+            "legacy_assessment_evidence_record_count": len(assessment_evidence_records),
             "usable_snapshot_count": len(valid_snapshots),
             "snapshot_assessment_date_min": (
                 min(all_snapshot_dates).isoformat() if all_snapshot_dates else None
