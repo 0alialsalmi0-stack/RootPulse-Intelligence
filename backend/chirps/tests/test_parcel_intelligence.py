@@ -321,6 +321,8 @@ def test_forecast_and_reanalysis_weather_remain_distinct_and_rain_is_raw():
     assert forecast["et0_reference"][0]["source_id"] != historical["et0_reference"][0]["source_id"]
     assert forecast["raw_precipitation_is_effective_rainfall"] is False
     assert historical["raw_precipitation_is_effective_rainfall"] is False
+    assert historical["separate_product_from_forecast"] is True
+    assert historical["independent_validation"] is False
 
 
 def test_crop_selection_is_not_represented_as_machine_inference():
@@ -386,6 +388,19 @@ def test_root_zone_sensitivity_is_never_reported_as_probability():
     )
     assert water["forecast_sensitivity"]["sensitivity_is_probability"] is False
     assert water["operational_recommendation_allowed"] is False
+
+
+def test_wrong_farm_or_plot_assessment_is_rejected():
+    assessment = {
+        "farm_id": "another-farm",
+        "plot_id": "plot-1",
+        "assessment_date": date(2026, 12, 1),
+        "status": "COMPLETE",
+        "result": {"collection": {"sources": {}}},
+    }
+
+    with pytest.raises(ParcelIntelligenceError, match="different farm or plot"):
+        build([], assessments=[assessment])
 
 
 def test_wrong_farm_or_plot_snapshot_is_rejected():
