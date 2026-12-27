@@ -40,6 +40,13 @@ public final class EvidenceSnapshotPresentation {
         String status = string(response, "status");
         JsonObject sourceStatuses = object(response, "source_statuses");
         if (snapshotId.isEmpty() || sourceStatuses == null) return invalid();
+        if (!"POSTGRESQL".equals(string(response, "persistence"))) return invalid();
+        JsonElement recommendationFlag = response.get("operational_recommendation_allowed");
+        if (recommendationFlag == null || !recommendationFlag.isJsonPrimitive()
+                || !recommendationFlag.getAsJsonPrimitive().isBoolean()
+                || recommendationFlag.getAsBoolean()) {
+            return invalid();
+        }
 
         State state;
         String message;
