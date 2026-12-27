@@ -11,7 +11,7 @@ public final class EvidenceSnapshotPresentationTest {
     @Test
     public void completeEvidenceSnapshotShowsPersistedSourceStatuses() {
         JsonObject response = JsonParser.parseString(
-                "{\"snapshot_id\":\"snapshot-1\",\"status\":\"COMPLETE\","
+                "{\"snapshot_id\":\"snapshot-1\",\"status\":\"COMPLETE\",\"persistence\":\"POSTGRESQL\","
                 + "\"assessment_date\":\"2026-12-27\","
                 + "\"source_statuses\":{\"weather\":\"AVAILABLE\","
                 + "\"sentinel2\":\"AVAILABLE\"},"
@@ -32,7 +32,7 @@ public final class EvidenceSnapshotPresentationTest {
     @Test
     public void partialSnapshotDistinguishesUnavailableAndInvalidSourceData() {
         JsonObject response = JsonParser.parseString(
-                "{\"snapshot_id\":\"snapshot-2\",\"status\":\"PARTIAL\","
+                "{\"snapshot_id\":\"snapshot-2\",\"status\":\"PARTIAL\",\"persistence\":\"POSTGRESQL\","
                 + "\"source_statuses\":{\"weather\":\"AVAILABLE\","
                 + "\"sentinel2\":\"NO_VALID_DATA\",\"wapor\":\"UNAVAILABLE\"}}")
                 .getAsJsonObject();
@@ -50,7 +50,7 @@ public final class EvidenceSnapshotPresentationTest {
     @Test
     public void failedSnapshotWithNoSourcesIsAValidSavedAttempt() {
         JsonObject response = JsonParser.parseString(
-                "{\"snapshot_id\":\"snapshot-3\",\"status\":\"FAILED\","
+                "{\"snapshot_id\":\"snapshot-3\",\"status\":\"FAILED\",\"persistence\":\"POSTGRESQL\","
                 + "\"source_statuses\":{},\"error_code\":\"COLLECTION_FAILED\"}")
                 .getAsJsonObject();
 
@@ -74,6 +74,25 @@ public final class EvidenceSnapshotPresentationTest {
                 EvidenceSnapshotPresentation.fromJson(noId).getState());
         assertEquals(EvidenceSnapshotPresentation.State.INVALID_RESPONSE,
                 EvidenceSnapshotPresentation.fromJson(unknown).getState());
+    }
+
+    @Test
+    public void rejectsSnapshotsWithoutDatabasePersistenceOrWithRecommendationEnabled() {
+        JsonObject notPersisted = JsonParser.parseString(
+                "{\"snapshot_id\":\"snapshot-6\",\"status\":\"COMPLETE\","
+                + "\"source_statuses\":{},"
+                + "\"operational_recommendation_allowed\":false}")
+                .getAsJsonObject();
+        JsonObject unsafeFlag = JsonParser.parseString(
+                "{\"snapshot_id\":\"snapshot-7\",\"status\":\"COMPLETE\","
+                + "\"persistence\":\"POSTGRESQL\",\"source_statuses\":{},"
+                + "\"operational_recommendation_allowed\":true}")
+                .getAsJsonObject();
+
+        assertEquals(EvidenceSnapshotPresentation.State.INVALID_RESPONSE,
+                EvidenceSnapshotPresentation.fromJson(notPersisted).getState());
+        assertEquals(EvidenceSnapshotPresentation.State.INVALID_RESPONSE,
+                EvidenceSnapshotPresentation.fromJson(unsafeFlag).getState());
     }
 
     @Test
