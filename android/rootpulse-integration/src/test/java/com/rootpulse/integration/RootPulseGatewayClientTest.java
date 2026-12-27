@@ -141,6 +141,36 @@ public final class RootPulseGatewayClientTest {
     }
 
     @Test
+    public void preservesSafe422DiagnosticAndRequestIdWithoutLeakingSecrets() throws Exception {
+        String requestId = "123e4567-e89b-12d3-a456-426614174000";
+        String body = "{\\"detail\\":{\\"request_id\\":\\""+requestId+"\\","
+                + "\\"error\\":\\"farm_assessment_failed\\","
+                + "\\"detail\\":\\"Farm location is missing. token=do-not-show "
+                + "https://provider.example/private?signature=hidden\\"}}";
+        FakeHttpsConnection fake = new FakeHttpsConnection(
+                new URL("https://gateway.example/api/rootpulse/v1/farms/"
+                        + "123e4567-e89b-12d3-a456-426614174000/plots/"
+                        + "123e4567-e89b-12d3-a456-426614174001/assessments/evaluate"),
+                422, body);
+        RootPulseGatewayClient client = new RootPulseGatewayClient(
+                "https://gateway.example", () -> "session-token", url -> fake);
+
+        RootPulseGatewayException failure = assertThrows(
+                RootPulseGatewayException.class,
+                () -> client.evaluateSavedFarmPlot(
+                        "123e4567-e89b-12d3-a456-426614174000",
+                        "123e4567-e89b-12d3-a456-426614174001",
+                        "2026-12-27", 7, null));
+
+        assertEquals(422, failure.getStatusCode());
+        assertEquals("farm_assessment_failed", failure.getErrorCode());
+        assertEquals(requestId, failure.getRequestId());
+        assertTrue(failure.getServerDetail().contains("Farm location is missing."));
+        assertFalse(failure.getMessage().contains("do-not-show"));
+        assertFalse(failure.getMessage().contains("signature=hidden"));
+    }
+
+    @Test
     public void getsSavedPlotAssessmentHistoryWithAuthenticatedFarmAndPlotScope() throws Exception {
         String farmId = "123e4567-e89b-12d3-a456-426614174000";
         String plotId = "123e4567-e89b-12d3-a456-426614174001";
