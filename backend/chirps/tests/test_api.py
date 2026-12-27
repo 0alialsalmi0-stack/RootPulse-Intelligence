@@ -1718,3 +1718,115 @@ def test_saved_plot_assessment_returns_actionable_missing_crop_and_location(monk
     assert detail["error"] == "PLOT_CROP_REQUIRED"
     assert detail["field"] == "plot.crop_code"
     assert detail["request_id"]
+
+
+def test_parcel_intelligence_reads_only_owner_scoped_saved_records(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    captured = {"collection_called": False}
+
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.5,
+        "longitude": 48.2,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": "TOMATO",
+        "planting_date": date(2026, 10, 1),
+    })
+
+    def fake_snapshots(owner, requested_farm, requested_plot, *, limit):
+        captured["snapshot_scope"] = (owner, requested_farm, requested_plot, limit)
+        return []
+
+    def fake_assessments(owner, requested_farm, requested_plot):
+        captured["assessment_scope"] = (owner, requested_farm, requested_plot)
+        return []
+
+    def no_live_collection(*args, **kwargs):
+        captured["collection_called"] = True
+        raise AssertionError("Parcel intelligence GET must not collect live provider data.")
+
+    monkeypatch.setattr(api, "list_evidence_snapshots", fake_snapshots)
+    monkeypatch.setattr(api, "list_assessments", fake_assessments)
+    monkeypatch.setattr(api, "collect_farm_evidence", no_live_collection)
+
+    response = client.get(
+        f"/api/rootpulse/v1/farms/{farm_id}/plots/{plot_id}/intelligence?limit=12",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["data"]["status"] == "NO_COMPLETED_EVIDENCE_HISTORY"
+    assert body["data"]["crop_context"]["crop_inference"]["status"] == "NOT_ASSESSED"
+    assert body["live_collection_performed"] is False
+    assert body["operational_recommendation_allowed"] is False
+    assert captured["snapshot_scope"] == ("pilot-owner", farm_id, plot_id, 12)
+    assert captured["assessment_scope"] == ("pilot-owner", farm_id, plot_id)
+    assert captured["collection_called"] is False
+
+
+def test_parcel_intelligence_hides_farm_and_plot_when_not_owned(monkeypatch):
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+
+    def missing_plot(owner, requested_farm, requested_plot):
+        raise api.FarmRecordNotFound("Plot was not found.")
+
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.5,
+        "longitude": 48.2,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", missing_plot)
+
+    response = client.get(
+        f"/v1/farms/{farm_id}/plots/{plot_id}/intelligence",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+    assert "not owned" in response.json()["detail"].lower()
+
+
+def test_parcel_intelligence_limit_is_bounded(monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+
+    token = _configure_pilot_identity(monkeypatch)
+    farm_id, plot_id = uuid4(), uuid4()
+    monkeypatch.setattr(api, "get_farm", lambda owner, requested_farm: {
+        "farm_id": requested_farm,
+        "latitude": 15.5,
+        "longitude": 48.2,
+        "timezone": "Asia/Aden",
+    })
+    monkeypatch.setattr(api, "get_plot", lambda owner, requested_farm, requested_plot: {
+        "plot_id": requested_plot,
+        "crop_code": "TOMATO",
+        "planting_date": date(2026, 10, 1),
+    })
+
+    response = client.get(
+        f"/v1/farms/{farm_id}/plots/{plot_id}/intelligence?limit=51",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"] == "parcel_intelligence_rejected"
+
+
+def test_parcel_intelligence_route_is_authenticated_and_in_openapi():
+    route = api.app.openapi()["paths"][
+        "/v1/farms/{farm_id}/plots/{plot_id}/intelligence"
+    ]["get"]
+    assert {"RootPulseBearer": []} in route["security"]
