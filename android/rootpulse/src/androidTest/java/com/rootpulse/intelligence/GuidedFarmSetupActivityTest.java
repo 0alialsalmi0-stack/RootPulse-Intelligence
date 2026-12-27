@@ -15,7 +15,6 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.rule.GrantPermissionRule;
 
 import com.rootpulse.intelligence.data.local.FarmDatabaseHelper;
 import com.rootpulse.intelligence.data.local.FarmRepository;
@@ -24,7 +23,6 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
@@ -33,12 +31,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @RunWith(AndroidJUnit4.class)
 public class GuidedFarmSetupActivityTest {
-    @Rule
-    public GrantPermissionRule locationPermissions = GrantPermissionRule.grant(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-    );
-
     private Context context;
 
     @Before
@@ -234,15 +226,15 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
-                assertNotNull(findButton(root, "📍 أنا داخل المزرعة — استخدم موقعي"));
-                assertNotNull(findButton(root, "عدم استخدام موقع الهاتف"));
-                assertTrue(findTextContaining(root, "لا يرسم حدود الحقل") != null);
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertTrue(findTextContaining(root, "ولا يرسم حدود الأرض") != null);
                 assertNull(findTextContaining(root, "FC"));
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
 
                 // The test is explicitly verifying the no-location path.
-                findButton(root, "عدم استخدام موقع الهاتف").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
@@ -266,6 +258,36 @@ public class GuidedFarmSetupActivityTest {
     }
 
     @Test
+    public void doesNotRequestLocationPermissionUntilFarmerExplicitlyChoosesFarmGps() {
+        try (ActivityScenario<GuidedFarmSetupActivity> scenario =
+                     ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = activity.getWindow().getDecorView();
+                findEditTextByHint(root, "مثال: مزرعة الوادي").setText("Remote farm");
+                findEditTextByHint(root, "مثال: 1.5").setText("1.0");
+                findButton(root, "التالي").performClick();
+                findSpinnerAt(root, 0).setSelection(1);
+                findButton(root, "التالي").performClick();
+
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة الآن"));
+                assertNotNull(findButton(root, "سأحدد موقعها لاحقاً"));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+
+                // Opening the GPS option must show a confirmation first; it must
+                // not request Android permission before the farmer confirms.
+                findButton(root, "📍 أنا داخل المزرعة الآن").performClick();
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION));
+                assertEquals(PackageManager.PERMISSION_DENIED,
+                        activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION));
+            });
+        }
+    }
+
+    @Test
     public void canSkipLocationAndStillCreateOfflineFarm() throws Exception {
         try (ActivityScenario<GuidedFarmSetupActivity> scenario =
                      ActivityScenario.launch(GuidedFarmSetupActivity.class)) {
@@ -276,7 +298,7 @@ public class GuidedFarmSetupActivityTest {
                 findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
-                findButton(root, "عدم استخدام موقع الهاتف").performClick();
+                findButton(root, "سأحدد موقعها لاحقاً").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
