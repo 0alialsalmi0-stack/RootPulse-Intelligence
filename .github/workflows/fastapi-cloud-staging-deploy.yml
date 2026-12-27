@@ -1,9 +1,6 @@
 name: RootPulse FastAPI Cloud Staging Deploy
 
 on:
-  push:
-    branches:
-      - phase-01/fastapi-cloud-staging-deploy-2026-12-26
   workflow_dispatch:
     inputs:
       confirm:
@@ -21,7 +18,7 @@ concurrency:
 jobs:
   deploy-staging:
     name: Deploy RootPulse-Staging
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phase-01/fastapi-cloud-staging-deploy-2026-12-26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY_STAGING') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY_STAGING' }}
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 35
@@ -29,27 +26,19 @@ jobs:
       - name: Enforce Staging-only entry point and credentials
         shell: bash
         env:
-          EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-deploy-2026-12-26
           FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
           FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
           DEPLOY_CONFIRMATION: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
 
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
-            echo "::error::Refusing push-triggered deployment outside the dedicated Staging branch."
+          if [[ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" || "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "::error::Manual Staging deployment must be dispatched from main."
             exit 1
           fi
-
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
-              echo "::error::Manual Staging deployment must be dispatched from main."
-              exit 1
-            fi
-            if [[ "${DEPLOY_CONFIRMATION}" != "DEPLOY_STAGING" ]]; then
-              echo "::error::Manual deployment confirmation did not match."
-              exit 1
-            fi
+          if [[ "${DEPLOY_CONFIRMATION}" != "DEPLOY_STAGING" ]]; then
+            echo "::error::Manual deployment confirmation did not match."
+            exit 1
           fi
 
           if [[ -z "${FASTAPI_CLOUD_TOKEN}" || -z "${FASTAPI_CLOUD_APP_ID}" ]]; then
