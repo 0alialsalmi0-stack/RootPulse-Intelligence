@@ -171,6 +171,24 @@ def test_two_scenes_do_not_get_promoted_to_a_trend():
     assert trend["direction"] is None
 
 
+def test_multiple_scenes_on_same_date_do_not_get_extra_trend_weight():
+    rows = [
+        snapshot(0, ndvi=0.30, ndmi=0.10, item_id="day-0-low", pixel_count=30, pixel_fraction=0.40),
+        snapshot(0, ndvi=0.35, ndmi=0.12, item_id="day-0-best", pixel_count=80, pixel_fraction=0.90),
+        snapshot(30, ndvi=0.42, ndmi=0.14, item_id="day-30"),
+        snapshot(60, ndvi=0.50, ndmi=0.18, item_id="day-60"),
+    ]
+
+    result = build(rows)
+    series = result["time_series"]["sentinel2_surface_indicators"]["observations"]
+    trend = result["vegetation_change_screen"]["ndvi"]
+
+    assert len(series) == 4
+    assert trend["observation_count"] == 3
+    assert trend["first_value"] == pytest.approx(0.35)
+    assert trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+
+
 def test_duplicate_scenes_from_repeated_snapshots_are_not_counted_twice():
     rows = [
         snapshot(0, ndvi=0.3, ndmi=0.1, item_id="same-scene"),
@@ -260,16 +278,64 @@ def test_wapor_rsm_time_series_can_show_a_relative_trend_without_becoming_root_m
 
     result = build(rows)
     wapor = result["time_series"]["wapor_relative_soil_moisture_index"]
+    l1_trend = wapor["descriptive_trends_by_mapset"]["L1-RSM-D"]
 
     assert result["status"] == "TEMPORAL_INDICATORS_AVAILABLE"
-    assert wapor["descriptive_trend"]["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
-    assert wapor["descriptive_trend"]["direction"] == "INCREASING"
+    assert l1_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+    assert l1_trend["direction"] == "INCREASING"
     assert wapor["not_volumetric_soil_moisture"] is True
     assert wapor["not_direct_root_zone_measurement"] is True
     assert result["vegetation_change_screen"]["status"] == (
         "INSUFFICIENT_SURFACE_TEMPORAL_EVIDENCE"
     )
     assert result["policy"]["operational_recommendation_allowed"] is False
+
+
+def test_wapor_l1_and_l2_trends_are_never_combined_across_resolutions():
+    rows = []
+    for offset, mapset, value in (
+        (0, "L1-RSM-D", 0.30),
+        (30, "L1-RSM-D", 0.40),
+        (60, "L1-RSM-D", 0.55),
+        (0, "L2-RSM-D", 0.70),
+        (30, "L2-RSM-D", 0.60),
+        (60, "L2-RSM-D", 0.45),
+    ):
+        row = snapshot(offset)
+        row["snapshot_id"] = f"{mapset}-{offset}"
+        row["result"]["sources"]["wapor"] = {
+            "status": "AVAILABLE",
+            "polygon_summary": {
+                "mapset_code": mapset,
+                "variable": "RSM",
+                "temporal_support": {
+                    "end_date": (date(2026, 10, 1) + timedelta(days=offset)).isoformat()
+                },
+                "unit": "fraction",
+                "scale_factor": 0.001,
+                "statistics": {"mean": value},
+                "valid_pixel_count": 8,
+                "valid_pixel_fraction": 0.75,
+                "geometry_coverage_fraction": 1.0,
+                "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+                "not_direct_root_zone_measurement": True,
+                "source_id": (
+                    "fao_wapor_v3_l1" if mapset.startswith("L1-")
+                    else "fao_wapor_v3_l2"
+                ),
+            },
+        }
+        rows.append(row)
+
+    result = build(rows)
+    trends = result["time_series"]["wapor_relative_soil_moisture_index"][
+        "descriptive_trends_by_mapset"
+    ]
+
+    assert trends["L1-RSM-D"]["direction"] == "INCREASING"
+    assert trends["L2-RSM-D"]["direction"] == "DECREASING"
+    assert trends["L1-RSM-D"]["observation_count"] == 3
+    assert trends["L2-RSM-D"]["observation_count"] == 3
 
 
 def test_reanalysis_time_series_can_be_available_without_claiming_vegetation_change():
