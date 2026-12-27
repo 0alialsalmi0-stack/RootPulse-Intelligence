@@ -25,10 +25,11 @@ jobs:
       - name: Restrict migration to the reviewed Phase 1.4 branch
         shell: bash
         env:
-          EXPECTED_BRANCH: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_1: phase-01/1-4-licensing-staging-readiness-2026-12-26
+          EXPECTED_BRANCH_2: phase-01/easyfield-location-review-2026-12-27
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+          if [[ "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_1}" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH_2}" ]]; then
             echo "::error::Select the reviewed Phase 1.4 branch. No migration was run."
             exit 1
           fi
