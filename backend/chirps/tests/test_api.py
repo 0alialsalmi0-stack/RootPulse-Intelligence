@@ -1273,6 +1273,46 @@ def test_evidence_refresh_job_requires_a_separate_scheduler_secret(monkeypatch):
     assert response.status_code == 401
 
 
+def test_scheduled_evidence_refresh_dry_run_checks_readiness_without_claiming_or_collecting(monkeypatch):
+    scheduler_token = "d" * 48
+    monkeypatch.setenv("ROOTPULSE_SCHEDULER_TOKEN", scheduler_token)
+    captured = {}
+
+    def count_due(**kwargs):
+        captured["count_kwargs"] = kwargs
+        return 3
+
+    def must_not_claim(**kwargs):
+        raise AssertionError("dry_run must never claim targets or create snapshots")
+
+    def must_not_collect(*args, **kwargs):
+        raise AssertionError("dry_run must never collect farm evidence")
+
+    monkeypatch.setattr(api, "count_due_evidence_refresh_targets", count_due)
+    monkeypatch.setattr(api, "claim_due_evidence_refresh_targets", must_not_claim)
+    monkeypatch.setattr(api, "collect_farm_evidence", must_not_collect)
+
+    response = client.post(
+        "/internal/jobs/farm-evidence-refresh",
+        headers={"X-RootPulse-Scheduler-Token": scheduler_token},
+        json={"limit": 1, "min_interval_hours": 24, "dry_run": True},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "status": "preview",
+        "eligible_due_count": 3,
+        "limit": 1,
+        "min_interval_hours": 24,
+        "no_targets_claimed": True,
+        "no_snapshots_created": True,
+        "no_evidence_collected": True,
+        "operational_recommendation_allowed": False,
+    }
+    assert captured["count_kwargs"] == {"min_interval_hours": 24}
+
+
 def test_scheduled_evidence_refresh_claims_and_persists_without_crop_code(monkeypatch):
     from datetime import date
     from uuid import uuid4
