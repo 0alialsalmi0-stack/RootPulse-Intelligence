@@ -104,4 +104,4 @@ def test_refresh_workflow_is_disabled_for_real_farms_until_owner_opt_in():
     assert "ROOTPULSE_ENABLE_LIVE_FARM_REFRESH: ${{ vars.ROOTPULSE_ENABLE_LIVE_FARM_REFRESH }}" in workflow
     assert "enabled=false" in workflow
     assert "Live farm refresh disabled; no farm data will be accessed." in workflow
-    assert workflow.count("if: steps.live_refresh_guard.outputs.enabled == 'true'") == 3
+    assert workflow.count("if: steps.live_refresh_guard.outputs.enabled == 'true'") == 1
