@@ -1,0 +1,100 @@
+"""Fail-closed multi-provider rainfall evidence availability policy.
+
+This module evaluates whether independent rainfall products are available for
+the same time window. It never merges, averages, relabels, or fills one
+provider's series with another provider's values.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+
+RAINFALL_SOURCE_IDS = (
+    "chirps_v3",
+    "nasa_power_historical",
+    "open_meteo_era5_historical",
+)
+MIN_INDEPENDENT_RAINFALL_SOURCES = 2
+
+
+def summarize_multi_source_rainfall(sources: dict[str, Any]) -> dict[str, Any]:
+    """Require two distinct, complete provider streams over one common period."""
+    accepted: list[dict[str, str]] = []
+    rejected: dict[str, str] = {}
+
+    for source_id in RAINFALL_SOURCE_IDS:
+        result = sources.get(source_id)
+        if not isinstance(result, dict):
+            rejected[source_id] = "MISSING_SOURCE_RESULT"
+            continue
+
+        status = result.get("status")
+        allowed_status = (
+            status == "COARSE_CONTEXT_ONLY"
+            if source_id == "chirps_v3"
+            else status == "PASSED"
+        )
+        if not allowed_status:
+            rejected[source_id] = str(status or "MISSING_STATUS")
+            continue
+
+        record_count = result.get("record_count")
+        if isinstance(record_count, bool) or not isinstance(record_count, int) or record_count < 3:
+            rejected[source_id] = "INSUFFICIENT_RECORD_COUNT"
+            continue
+
+        start_date = result.get("start_date")
+        end_date = result.get("end_date")
+        if not isinstance(start_date, str) or not isinstance(end_date, str) or not start_date or not end_date:
+            rejected[source_id] = "MISSING_DATE_RANGE"
+            continue
+
+        if result.get("parcel_average_supported") is not False:
+            rejected[source_id] = "POINT_GRID_NOT_EXPLICITLY_NON_PARCEL"
+            continue
+
+        accepted.append({
+            "source_id": source_id,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+    if len(accepted) < MIN_INDEPENDENT_RAINFALL_SOURCES:
+        status = "SINGLE_SOURCE_DEGRADED" if accepted else "UNAVAILABLE"
+        common_window = None
+    else:
+        windows = {(item["start_date"], item["end_date"]) for item in accepted}
+        if len(windows) != 1:
+            status = "INCOMPATIBLE_TIME_WINDOWS"
+            common_window = None
+        else:
+            chirps_available = any(item["source_id"] == "chirps_v3" for item in accepted)
+            status = (
+                "MULTI_SOURCE_AVAILABLE"
+                if chirps_available
+                else "MULTI_SOURCE_AVAILABLE_WITH_CHIRPS_DEGRADED"
+            )
+            common_window = {
+                "start_date": accepted[0]["start_date"],
+                "end_date": accepted[0]["end_date"],
+            }
+
+    return {
+        "status": status,
+        "minimum_independent_sources": MIN_INDEPENDENT_RAINFALL_SOURCES,
+        "available_independent_source_count": len(accepted),
+        "available_sources": accepted,
+        "rejected_sources": rejected,
+        "common_time_window": common_window,
+        "provider_values_merged": False,
+        "provider_values_averaged": False,
+        "missing_values_filled_from_other_provider": False,
+        "provider_identity_and_lineage_preserved": True,
+        "raw_precipitation_is_effective_rainfall": False,
+        "operational_irrigation_recommendation_allowed": False,
+        "scientific_note": (
+            "Availability means independent products exist for the same dates; "
+            "it does not establish agreement, local accuracy, parcel-scale "
+            "support, effective rainfall, or permission to issue irrigation advice."
+        ),
+    }
