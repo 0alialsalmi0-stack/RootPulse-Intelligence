@@ -1,0 +1,122 @@
+name: RootPulse FastAPI Cloud Staging Environment Audit
+
+on:
+  push:
+    branches:
+      - phase-01/fastapi-cloud-staging-env-audit-2026-12-26
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type AUDIT_STAGING to run the read-only Staging auth and scheduler probes"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootpulse-fastapi-cloud-staging-env-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-staging:
+    name: Audit Staging runtime configuration without exposing secrets
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phase-01/fastapi-cloud-staging-env-audit-2026-12-26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'AUDIT_STAGING') }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    steps:
+      - name: Restrict audit to the reviewed Staging entry points
+        shell: bash
+        env:
+          EXPECTED_BRANCH: phase-01/fastapi-cloud-staging-env-audit-2026-12-26
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" != "refs/heads/${EXPECTED_BRANCH}" ]]; then
+            echo "::error::Refusing push-triggered audit outside the dedicated Staging branch."
+            exit 1
+          fi
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "::error::Manual audit must be dispatched from the default main branch."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e
+        with:
+          version: "latest-known"
+
+      - name: Install supported Python runtime
+        run: uv python install 3.13
+
+      - name: Require pilot authentication to be configured
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/staging-health.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/healthz" || true)"
+          if [[ "$CODE" != "200" ]]; then
+            echo "::error::Staging /healthz returned HTTP $CODE."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          body = json.loads(Path(os.environ["RUNNER_TEMP"], "staging-health.json").read_text())
+          pilot = body.get("pilot_authentication_configured")
+          service = body.get("authentication_configured")
+          if not isinstance(pilot, bool) or not isinstance(service, bool):
+              raise SystemExit("/healthz did not return valid authentication readiness flags.")
+          print(f"pilot_authentication_configured={str(pilot).lower()}")
+          print(f"service_api_token_configured={str(service).lower()}")
+          if pilot is not True:
+              raise SystemExit("Pilot authentication is not configured in the Staging runtime.")
+          PY
+
+      - name: Verify the farmer API rejects unauthenticated access
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/farm-auth-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 "$STAGING_BASE_URL/v1/farms" || true)"
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::Unauthenticated farmer API must return HTTP 401; received HTTP $CODE."
+            exit 1
+          fi
+          echo "Farmer API correctly rejects unauthenticated requests (HTTP 401)."
+
+      - name: Verify the pilot login endpoint rejects invalid credentials
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/pilot-login-probe.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --data '{"username":"rootpulse-staging-audit-invalid-user","password":"not-a-valid-pilot-password-2026"}' "$STAGING_BASE_URL/api/rootpulse/v1/auth/token" || true)"
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::Pilot login must reject deliberately invalid credentials with HTTP 401; received HTTP $CODE."
+            exit 1
+          fi
+          echo "Pilot login endpoint is active and rejects invalid credentials (HTTP 401)."
+
+      - name: Verify scheduler rejects a deliberately invalid token
+        shell: bash
+        env:
+          STAGING_BASE_URL: https://rootpulse-staging.fastapicloud.dev
+        run: |
+          set -euo pipefail
+          PROBE_TOKEN="$(printf 'x%.0s' {1..48})"
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/scheduler-probe-response.json" --write-out '%{http_code}' --connect-timeout 10 --max-time 20 --request POST --header "Content-Type: application/json" --header "X-RootPulse-Scheduler-Token: $PROBE_TOKEN" --data '{"limit":1,"min_interval_hours":24}' "$STAGING_BASE_URL/internal/jobs/farm-evidence-refresh" || true)"
+          if [[ "$CODE" != "401" ]]; then
+            echo "::error::A configured scheduler must reject an invalid token with HTTP 401; received HTTP $CODE. No refresh is accepted."
+            exit 1
+          fi
+          echo "Scheduler rejects an invalid token (HTTP 401); no refresh was triggered."
