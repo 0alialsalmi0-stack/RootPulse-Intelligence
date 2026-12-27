@@ -88,6 +88,37 @@ def test_three_distinct_scenes_produce_descriptive_surface_index_trends_only():
     assert result["policy"]["irrigation_instruction"] is None
 
 
+def test_legacy_persisted_assessments_feed_temporal_series_without_new_snapshots():
+    assessments = []
+    for offset, ndvi, ndmi in (
+        (0, 0.30, 0.09),
+        (30, 0.41, 0.12),
+        (60, 0.52, 0.16),
+    ):
+        evidence_snapshot = snapshot(offset, ndvi=ndvi, ndmi=ndmi)
+        assessments.append({
+            "assessment_id": f"assessment-{offset}",
+            "farm_id": "farm-1",
+            "plot_id": "plot-1",
+            "assessment_date": evidence_snapshot["assessment_date"],
+            "status": "COMPLETE",
+            "created_at": evidence_snapshot["completed_at"],
+            "result": {
+                "assessment_status": "COMPLETED",
+                "collection": evidence_snapshot["result"],
+            },
+        })
+
+    result = build([], assessments=assessments)
+
+    assert result["status"] == "TEMPORAL_INDICATORS_AVAILABLE"
+    assert result["data_quality"]["persisted_snapshot_count"] == 0
+    assert result["data_quality"]["legacy_assessment_evidence_record_count"] == 3
+    assert result["data_quality"]["usable_snapshot_count"] == 3
+    assert result["vegetation_change_screen"]["ndvi"]["direction"] == "INCREASING"
+    assert result["policy"]["operational_recommendation_allowed"] is False
+
+
 def test_two_scenes_do_not_get_promoted_to_a_trend():
     result = build([
         snapshot(0, ndvi=0.3, ndmi=0.1),
