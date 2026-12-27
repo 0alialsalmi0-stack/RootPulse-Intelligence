@@ -885,6 +885,67 @@ public final class PilotConnectionActivity extends Activity {
         return format.format(new Date());
     }
 
+    private static String renderEvidenceCollectionPresentation(
+            EvidenceSnapshotPresentation presentation,
+            JsonObject response,
+            FarmProfile farm,
+            PlotProfile plot,
+            String date) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n");
+        out.append("تاريخ جمع الأدلة: ").append(date).append("\n\n");
+        out.append(presentation.getMessageArabic());
+        String snapshotId = scalar(response, "snapshot_id", "");
+        if (!snapshotId.isEmpty()) {
+            out.append("\n\nتم حفظ سجل هذه المحاولة في قاعدة بيانات RootPulse.");
+        }
+        if (!presentation.getSourceSummariesArabic().isEmpty()) {
+            out.append("\n\nحالة المصادر:");
+            for (String source : presentation.getSourceSummariesArabic()) {
+                out.append("\n• ").append(source);
+            }
+        } else {
+            out.append("\n\nلم تُرجع المحاولة حالات مصادر قابلة للعرض.");
+        }
+        out.append("\n\nهذه الخطوة مستقلة عن تصنيف المحصول، وهدفها جمع الأدلة وحفظ مصدرها وحالتها.");
+        out.append("\nلا تتضمن هذه النتيجة توصية ري أو كمية مياه أو مدة تشغيل للمضخة.");
+        return out.toString();
+    }
+
+    private static String renderEvidenceCollectionTechnicalDetails(
+            EvidenceSnapshotPresentation presentation,
+            JsonObject response,
+            FarmProfile farm,
+            PlotProfile plot,
+            String date) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n");
+        out.append("تاريخ جمع الأدلة: ").append(date).append("\n");
+        out.append("حالة مجموعة الأدلة: ").append(presentation.getState().name()).append("\n");
+        String snapshotId = scalar(response, "snapshot_id", "");
+        if (!snapshotId.isEmpty()) {
+            out.append("معرّف سجل الأدلة: ").append(snapshotId).append("\n");
+        }
+        if ("POSTGRESQL".equals(scalar(response, "persistence", ""))) {
+            out.append("حالة الحفظ: محفوظ في قاعدة بيانات PostgreSQL\n");
+        }
+        String requestId = scalar(response, "request_id", "");
+        if (!requestId.isEmpty()) out.append("معرّف الطلب: ").append(requestId).append("\n");
+        String errorCode = scalar(response, "error_code", "");
+        if (!errorCode.isEmpty() && errorCode.matches("[A-Z0-9_]{1,80}")) {
+            out.append("رمز الحالة الفنية: ").append(errorCode).append("\n");
+        }
+        out.append("\n").append(presentation.getMessageArabic());
+        out.append("\n\nحالات المصادر الخام:");
+        for (String source : presentation.getSourceSummariesArabic()) {
+            out.append("\n• ").append(source);
+        }
+        out.append("\n\nالتفسير: AVAILABLE يعني أن المصدر أعاد بيانات؛ ولا يعني وحده أن هذه البيانات كافية لتوصية زراعية أو تشغيلية.");
+        return out.toString();
+    }
+
     private static String renderPresentation(
             FarmEvidencePresentation presentation,
             JsonObject response,
