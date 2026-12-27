@@ -263,6 +263,34 @@ def test_reanalysis_time_series_can_be_available_without_claiming_vegetation_cha
     ] is False
 
 
+def test_future_sentinel_scenes_and_unknown_wapor_units_are_excluded():
+    future = snapshot(120, ndvi=0.8, ndmi=0.5)
+    future_wapor = {
+        "status": "AVAILABLE",
+        "polygon_summary": {
+            "mapset_code": "L1-RSM-D",
+            "variable": "RSM",
+            "temporal_support": {"end_date": "2027-01-29"},
+            "unit": "mm",
+            "scale_factor": 0.001,
+            "statistics": {"mean": 0.45},
+            "valid_pixel_count": 8,
+            "valid_pixel_fraction": 0.8,
+            "geometry_coverage_fraction": 1.0,
+            "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+            "not_direct_root_zone_measurement": True,
+            "source_id": "fao_wapor_v3_l1",
+        },
+    }
+    future["result"]["sources"]["wapor"] = future_wapor
+
+    result = build([future])
+
+    assert result["time_series"]["sentinel2_surface_indicators"]["observations"] == []
+    assert result["time_series"]["wapor_relative_soil_moisture_index"]["observations"] == []
+    assert result["status"] == "INSUFFICIENT_TEMPORAL_EVIDENCE"
+
+
 def test_forecast_and_reanalysis_weather_remain_distinct_and_rain_is_raw():
     row = snapshot(60, ndvi=0.4, ndmi=0.2)
     row["result"]["sources"]["weather"] = {
