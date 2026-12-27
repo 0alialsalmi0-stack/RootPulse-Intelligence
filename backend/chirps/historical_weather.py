@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import sqlite3
+import time
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -28,6 +29,34 @@ MAX_INTERVAL_DAYS = 366
 REANALYSIS_PUBLICATION_DELAY_DAYS = 5
 HISTORICAL_RESPONSE_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
 MODEL_ID = "era5_seamless"
+HISTORICAL_HTTP_MAX_ATTEMPTS = 3
+HISTORICAL_HTTP_RETRY_DELAYS_SECONDS = (1.0, 2.0)
+HISTORICAL_RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+
+
+def _get_historical_response(client, url, params, headers):
+    """Retry only transient transport and retryable HTTP failures."""
+    for attempt in range(HISTORICAL_HTTP_MAX_ATTEMPTS):
+        try:
+            response = client.get(
+                url,
+                params=params,
+                timeout=(15, 45),
+                headers=headers,
+            )
+            response.raise_for_status()
+            return response
+        except requests.RequestException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            retryable = (
+                isinstance(exc, (requests.Timeout, requests.ConnectionError))
+                or status in HISTORICAL_RETRYABLE_HTTP_STATUSES
+            )
+            if not retryable or attempt >= HISTORICAL_HTTP_MAX_ATTEMPTS - 1:
+                raise
+            time.sleep(HISTORICAL_HTTP_RETRY_DELAYS_SECONDS[attempt])
+
+
 
 DAILY_VARIABLES = (
     "temperature_2m_mean",
@@ -249,16 +278,15 @@ def fetch_historical_weather(
     else:
         client = session or requests.Session()
         try:
-            response = client.get(
+            response = _get_historical_response(
+                client,
                 access["url"],
-                params=params,
-                timeout=(15, 45),
-                headers={
+                params,
+                {
                     "Accept": "application/json",
                     "User-Agent": "RootPulse-Intelligence/1.0",
                 },
             )
-            response.raise_for_status()
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
             raise HistoricalWeatherError(
