@@ -531,9 +531,9 @@ public final class PilotConnectionActivity extends Activity {
                 this, android.R.layout.simple_spinner_dropdown_item, labels));
     }
 
-    private void loadSavedPlotAssessmentHistory() {
+    private void loadSavedPlotEvidenceHistory() {
         if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
-            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض سجل التحليلات.");
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض سجل الأدلة.");
             return;
         }
         if (!farmerDatabaseReady) {
@@ -544,7 +544,7 @@ public final class PilotConnectionActivity extends Activity {
         int plotPosition = plotSpinner.getSelectedItemPosition();
         if (farmPosition < 0 || farmPosition >= farms.size()
                 || plotPosition < 0 || plotPosition >= plots.size()) {
-            resultView.setText("اختر مزرعة وقطعة محفوظتين لعرض سجل التحليلات.");
+            resultView.setText("اختر مزرعة وقطعة محفوظتين لعرض سجل الأدلة.");
             return;
         }
         FarmProfile farm = farms.get(farmPosition);
@@ -576,7 +576,7 @@ public final class PilotConnectionActivity extends Activity {
             return;
         }
 
-        setBusy(true, "جارٍ مزامنة السجلات وقراءة محفوظات التحليل...");
+        setBusy(true, "جارٍ مزامنة السجلات وقراءة سجل الأدلة المحفوظة...");
         executor.execute(() -> {
             FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
             try {
@@ -599,43 +599,70 @@ public final class PilotConnectionActivity extends Activity {
                         syncDatabase, client, ownerScope,
                         farm.getFarmId(), plot.getPlotId());
                 RootPulseGatewayClient.GatewayResponse response =
-                        client.getSavedPlotAssessments(remoteIds[0], remoteIds[1]);
-                com.google.gson.JsonObject body =
-                        JsonParser.parseString(response.getBody()).getAsJsonObject();
+                        client.getSavedPlotEvidenceHistory(remoteIds[0], remoteIds[1]);
+                if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
+                    throw new IOException("تعذر قراءة سجل الأدلة (HTTP "
+                            + response.getStatusCode() + ").");
+                }
+                JsonObject body = JsonParser.parseString(response.getBody()).getAsJsonObject();
                 com.google.gson.JsonArray rows = body.has("data")
                         && body.get("data").isJsonArray()
                         ? body.getAsJsonArray("data") : new com.google.gson.JsonArray();
                 StringBuilder message = new StringBuilder();
                 message.append("المزرعة: ").append(farm.getName()).append("\n")
                         .append("القطعة: ").append(plot.getName()).append("\n")
-                        .append("عدد التحليلات المحفوظة: ").append(rows.size()).append("\n")
+                        .append("عدد محاولات جمع الأدلة المحفوظة: ").append(rows.size()).append("\n")
                         .append("مصدر السجل: قاعدة بيانات RootPulse").append("\n\n");
                 if (rows.size() == 0) {
-                    message.append("لا توجد تحليلات محفوظة لهذه القطعة حتى الآن.");
+                    message.append("لا توجد سجلات جمع أدلة لهذه القطعة حتى الآن.");
                 } else {
                     int limit = Math.min(rows.size(), 20);
                     for (int index = 0; index < limit; index++) {
-                        com.google.gson.JsonObject row = rows.get(index).getAsJsonObject();
+                        JsonObject row = rows.get(index).getAsJsonObject();
                         message.append(index + 1).append(") ")
                                 .append(scalar(row, "assessment_date", "تاريخ غير محدد"))
                                 .append(" — ")
-                                .append(scalar(row, "status", "حالة غير محددة"))
-                                .append("\n");
-                        String assessmentId = scalar(row, "assessment_id", "");
-                        if (!assessmentId.isEmpty()) {
-                            message.append("المعرّف: ").append(assessmentId).append("\n");
+                                .append(EvidenceSnapshotPresentation.statusArabic(
+                                        scalar(row, "status", "UNKNOWN")))
+                                .append("\\n");
+                        String trigger = scalar(row, "trigger_type", "");
+                        if (!trigger.isEmpty()) {
+                            message.append("طريقة الجمع: ")
+                                    .append("SCHEDULED".equals(trigger)
+                                            ? "تحديث مجدول" : "طلب من التطبيق")
+                                    .append("\\n");
                         }
-                        message.append("\n");
+                        JsonObject sourceStatuses = object(row, "source_statuses");
+                        if (sourceStatuses != null && sourceStatuses.size() > 0) {
+                            message.append("حالات المصادر: ");
+                            boolean first = true;
+                            for (java.util.Map.Entry<String, com.google.gson.JsonElement> entry
+                                    : sourceStatuses.entrySet()) {
+                                if (!first) message.append("، ");
+                                first = false;
+                                String sourceStatus = entry.getValue().isJsonPrimitive()
+                                        ? entry.getValue().getAsString() : "UNKNOWN";
+                                message.append(entry.getKey()).append(": ")
+                                        .append(EvidenceSnapshotPresentation.statusArabic(sourceStatus));
+                            }
+                            message.append("\\n");
+                        }
+                        String errorCode = scalar(row, "error_code", "");
+                        if (!errorCode.isEmpty()
+                                && errorCode.matches("[A-Z0-9_]{1,80}")) {
+                            message.append("رمز الحالة الفنية: ").append(errorCode).append("\\n");
+                        }
+                        message.append("\\n");
                     }
                     if (rows.size() > limit) {
                         message.append("يعرض التطبيق أحدث ").append(limit)
-                                .append(" تحليلاً من أصل ").append(rows.size()).append(".");
+                                .append(" سجلاً من أصل ").append(rows.size()).append(".");
                     }
                 }
                 final String rendered = message.toString();
                 runOnUiThread(() -> {
                     new AlertDialog.Builder(this)
-                            .setTitle("سجل التحليلات المحفوظة")
+                            .setTitle("سجل الأدلة المحفوظة")
                             .setMessage(rendered)
                             .setPositiveButton("إغلاق", null)
                             .show();
@@ -649,7 +676,7 @@ public final class PilotConnectionActivity extends Activity {
                     invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
                 }
                 runOnUiThread(() -> {
-                    resultView.setText("تعذر تحميل سجل التحليلات: " + safeMessage(exception));
+                    resultView.setText("تعذر تحميل سجل الأدلة: " + safeMessage(exception));
                     setBusy(false, null);
                 });
             } finally {
