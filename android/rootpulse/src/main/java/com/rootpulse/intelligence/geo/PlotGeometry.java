@@ -2,6 +2,7 @@ package com.rootpulse.intelligence.geo;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -92,6 +93,31 @@ public final class PlotGeometry {
         JsonArray rings=new JsonArray(); rings.add(ring);
         JsonObject root=new JsonObject(); root.addProperty("type","Polygon"); root.add("coordinates",rings);
         return root.toString();
+    }
+
+    /**
+     * Serializes a polygon together with source/time/GPS-accuracy metadata for
+     * each normalized exterior-ring vertex. The provenance is a GeoJSON
+     * foreign member, so standard geometry consumers may ignore it while
+     * RootPulse preserves it end-to-end.
+     */
+    public static String toGeoJsonWithProvenance(
+            List<GeoPoint> raw,
+            JsonArray alignedVertexProvenance) {
+        List<GeoPoint> points = normalize(raw);
+        areaHectares(points);
+        if (alignedVertexProvenance == null
+                || alignedVertexProvenance.size() != points.size()) {
+            throw new IllegalArgumentException(
+                    "Every saved boundary vertex must have one provenance record.");
+        }
+        JsonObject provenance = new JsonObject();
+        provenance.addProperty("schema_version", 1);
+        provenance.add("vertices", alignedVertexProvenance.deepCopy());
+
+        JsonObject geometry = JsonParser.parseString(toGeoJson(points)).getAsJsonObject();
+        geometry.add("rootpulse_provenance", provenance);
+        return geometry.toString();
     }
 
     /**
