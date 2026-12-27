@@ -1927,3 +1927,52 @@ def test_provider_failure_does_not_persist_raw_exception_text():
         "Provider failure details omitted for sensitive-data safety."
     )
 
+
+def test_chirps_transport_failure_does_not_retry_sat_on_same_host():
+    calls = []
+
+    def fetcher(geometry, start_date, end_date, product):
+        calls.append(product)
+        raise ingestion.ChirpsV3RemoteError(
+            "Unable to read CHIRPS v3 COG. "
+            "Deepest raster/GDAL cause: OSError: Couldn't connect to server"
+        )
+
+    result = ingestion.collect_farm_evidence(
+        farm(),
+        date(2026, 12, 17),
+        chirps_fetcher=fetcher,
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [],
+        },
+        wapor_client_factory=FakeWaPOR,
+    )
+
+    source = result["sources"]["chirps_v3"]
+    assert calls == ["rnl"]
+    assert source["status"] == "UNAVAILABLE"
+    assert source["error_type"] == "ChirpsV3RemoteError"
+    assert source.get("fallback", {}).get("attempted") is not True
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Couldn't connect to server",
+        "Connection timed out",
+        "Could not resolve host",
+        "Network is unreachable",
+    ],
+)
+def test_chirps_transport_failure_classifier(message):
+    assert ingestion._is_chirps_transport_failure(
+        ingestion.ChirpsV3RemoteError(message)
+    )
+
+
+def test_chirps_product_failure_remains_eligible_for_sat_fallback():
+    assert not ingestion._is_chirps_transport_failure(
+        RuntimeError("primary RNL endpoint unavailable")
+    )
