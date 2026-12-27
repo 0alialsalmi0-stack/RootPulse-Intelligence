@@ -392,7 +392,7 @@ def fetch_historical_weather(
             "ERA5-Seamless combines datasets with different grid resolutions; "
             "there is no single resolution for all returned variables."
         ),
-        "timezone": timezone_name,
+        "timezone": returned_timezone,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "retrieved_at_utc": retrieved_at_utc,
