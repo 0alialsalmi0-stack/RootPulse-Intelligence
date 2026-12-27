@@ -17,7 +17,8 @@ public final class ParcelIntelligencePresentation {
     private final String ndmiDirectionArabic;
     private final String ndviHistoricalDeviationArabic;
     private final String ndmiHistoricalDeviationArabic;
-    private final String waporTrendArabic;
+    private final String waporL1TrendArabic;
+    private final String waporL2TrendArabic;
     private final String phenologySummaryArabic;
     private final String cropCode;
     private final String rootZoneStatus;
@@ -34,7 +35,8 @@ public final class ParcelIntelligencePresentation {
             String ndmiDirectionArabic,
             String ndviHistoricalDeviationArabic,
             String ndmiHistoricalDeviationArabic,
-            String waporTrendArabic,
+            String waporL1TrendArabic,
+            String waporL2TrendArabic,
             String phenologySummaryArabic,
             String cropCode,
             String rootZoneStatus,
@@ -49,7 +51,8 @@ public final class ParcelIntelligencePresentation {
         this.ndmiDirectionArabic = ndmiDirectionArabic;
         this.ndviHistoricalDeviationArabic = ndviHistoricalDeviationArabic;
         this.ndmiHistoricalDeviationArabic = ndmiHistoricalDeviationArabic;
-        this.waporTrendArabic = waporTrendArabic;
+        this.waporL1TrendArabic = waporL1TrendArabic;
+        this.waporL2TrendArabic = waporL2TrendArabic;
         this.phenologySummaryArabic = phenologySummaryArabic;
         this.cropCode = cropCode;
         this.rootZoneStatus = rootZoneStatus;
@@ -80,7 +83,9 @@ public final class ParcelIntelligencePresentation {
         JsonObject timeSeries = object(data, "time_series");
         JsonObject sentinel = object(timeSeries, "sentinel2_surface_indicators");
         JsonObject wapor = object(timeSeries, "wapor_relative_soil_moisture_index");
-        JsonObject waporTrend = object(wapor, "descriptive_trend");
+        JsonObject waporTrends = object(wapor, "descriptive_trends_by_mapset");
+        JsonObject waporL1Trend = object(waporTrends, "L1-RSM-D");
+        JsonObject waporL2Trend = object(waporTrends, "L2-RSM-D");
         JsonObject quality = object(data, "data_quality");
         JsonObject policy = object(data, "policy");
 
@@ -107,7 +112,8 @@ public final class ParcelIntelligencePresentation {
                 ndmiDirection,
                 historicalDeviation(ndviDeviation),
                 historicalDeviation(ndmiDeviation),
-                relativeTrend(waporTrend),
+                relativeTrend(waporL1Trend, "L1"),
+                relativeTrend(waporL2Trend, "L2"),
                 stageSummary,
                 string(crop, "crop_code"),
                 string(waterBalance, "status"),
@@ -150,17 +156,18 @@ public final class ParcelIntelligencePresentation {
         return direction + " هذه مقارنة وصفية وليست تشخيصاً أو درجة صحة.";
     }
 
-    private static String relativeTrend(JsonObject trend) {
+    private static String relativeTrend(JsonObject trend, String level) {
+        String prefix = "WaPOR " + level + ": ";
         if (trend == null || !"DESCRIPTIVE_TREND_AVAILABLE".equals(string(trend, "status"))) {
-            return "لا تتوفر مشاهد كافية لاتجاه مؤشر WaPOR النسبي.";
+            return prefix + "لا تتوفر مشاهد كافية لاتجاه المؤشر النسبي.";
         }
         switch (string(trend, "direction")) {
             case "INCREASING":
-                return "اتجاه صعودي وصفي في مؤشر WaPOR النسبي، وليس قياساً مباشراً لرطوبة الجذور.";
+                return prefix + "اتجاه صعودي وصفي، وليس قياساً مباشراً لرطوبة الجذور.";
             case "DECREASING":
-                return "اتجاه هبوطي وصفي في مؤشر WaPOR النسبي، وليس قياساً مباشراً لرطوبة الجذور.";
+                return prefix + "اتجاه هبوطي وصفي، وليس قياساً مباشراً لرطوبة الجذور.";
             default:
-                return "لا يظهر اتجاه واضح في مؤشر WaPOR النسبي.";
+                return prefix + "لا يظهر اتجاه واضح في المؤشر النسبي.";
         }
     }
 
@@ -225,7 +232,8 @@ public final class ParcelIntelligencePresentation {
                 "غير متاح",
                 "لا يوجد سجل تاريخي كافٍ للمقارنة.",
                 "لا يوجد سجل تاريخي كافٍ للمقارنة.",
-                "لا تتوفر مشاهد كافية لاتجاه مؤشر WaPOR النسبي.",
+                "WaPOR L1: لا تتوفر مشاهد كافية لاتجاه المؤشر النسبي.",
+                "WaPOR L2: لا تتوفر مشاهد كافية لاتجاه المؤشر النسبي.",
                 "مرحلة النمو غير مقيمة حالياً.",
                 "",
                 "NOT_ASSESSED",
@@ -242,7 +250,8 @@ public final class ParcelIntelligencePresentation {
     public String getNdmiDirectionArabic() { return ndmiDirectionArabic; }
     public String getNdviHistoricalDeviationArabic() { return ndviHistoricalDeviationArabic; }
     public String getNdmiHistoricalDeviationArabic() { return ndmiHistoricalDeviationArabic; }
-    public String getWaporTrendArabic() { return waporTrendArabic; }
+    public String getWaporL1TrendArabic() { return waporL1TrendArabic; }
+    public String getWaporL2TrendArabic() { return waporL2TrendArabic; }
     public String getPhenologySummaryArabic() { return phenologySummaryArabic; }
     public String getCropCode() { return cropCode; }
     public String getRootZoneStatus() { return rootZoneStatus; }
