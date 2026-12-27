@@ -94,7 +94,9 @@ def fetch_daily_geometry(
                 "(+https://github.com/0alialsalmi0-stack/RootPulse-Intelligence)"
             ),
             GDAL_HTTP_MULTIRANGE="YES",
-            GDAL_HTTP_MAX_RETRY="2",
+            GDAL_HTTP_CONNECTTIMEOUT="15",
+            GDAL_HTTP_TIMEOUT="45",
+            GDAL_HTTP_MAX_RETRY="1",
             GDAL_HTTP_RETRY_DELAY="1",
         ):
             while day <= end_date:
