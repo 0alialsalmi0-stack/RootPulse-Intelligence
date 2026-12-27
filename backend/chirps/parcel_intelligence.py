@@ -519,6 +519,7 @@ def build_parcel_intelligence(
     sentinel_ndvi = _trend(sentinel, "ndvi")
     sentinel_ndmi = _trend(sentinel, "ndmi")
     wapor = _wapor_observations(valid_snapshots, farm_id, plot_id)
+    wapor_rsm_trend = _trend(wapor, "value_percent")
 
     forecast = _daily_series(
         valid_snapshots, farm_id, plot_id, "weather", "open_meteo_forecast",
@@ -535,6 +536,9 @@ def build_parcel_intelligence(
             "raw_precipitation": ("precipitation_sum", "mm/day"),
         },
     )
+
+    historical_et0_trend = _trend(historical["et0_reference"], "value")
+    historical_precipitation_count = len(historical["raw_precipitation"])
 
     crop_code = _text(plot.get("crop_code"))
     planting_date = plot.get("planting_date")
@@ -553,22 +557,44 @@ def build_parcel_intelligence(
         (reference_day - latest_observation_date).days
         if latest_observation_date is not None else None
     )
-    data_status = (
-        "TEMPORAL_INDICATORS_AVAILABLE"
+    vegetation_status = (
+        "SURFACE_TEMPORAL_INDICATORS_AVAILABLE"
         if sentinel_ndvi["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
         or sentinel_ndmi["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+        else "INSUFFICIENT_SURFACE_TEMPORAL_EVIDENCE"
+    )
+    has_temporal_evidence = (
+        vegetation_status == "SURFACE_TEMPORAL_INDICATORS_AVAILABLE"
+        or wapor_rsm_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+        or historical_et0_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+    )
+    data_status = (
+        "TEMPORAL_INDICATORS_AVAILABLE" if has_temporal_evidence
         else "INSUFFICIENT_TEMPORAL_EVIDENCE"
     )
     if not valid_snapshots:
         data_status = "NO_COMPLETED_EVIDENCE_HISTORY"
 
-    summary = (
-        "تتوفر رصود فضائية من تواريخ متعددة. يعرض النظام اتجاه المؤشرات النباتية وصفياً فقط؛ "
-        "ولا يثبت ذلك سبب التغير أو يشخّص مرضاً أو يقيس رطوبة الجذور."
-        if data_status == "TEMPORAL_INDICATORS_AVAILABLE"
-        else "لا تتوفر حالياً رصود فضائية متعددة وكافية لإظهار اتجاه زمني موثوق لهذه القطعة. "
-             "تبقى حالة النبات غير مُقيّمة بدلاً من تخمينها."
-    )
+    if vegetation_status == "SURFACE_TEMPORAL_INDICATORS_AVAILABLE":
+        summary = (
+            "تتوفر مؤشرات نباتية من صور فضائية في تواريخ متعددة. يعرض النظام اتجاهها وصفياً؛ "
+            "ولا يثبت ذلك سبب التغير أو يشخّص مرضاً أو يقيس رطوبة الجذور."
+        )
+    elif wapor_rsm_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE":
+        summary = (
+            "تتوفر سلسلة زمنية لمؤشر WaPOR النسبي. يعرض النظام اتجاه المؤشر فقط؛ "
+            "ولا يمثل ذلك قياساً حجمياً لرطوبة التربة أو قراءة مباشرة لمنطقة الجذور."
+        )
+    elif historical_et0_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE":
+        summary = (
+            "تتوفر سجلات مناخية تاريخية من إعادة التحليل. يعرض النظام سياقها الزمني فقط؛ "
+            "ولا تمثل قياساً لمحطة داخل المزرعة أو احتياجاً مائياً مباشراً للمحصول."
+        )
+    else:
+        summary = (
+            "لا تتوفر حالياً سلاسل زمنية كافية لإظهار اتجاه موثوق لهذه القطعة. "
+            "تبقى الحالة غير مُقيّمة بدلاً من تخمينها."
+        )
 
     return {
         "schema_version": "ROOTPULSE_PARCEL_INTELLIGENCE_V1",
@@ -590,7 +616,7 @@ def build_parcel_intelligence(
             "phenology_reference": phenology,
         },
         "vegetation_change_screen": {
-            "status": data_status,
+            "status": vegetation_status,
             "ndvi": sentinel_ndvi,
             "ndmi": sentinel_ndmi,
             "diagnosis": False,
@@ -611,6 +637,7 @@ def build_parcel_intelligence(
             },
             "wapor_relative_soil_moisture_index": {
                 "observations": wapor,
+                "descriptive_trend": wapor_rsm_trend,
                 "not_volumetric_soil_moisture": True,
                 "not_direct_root_zone_measurement": True,
             },
@@ -623,7 +650,9 @@ def build_parcel_intelligence(
             "open_meteo_era5_reanalysis": {
                 "source_id": "open_meteo_era5_seamless_reanalysis",
                 "et0_reference": historical["et0_reference"],
+                "et0_reference_trend": historical_et0_trend,
                 "raw_precipitation": historical["raw_precipitation"],
+                "raw_precipitation_observation_count": historical_precipitation_count,
                 "evidence_class": "MODEL_ESTIMATE",
                 "raw_precipitation_is_effective_rainfall": False,
                 "independent_of_open_meteo_forecast_product": True,
