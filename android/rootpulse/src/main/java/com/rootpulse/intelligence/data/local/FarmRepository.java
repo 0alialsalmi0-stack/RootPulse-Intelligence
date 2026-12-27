@@ -434,7 +434,7 @@ public final class FarmRepository implements AutoCloseable {
         }
     }
 
-    private static FarmProfile fromCursor(Cursor cursor) {
+    static FarmProfile fromCursor(Cursor cursor) {
         return new FarmProfile(
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_FARM_ID)),
                 cursor.getString(cursor.getColumnIndexOrThrow(FarmDatabaseHelper.COL_NAME)),
@@ -458,7 +458,7 @@ public final class FarmRepository implements AutoCloseable {
         );
     }
 
-    private static Double nullableDouble(Cursor cursor, String column) {
+    static Double nullableDouble(Cursor cursor, String column) {
         int index = cursor.getColumnIndexOrThrow(column);
         return cursor.isNull(index) ? null : cursor.getDouble(index);
     }
