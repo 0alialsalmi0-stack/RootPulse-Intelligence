@@ -512,10 +512,21 @@ def build_parcel_intelligence(
     if not isinstance(reference_day, date) or isinstance(reference_day, datetime):
         raise ParcelIntelligenceError("as_of_date must be a calendar date.")
 
+    if assessments is not None and not isinstance(assessments, list):
+        raise ParcelIntelligenceError("Persisted assessments must be a list.")
     assessment_evidence_records = []
     for assessment in assessments or []:
-        if not isinstance(assessment, dict) or assessment.get("status") not in {"COMPLETE", "PARTIAL"}:
+        if not isinstance(assessment, dict):
             continue
+        if assessment.get("status") not in {"COMPLETE", "PARTIAL"}:
+            continue
+        if (
+            str(assessment.get("farm_id")) != farm_id
+            or str(assessment.get("plot_id")) != plot_id
+        ):
+            raise ParcelIntelligenceError(
+                "Assessment history contains a different farm or plot."
+            )
         assessment_result = _mapping(assessment.get("result"))
         collection = _mapping(assessment_result.get("collection"))
         if not isinstance(collection.get("sources"), dict):
@@ -681,7 +692,8 @@ def build_parcel_intelligence(
                 "raw_precipitation_observation_count": historical_precipitation_count,
                 "evidence_class": "MODEL_ESTIMATE",
                 "raw_precipitation_is_effective_rainfall": False,
-                "independent_of_open_meteo_forecast_product": True,
+                "separate_product_from_forecast": True,
+                "independent_validation": False,
             },
         },
         "root_zone_context": root_zone,
