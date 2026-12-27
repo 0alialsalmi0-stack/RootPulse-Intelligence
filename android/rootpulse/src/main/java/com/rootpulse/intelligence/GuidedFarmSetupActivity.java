@@ -493,23 +493,23 @@ public final class GuidedFarmSetupActivity extends Activity {
     }
 
     private void buildStepThree(LinearLayout panel) {
-        addStepHeading(panel, "٣ من ٣ — موقع المزرعة",
-                "حدد موقعاً داخل المزرعة حتى نربطها بالطقس والبيانات الجغرافية. يمكنك تخطي ذلك والعودة إليه لاحقاً.");
-        Button locate = actionButton("📍 حدّد موقعي داخل المزرعة", true);
+        addStepHeading(panel, "٣ من ٣ — أين تقع المزرعة؟",
+                "مهم: موقع هاتفك ليس بالضرورة موقع المزرعة. إذا كنت في صنعاء والمزرعة في حضرموت، لا تستخدم GPS الهاتف. بعد حفظ المزرعة يمكنك تحديد موقعها على الخريطة أو إدخال إحداثياتها يدوياً.");
+        Button locate = actionButton("📍 أنا داخل المزرعة — استخدم موقعي", true);
         locate.setOnClickListener(v -> requestFarmLocation());
         panel.addView(locate);
         locationStatus = text(
-                "لم يتم تحديد الموقع. يمكنك المتابعة دون موقع.",
+                "لم يتم تحديد الموقع بعد. يمكنك المتابعة، ثم اختيار موقع المزرعة من الخريطة أو إدخال إحداثياتها يدوياً.",
                 15, COLOR_MUTED, false);
         locationStatus.setPadding(0, dp(10), 0, dp(12));
         panel.addView(locationStatus);
-        Button openLocationSettings = actionButton("فتح إعدادات GPS", false);
+        Button openLocationSettings = actionButton("إعدادات الموقع في الهاتف", false);
         openLocationSettings.setOnClickListener(v -> {
             pendingLocationSettingsReturn = true;
             startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS));
         });
         panel.addView(openLocationSettings);
-        Button clearLocation = actionButton("تخطي / مسح الموقع", false);
+        Button clearLocation = actionButton("عدم استخدام موقع الهاتف", false);
         clearLocation.setOnClickListener(v -> {
             // An in-flight GPS fix must not silently overwrite the farmer's
             // explicit decision to skip or clear the location.
@@ -526,7 +526,7 @@ public final class GuidedFarmSetupActivity extends Activity {
                 "سيُستخدم الموقع لربط المزرعة بمصادر الطقس والبيانات الفضائية المتاحة. تحديد نقطة واحدة لا يرسم حدود الحقل؛ تحليل صور الأقمار على مستوى الحقل يحتاج حدوداً موثقة.",
                 14, COLOR_MUTED, false));
         addSpeakButton(panel,
-                "حدد موقعاً داخل المزرعة إذا أمكن. لا حاجة إلى إدخال خطوط الطول والعرض. يمكنك تخطي تحديد الموقع.");
+                "استخدم موقع الهاتف فقط إذا كنت واقفاً داخل المزرعة. إذا كانت المزرعة بعيدة، تابع دون GPS؛ بعد الحفظ تستطيع تحديد موقعها على الخريطة أو إدخال إحداثياتها يدوياً.");
     }
 
     private void addCropSelector(LinearLayout parent) {

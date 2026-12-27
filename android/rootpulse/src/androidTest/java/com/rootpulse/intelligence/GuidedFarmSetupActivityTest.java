@@ -234,15 +234,15 @@ public class GuidedFarmSetupActivityTest {
                 assertNotNull(findButton(root, "تاريخ الزراعة (اختياري)"));
                 findButton(root, "التالي").performClick();
 
-                assertNotNull(findButton(root, "📍 حدّد موقعي داخل المزرعة"));
-                assertNotNull(findButton(root, "تخطي / مسح الموقع"));
+                assertNotNull(findButton(root, "📍 أنا داخل المزرعة — استخدم موقعي"));
+                assertNotNull(findButton(root, "عدم استخدام موقع الهاتف"));
                 assertTrue(findTextContaining(root, "لا يرسم حدود الحقل") != null);
                 assertNull(findTextContaining(root, "FC"));
                 assertNull(findTextContaining(root, "WP"));
                 assertNull(findEditTextByHint(root, "مثال: 15.3694"));
 
                 // The test is explicitly verifying the no-location path.
-                findButton(root, "تخطي / مسح الموقع").performClick();
+                findButton(root, "عدم استخدام موقع الهاتف").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
@@ -276,7 +276,7 @@ public class GuidedFarmSetupActivityTest {
                 findButton(root, "التالي").performClick();
                 findSpinnerAt(root, 0).setSelection(1);
                 findButton(root, "التالي").performClick();
-                findButton(root, "تخطي / مسح الموقع").performClick();
+                findButton(root, "عدم استخدام موقع الهاتف").performClick();
                 findButton(root, "احفظ المزرعة").performClick();
             });
         }
