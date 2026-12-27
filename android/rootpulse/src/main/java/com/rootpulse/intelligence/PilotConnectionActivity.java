@@ -625,13 +625,13 @@ public final class PilotConnectionActivity extends Activity {
                                 .append(" — ")
                                 .append(EvidenceSnapshotPresentation.statusArabic(
                                         scalar(row, "status", "UNKNOWN")))
-                                .append("\\n");
+                                .append("\n");
                         String trigger = scalar(row, "trigger_type", "");
                         if (!trigger.isEmpty()) {
                             message.append("طريقة الجمع: ")
                                     .append("SCHEDULED".equals(trigger)
                                             ? "تحديث مجدول" : "طلب من التطبيق")
-                                    .append("\\n");
+                                    .append("\n");
                         }
                         JsonObject sourceStatuses = object(row, "source_statuses");
                         if (sourceStatuses != null && sourceStatuses.size() > 0) {
@@ -646,14 +646,14 @@ public final class PilotConnectionActivity extends Activity {
                                 message.append(entry.getKey()).append(": ")
                                         .append(EvidenceSnapshotPresentation.statusArabic(sourceStatus));
                             }
-                            message.append("\\n");
+                            message.append("\n");
                         }
                         String errorCode = scalar(row, "error_code", "");
                         if (!errorCode.isEmpty()
                                 && errorCode.matches("[A-Z0-9_]{1,80}")) {
-                            message.append("رمز الحالة الفنية: ").append(errorCode).append("\\n");
+                            message.append("رمز الحالة الفنية: ").append(errorCode).append("\n");
                         }
-                        message.append("\\n");
+                        message.append("\n");
                     }
                     if (rows.size() > limit) {
                         message.append("يعرض التطبيق أحدث ").append(limit)
