@@ -12,10 +12,10 @@
 
 | المصدر | الاستخدام | الدقة/الزمن | القيود |
 |---|---|---|---|
-| CHIRPS v3 RNL/SAT | مرجع مطري تاريخي عالي الدقة نسبياً؛ RNL يوزع المجاميع الخماسية باستخدام ERA5، وSAT يستخدم IMERG | 0.05°؛ يومي مشتق من مجاميع خماسية | RNL وSAT منتجان مختلفان في التوزيع اليومي؛ لا يدمجان ولا يعاملان كقياس يومي مستقل |
-| NASA POWER Daily | سياق مطري/مناخي تاريخي مستقل عبر PRECTOTCORR | شبكة عالمية خشنة تقارب 0.5°؛ يومي | نقطة شبكة لا متوسط مزرعة؛ لا يوفر ET0 في هذا الموصل |
-| Open-Meteo ERA5-Seamless Historical | مقارنة تاريخية مستقلة للمتغيرات الجوية والمطر | شبكة ERA5/ERA5-Land المدمجة؛ يومي | نموذج إعادة تحليل وليس محطة؛ شروط API المجاني غير التجاري يجب أن تطابق الاستخدام الفعلي |
-| NASA GPM IMERG | أمطار نصف ساعية/يومية ومراقبة أحداث المطر والأحواض | 0.1°؛ نصف ساعة/يومي حسب المنتج | يتطلب Earthdata Login في مسارات التنزيل الحالية؛ Early/Late/Final سلاسل مختلفة ولا تدمج |
+| [CHIRPS v3 RNL/SAT](https://www.chc.ucsb.edu/data/chirps) | مرجع مطري تاريخي عالي الدقة نسبياً؛ RNL يوزع المجاميع الخماسية باستخدام ERA5، وSAT يستخدم IMERG | 0.05°؛ يومي مشتق من مجاميع خماسية | RNL وSAT منتجان مختلفان في التوزيع اليومي؛ لا يدمجان ولا يعاملان كقياس يومي مستقل |
+| [NASA POWER Daily API](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) | سياق مطري/مناخي تاريخي مستقل عبر PRECTOTCORR | شبكة عالمية خشنة تقارب 0.5°؛ يومي | نقطة شبكة لا متوسط مزرعة؛ لا يوفر ET0 في هذا الموصل |
+| [Open-Meteo ERA5-Seamless Historical](https://open-meteo.com/en/docs/historical-weather-api) | مقارنة تاريخية مستقلة للمتغيرات الجوية والمطر | شبكة ERA5/ERA5-Land المدمجة؛ يومي | نموذج إعادة تحليل وليس محطة؛ شروط API المجاني غير التجاري يجب أن تطابق الاستخدام الفعلي |
+| [NASA GPM IMERG](https://gpm.nasa.gov/data/imerg) | أمطار نصف ساعية/يومية ومراقبة أحداث المطر والأحواض | 0.1°؛ نصف ساعة/يومي حسب المنتج | يتطلب Earthdata Login في مسارات التنزيل الحالية؛ Early/Late/Final سلاسل مختلفة ولا تدمج |
 | ClimateSERV | مقارنة تاريخية legacy | حسب المنتج المتاح | lineage CHIRPS v2؛ ليس CHIRPS v3 ولا بديل مطابقاً له |
 
 
@@ -45,6 +45,9 @@
 لا تعتبر هذه العناصر منفذة بمجرد ورودها في هذه الوثيقة؛ هي فجوات محددة بوضوح لتُبنى وتُختبر نقطةً نقطة في المراحل اللاحقة. لا تصدر توصية ري تشغيلية ما دامت المتغيرات اللازمة غير متحققة ومتعددة المصادر أو كانت دقتها لا تدعم مستوى القرار.
 
 ## قواعد دمج الأدلة
+
+- NASA POWER Daily API defaults to Local Solar Time (LST); the RootPulse request must explicitly set time-standard=UTC when UTC calendar dates are required. The source's daily aggregation semantics and 0.5° grid must remain in provenance.
+- Open-Meteo historical is eligible for the free tier only under non-commercial use; the project must preserve its owner-declared NON_COMMERCIAL mode, CC BY 4.0 attribution, and quota limits. Commercial deployment requires the appropriate paid plan.
 
 1. تُحفظ كل سلسلة خام تحت source_id واسم المنتج وإصداره ووقت الجمع والوحدة والإحداثيات/الخلية وتاريخ الرصد.
 2. لا تُستبدل سجلات CHIRPS بسجلات NASA POWER أو Open-Meteo أو ClimateSERV. لا يتغير اسم المنتج عند التعويض التشغيلي.
