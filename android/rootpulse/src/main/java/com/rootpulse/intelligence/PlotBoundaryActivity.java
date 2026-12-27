@@ -1488,6 +1488,7 @@ public final class PlotBoundaryActivity extends Activity {
         statusText.setText("جارٍ تحميل هندسة القطعة المحفوظة...");
         databaseExecutor.execute(() -> {
             List<GeoPoint> loadedVertices = new ArrayList<>();
+            List<JsonObject> loadedProvenance = new ArrayList<>();
             Exception loadError = null;
             try {
                 if (!farm.getFarmId().equals(plot.getFarmId())) {
@@ -1515,10 +1516,13 @@ public final class PlotBoundaryActivity extends Activity {
                             xy.get(1).getAsDouble(), xy.get(0).getAsDouble()));
                 }
                 PlotGeometry.areaHectares(loadedVertices);
+                loadedProvenance = BoundaryVertexProvenance.fromGeoJson(
+                        json, loadedVertices.size());
             } catch (Exception invalid) {
                 loadError = invalid;
             }
             final List<GeoPoint> result = loadedVertices;
+            final List<JsonObject> resultProvenance = loadedProvenance;
             final Exception error = loadError;
             mainHandler.post(() -> {
                 if (activityDestroyed || isFinishing() || isDestroyed()) return;
@@ -1535,8 +1539,11 @@ public final class PlotBoundaryActivity extends Activity {
                 pendingEditingPlotId = null;
                 nameInput.setText(plot.getName());
                 selectPlotCropCode(plot.getCropCode());
-                vertices.clear();
+                clearVertexData();
                 vertices.addAll(result);
+                for (JsonObject item : resultProvenance) {
+                    vertexProvenance.add(item.deepCopy());
+                }
                 suggestedBoundary = false;
                 userEditedBoundary = true;
                 setBoundaryInputsEnabled(true);
