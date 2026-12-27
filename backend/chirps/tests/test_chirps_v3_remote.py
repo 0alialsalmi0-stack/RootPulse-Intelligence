@@ -2,6 +2,8 @@ from datetime import date
 
 import pytest
 
+from chirps import chirps_v3_remote
+
 import chirps_v3_remote
 
 
