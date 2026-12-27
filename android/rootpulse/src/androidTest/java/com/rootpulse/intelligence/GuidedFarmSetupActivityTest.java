@@ -23,7 +23,6 @@ import com.rootpulse.intelligence.models.FarmProfile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 import static org.junit.Assert.*;
