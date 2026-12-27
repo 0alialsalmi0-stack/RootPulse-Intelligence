@@ -534,7 +534,7 @@ def _run_nasa_power_historical(aoi: dict[str, Any]) -> dict[str, Any]:
 def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
     result = fetch_historical_weather(
         aoi["center_latitude"], aoi["center_longitude"],
-        CHIRPS_START, CHIRPS_END, timezone_name="UTC",
+        CHIRPS_START, CHIRPS_END, timezone_name="GMT",
     )
     records = result.get("records", [])
     expected_dates = [
@@ -543,7 +543,7 @@ def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
     ]
     valid = (
         [item.get("date") for item in records] == expected_dates
-        and result.get("timezone") == "UTC"
+        and result.get("timezone") == "GMT"
         and result.get("api_usage_mode") == "NON_COMMERCIAL_FREE_API"
         and result.get("data_license") == "CC BY 4.0"
         and result.get("units", {}).get("precipitation_sum") == "mm/day"
@@ -573,7 +573,7 @@ def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
         ),
         "precipitation_variable": "precipitation_sum",
         "precipitation_unit": result.get("units", {}).get("precipitation_sum"),
-        "time_standard": "UTC" if result.get("timezone") == "UTC" else None,
+        "time_standard": "UTC" if result.get("timezone") == "GMT" else None,
         "spatial_support_class": "MODEL_GRID_POINT_CONTEXT_NOT_FIELD_STATION",
         "parcel_average_supported": False,
         "requested_coordinate": {
