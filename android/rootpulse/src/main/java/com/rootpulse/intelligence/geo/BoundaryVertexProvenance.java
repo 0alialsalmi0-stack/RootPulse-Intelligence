@@ -7,7 +7,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -104,33 +103,31 @@ public final class BoundaryVertexProvenance {
         if (expectedVertices < 0) {
             throw new IllegalArgumentException("Expected vertex count cannot be negative.");
         }
-        if (geometry != null && geometry.has("rootpulse_provenance")
-                && geometry.get("rootpulse_provenance").isJsonObject()) {
-            JsonObject record = geometry.getAsJsonObject("rootpulse_provenance");
-            if (record.has("schema_version")
-                    && record.get("schema_version").getAsInt() == 1
-                    && record.has("vertices")
-                    && record.get("vertices").isJsonArray()) {
-                JsonArray values = record.getAsJsonArray("vertices");
-                if (values.size() == expectedVertices) {
-                    List<JsonObject> result = new ArrayList<>();
-                    boolean valid = true;
-                    for (JsonElement element : values) {
-                        if (!element.isJsonObject()) {
-                            valid = false;
-                            break;
+        try {
+            if (geometry != null && geometry.has("rootpulse_provenance")
+                    && geometry.get("rootpulse_provenance").isJsonObject()) {
+                JsonObject record = geometry.getAsJsonObject("rootpulse_provenance");
+                if (record.has("schema_version")
+                        && record.get("schema_version").getAsInt() == 1
+                        && record.has("vertices")
+                        && record.get("vertices").isJsonArray()) {
+                    JsonArray values = record.getAsJsonArray("vertices");
+                    if (values.size() == expectedVertices) {
+                        List<JsonObject> result = new ArrayList<>();
+                        for (int i = 0; i < values.size(); i++) {
+                            JsonElement element = values.get(i);
+                            if (!element.isJsonObject()
+                                    || !isValidRecord(element.getAsJsonObject(), i)) {
+                                return unknownVertices(expectedVertices);
+                            }
+                            result.add(element.getAsJsonObject().deepCopy());
                         }
-                        JsonObject item = element.getAsJsonObject();
-                        if (!item.has("source") || !item.get("source").isJsonPrimitive()
-                                || item.get("source").getAsString().trim().isEmpty()) {
-                            valid = false;
-                            break;
-                        }
-                        result.add(item.deepCopy());
+                        return result;
                     }
-                    if (valid) return result;
                 }
             }
+        } catch (RuntimeException malformedProvenance) {
+            // A malformed foreign member must never invalidate otherwise-valid geometry.
         }
         return unknownVertices(expectedVertices);
     }
@@ -144,9 +141,10 @@ public final class BoundaryVertexProvenance {
                     if (values.size() == expectedVertices) {
                         List<JsonObject> result = new ArrayList<>();
                         boolean valid = true;
-                        for (JsonElement element : values) {
+                        for (int i = 0; i < values.size(); i++) {
+                            JsonElement element = values.get(i);
                             if (!element.isJsonObject()
-                                    || !element.getAsJsonObject().has("source")) {
+                                    || !isValidRecord(element.getAsJsonObject(), i)) {
                                 valid = false;
                                 break;
                             }
@@ -160,6 +158,39 @@ public final class BoundaryVertexProvenance {
             }
         }
         return unknownVertices(expectedVertices);
+    }
+
+    private static boolean isValidRecord(JsonObject item, int expectedIndex) {
+        if (item == null || !item.has("source")
+                || !item.get("source").isJsonPrimitive()
+                || !item.getAsJsonPrimitive("source").isString()
+                || item.get("source").getAsString().trim().isEmpty()) {
+            return false;
+        }
+        if (item.has("method") && (!item.get("method").isJsonPrimitive()
+                || !item.getAsJsonPrimitive("method").isString()
+                || item.get("method").getAsString().trim().isEmpty())) {
+            return false;
+        }
+        if (item.has("captured_at_epoch_ms")) {
+            JsonElement time = item.get("captured_at_epoch_ms");
+            if (!time.isJsonPrimitive() || !time.getAsJsonPrimitive().isNumber()
+                    || time.getAsLong() <= 0L) return false;
+        }
+        if (item.has("gps_accuracy_m") && !item.get("gps_accuracy_m").isJsonNull()) {
+            JsonElement accuracy = item.get("gps_accuracy_m");
+            if (!accuracy.isJsonPrimitive() || !accuracy.getAsJsonPrimitive().isNumber()) {
+                return false;
+            }
+            double value = accuracy.getAsDouble();
+            if (!finite(value) || value <= 0.0) return false;
+        }
+        if (item.has("vertex_index")) {
+            JsonElement index = item.get("vertex_index");
+            if (!index.isJsonPrimitive() || !index.getAsJsonPrimitive().isNumber()
+                    || index.getAsInt() != expectedIndex) return false;
+        }
+        return true;
     }
 
     public static List<JsonObject> unknownVertices(int count) {
