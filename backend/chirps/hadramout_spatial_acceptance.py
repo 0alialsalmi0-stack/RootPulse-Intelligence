@@ -561,6 +561,15 @@ def _run_nasa_power_historical(aoi: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _summarize_chirps_outage_fallback(sources: dict[str, Any]) -> dict[str, Any]:
+    """Prove NASA POWER + Open-Meteo can carry rainfall evidence without CHIRPS."""
+    return summarize_multi_source_rainfall({
+        "chirps_v3": {"status": "UNAVAILABLE"},
+        "nasa_power_historical": sources.get("nasa_power_historical", {}),
+        "open_meteo_era5_historical": sources.get("open_meteo_era5_historical", {}),
+    })
+
+
 def _run_open_meteo_historical(aoi: dict[str, Any]) -> dict[str, Any]:
     result = fetch_historical_weather(
         aoi["center_latitude"], aoi["center_longitude"],
@@ -879,6 +888,7 @@ def run_acceptance() -> dict[str, Any]:
             "open_meteo_forecast",
             "nasa_power_daily",
             "rainfall_evidence_multi_source",
+            "rainfall_chirps_outage_fallback",
             "sentinel2_l2a",
             "fao_wapor_v3_l1_rsm",
             "soilgrids_v2_water_retention_all_36_layers",
@@ -931,6 +941,9 @@ def run_acceptance() -> dict[str, Any]:
 
         area_report["sources"]["rainfall_evidence_multi_source"] = (
             summarize_multi_source_rainfall(area_report["sources"])
+        )
+        area_report["sources"]["rainfall_chirps_outage_fallback"] = (
+            _summarize_chirps_outage_fallback(area_report["sources"])
         )
         required_passed = all(
             area_report["sources"].get(source_id, {}).get("status") in {
