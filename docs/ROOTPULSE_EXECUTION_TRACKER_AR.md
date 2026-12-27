@@ -128,6 +128,14 @@
 
 - لذلك يبقى 1.4 `IN_PROGRESS / BLOCKED_EXTERNAL`، ولا تبدأ 1.5 ولا المرحلة الثانية. لا تُطبق migration على Production، ولا تُفعّل الجدولة الحية، ولا تُصدر أوامر ري تشغيلية بناءً على هذه الاختبارات.
 
+#### سجل إصلاح ربط مجدول Staging — 27 ديسمبر 2026
+
+- فحص التشغيل المجدول [#52026873466](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52026873466) كشف أن نتيجة workflow كانت success مع تخطي الجمع؛ السبب أن الـworkflow كان يقرأ URL والرمز من repository secrets، بينما إعداد المالك وضع ROOTPULSE_SCHEDULER_URL كـEnvironment Variable وROOTPULSE_SCHEDULER_TOKEN كـEnvironment Secret داخل staging.
+- PR #143 يربط job ببيئة staging، يقرأ URL من vars والرمز من secrets، ويرفض أي أصل غير https://rootpulse-staging.fastapicloud.dev. كما يحفظ استجابة JSON في ملف مؤقت ويطبع أعداد الحالات فقط دون معرفات المزارع أو اللقطات أو الأسرار.
+- CI الكامل على رأس PR #143 `9852d46f6612b4a1567db8df72131cfd5a63b591` نجح: Backend، PostgreSQL، Android Unit/Instrumentation/APK/AAR، Live Source Smoke/Provenance، وPhase 5 Acceptance Gate. PR #143 أصبح Ready for Review وmergeable، لكنه لم يدمج.
+- لا تزال 1.4 غير مقبولة: لم ينفذ المجدول الفعلي بعد؛ يلزم دمج PR #143 ثم انتظار/تشغيل scheduled refresh والتحقق من claimed/outcome status. إذا كانت القطعة لا تحتوي محصولاً أو حدوداً/موقعاً صالحاً فقد لا تصبح هدفاً مستحقاً للجمع.
+- لا يحتاج المالك إلى إعادة إدخال URL أو الرمز إذا كانت القيم لا تزال محفوظة في Environment staging بالأسماء نفسها. لا يُطلب أي تغيير على Production.
+
 ### 1.5 اختبارات التغطية وبوابة قبول المرحلة الأولى
 
 **الحالة: NOT_STARTED**
