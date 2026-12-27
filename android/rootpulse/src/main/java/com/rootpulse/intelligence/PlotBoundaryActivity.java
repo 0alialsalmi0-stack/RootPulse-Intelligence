@@ -410,6 +410,12 @@ public final class PlotBoundaryActivity extends Activity {
         });
         controls.addView(retryMapButton, new LinearLayout.LayoutParams(-1, dp(42)));
 
+        Button farmCenterButton = button(
+                farm.getLatitude() != null && farm.getLongitude() != null
+                        ? "تعديل موقع المزرعة" : "تحديد موقع المزرعة", false);
+        farmCenterButton.setOnClickListener(v -> beginFarmCenterMapSelection());
+        controls.addView(farmCenterButton, new LinearLayout.LayoutParams(-1, dp(44)));
+
         LinearLayout row1 = row();
         walkButton = button("كيف تريد تحديد الأرض؟", true);
         walkButton.setOnClickListener(v -> {
@@ -608,44 +614,55 @@ public final class PlotBoundaryActivity extends Activity {
     }
 
     private void showBoundaryMethods() {
-        final String[] methods = {
-                "ارسم الزوايا على الخريطة",
-                "أمشي حول الأرض لتسجيل الحدود",
-                "أدخل نقاط الحدود يدوياً",
-                "حدد موقع المزرعة على الخريطة أو بالإحداثيات",
-                "لدي رابط موقع من خرائط Google",
-                "استخدم موقع الهاتف (إذا كنت داخل المزرعة)"
-        };
         new AlertDialog.Builder(this)
-                .setTitle("اختر الطريقة الأسهل لك")
-                .setItems(methods, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            if (walking) stopWalking();
-                            else stopLocationUpdates();
-                            statusText.setText("انقر على زوايا الأرض بالترتيب. اسحب أي نقطة لتصحيحها.");
-                            break;
-                        case 1:
-                            requestWalkPermission();
-                            break;
-                        case 2:
-                            enterBoundaryCoordinates();
-                            break;
-                        case 3:
-                            chooseFarmCenter();
-                            break;
-                        case 4:
-                            importSharedFarmLocation();
-                            break;
-                        case 5:
-                            confirmUseDeviceLocation();
-                            break;
-                        default:
-                            break;
+                .setTitle("كيف تريد تحديد حدود أرضك؟")
+                .setItems(new String[]{
+                        "أرسم حدود أرضي على الصورة",
+                        "أمشي حول الأرض لتسجيل حدودها"
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        if (walking) stopWalking();
+                        else stopLocationUpdates();
+                        statusText.setText("المس زوايا أرضك بالترتيب. يمكنك سحب أي زاوية لتعديلها.");
+                    } else if (which == 1) {
+                        requestWalkPermission();
                     }
                 })
+                .setNeutralButton("طرق أخرى", (dialog, which) -> showOtherBoundaryMethods())
                 .setNegativeButton("إلغاء", null)
                 .show();
+    }
+
+    private void showOtherBoundaryMethods() {
+        new AlertDialog.Builder(this)
+                .setTitle("طرق أخرى")
+                .setItems(new String[]{
+                        "لدي ملف أو نقاط لحدود الأرض",
+                        "لدي رابط موقع من خرائط Google",
+                        "أنا داخل المزرعة الآن"
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        enterBoundaryCoordinates();
+                    } else if (which == 1) {
+                        importSharedFarmLocation();
+                    } else if (which == 2) {
+                        confirmUseDeviceLocation();
+                    }
+                })
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    private void beginFarmCenterMapSelection() {
+        if (map == null || saveInProgress) {
+            statusText.setText("انتظر حتى تجهز الخريطة ثم حاول مرة أخرى.");
+            return;
+        }
+        if (walking) stopWalking();
+        stopLocationUpdates();
+        selectingFarmCenter = true;
+        statusText.setText("حرّك الخريطة إلى مزرعتك، ثم اضغط مرة واحدة على وسطها. هذه نقطة للموقع وليست حدود الأرض.");
+        Toast.makeText(this, "قرّب إلى مزرعتك ثم اضغط على وسطها مرة واحدة.", Toast.LENGTH_LONG).show();
     }
 
     private void importSharedFarmLocation() {
