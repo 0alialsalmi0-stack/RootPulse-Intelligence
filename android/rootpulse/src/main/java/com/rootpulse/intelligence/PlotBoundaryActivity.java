@@ -40,6 +40,7 @@ import com.rootpulse.intelligence.data.local.FarmRepository;
 import com.rootpulse.intelligence.data.local.FarmPlotBoundaryRepository;
 import com.rootpulse.intelligence.data.local.PlotRepository;
 import com.rootpulse.intelligence.geo.PlotGeometry;
+import com.rootpulse.intelligence.geo.FarmLocationLinkParser;
 import com.rootpulse.intelligence.models.FarmProfile;
 import com.rootpulse.intelligence.models.PlotProfile;
 
@@ -603,6 +604,7 @@ public final class PlotBoundaryActivity extends Activity {
                 "أمشي حول الأرض لتسجيل الحدود",
                 "أدخل نقاط الحدود يدوياً",
                 "حدد موقع المزرعة على الخريطة أو بالإحداثيات",
+                "لدي رابط موقع من خرائط Google",
                 "استخدم موقع الهاتف (إذا كنت داخل المزرعة)",
                 "أنشئ شكلاً تقريبياً للمراجعة فقط"
         };
@@ -625,9 +627,12 @@ public final class PlotBoundaryActivity extends Activity {
                             chooseFarmCenter();
                             break;
                         case 4:
-                            confirmUseDeviceLocation();
+                            importSharedFarmLocation();
                             break;
                         case 5:
+                            confirmUseDeviceLocation();
+                            break;
+                        case 6:
                             createProposalFromBestCenter();
                             break;
                         default:
@@ -635,6 +640,37 @@ public final class PlotBoundaryActivity extends Activity {
                     }
                 })
                 .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void importSharedFarmLocation() {
+        EditText linkInput = new EditText(this);
+        linkInput.setSingleLine(true);
+        linkInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI);
+        linkInput.setHint("ألصق رابط الموقع أو الإحداثيات");
+        new AlertDialog.Builder(this)
+                .setTitle("استخدام رابط موقع المزرعة")
+                .setMessage("من خرائط Google اضغط «مشاركة» ثم «نسخ الرابط». سنقرأ الإحداثيات من الرابط دون فتحه أو إرسال موقعك.")
+                .setView(linkInput)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("معاينة الموقع", (dialog, which) -> {
+                    try {
+                        GeoPoint point = FarmLocationLinkParser.parse(
+                                linkInput.getText().toString());
+                        new AlertDialog.Builder(this)
+                                .setTitle("تأكيد موقع المزرعة")
+                                .setMessage(String.format(Locale.ROOT,
+                                        "خط العرض: %.7f\\nخط الطول: %.7f\\n\\nهل هذا موقع مزرعتك؟",
+                                        point.getLatitude(), point.getLongitude()))
+                                .setNegativeButton("تعديل", null)
+                                .setPositiveButton("نعم، احفظ الموقع", (confirm, selected) ->
+                                        persistFarmCenter(point, FarmProfile.LOCATION_MANUAL))
+                                .show();
+                    } catch (IllegalArgumentException invalid) {
+                        Toast.makeText(this, invalid.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
                 .show();
     }
 
