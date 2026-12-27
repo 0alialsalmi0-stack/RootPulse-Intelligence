@@ -79,6 +79,16 @@ jobs:
           print("Database target verified: RootPulse-Staging.")
           PY
 
+      - name: Validate Staging scheduler origin and secret shape
+        working-directory: backend/chirps
+        env:
+          ROOTPULSE_SCHEDULER_URL: ${{ vars.ROOTPULSE_SCHEDULER_URL }}
+          ROOTPULSE_SCHEDULER_TOKEN: ${{ secrets.ROOTPULSE_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python -m scheduler_config > "$RUNNER_TEMP/scheduler-origin.txt"
+          echo "Staging scheduler origin and secret shape validated; secret value was not printed."
+
       - name: Start FastAPI and verify /readyz against Staging
         working-directory: backend/chirps
         env:
