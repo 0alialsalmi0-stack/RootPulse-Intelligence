@@ -96,8 +96,8 @@ public final class ParcelIntelligencePresentation {
                 stageSummary,
                 string(crop, "crop_code"),
                 string(waterBalance, "status"),
-                arraySize(object(sentinel, "observations"), "observations"),
-                arraySize(object(wapor, "observations"), "observations"),
+                arraySize(sentinel, "observations"),
+                arraySize(wapor, "observations"),
                 ageDays,
                 false);
     }
