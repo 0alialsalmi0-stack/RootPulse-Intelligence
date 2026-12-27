@@ -107,7 +107,7 @@ public final class FarmFormActivity extends Activity {
         intro.setPadding(0, dp(8), 0, dp(18));
         page.addView(intro);
 
-        nameField = addField(page, "اسم المزرعة *", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
+        nameField = addField(page, "اسم المزرعة (اختياري)", "مثال: مزرعة الوادي", InputType.TYPE_CLASS_TEXT);
         addCropSelector(page);
         cultivarField = addField(page, "الصنف الزراعي (اختياري)", "اسم الصنف إن كان معروفاً", InputType.TYPE_CLASS_TEXT);
         plantingDateField = addField(page, "تاريخ الزراعة (اختياري)", "YYYY-MM-DD", InputType.TYPE_CLASS_TEXT);
@@ -255,7 +255,8 @@ public final class FarmFormActivity extends Activity {
     private void saveFarm() {
         if (saving || activityDestroyed) return;
         try {
-            String name = requiredText(nameField, "اسم المزرعة");
+            String name = value(nameField).trim();
+            if (name.isEmpty()) name = "مزرعة جديدة";
             String cropCode = selectedCropCode();
 
             Double latitude = optionalNumber(latitudeField, "خط العرض");
