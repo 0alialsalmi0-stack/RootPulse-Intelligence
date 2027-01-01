@@ -82,7 +82,7 @@
 - Sentinel-2 NDVI/NDMI مؤشرات سطحية للنبات وليست قياساً لرطوبة منطقة الجذور. WaPOR RSM تقدير رطوبة نسبي مشتق من الاستشعار/النموذج وليس قياساً حجمياً مباشراً. Sentinel-1 backscatter ليس قياس رطوبة تربة. جميع تقارير القبول ثبّتت `operational_recommendation_allowed=false` و`field_accuracy_validated=false`.
 - Staging Readiness run [#52057883938](https://github.com/0alialsalmi0-stack/RootPulse-Intelligence/actions/runs/52057883938), attempt 3، ناجح: DB Staging منفصلة، scheduler credentials/origin validated، `/readyz=200`، وآخر migration `2026_12_24_001`، وdry-run بأربعة أهداف دون claim/create/collect. لا deploy ولا live farm refresh نُفّذ.
 - PR #135 هو طلب السحب الوحيد الباقي مفتوحاً؛ لا يدمج كما هو، لأن workflow المضمن قد ينفّذ live evidence refresh على بيانات مزارع فعلية عند dispatch. يلزم فصل ذلك وتدقيق read-only audit/deploy scope وإعادة CI.
-- المرحلة الأولى لا تزال `IN_PROGRESS / NOT ACCEPTED`: 1.4 يتطلب قرار شروط استخدام/تراخيص المصادر ويظل live farm refresh مؤجلاً؛ 1.5 يتطلب البحث الإداري للمواقع، توسيع روابط Maps المختصرة بتصميم خصوصية/موافقة، اختبار Offline بلا اتصال على هاتف فعلي، اختبارات مزامنة/تعارض/ضعف شبكة، وتجربة مستخدم غير متخصص على هاتف حقيقي. لا تبدأ المرحلة الثانية قبل اجتياز بوابة الخروج على SHA واحد موثق.
+- هذا السطر يسجل حالة تاريخية في تحديث 27 ديسمبر السابق لقرار بدء المرحلة الثانية. تجاوزه قرار المالك الأحدث في نهاية هذا الملف: المرحلة الثانية بدأت بتوجيه صريح، واختبارات الهاتف الحقيقي والمزارعين والحقول مؤجلة إلى بوابة ما بعد المرحلة الخامسة. استمر في معالجة الفجوات التقنية غير الميدانية ولا تصف التأجيل بأنه قبول ميداني.
 - لا تنشر Production، ولا تطبق migrations على Production، ولا تفعل `ROOTPULSE_ENABLE_LIVE_FARM_REFRESH`، ولا تدّع أن جمع الأدلة توصية ري أو أن تغطية جميع المحاصيل اكتملت.
 
 
