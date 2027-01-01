@@ -1750,12 +1750,17 @@ def test_parcel_intelligence_reads_only_owner_scoped_saved_records(monkeypatch):
         captured["assessment_limit"] = limit
         return []
 
+    def fake_operations(owner, requested_farm):
+        captured["operations_scope"] = (owner, requested_farm)
+        return []
+
     def no_live_collection(*args, **kwargs):
         captured["collection_called"] = True
         raise AssertionError("Parcel intelligence GET must not collect live provider data.")
 
     monkeypatch.setattr(api, "list_evidence_snapshots", fake_snapshots)
     monkeypatch.setattr(api, "list_assessments", fake_assessments)
+    monkeypatch.setattr(api, "list_operations", fake_operations)
     monkeypatch.setattr(api, "collect_farm_evidence", no_live_collection)
 
     response = client.get(
@@ -1772,6 +1777,9 @@ def test_parcel_intelligence_reads_only_owner_scoped_saved_records(monkeypatch):
     assert captured["snapshot_scope"] == ("pilot-owner", farm_id, plot_id, 12)
     assert captured["assessment_scope"] == ("pilot-owner", farm_id, plot_id)
     assert captured["assessment_limit"] == 50
+    assert captured["operations_scope"] == ("pilot-owner", farm_id)
+    assert body["data"]["irrigation_event_intelligence"]["status"] == "NOT_ASSESSED"
+    assert body["data"]["irrigation_event_intelligence"]["recorded_irrigation_operations"] == []
     assert captured["collection_called"] is False
 
 
