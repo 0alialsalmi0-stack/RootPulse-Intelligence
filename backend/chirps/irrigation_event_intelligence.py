@@ -114,6 +114,23 @@ def _remote_observations(value: Any, source: str) -> list[dict]:
                 "source_id": "copernicus_sentinel_2_l2a",
                 "evidence_class": "DERIVED_PRODUCT",
             })
+    # Multiple scenes can fall on the same calendar date. Select one
+    # deterministically by valid support; do not let duplicate acquisitions
+    # overweight a temporal comparison or create zero-duration event windows.
+    selected: dict[str, dict] = {}
+    scores: dict[str, tuple] = {}
+    for item in output:
+        day = item["date"]
+        score = (
+            item["valid_pixel_fraction"],
+            item["valid_pixel_count"],
+            item["acquired_at"],
+            item["item_id"],
+        )
+        if day not in scores or score > scores[day]:
+            selected[day] = item
+            scores[day] = score
+    output = list(selected.values())
     output.sort(key=lambda item: (item["acquired_at"], item["item_id"]))
     return output
 
@@ -135,17 +152,23 @@ def _nearest_optical(observations: list[dict], target: date) -> dict | None:
 
 
 def _daily_values(rows: Any, unit: str) -> dict[date, float]:
+    """Return unambiguous daily values; conflicting duplicates remain unknown."""
     result: dict[date, float] = {}
+    ambiguous: set[date] = set()
     if not isinstance(rows, list):
         return result
     for row in rows:
         item = _mapping(row)
         day = _day(item.get("date"))
         value = _finite(item.get("value"), minimum=0)
-        if day is None or value is None or item.get("unit") != unit:
+        if day is None or value is None or item.get("unit") != unit or day in ambiguous:
             continue
-        # Identical source/date duplicates are not summed; keep the latest
-        # supplied row deterministically.
+        if day in result and result[day] != value:
+            # Without a provider timestamp/version there is no defensible way
+            # to choose between conflicting values for the same source/date.
+            result.pop(day, None)
+            ambiguous.add(day)
+            continue
         result[day] = value
     return result
 
@@ -304,9 +327,11 @@ def build_irrigation_event_intelligence(
         ]
         base["recorded_irrigation_operation_in_window"] = bool(irrigation_ops_in_window)
         base["recorded_irrigation_operations_in_window"] = irrigation_ops_in_window
-        recorded_rain_mm = max(
-            [item["water_depth_mm"] for item in recorded_rain_in_window
-             if item.get("water_depth_mm") is not None] or [0.0]
+        # Operation records are individual rainfall events; sum distinct
+        # recorded depths in the interval instead of retaining only the largest.
+        recorded_rain_mm = sum(
+            item["water_depth_mm"] for item in recorded_rain_in_window
+            if item.get("water_depth_mm") is not None
         )
         base["rainfall_context"]["recorded_farm_rainfall_mm"] = recorded_rain_mm
         base["rainfall_context"]["recorded_rainfall_operations_in_window"] = recorded_rain_in_window
