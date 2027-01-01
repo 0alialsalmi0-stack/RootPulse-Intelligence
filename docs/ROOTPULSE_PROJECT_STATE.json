@@ -163,7 +163,8 @@
       "Farm evidence ingestion now discovers compatible WaPOR AETI and GBWP mapsets from the live catalogue and retrieves their polygon summaries separately from RSM.",
       "AETI is normalized only with declared mm/day units and an explicit AETI caption; period depth is transparently calculated from mean mm/day times declared period days.",
       "GBWP is normalized only with declared kg/m3 units and a Gross Biomass Water Productivity caption; it remains distinct from crop yield and economic return.",
-      "Yemen-specific World Bank/DrivenData crop map, FAO 33-class land-cover map, FAO ASIS stress context and HWSD v2.2 soil prior were added to the source catalogue with access/licence/independence caveats."
+      "Yemen-specific World Bank/DrivenData crop map, FAO 33-class land-cover map, FAO ASIS stress context and HWSD v2.2 soil prior were added to the source catalogue with access/licence/independence caveats.",
+      "Hadramout spatial acceptance now includes independent COG/Rasterio checks for WaPOR AETI and GBWP on one medium synthetic AOI per coast, wadi and plateau zone, with strict unit, semantics and temporal gates."
     ],
     "point_status": {
       "2.1": "PARTIAL_ADVANCED — parcel temporal series and 2x2 subregion temporal analysis implemented and automated-tested; independent agricultural accuracy benchmark remains open.",
@@ -183,9 +184,10 @@
       "Run WaPOR AETI/GBWP live retrieval against Hadramout coastal, wadi and plateau AOIs; verify live mapsets, temporal dimension, units, scale/offset, quality, raster coverage and same-period aggregation.",
       "Benchmark root-zone reconstruction against independent reference data; SMAP L4 and WaPOR are model/remote-sensing products and cannot alone establish field truth.",
       "Keep EC/salinity NOT_ASSESSED until an actual EC source and independent evidence are available; HWSD v2.2 is a static soil prior, not parcel EC.",
-      "Run and inspect all same-SHA CI including backend, Android unit/build, emulator instrumentation, live-source spatial checks and governance workflows."
+      "Run and inspect all same-SHA CI including backend, Android unit/build, emulator instrumentation, live-source spatial checks and governance workflows.",
+      "Inspect the AETI/GBWP live acceptance report on the final code SHA; mapset absence or insufficient polygon support must remain explicit rather than be silently treated as a pass."
     ],
-    "implementation_commit_note": "This increment adds WaPOR AETI/GBWP retrieval and normalization with strict metadata gates, plus verified Yemen data-source catalog entries. No crop model training was run because direct raster downloads/class schemas and held-out labels were not yet verified. No merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
-    "latest_code_commit": "2b5491149935a93e71858b62f652cea27282426c"
+    "implementation_commit_note": "Added a live multi-AOI WaPOR AETI/GBWP acceptance probe; no crop model training was run because direct Yemen map rasters/class schemas/held-out labels remain unverified. No merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
+    "latest_code_commit": "2dade1693a4f8d895e792e48899c4105ae2c1237"
   }
 }
