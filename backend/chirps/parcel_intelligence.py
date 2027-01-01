@@ -134,6 +134,46 @@ def _sentinel_observations(snapshots: list[dict], farm_id: str,
             continue
         item_id = _text(scene.get("item_id")) or acquired.isoformat()
         collected = _datetime(row.get("completed_at")) or _datetime(row.get("started_at"))
+        subregion_container = _mapping(scene.get("subregion_summaries"))
+        subregion_rows = []
+        if (
+            subregion_container.get("layout") == "EQUAL_PIXEL_GRID_2X2"
+            and subregion_container.get("orientation") == "PROJECTED_RASTER_ROW_COLUMN_NOT_COMPASS"
+            and isinstance(subregion_container.get("subregions"), list)
+        ):
+            for subregion in subregion_container["subregions"]:
+                block = _mapping(subregion)
+                cell_id = _text(block.get("grid_cell_id"))
+                block_valid_count = block.get("valid_pixel_count")
+                block_minimum = block.get("minimum_valid_pixels")
+                block_fraction = _finite(
+                    block.get("valid_pixel_fraction"), minimum=0, maximum=1
+                )
+                block_ndvi = _finite(block.get("ndvi_median"), minimum=-1, maximum=1)
+                block_ndmi = _finite(block.get("ndmi_median"), minimum=-1, maximum=1)
+                if (
+                    cell_id not in {"R1C1", "R1C2", "R2C1", "R2C2"}
+                    or block.get("status") != "USABLE_SUBREGION_INDICATORS"
+                    or isinstance(block_valid_count, bool)
+                    or not isinstance(block_valid_count, int)
+                    or isinstance(block_minimum, bool)
+                    or not isinstance(block_minimum, int)
+                    or block_minimum < 1
+                    or block_valid_count < max(4, block_minimum)
+                    or block_fraction is None
+                    or block_fraction < MIN_SENTINEL_VALID_FRACTION
+                    or block_ndvi is None
+                    or block_ndmi is None
+                ):
+                    continue
+                subregion_rows.append({
+                    "grid_cell_id": cell_id,
+                    "ndvi": block_ndvi,
+                    "ndmi": block_ndmi,
+                    "valid_pixel_count": block_valid_count,
+                    "valid_pixel_fraction": block_fraction,
+                    "evidence_class": "DERIVED_PRODUCT",
+                })
         candidate = {
             "date": acquired.date().isoformat(),
             "acquired_at": acquired.isoformat().replace("+00:00", "Z"),
@@ -145,6 +185,7 @@ def _sentinel_observations(snapshots: list[dict], farm_id: str,
             "source_id": "copernicus_sentinel_2_l2a",
             "evidence_class": "REMOTE_SENSING_ESTIMATE",
             "snapshot_id": str(row.get("snapshot_id") or ""),
+            "subregions": subregion_rows,
             "_collected_at": collected,
         }
         previous = selected.get(item_id)
@@ -159,6 +200,82 @@ def _sentinel_observations(snapshots: list[dict], farm_id: str,
         item.pop("_collected_at", None)
     return observations
 
+
+
+def _subregion_temporal_analysis(observations: list[dict]) -> dict:
+    """Build independent descriptive time series for each equal-grid subregion."""
+    expected_cells = ("R1C1", "R1C2", "R2C1", "R2C2")
+    grouped = {cell_id: [] for cell_id in expected_cells}
+    for observation in observations:
+        for block in observation.get("subregions", []):
+            if not isinstance(block, dict):
+                continue
+            cell_id = block.get("grid_cell_id")
+            if cell_id not in grouped:
+                continue
+            grouped[cell_id].append({
+                "date": observation.get("date"),
+                "acquired_at": observation.get("acquired_at"),
+                "item_id": observation.get("item_id"),
+                "ndvi": block.get("ndvi"),
+                "ndmi": block.get("ndmi"),
+                "valid_pixel_count": block.get("valid_pixel_count"),
+                "valid_pixel_fraction": block.get("valid_pixel_fraction"),
+                "source_id": "copernicus_sentinel_2_l2a",
+                "evidence_class": "DERIVED_PRODUCT",
+            })
+    regions = []
+    for cell_id in expected_cells:
+        rows = sorted(grouped[cell_id], key=lambda item: (
+            item.get("date") or "", item.get("item_id") or ""
+        ))
+        ndvi_trend = _trend(rows, "ndvi")
+        ndmi_trend = _trend(rows, "ndmi")
+        regions.append({
+            "grid_cell_id": cell_id,
+            "status": (
+                "SUBREGION_TEMPORAL_TRENDS_AVAILABLE"
+                if ndvi_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+                or ndmi_trend["status"] == "DESCRIPTIVE_TREND_AVAILABLE"
+                else "INSUFFICIENT_SUBREGION_HISTORY"
+            ),
+            "observations": rows,
+            "ndvi_trend": ndvi_trend,
+            "ndmi_trend": ndmi_trend,
+        })
+    usable_regions = sum(
+        item["status"] == "SUBREGION_TEMPORAL_TRENDS_AVAILABLE"
+        for item in regions
+    )
+    has_spatial_rows = any(grouped.values())
+    return {
+        "status": (
+            "SUBREGION_TEMPORAL_ANALYSIS_AVAILABLE"
+            if usable_regions
+            else "SUBREGION_OBSERVATIONS_AVAILABLE"
+            if has_spatial_rows
+            else "NOT_ASSESSED"
+        ),
+        "layout": "EQUAL_PIXEL_GRID_2X2",
+        "orientation": "PROJECTED_RASTER_ROW_COLUMN_NOT_COMPASS",
+        "subregion_count": 4,
+        "usable_temporal_subregion_count": usable_regions,
+        "regions": regions,
+        "trend_minimum": {
+            "distinct_dates": MIN_TREND_OBSERVATIONS,
+            "span_days": MIN_TREND_SPAN_DAYS,
+        },
+        "missing_values_interpolated": False,
+        "scenes_averaged_within_date": False,
+        "interpretation": (
+            "Each series describes a fixed row/column block of the projected raster grid. "
+            "These are not surveyed management zones, compass directions or calibrated stress classes."
+        ),
+        "evidence_class": "DERIVED_PRODUCT",
+        "crop_stress_diagnosis": False,
+        "root_zone_moisture_inferred": False,
+        "irrigation_recommendation_allowed": False,
+    }
 
 def _theil_sen_slope(observations: list[dict], key: str) -> float | None:
     slopes = []
@@ -779,6 +896,7 @@ def build_parcel_intelligence(
     sentinel_ndmi = _trend(sentinel, "ndmi")
     sentinel_ndvi_deviation = _historical_deviation_screen(sentinel, "ndvi")
     sentinel_ndmi_deviation = _historical_deviation_screen(sentinel, "ndmi")
+    spatial_subregions = _subregion_temporal_analysis(sentinel)
     wapor = _wapor_observations(valid_snapshots, farm_id, plot_id, reference_day)
     wapor_l1 = [item for item in wapor if item.get("mapset_code") == "L1-RSM-D"]
     wapor_l2 = [item for item in wapor if item.get("mapset_code") == "L2-RSM-D"]
@@ -909,6 +1027,7 @@ def build_parcel_intelligence(
                 "missing_months_interpolated": False,
                 "cross_scene_averaging_performed": False,
             },
+            "sentinel2_spatial_subregions": spatial_subregions,
             "wapor_relative_soil_moisture_index": {
                 "observations": wapor,
                 "descriptive_trends_by_mapset": wapor_rsm_trends,
