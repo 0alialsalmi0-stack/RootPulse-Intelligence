@@ -2,15 +2,16 @@
   "schema_version": 1,
   "project": "RootPulse Intelligence",
   "updated_at": "2027-01-02",
-  "state_type": "verified_repository_snapshot_before_governance_commit",
+  "state_type": "phase_2_execution_snapshot_not_acceptance",
   "verified_against": {
     "repository": "0alialsalmi0-stack/RootPulse-Intelligence",
     "default_branch": "main",
     "main_sha": "6c4c2e1ee41d0ed1b1c3ba28d87090d6ee254970",
     "active_branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
-    "active_branch_head_before_this_change": "a3e4d5183559c78756771077412ce8de263d6ac3",
+    "active_branch_head_before_this_change": "2f0a3c3ced3d145a3a2d74fd81fcca93d9c4e94b",
     "active_pull_request": 151,
-    "active_pull_request_state": "OPEN_NOT_MERGED"
+    "active_pull_request_state": "OPEN_NOT_MERGED",
+    "active_branch_head_note": "اللقطة البرمجية قبل تحديث ملف حالة المشروع؛ يجب إعادة قراءة GitHub وCI لأي مهمة لاحقة."
   },
   "authority_order": [
     "أحدث قرارات المالك في docs/ROOTPULSE_DECISION_LOG_AR.md",
@@ -34,7 +35,7 @@
       {
         "number": 2,
         "name": "الذكاء الزراعي دون حساسات أو مدخلات فنية",
-        "status": "IN_PROGRESS",
+        "status": "IN_PROGRESS_NOT_ACCEPTED",
         "branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
         "pull_request": 151,
         "acceptance": "NOT_ACCEPTED; points 2.1–2.5 and same-SHA verification remain required"
@@ -61,25 +62,25 @@
       "order": 1,
       "id": "AIDE",
       "name": "Adaptive Irrigation Decision Engine",
-      "maturity": "FOUNDATION_ONLY_NOT_FULLY_ACCEPTED"
+      "maturity": "ROOT_ZONE_MODEL_FOUNDATION_IMPLEMENTED_AUTOMATED_TESTED_AND_EXPOSED; INDEPENDENT_BENCHMARK_AND_FIELD_CALIBRATION_OPEN"
     },
     {
       "order": 2,
       "id": "IRRIGATION_EVENT_INTELLIGENCE",
       "name": "Irrigation Event Intelligence",
-      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+      "maturity": "REMOTE_SENSING_EVENT_DETECTOR_NOT_YET_IMPLEMENTED; PERSISTED_OPERATION_LOGS_ARE_NOT_AUTOMATIC_EVENT_DETECTION"
     },
     {
       "order": 3,
       "id": "EARLY_CROP_STRESS_DETECTION",
       "name": "Early Crop Stress Detection",
-      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+      "maturity": "DESCRIPTIVE_NDVI_NDMI_TREND_AND_DEVIATION_SCREEN_IMPLEMENTED; MULTI_SOURCE_STRESS_CLASSIFICATION_AND_INDEPENDENT_BENCHMARK_OPEN"
     },
     {
       "order": 4,
       "id": "WATER_PRODUCTIVITY_SOIL_INTELLIGENCE",
       "name": "Water Productivity & Soil Intelligence",
-      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+      "maturity": "SOIL HYDRAULIC_REFERENCE_FOUNDATION_ONLY; SALINITY_EC_RETRIEVAL_AND_ETA_BIOMASS_YIELD_PRODUCTIVITY_NOT_ASSESSED"
     }
   ],
   "scientific_evidence_policy": {
@@ -146,5 +147,33 @@
     "يحدث PROJECT_STATE وtracker بعد كل مهمة مع commit والاختبارات والقيود.",
     "يسجل تغييرات قرارات المالك في Decision Log ولا يغيرها ضمناً.",
     "لا يرفع حالة أي نقطة أو نموذج إلى ACCEPTED دون دليل على SHA محدد."
-  ]
+  ],
+  "phase_2_execution_snapshot": {
+    "implementation_commit_before_docs": "2f0a3c3ced3d145a3a2d74fd81fcca93d9c4e94b",
+    "work_completed_in_this_increment": [
+      "Backend parcel intelligence now exposes bounded historical root-zone replay ranges, historical end date and uncovered days.",
+      "Backend parcel intelligence now exposes bounded daily forecast-sensitivity ranges and their scenario semantics.",
+      "Arabic Android presentation now displays historical and forecast root-zone estimates with temporal caveats.",
+      "Backend tests cover historical/forecast range presentation and reject invalid numeric spans without fabricating values.",
+      "Android presentation tests assert date, ranges, publication gap and unsupplied initial-state interpretation."
+    ],
+    "point_status": {
+      "2.1": "PARTIAL — temporal series and quality filtering implemented; internal spatial subzone partitioning and independent benchmarks remain open.",
+      "2.2": "SAFE_NOT_ASSESSED — no validated local crop/cultivar classifier or independent local holdout labels; no classifier performance is claimed.",
+      "2.3": "PARTIAL — descriptive NDVI/NDMI trends and historical deviation screening implemented; stress classification, false-alarm benchmark and independent benchmark remain open.",
+      "2.4": "PARTIAL_ADVANCED — root-depth/SoilGrids/FAO-56 historical replay and forecast sensitivity models exist, have unit tests and are now surfaced in API/Android; salinity and direct current-state inference still require separately supported multi-source models/data.",
+      "2.5": "PARTIAL_ADVANCED — authenticated owner-scoped read-only API and Arabic Android presentation are implemented; same-SHA validation and outstanding UI/edge-state verification still required."
+    },
+    "latest_ci_at_code_commit": "CI workflows automatically triggered; verify outcomes at the latest branch SHA before acceptance.",
+    "acceptance": "NOT_ACCEPTED",
+    "field_and_farmer_gate": "DEFERRED_AFTER_PHASE_5_NOT_PERFORMED",
+    "remaining_technical_gates": [
+      "Complete internal spatial subregion analysis and temporal-series support/quality records.",
+      "Create reproducible independent offline benchmarks and false-positive analysis for vegetation-change/stress screening where valid labelled data exists.",
+      "Implement multi-source irrigation-event inference; do not confuse logged operations with automatically detected events.",
+      "Implement or formally scope out of the Phase 2 foundation the remaining salinity and water-productivity retrievals with source-specific uncertainty.",
+      "Run and inspect all same-SHA CI including full backend, Android unit/build, emulator instrumentation, live-source and governance workflows.",
+      "Update tracker with final same-SHA evidence; do not accept Phase 2 while any mandatory technical criterion remains open."
+    ]
+  }
 }
