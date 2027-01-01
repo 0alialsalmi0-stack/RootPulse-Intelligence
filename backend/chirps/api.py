@@ -1527,6 +1527,7 @@ async def get_saved_plot_intelligence(
             plot_id,
             limit=50,
         )
+        operations = await run_in_threadpool(list_operations, owner, farm_id)
         result = await run_in_threadpool(
             build_parcel_intelligence,
             farm=farm,
@@ -1534,6 +1535,7 @@ async def get_saved_plot_intelligence(
             snapshots=snapshots,
             assessments=assessments,
             as_of_date=as_of_date,
+            operations=operations,
         )
         return {
             "data": result,
