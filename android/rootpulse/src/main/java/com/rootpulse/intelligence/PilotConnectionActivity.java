@@ -868,6 +868,10 @@ public final class PilotConnectionActivity extends Activity {
                 .append(presentation.getHistoricalRootZoneSummaryArabic()).append("\n");
         out.append("\nميزان ماء منطقة الجذور — حساسية التوقعات:\n")
                 .append(presentation.getForecastRootZoneSummaryArabic()).append("\n");
+        out.append("\nتحليل المؤشرات النباتية داخل القطعة — خلايا 2×2:\n")
+                .append(presentation.getSpatialSubregionsSummaryArabic()).append("\n");
+        out.append("\nفحص أحداث الري من أدلة متعددة:\n")
+                .append(presentation.getIrrigationEventSummaryArabic()).append("\n");
         out.append("\nعدد المشاهد الفضائية المستخدمة: ")
                 .append(presentation.getSentinelObservationCount()).append("\n");
         out.append("عدد مشاهد WaPOR المؤهلة: ")
