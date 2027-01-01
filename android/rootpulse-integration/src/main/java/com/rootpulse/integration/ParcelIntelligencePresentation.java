@@ -1,5 +1,7 @@
 package com.rootpulse.integration;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -24,6 +26,8 @@ public final class ParcelIntelligencePresentation {
     private final String rootZoneStatus;
     private final String historicalRootZoneSummaryArabic;
     private final String forecastRootZoneSummaryArabic;
+    private final String spatialSubregionsSummaryArabic;
+    private final String irrigationEventSummaryArabic;
     private final int sentinelObservationCount;
     private final int waporObservationCount;
     private final Integer latestObservationAgeDays;
@@ -44,6 +48,8 @@ public final class ParcelIntelligencePresentation {
             String rootZoneStatus,
             String historicalRootZoneSummaryArabic,
             String forecastRootZoneSummaryArabic,
+            String spatialSubregionsSummaryArabic,
+            String irrigationEventSummaryArabic,
             int sentinelObservationCount,
             int waporObservationCount,
             Integer latestObservationAgeDays,
@@ -62,6 +68,8 @@ public final class ParcelIntelligencePresentation {
         this.rootZoneStatus = rootZoneStatus;
         this.historicalRootZoneSummaryArabic = historicalRootZoneSummaryArabic;
         this.forecastRootZoneSummaryArabic = forecastRootZoneSummaryArabic;
+        this.spatialSubregionsSummaryArabic = spatialSubregionsSummaryArabic;
+        this.irrigationEventSummaryArabic = irrigationEventSummaryArabic;
         this.sentinelObservationCount = sentinelObservationCount;
         this.waporObservationCount = waporObservationCount;
         this.latestObservationAgeDays = latestObservationAgeDays;
@@ -92,6 +100,8 @@ public final class ParcelIntelligencePresentation {
         JsonObject timeSeries = object(data, "time_series");
         JsonObject sentinel = object(timeSeries, "sentinel2_surface_indicators");
         JsonObject wapor = object(timeSeries, "wapor_relative_soil_moisture_index");
+        JsonObject spatialSubregions = object(timeSeries, "sentinel2_spatial_subregions");
+        JsonObject irrigationEvents = object(data, "irrigation_event_intelligence");
         JsonObject waporTrends = object(wapor, "descriptive_trends_by_mapset");
         JsonObject waporL1Trend = object(waporTrends, "L1-RSM-D");
         JsonObject waporL2Trend = object(waporTrends, "L2-RSM-D");
@@ -128,6 +138,8 @@ public final class ParcelIntelligencePresentation {
                 string(waterBalance, "status"),
                 historicalRootZoneSummary(historicalSpinup, historicalReplay),
                 forecastRootZoneSummary(forecastSensitivity),
+                spatialSubregionsSummary(spatialSubregions),
+                irrigationEventSummary(irrigationEvents),
                 arraySize(sentinel, "observations"),
                 arraySize(wapor, "observations"),
                 ageDays,
@@ -218,6 +230,97 @@ public final class ParcelIntelligencePresentation {
         if (source == null || !source.has(key) || source.get(key).isJsonNull()) return null;
         try { return source.get(key).getAsBoolean(); }
         catch (RuntimeException ignored) { return null; }
+    }
+
+
+    private static String spatialSubregionsSummary(JsonObject spatial) {
+        if (spatial == null) {
+            return "تحليل المؤشرات النباتية داخل الخلايا الشبكية غير متاح.";
+        }
+        String status = string(spatial, "status");
+        if ("NOT_ASSESSED".equals(status)) {
+            return "لا تتوفر حالياً بيانات كافية لتحليل المؤشرات داخل الخلايا الشبكية.";
+        }
+        StringBuilder out = new StringBuilder(
+                "تحليل شبكي 2×2؛ رموز الخلايا ترتيب داخل شبكة الصورة وليست جهات جغرافية أو حدود إدارة ميدانية.\n");
+        JsonArray regions = array(spatial, "regions");
+        if (regions == null || regions.size() == 0) {
+            return out.append("لا توجد خلايا صالحة للعرض.").toString();
+        }
+        for (JsonElement element : regions) {
+            if (element == null || !element.isJsonObject()) continue;
+            JsonObject region = element.getAsJsonObject();
+            String cell = string(region, "grid_cell_id");
+            JsonArray observations = array(region, "observations");
+            JsonObject latest = null;
+            if (observations != null && observations.size() > 0) {
+                try {
+                    latest = observations.get(observations.size() - 1).getAsJsonObject();
+                } catch (RuntimeException ignored) {
+                    latest = null;
+                }
+            }
+            JsonObject ndviTrend = object(region, "ndvi_trend");
+            JsonObject ndmiTrend = object(region, "ndmi_trend");
+            out.append("\\n").append(cell.isEmpty() ? "خلية غير معرفة" : cell).append(": ");
+            if (latest == null) {
+                out.append("لا تتوفر مشاهد كافية.");
+                continue;
+            }
+            out.append("أحدث رصد ").append(string(latest, "date"))
+                    .append("؛ NDVI ").append(decimal(latest, "ndvi"))
+                    .append("؛ NDMI ").append(decimal(latest, "ndmi"))
+                    .append("؛ اتجاه NDVI ").append(direction(ndviTrend))
+                    .append("؛ اتجاه NDMI ").append(direction(ndmiTrend));
+        }
+        out.append("\\nالقيم وصفية سطحية، ولا تمثل تشخيص إجهاد أو قياساً لرطوبة منطقة الجذور.");
+        return out.toString();
+    }
+
+    private static String irrigationEventSummary(JsonObject engine) {
+        if (engine == null) {
+            return "تحليل أحداث الري من التغيرات متعددة المصادر غير متاح.";
+        }
+        String status = string(engine, "status");
+        JsonArray windows = array(engine, "event_windows");
+        int irrigationLogs = arraySize(engine, "recorded_irrigation_operations");
+        int rainfallLogs = arraySize(engine, "recorded_rainfall_operations");
+        StringBuilder out = new StringBuilder();
+        if ("POTENTIAL_RESPONSE_SCREEN_AVAILABLE".equals(status)) {
+            out.append("ظهر نمط تغير سطحي متزامن يحتاج مراجعة، وليس حدث ري مؤكداً.");
+        } else if ("NOT_ASSESSED".equals(status)) {
+            out.append("لم تتوفر أدلة زمنية كافية لفحص أحداث الري.");
+        } else {
+            out.append("لم يظهر نمط استجابة ري متعدد المصادر ضمن النوافذ المتاحة؛ وهذا لا يثبت عدم حدوث ري.");
+        }
+        if (windows != null && windows.size() > 0) {
+            try {
+                JsonObject latest = windows.get(windows.size() - 1).getAsJsonObject();
+                out.append("\\nآخر نافذة: ")
+                        .append(string(latest, "window_start_date"))
+                        .append(" إلى ").append(string(latest, "window_end_date"))
+                        .append("؛ الحالة ").append(string(latest, "status"));
+            } catch (RuntimeException ignored) {
+                out.append("\\nبيانات آخر نافذة غير صالحة للعرض.");
+            }
+        }
+        out.append("\\nسجلات عمليات الري المسجلة: ").append(irrigationLogs)
+                .append("؛ سجلات المطر المسجلة: ").append(rainfallLogs)
+                .append(". السجل المدخل منفصل عن الاستدلال الفضائي.");
+        out.append("\\nلا يعرض النظام احتمالاً رقمياً أو توقيتاً دقيقاً أو تأكيداً لوقوع الري.");
+        return out.toString();
+    }
+
+    private static String decimal(JsonObject source, String key) {
+        Double value = doubleOrNull(source, key);
+        return value == null
+                ? "غير متاح"
+                : String.format(java.util.Locale.ROOT, "%.2f", value);
+    }
+
+    private static JsonArray array(JsonObject source, String key) {
+        if (source == null || !source.has(key) || !source.get(key).isJsonArray()) return null;
+        return source.getAsJsonArray(key);
     }
 
     private static String direction(JsonObject trend) {
@@ -336,6 +439,8 @@ public final class ParcelIntelligencePresentation {
                 "NOT_ASSESSED",
                 "لا تتوفر إعادة بناء تاريخية لميزان منطقة الجذور.",
                 "تحليل حساسية ميزان الجذور للتوقعات غير متاح.",
+                "تحليل المؤشرات النباتية داخل الخلايا الشبكية غير متاح.",
+                "تحليل أحداث الري من التغيرات متعددة المصادر غير متاح.",
                 0,
                 0,
                 null,
@@ -356,6 +461,8 @@ public final class ParcelIntelligencePresentation {
     public String getRootZoneStatus() { return rootZoneStatus; }
     public String getHistoricalRootZoneSummaryArabic() { return historicalRootZoneSummaryArabic; }
     public String getForecastRootZoneSummaryArabic() { return forecastRootZoneSummaryArabic; }
+    public String getSpatialSubregionsSummaryArabic() { return spatialSubregionsSummaryArabic; }
+    public String getIrrigationEventSummaryArabic() { return irrigationEventSummaryArabic; }
     public int getSentinelObservationCount() { return sentinelObservationCount; }
     public int getWaporObservationCount() { return waporObservationCount; }
     public Integer getLatestObservationAgeDays() { return latestObservationAgeDays; }
