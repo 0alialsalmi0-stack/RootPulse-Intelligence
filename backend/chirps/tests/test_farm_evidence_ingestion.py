@@ -2006,7 +2006,14 @@ def test_collection_discovers_aeti_and_gbwp_separately_from_live_mapset_catalogu
     fake_wapor = FakeWaPORMultiProduct()
     monkeypatch.setenv("ROOTPULSE_WAPOR_MAPSET_CODE", "L1-RSM-D")
     result = ingestion.collect_farm_evidence(
-        FARM, PLOT, assessment_date=date(2026, 12, 17),
+        farm(polygon()),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [{"date": "2026-12-17", "et0_fao_evapotranspiration": 4.2}],
+            "raw_precipitation_is_effective_rainfall": False,
+        },
         wapor_client_factory=lambda: fake_wapor,
     )
     products = result["sources"]["wapor"]["additional_products"]
