@@ -782,7 +782,7 @@ def test_parcel_intelligence_builds_multi_source_irrigation_event_screen_from_pe
         }
         rows.append(row)
 
-    result = build(rows, as_of_date=date(2026, 10, 20))
+    result = build(rows)
     engine = result["irrigation_event_intelligence"]
 
     assert engine["engine_id"] == "IRRIGATION_EVENT_INTELLIGENCE"
