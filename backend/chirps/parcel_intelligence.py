@@ -13,6 +13,7 @@ import math
 from typing import Any
 
 from crop_phenology import CropPhenologyError, resolve_crop_phenology
+from irrigation_event_intelligence import build_irrigation_event_intelligence
 
 
 class ParcelIntelligenceError(ValueError):
@@ -466,6 +467,61 @@ def _historical_deviation_screen(observations: list[dict], key: str) -> dict:
     }
 
 
+
+def _sentinel1_observations(snapshots: list[dict], farm_id: str,
+                            plot_id: str, as_of_date: date) -> list[dict]:
+    selected: dict[str, dict] = {}
+    for row in sorted(snapshots, key=_snapshot_sort_key):
+        if str(row.get("farm_id")) != farm_id or str(row.get("plot_id")) != plot_id:
+            raise ParcelIntelligenceError("Evidence history contains a different farm or plot.")
+        if row.get("status") not in {"COMPLETE", "PARTIAL"}:
+            continue
+        source = _mapping(_snapshot_sources(row).get("sentinel1"))
+        scene = _mapping(source.get("processed_scene"))
+        metadata = _mapping(source.get("scene_metadata"))
+        if scene.get("status") != "USABLE_TERRAIN_CORRECTED_BACKSCATTER":
+            continue
+        acquired = _datetime(metadata.get("acquired_at"))
+        if acquired is None or acquired.date() > as_of_date:
+            continue
+        valid_count = scene.get("valid_pixel_count")
+        valid_fraction = _finite(scene.get("valid_pixel_fraction"), minimum=0, maximum=1)
+        vv = _finite(scene.get("gamma0_vv_db_median"), minimum=-80, maximum=20)
+        vh = _finite(scene.get("gamma0_vh_db_median"), minimum=-80, maximum=20)
+        if (
+            isinstance(valid_count, bool) or not isinstance(valid_count, int)
+            or valid_count < MIN_SENTINEL_VALID_PIXELS
+            or valid_fraction is None or valid_fraction < MIN_SENTINEL_VALID_FRACTION
+            or vv is None or vh is None
+        ):
+            continue
+        item_id = _text(metadata.get("item_id")) or acquired.isoformat()
+        collected = _datetime(row.get("completed_at")) or _datetime(row.get("started_at"))
+        candidate = {
+            "date": acquired.date().isoformat(),
+            "acquired_at": acquired.isoformat().replace("+00:00", "Z"),
+            "item_id": item_id,
+            "gamma0_vv_db_median": vv,
+            "gamma0_vh_db_median": vh,
+            "valid_pixel_count": valid_count,
+            "valid_pixel_fraction": valid_fraction,
+            "source_id": "copernicus_sentinel_1_grd_gamma0_terrain",
+            "evidence_class": "DERIVED_PRODUCT",
+            "_collected_at": collected,
+        }
+        previous = selected.get(item_id)
+        if previous is None or (
+            collected is not None
+            and (previous["_collected_at"] is None or collected > previous["_collected_at"])
+        ):
+            selected[item_id] = candidate
+    observations = list(selected.values())
+    observations.sort(key=lambda item: (item["date"], item["item_id"]))
+    for item in observations:
+        item.pop("_collected_at", None)
+    return observations
+
+
 def _wapor_observations(snapshots: list[dict], farm_id: str,
                         plot_id: str, as_of_date: date) -> list[dict]:
     selected: dict[tuple[str, str], dict] = {}
@@ -835,6 +891,7 @@ def build_parcel_intelligence(
     snapshots: list[dict],
     assessments: list[dict] | None = None,
     as_of_date: date | None = None,
+    operations: list[dict] | None = None,
 ) -> dict:
     """Build a descriptive temporal intelligence view from existing owner-scoped records."""
     if not isinstance(farm, dict) or not isinstance(plot, dict):
@@ -892,6 +949,7 @@ def build_parcel_intelligence(
             raise ParcelIntelligenceError("Evidence history contains a different farm or plot.")
 
     sentinel = _sentinel_observations(valid_snapshots, farm_id, plot_id, reference_day)
+    sentinel1 = _sentinel1_observations(valid_snapshots, farm_id, plot_id, reference_day)
     sentinel_ndvi = _trend(sentinel, "ndvi")
     sentinel_ndmi = _trend(sentinel, "ndmi")
     sentinel_ndvi_deviation = _historical_deviation_screen(sentinel, "ndvi")
@@ -923,6 +981,14 @@ def build_parcel_intelligence(
 
     historical_et0_trend = _trend(historical["et0_reference"], "value")
     historical_precipitation_count = len(historical["raw_precipitation"])
+    irrigation_event_intelligence = build_irrigation_event_intelligence(
+        plot_id=plot_id,
+        sentinel1_observations=sentinel1,
+        sentinel2_observations=sentinel,
+        historical_precipitation=historical["raw_precipitation"],
+        historical_et0=historical["et0_reference"],
+        operations=operations or [],
+    )
 
     crop_code = _text(plot.get("crop_code"))
     planting_date = plot.get("planting_date")
@@ -1028,6 +1094,12 @@ def build_parcel_intelligence(
                 "cross_scene_averaging_performed": False,
             },
             "sentinel2_spatial_subregions": spatial_subregions,
+            "sentinel1_terrain_corrected_backscatter": {
+                "source_id": "copernicus_sentinel_1_grd_gamma0_terrain",
+                "observations": sentinel1,
+                "interpretation": "Surface backscatter only; it is not direct volumetric or root-zone soil moisture.",
+                "root_zone_moisture_inferred": False,
+            },
             "wapor_relative_soil_moisture_index": {
                 "observations": wapor,
                 "descriptive_trends_by_mapset": wapor_rsm_trends,
@@ -1053,6 +1125,7 @@ def build_parcel_intelligence(
             },
         },
         "root_zone_context": root_zone,
+        "irrigation_event_intelligence": irrigation_event_intelligence,
         "data_quality": {
             "persisted_snapshot_count": len(snapshots),
             "legacy_assessment_evidence_record_count": len(assessment_evidence_records),
