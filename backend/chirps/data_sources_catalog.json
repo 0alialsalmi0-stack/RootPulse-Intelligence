@@ -1306,7 +1306,7 @@
       "temporal_resolution": "Annual, 2019–2024",
       "access": "Public World Bank Data Catalog record; resource-level machine download URL not yet verified.",
       "license_or_terms": "Open Database License (ODbL); attribution and share-alike obligations apply to redistributed adapted databases.",
-      "status": "public_catalogued_resource_access_verification_required",
+      "status": "candidate_for_integration",
       "role": "Yemen-specific crop-map prior/weak-label source, not independent ground truth.",
       "limitations": [
         "Remote-sensing and machine-learning prediction product, not a field census.",
@@ -1338,7 +1338,7 @@
       "temporal_resolution": "Reference epoch/version must be confirmed from map metadata",
       "access": "FAO Hand-in-Hand shared map page verified; machine-readable raster endpoint not verified.",
       "license_or_terms": "Layer-specific reuse and redistribution terms not exposed in publication notice; verify dataset metadata before redistribution or model training.",
-      "status": "published_portal_record_raster_access_and_license_review_required",
+      "status": "candidate_coverage_check",
       "role": "Yemen-specific land-cover/crop-system prior and potential cross-map comparison, not field ground truth.",
       "limitations": [
         "FAO reports 33 classes and distinguishes irrigated/rainfed cropland and herbaceous, shrub, date-palm and orchard groups.",
@@ -1366,7 +1366,7 @@
       "temporal_resolution": "Dekadal (approximately every 10 days); historical record from 1984",
       "access": "FAO GIEWS/ASIS data and image services; WMTS documented. Do not treat rendered tiles as raw numeric raster values; verify numeric raster and quality-layer access.",
       "license_or_terms": "FAO states country ASIS products are disseminated freely every 10 days; preserve attribution and check layer-specific conditions.",
-      "status": "public_regional_stress_context_numeric_raster_ingestion_not_verified",
+      "status": "metadata_and_quality_gate_only",
       "role": "Regional corroboration for drought/stress timing, not a parcel-level Sentinel replacement or ground-truth label.",
       "limitations": [
         "ASI integrates VHI over crop phenological phases and uses crop coefficients.",
@@ -1397,7 +1397,7 @@
       "temporal_resolution": "Static soil inventory; version 2.2",
       "access": "FAO GAEZ Data Portal and FAO Hand-in-Hand platform; exact downloadable file and schema must be verified before ingestion.",
       "license_or_terms": "Reviewed release page does not specify a blanket redistribution licence for all files; verify download metadata and terms.",
-      "status": "published_global_soil_prior_access_and_schema_review_required",
+      "status": "candidate_coverage_check",
       "role": "Static soil hydraulic/agroecological prior, especially rootable depth and available water capacity; not current farm moisture.",
       "limitations": [
         "Seven standard depth layers from 0–20 cm through 150–200 cm and revised rootable-depth/AWC procedures.",
