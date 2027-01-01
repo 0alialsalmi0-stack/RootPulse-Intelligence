@@ -18,6 +18,7 @@ from rasterio.features import geometry_mask
 from rasterio.io import MemoryFile
 from rasterio.warp import transform_geom
 from shapely.geometry import shape
+from sentinel2_spatial_subregions import summarize_equal_grid_subregions
 
 from copernicus_swi_client import (
     CopernicusSwiError,
@@ -315,8 +316,19 @@ def fetch_sentinel2_surface_indicators(
             f"Sentinel-2 has only {valid_count} valid AOI pixels; minimum is {minimum_valid_pixels}; "
             f"quality diagnostics={diagnostics}."
         )
-    ndvi = (nir[valid] - red[valid]) / ndvi_den[valid]
-    ndmi = (nir[valid] - swir[valid]) / ndmi_den[valid]
+    ndvi_grid = np.full(nir.shape, np.nan, dtype="float64")
+    ndmi_grid = np.full(nir.shape, np.nan, dtype="float64")
+    ndvi_grid[valid] = (nir[valid] - red[valid]) / ndvi_den[valid]
+    ndmi_grid[valid] = (nir[valid] - swir[valid]) / ndmi_den[valid]
+    ndvi = ndvi_grid[valid]
+    ndmi = ndmi_grid[valid]
+    subregion_summaries = summarize_equal_grid_subregions(
+        ndvi_grid,
+        ndmi_grid,
+        valid,
+        inside_mask=inside,
+        minimum_valid_pixels=max(4, math.ceil(minimum_valid_pixels / 4)),
+    )
     return {
         "status": "USABLE_SURFACE_INDICATORS",
         "provider": "Copernicus Data Space Sentinel Hub Process API",
@@ -327,6 +339,8 @@ def fetch_sentinel2_surface_indicators(
         "valid_pixel_count": valid_count,
         "aoi_pixel_count": total_count,
         "valid_pixel_fraction": round(valid_count / total_count, 6) if total_count else 0.0,
+        "subregion_summaries": subregion_summaries,
+        "spatial_summary_layout": "EQUAL_PIXEL_GRID_2X2",
         "scl_classes_accepted": [4, 5],
         "ndvi_mean": float(np.mean(ndvi)),
         "ndvi_median": float(np.median(ndvi)),
