@@ -626,6 +626,7 @@ def test_root_zone_context_exposes_historical_replay_and_forecast_ranges_without
         "minimum": 80.0, "maximum": 110.0
     }
     assert water["forecast_sensitivity"]["scenario_count"] == 16
+    assert water["forecast_sensitivity"]["evidence_class"] == "FORECAST"
     assert water["forecast_sensitivity"]["initial_state_range_supplied"] is False
     assert water["forecast_sensitivity"]["sensitivity_is_probability"] is False
     assert water["forecast_sensitivity"]["confidence_interval_claimed"] is False
