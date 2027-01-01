@@ -864,7 +864,11 @@ public final class PilotConnectionActivity extends Activity {
                 .append(presentation.getWaporL2TrendArabic()).append("\n");
         out.append("مرحلة النمو: ")
                 .append(presentation.getPhenologySummaryArabic()).append("\n");
-        out.append("عدد المشاهد الفضائية المستخدمة: ")
+        out.append("\nميزان ماء منطقة الجذور — إعادة بناء تاريخية:\n")
+                .append(presentation.getHistoricalRootZoneSummaryArabic()).append("\n");
+        out.append("\nميزان ماء منطقة الجذور — حساسية التوقعات:\n")
+                .append(presentation.getForecastRootZoneSummaryArabic()).append("\n");
+        out.append("\nعدد المشاهد الفضائية المستخدمة: ")
                 .append(presentation.getSentinelObservationCount()).append("\n");
         out.append("عدد مشاهد WaPOR المؤهلة: ")
                 .append(presentation.getWaporObservationCount()).append("\n");
@@ -873,9 +877,10 @@ public final class PilotConnectionActivity extends Activity {
                     .append(presentation.getLatestObservationAgeDays())
                     .append(" يومًا\n");
         }
-        out.append("\nهذه مؤشرات سطحية وصفية وليست تشخيصًا لمرض أو قياسًا مباشرًا لرطوبة الجذور.");
-        out.append("\nمرحلة النمو تقدير مرجعي وليست مشاهدة مباشرة.");
-        out.append("\nلا توجد في هذه الشاشة توصية ري كمية أو مدة تشغيل مضخة.");
+        out.append("\nالمؤشرات الطيفية سطحية وصفية وليست تشخيصًا لمرض.");
+        out.append("\nالاستنزاف التاريخي والتنبؤات تقديرات نموذجية وليست قياسًا مباشرًا لرطوبة الجذور.");
+        out.append("\nلم يُقيّم النظام الملوحة أو التوصيل الكهربائي للتربة في هذا العرض.");
+        out.append("\nلا توجد توصية ري كمية أو مدة تشغيل مضخة في هذه الشاشة.");
         return out.toString();
     }
 
