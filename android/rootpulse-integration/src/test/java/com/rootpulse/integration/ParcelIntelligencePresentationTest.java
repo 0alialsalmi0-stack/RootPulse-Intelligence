@@ -45,7 +45,7 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"status\":\"SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED\","
                 + "\"initial_state_range_supplied\":false,"
                 + "\"daily\":[{\"date\":\"2026-12-30\","
-                + "\"depletion_range_mm\":{\"minimum\":11.0,\"maximum\":31.0}}]}}",
+                + "\"depletion_range_mm\":{\"minimum\":11.0,\"maximum\":31.0}}]}},"
                 + "\"data_quality\":{\"latest_remote_observation_age_days\":9},"
                 + "\"policy\":{\"field_accuracy_validated\":false}}}").getAsJsonObject();
 
