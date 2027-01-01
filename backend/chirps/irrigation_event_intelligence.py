@@ -171,7 +171,13 @@ def _recorded_operations(operations: Any, plot_id: str) -> dict:
             "quantity_basis": operation.get("quantity_basis"),
             "water_depth_mm": _finite(operation.get("water_depth_mm"), minimum=0),
             "source_reference": operation.get("source_reference"),
-            "evidence_class": "OBSERVED" if operation.get("quantity_basis") == "MEASURED" else "FARMER_REPORTED",
+            "evidence_class": "OBSERVED",
+            "quantity_evidence_class": (
+                "OBSERVED" if operation.get("quantity_basis") == "MEASURED"
+                else "ESTIMATED" if operation.get("quantity_basis") == "ESTIMATED"
+                else None
+            ),
+            "operator_record_not_independently_verified": True,
         }
         if operation_type == "IRRIGATION":
             recorded_irrigation.append(row)
@@ -276,7 +282,7 @@ def build_irrigation_event_intelligence(
         base["surface_change"] = supporting
         base["rainfall_context"] = {
             "source_id": "open_meteo_era5_seamless_reanalysis",
-            "evidence_class": "MODEL_ESTIMATE",
+            "evidence_class": "ESTIMATED",
             "coverage_complete": rainfall_coverage_complete,
             "daily_record_count": len(required_days) if rainfall_coverage_complete else sum(day in rain for day in required_days),
             "raw_precipitation_total_mm": round(rainfall_total, 3) if rainfall_total is not None else None,
@@ -365,12 +371,10 @@ def build_irrigation_event_intelligence(
         overall_status = "NO_CONFIRMED_IRRIGATION_EVENT"
         reason = "ALL_AVAILABLE_WINDOWS_REMAIN_UNRESOLVED_OR_LACK_THE_COINCIDENT_SCREEN_PATTERN"
 
-    evidence_classes = ["DERIVED_PRODUCT", "MODEL_ESTIMATE"]
+    evidence_classes = ["DERIVED_PRODUCT", "ESTIMATED"]
     all_operations = recorded["irrigation"] + recorded["rainfall"]
     if any(item.get("quantity_basis") == "MEASURED" for item in all_operations):
         evidence_classes.append("OBSERVED")
-    if any(item.get("quantity_basis") == "ESTIMATED" for item in all_operations):
-        evidence_classes.append("FARMER_REPORTED")
 
     return {
         "engine_id": "IRRIGATION_EVENT_INTELLIGENCE",
