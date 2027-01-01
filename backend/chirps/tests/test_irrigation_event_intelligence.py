@@ -182,12 +182,12 @@ def test_missing_radar_or_insufficient_history_returns_not_assessed():
 def test_best_supported_scene_per_date_is_selected_for_radar_and_optical_pairing():
     radar, optical, rainfall, et0 = _base_inputs()
     radar.extend([
-        _radar("2026-10-01", -14.0, -21.0, "S1-A-LOWER-SUPPORT"),
+        _radar("2026-10-01", -14.0, -21.0, "S1-A-BEST-SUPPORT"),
     ])
     radar[-1]["valid_pixel_count"] = 120
     radar[-1]["valid_pixel_fraction"] = 0.95
     optical.extend([
-        _optical("2026-10-01", 0.25, "S2-A-LOWER-SUPPORT"),
+        _optical("2026-10-01", 0.25, "S2-A-BEST-SUPPORT"),
     ])
     optical[-1]["valid_pixel_count"] = 120
     optical[-1]["valid_pixel_fraction"] = 0.95
@@ -201,8 +201,8 @@ def test_best_supported_scene_per_date_is_selected_for_radar_and_optical_pairing
     )
 
     window = result["event_windows"][0]
-    assert window["surface_change"]["radar_before_item_id"] == "S1-A-LOWER-SUPPORT"
-    assert window["surface_change"]["optical_before_item_id"] == "S2-A-LOWER-SUPPORT"
+    assert window["surface_change"]["radar_before_item_id"] == "S1-A-BEST-SUPPORT"
+    assert window["surface_change"]["optical_before_item_id"] == "S2-A-BEST-SUPPORT"
     assert window["surface_change"]["sentinel1_delta_gamma0_vv_db"] == 0.5
     assert window["surface_change"]["sentinel2_delta_ndmi"] == 0.06
 

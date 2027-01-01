@@ -8,10 +8,10 @@
     "default_branch": "main",
     "main_sha": "6c4c2e1ee41d0ed1b1c3ba28d87090d6ee254970",
     "active_branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
-    "active_branch_head_before_this_change": "dfed7f077d0f71c34af662fee3bc016542a3e852",
+    "active_branch_head_before_this_change": "2313c114bf873f077d3057496986191747d41c0b",
     "active_pull_request": 151,
     "active_pull_request_state": "OPEN_NOT_MERGED",
-    "active_branch_head_note": "آخر commit قبل تحديث هذه اللقطة؛ تحقق من GitHub مجدداً لمعرفة الرأس الحي ونتائج CI."
+    "active_branch_head_note": "تمت مراجعة رأس الكود هذا مباشرة قبل هذا التحديث التوثيقي؛ راجع GitHub للتحقق من رأس الفرع ونتائج CI بعد commit التوثيق."
   },
   "authority_order": [
     "أحدث قرارات المالك في docs/ROOTPULSE_DECISION_LOG_AR.md",
@@ -38,7 +38,7 @@
         "status": "IN_PROGRESS_NOT_ACCEPTED",
         "branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
         "pull_request": 151,
-        "acceptance": "NOT_ACCEPTED; points 2.1–2.5 and same-SHA verification remain required"
+        "acceptance": "NOT_ACCEPTED; points 2.1–2.5 remain partially complete or safely NOT_ASSESSED; close feasible technical gaps and document external evidence prerequisites."
       },
       {
         "number": 3,
@@ -68,7 +68,7 @@
       "order": 2,
       "id": "IRRIGATION_EVENT_INTELLIGENCE",
       "name": "Irrigation Event Intelligence",
-      "maturity": "REMOTE_SENSING_EVENT_DETECTOR_NOT_YET_IMPLEMENTED; PERSISTED_OPERATION_LOGS_ARE_NOT_AUTOMATIC_EVENT_DETECTION"
+      "maturity": "REMOTE_SENSING_RESPONSE_SCREEN_IMPLEMENTED_AND_AUTOMATED_TESTED; UNCONFIRMED_ONLY; LOCAL_CALIBRATION_AND_INDEPENDENT_BENCHMARK_OPEN"
     },
     {
       "order": 3,
@@ -80,7 +80,7 @@
       "order": 4,
       "id": "WATER_PRODUCTIVITY_SOIL_INTELLIGENCE",
       "name": "Water Productivity & Soil Intelligence",
-      "maturity": "SOIL HYDRAULIC_REFERENCE_FOUNDATION_ONLY; SALINITY_EC_RETRIEVAL_AND_ETA_BIOMASS_YIELD_PRODUCTIVITY_NOT_ASSESSED"
+      "maturity": "SOIL_HYDRAULIC_REFERENCE_FOUNDATION_AND_WAPOR_RSM_INTEGRATED; WAPOR_GBWP_AETI_NOT_YET_INGESTED; SALINITY_EC_NOT_ASSESSED"
     }
   ],
   "scientific_evidence_policy": {
@@ -155,26 +155,32 @@
       "Backend parcel intelligence now exposes bounded daily forecast-sensitivity ranges and their scenario semantics.",
       "Arabic Android presentation now displays historical and forecast root-zone estimates with temporal caveats.",
       "Backend tests cover historical/forecast range presentation and reject invalid numeric spans without fabricating values.",
-      "Android presentation tests assert date, ranges, publication gap and unsupplied initial-state interpretation."
+      "Android presentation tests assert date, ranges, publication gap and unsupplied initial-state interpretation.",
+      "Irrigation event screening now selects one best-supported Sentinel-1 and Sentinel-2 acquisition per date deterministically.",
+      "Conflicting daily rainfall duplicates are treated as unknown, preventing last-write-wins rainfall conclusions.",
+      "Recorded rainfall operation depths are summed as separate logged events; remote detection remains unconfirmed."
     ],
     "point_status": {
-      "2.1": "PARTIAL — temporal series and quality filtering implemented; internal spatial subzone partitioning and independent benchmarks remain open.",
-      "2.2": "SAFE_NOT_ASSESSED — no validated local crop/cultivar classifier or independent local holdout labels; no classifier performance is claimed.",
-      "2.3": "PARTIAL — descriptive NDVI/NDMI trends and historical deviation screening implemented; stress classification, false-alarm benchmark and independent benchmark remain open.",
-      "2.4": "PARTIAL_ADVANCED — root-depth/SoilGrids/FAO-56 historical replay and forecast sensitivity models exist, have unit tests and are now surfaced in API/Android; salinity and direct current-state inference still require separately supported multi-source models/data.",
-      "2.5": "PARTIAL_ADVANCED — authenticated owner-scoped read-only API and Arabic Android presentation are implemented; same-SHA validation and outstanding UI/edge-state verification still required."
+      "2.1": "PARTIAL_ADVANCED — parcel temporal series and 2x2 subregion temporal analysis implemented and automated-tested; independent agricultural accuracy benchmark remains open.",
+      "2.2": "SAFE_NOT_ASSESSED — no validated local crop/cultivar classifier or independent local holdout labels; external datasets do not establish Yemen/Hadramout performance.",
+      "2.3": "PARTIAL_SCREENING_ONLY — descriptive NDVI/NDMI trends and historical deviation screening implemented; no calibrated multi-source stress classifier or independent false-alarm benchmark.",
+      "2.4": "PARTIAL_ADVANCED — historical root-zone replay and forecast sensitivity surfaced; conservative multi-source irrigation-response screen implemented but unconfirmed; no calibrated probabilities or independent root-zone benchmark; water productivity and salinity retrievals not integrated.",
+      "2.5": "PARTIAL_ADVANCED — authenticated owner-scoped read-only API and Arabic Android presentation implemented; automated tests exist; final same-SHA CI still required."
     },
-    "latest_ci_at_code_commit": "CI workflows automatically triggered; verify outcomes at the latest branch SHA before acceptance.",
+    "latest_ci_at_code_commit": "For code SHA 2313c114bf873f077d3057496986191747d41c0b: backend full suite 919 passed, 84% line coverage; PostgreSQL shared-cache integration, rainfall/API, CHIRPS, container build, governance and Android APK/unit build passed. The Phase 5 integrated live multi-AOI and Android API 30 instrumentation jobs were still running when this state snapshot was prepared; recheck all workflows before acceptance.",
     "acceptance": "NOT_ACCEPTED",
     "field_and_farmer_gate": "DEFERRED_AFTER_PHASE_5_NOT_PERFORMED",
     "remaining_technical_gates": [
-      "Complete internal spatial subregion analysis and temporal-series support/quality records.",
-      "Create reproducible independent offline benchmarks and false-positive analysis for vegetation-change/stress screening where valid labelled data exists.",
-      "Implement multi-source irrigation-event inference; do not confuse logged operations with automatically detected events.",
-      "Implement or formally scope out of the Phase 2 foundation the remaining salinity and water-productivity retrievals with source-specific uncertainty.",
-      "Run and inspect all same-SHA CI including full backend, Android unit/build, emulator instrumentation, live-source and governance workflows.",
-      "Update tracker with final same-SHA evidence; do not accept Phase 2 while any mandatory technical criterion remains open."
+      "Integrate WaPOR GBWP/AETI (and relevant quality layers) as separate products with verified units, temporal support, spatial support and provenance; do not infer productivity from RSM.",
+      "Keep salinity/EC NOT_ASSESSED until a suitable EC source/retrieval and independent local validation basis are available.",
+      "Prepare reproducible external crop-classification benchmarks (e.g. CropHarvest/Sen4AgriNet) with geographic/source-separated holdouts; do not claim Yemen/Hadramout performance without local labelled data.",
+      "Obtain independent labels for vegetation stress and false-alarm analysis; until then retain descriptive NDVI/NDMI screening only.",
+      "Obtain parcel-level independent irrigation-event records before calibrating or reporting detection precision/recall/probability; the current multi-source output remains an unconfirmed screen.",
+      "Benchmark root-zone reconstruction against an independent reference; do not treat WaPOR RSM or forecast sensitivity ranges as ground truth or confidence intervals.",
+      "Run and inspect all same-SHA CI including full backend, Android unit/build, emulator instrumentation, live-source spatial checks and governance workflows.",
+      "Update tracker and project state with final same-SHA evidence; keep Phase 2 NOT_ACCEPTED while any mandatory technical criterion remains open."
     ],
-    "implementation_commit_note": "هذا SHA يغطي تعديلات الكود والاختبارات؛ التوثيق اللاحق أنشأ commits منفصلة ولم يغير ملفات الكود."
+    "implementation_commit_note": "The code commit adds deterministic, fail-closed irrigation evidence handling and regression tests. Documentation is updated separately; no merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
+    "latest_code_commit": "2313c114bf873f077d3057496986191747d41c0b"
   }
 }
