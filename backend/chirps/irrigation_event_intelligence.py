@@ -288,19 +288,40 @@ def build_irrigation_event_intelligence(
             "coverage_complete": et0_coverage_complete,
             "reference_et0_total_mm": round(et0_total, 3) if et0_total is not None else None,
         }
+        irrigation_ops_in_window = [
+            item for item in recorded["irrigation"]
+            if start_day < _day(item.get("occurred_at")) <= end_day
+        ]
+        recorded_rain_in_window = [
+            item for item in recorded["rainfall"]
+            if start_day < _day(item.get("occurred_at")) <= end_day
+        ]
+        base["recorded_irrigation_operation_in_window"] = bool(irrigation_ops_in_window)
+        base["recorded_irrigation_operations_in_window"] = irrigation_ops_in_window
+        recorded_rain_mm = max(
+            [item["water_depth_mm"] for item in recorded_rain_in_window
+             if item.get("water_depth_mm") is not None] or [0.0]
+        )
+        base["rainfall_context"]["recorded_farm_rainfall_mm"] = recorded_rain_mm
+        base["rainfall_context"]["recorded_rainfall_operations_in_window"] = recorded_rain_in_window
 
         if not rainfall_coverage_complete:
             base["reason"] = "DAILY_RAINFALL_COVERAGE_INCOMPLETE"
             base["evidence_against_or_alternatives"].append(
                 "Rainfall absence cannot be established because one or more days are missing."
             )
-        elif rainfall_total is not None and rainfall_total > 0:
+        elif (rainfall_total is not None and rainfall_total > 0) or recorded_rain_mm > 0:
             base["status"] = "ALTERNATIVE_RAINFALL_PRESENT"
             base["event_class"] = "UNRESOLVED_RAINFALL_OR_IRRIGATION"
             base["reason"] = "RAINFALL_CAN_EXPLAIN_PART_OR_ALL_OF_THE_SURFACE_CHANGE"
-            base["evidence_against_or_alternatives"].append(
-                "ERA5 reports non-zero raw precipitation during the interval; it is not effective rainfall."
-            )
+            if rainfall_total is not None and rainfall_total > 0:
+                base["evidence_against_or_alternatives"].append(
+                    "ERA5 reports non-zero raw precipitation during the interval; it is not effective rainfall."
+                )
+            if recorded_rain_mm > 0:
+                base["evidence_against_or_alternatives"].append(
+                    "A plot-specific recorded rainfall operation overlaps the interval."
+                )
         elif radar_delta_vv > 0 and radar_delta_vh > 0 and ndmi_delta > 0:
             base["status"] = "POTENTIAL_IRRIGATION_RESPONSE_SCREEN"
             base["event_class"] = "POTENTIAL_IRRIGATION_RESPONSE_UNCONFIRMED"
@@ -344,6 +365,13 @@ def build_irrigation_event_intelligence(
         overall_status = "NO_CONFIRMED_IRRIGATION_EVENT"
         reason = "ALL_AVAILABLE_WINDOWS_REMAIN_UNRESOLVED_OR_LACK_THE_COINCIDENT_SCREEN_PATTERN"
 
+    evidence_classes = ["DERIVED_PRODUCT", "MODEL_ESTIMATE"]
+    all_operations = recorded["irrigation"] + recorded["rainfall"]
+    if any(item.get("quantity_basis") == "MEASURED" for item in all_operations):
+        evidence_classes.append("OBSERVED")
+    if any(item.get("quantity_basis") == "ESTIMATED" for item in all_operations):
+        evidence_classes.append("FARMER_REPORTED")
+
     return {
         "engine_id": "IRRIGATION_EVENT_INTELLIGENCE",
         "engine_version": "0.1.0-screening",
@@ -356,7 +384,7 @@ def build_irrigation_event_intelligence(
         "remote_sensing_event_is_confirmed": False,
         "probability": None,
         "diagnosis_or_operational_order": False,
-        "evidence_classes": ["DERIVED_PRODUCT", "MODEL_ESTIMATE", "OBSERVED"],
+        "evidence_classes": evidence_classes,
         "limitations": [
             "The screen requires paired Sentinel-1 and Sentinel-2 acquisitions and complete ERA5 daily rainfall coverage.",
             "Positive coincident surface changes are not proof that irrigation occurred.",
