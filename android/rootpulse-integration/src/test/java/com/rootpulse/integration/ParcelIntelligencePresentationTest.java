@@ -40,7 +40,7 @@ public final class ParcelIntelligencePresentationTest {
                 + "{\"grid_cell_id\":\"R2C1\",\"observations\":[],\"ndvi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
                 + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}},"
                 + "{\"grid_cell_id\":\"R2C2\",\"observations\":[],\"ndvi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
-                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}}]},
+                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}}]},"
                 + "\"wapor_relative_soil_moisture_index\":{\"observations\":[{}],"
                 + "\"descriptive_trends_by_mapset\":{"
                 + "\"L1-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"DECREASING\"},"
@@ -60,7 +60,7 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"irrigation_event_intelligence\":{\"status\":\"POTENTIAL_RESPONSE_SCREEN_AVAILABLE\","
                 + "\"event_windows\":[{\"window_start_date\":\"2026-12-20\",\"window_end_date\":\"2026-12-30\","
                 + "\"status\":\"POTENTIAL_IRRIGATION_RESPONSE_SCREEN\"}],"
-                + "\"recorded_irrigation_operations\":[{}],\"recorded_rainfall_operations\":[]},
+                + "\"recorded_irrigation_operations\":[{}],\"recorded_rainfall_operations\":[]},"
                 + "\"data_quality\":{\"latest_remote_observation_age_days\":9},"
                 + "\"policy\":{\"field_accuracy_validated\":false}}}").getAsJsonObject();
 
