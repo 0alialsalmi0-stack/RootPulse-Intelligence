@@ -2,6 +2,14 @@
 
 ## Project governance and AI handoff
 
+- **AI model start here:** docs/AI_MODEL_START_HERE_AR.md — mandatory handoff entry point.
+- **Persistent project state:** docs/ROOTPULSE_PROJECT_STATE.json — dated phase/branch/PR/engine snapshot; verify GitHub before relying on it.
+- **Owner decision log:** docs/ROOTPULSE_DECISION_LOG_AR.md — scientific estimation, field-test timing and engine order.
+- **Four innovation engines:** docs/ROOTPULSE_FOUR_INNOVATION_ENGINES_AR.md — scope and cross-phase plan.
+- **Governance check:** scripts/check_project_governance.py — CI checks core project contracts.
+
+## Project governance and AI handoff
+
 - AI model start here: docs/AI_MODEL_START_HERE_AR.md — mandatory handoff entry point.
 - Persistent project state: docs/ROOTPULSE_PROJECT_STATE.json — active phase, branch, PR, four engines and final field gate snapshot.
 - Owner decision log: docs/ROOTPULSE_DECISION_LOG_AR.md — scientific estimation, field-test timing and engine order.
