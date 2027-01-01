@@ -45,7 +45,7 @@ def test_masks_pixels_outside_aoi_and_reports_sparse_subregions_as_not_assessed(
     inside = np.array([
         [1, 1, 0, 0],
         [1, 1, 0, 0],
-        [0, 0, 1, 0],
+        [1, 0, 0, 0],
         [0, 0, 0, 0],
     ], dtype=bool)
     valid = np.ones((4, 4), dtype=bool)
