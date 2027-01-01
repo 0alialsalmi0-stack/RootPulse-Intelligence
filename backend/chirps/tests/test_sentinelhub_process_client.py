@@ -99,6 +99,9 @@ def test_sentinel2_process_api_returns_masked_ndvi_and_ndmi(monkeypatch):
     assert result["status"] == "USABLE_SURFACE_INDICATORS"
     assert result["ndvi_median"] == pytest.approx(0.5)
     assert result["ndmi_median"] == pytest.approx(1 / 3)
+    assert result["spatial_summary_layout"] == "EQUAL_PIXEL_GRID_2X2"
+    assert result["subregion_summaries"]["status"] == "SUBREGION_SCREENING_AVAILABLE"
+    assert result["subregion_summaries"]["usable_subregion_count"] == 4
     assert result["root_zone_soil_moisture_estimated"] is False
     assert result["operational_recommendation_allowed"] is False
     assert observed["method"] == "post"
