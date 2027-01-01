@@ -34,7 +34,18 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"descriptive_trends_by_mapset\":{"
                 + "\"L1-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"DECREASING\"},"
                 + "\"L2-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"INCREASING\"}}}},"
-                + "\"root_zone_context\":{\"water_balance\":{\"status\":\"UNAVAILABLE\"}},"
+                + "\"root_zone_context\":{"
+                + "\"water_balance\":{\"status\":\"UNAVAILABLE\"},"
+                + "\"historical_spinup\":{"
+                + "\"status\":\"HISTORICAL_REPLAY_COMPLETE_NOT_CURRENT\","
+                + "\"historical_end_date\":\"2026-12-22\","
+                + "\"uncovered_recent_day_count\":5,"
+                + "\"replay\":{\"terminal_depletion_range_mm\":{\"minimum\":25.0,\"maximum\":70.0}}},"
+                + "\"forecast_sensitivity\":{"
+                + "\"status\":\"SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED\","
+                + "\"initial_state_range_supplied\":false,"
+                + "\"daily\":[{\"date\":\"2026-12-30\","
+                + "\"depletion_range_mm\":{\"minimum\":11.0,\"maximum\":31.0}}]}},
                 + "\"data_quality\":{\"latest_remote_observation_age_days\":9},"
                 + "\"policy\":{\"field_accuracy_validated\":false}}}").getAsJsonObject();
 
@@ -54,6 +65,13 @@ public final class ParcelIntelligencePresentationTest {
         assertTrue(view.getWaporL1TrendArabic().contains("هبوطي"));
         assertTrue(view.getWaporL1TrendArabic().contains("ليس قياساً"));
         assertTrue(view.getWaporL2TrendArabic().contains("صعودي"));
+        assertTrue(view.getHistoricalRootZoneSummaryArabic().contains("2026-12-22"));
+        assertTrue(view.getHistoricalRootZoneSummaryArabic().contains("25.0–70.0 مم"));
+        assertTrue(view.getHistoricalRootZoneSummaryArabic().contains("5 أيام"));
+        assertTrue(view.getForecastRootZoneSummaryArabic().contains("2026-12-30"));
+        assertTrue(view.getForecastRootZoneSummaryArabic().contains("11.0–31.0 مم"));
+        assertTrue(view.getForecastRootZoneSummaryArabic().contains("الحالة الابتدائية غير محسومة"));
+        assertTrue(view.getForecastRootZoneSummaryArabic().contains("ليست احتمالات"));
         assertTrue(view.getWaporL2TrendArabic().contains("ليس قياساً"));
         assertEquals(Integer.valueOf(9), view.getLatestObservationAgeDays());
         assertFalse(view.isFieldAccuracyValidated());
