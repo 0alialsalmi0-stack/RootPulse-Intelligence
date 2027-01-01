@@ -842,3 +842,52 @@ def test_build_assessment_payload_maps_available_dem_terrain_without_promotion()
     payload, mapping = pipeline.build_assessment_payload(collection)
     assert payload["terrain"]["source"]["source_id"] == "nasa_srtm_gl1_v003"
     assert "terrain" in mapping["mapped_sources"]
+
+
+
+def attach_wapor_context_products(collection):
+    collection["sources"]["wapor"]["additional_products"] = {
+        "aeti": {"status": "AVAILABLE", "mapset_code": "L2-AETI-D", "polygon_summary": {
+            "source_id": "fao_wapor_v3_l2", "mapset_code": "L2-AETI-D", "variable": "AETI",
+            "raster_code": "WAPOR-3.L2-AETI-D.2026-12-D1", "period_code": "2026-12-D1",
+            "unit": "mm/day", "measure_caption": "Actual Evapotranspiration and Interception",
+            "statistics": {"mean": 2.0, "median": 1.8},
+            "temporal_support": {"start_date": "2026-12-01", "end_date": "2026-12-10", "period_code": "2026-12-D1"},
+            "valid_pixel_count": 8, "valid_pixel_fraction": 0.8,
+            "geometry_coverage_fraction": 0.95, "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        }},
+        "gbwp": {"status": "AVAILABLE", "mapset_code": "L2-GBWP-S", "polygon_summary": {
+            "source_id": "fao_wapor_v3_l2", "mapset_code": "L2-GBWP-S", "variable": "GBWP",
+            "raster_code": "WAPOR-3.L2-GBWP-S.2026-S1", "period_code": "2026-S1",
+            "unit": "kg/m3", "measure_caption": "Gross Biomass Water Productivity",
+            "statistics": {"mean": 1.2, "median": 1.1},
+            "temporal_support": {"start_date": "2026-01-01", "end_date": "2026-06-30", "period_code": "2026-S1"},
+            "valid_pixel_count": 8, "valid_pixel_fraction": 0.8,
+            "geometry_coverage_fraction": 0.95, "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        }},
+    }
+
+
+def test_build_assessment_payload_maps_wapor_aeti_and_gbwp_separately():
+    collection = sample_collection()
+    attach_wapor_context_products(collection)
+    payload, mapping = pipeline.build_assessment_payload(collection)
+    assert payload["wapor_aeti"]["mean_mm_day"] == 2.0
+    assert payload["wapor_aeti"]["period_depth_mm"] == 20.0
+    assert payload["wapor_aeti"]["includes_interception"] is True
+    assert payload["wapor_gbwp"]["mean_kg_m3"] == 1.2
+    assert payload["wapor_gbwp"]["metric_semantics"] == "GROSS_BIOMASS_WATER_PRODUCTIVITY_NOT_CROP_YIELD"
+    assert "wapor_aeti" in mapping["mapped_sources"]
+    assert "wapor_gbwp" in mapping["mapped_sources"]
+
+
+def test_wapor_aeti_rejects_non_daily_units_and_gbwp_rejects_wrong_semantics():
+    collection = sample_collection()
+    attach_wapor_context_products(collection)
+    collection["sources"]["wapor"]["additional_products"]["aeti"]["polygon_summary"]["unit"] = "mm"
+    collection["sources"]["wapor"]["additional_products"]["gbwp"]["polygon_summary"]["measure_caption"] = "Net Primary Production"
+    payload, mapping = pipeline.build_assessment_payload(collection)
+    assert payload["wapor_aeti"] is None
+    assert payload["wapor_gbwp"] is None
+    assert "wapor_aeti:UNIT_NOT_RECOGNIZED_AS_MM_PER_DAY" in mapping["retained_but_not_normalized"]
+    assert "wapor_gbwp:MEASURE_SEMANTICS_NOT_DECLARED" in mapping["retained_but_not_normalized"]

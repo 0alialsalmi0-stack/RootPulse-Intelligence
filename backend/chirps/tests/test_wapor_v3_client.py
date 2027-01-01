@@ -443,3 +443,20 @@ def test_summarize_preserves_temporal_dimension_metadata(tmp_path, monkeypatch):
     assert result["unit"] == "%"
     assert result["statistics"]["mean"] == pytest.approx(2.5)
     assert result["unit_conversion"] == "SCALED_FRACTION_0_1_TO_PERCENT_X100"
+
+
+
+def test_select_raster_uses_declared_time_dimension_for_seasonal_products(monkeypatch):
+    client = WaPORV3Client()
+    seasonal = WaPORRaster(
+        "L2-GBWP-S", "WAPOR-3.L2-GBWP-S.2026-season-1",
+        "https://storage.googleapis.com/fao-gismgr-wapor-3-data/raster.tif",
+        {"dimensions": [{"type": "TIME", "member": {
+            "startDate": "2026-01-01", "endDate": "2026-06-30",
+            "code": "2026-S1", "caption": "2026 first season",
+        }}]},
+    )
+    monkeypatch.setattr(client, "list_rasters", lambda _mapset: [seasonal])
+    assert client.select_raster("L2-GBWP-S", as_of_date=date(2026, 6, 30)) == seasonal
+    with pytest.raises(WaPORUnavailableError, match="No WaPOR raster period"):
+        client.select_raster("L2-GBWP-S", as_of_date=date(2026, 6, 29))

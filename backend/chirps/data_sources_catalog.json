@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "catalog_id": "ROOTPULSE_OPEN_AGRICULTURE_DATA_SOURCES",
-  "updated_at": "2026-12-26",
+  "updated_at": "2027-01-02",
   "policy": {
     "free_only": true,
     "credentials_must_not_be_embedded_in_android": true,
@@ -1290,6 +1290,122 @@
         "The first-three-week period is a surveillance window, not a diagnosis threshold."
       ],
       "url": "https://www.bcpc.org/wp-content/uploads/2022/08/Plant-Protection-for-Human-Welfare-Topic-1A.pdf"
+    },
+    {
+      "id": "world_bank_yemen_crop_type_2019_2024",
+      "provider": "World Bank / DrivenData",
+      "dataset": "Yemen Agriculture crop map and crop type 2019–2024",
+      "domain": "crop_reference",
+      "variables": [
+        "active_cropland",
+        "inactive_cropland",
+        "crop_type"
+      ],
+      "coverage": "All Yemen",
+      "spatial_resolution": "10 m",
+      "temporal_resolution": "Annual, 2019–2024",
+      "access": "Public World Bank Data Catalog record; resource-level machine download URL not yet verified.",
+      "license_or_terms": "Open Database License (ODbL); attribution and share-alike obligations apply to redistributed adapted databases.",
+      "status": "public_catalogued_resource_access_verification_required",
+      "role": "Yemen-specific crop-map prior/weak-label source, not independent ground truth.",
+      "limitations": [
+        "Remote-sensing and machine-learning prediction product, not a field census.",
+        "DrivenData reports expert remote labels over 210 km² at eight sites used to train the national model; do not use overlapping training labels as an independent test set.",
+        "Crop classes include cereals, qat, coffee, orchards, fodder, greenhouses and mixed crops; cultivar-level classification is not established.",
+        "Verify actual raster resources, class codes, nodata, CRS, quality metadata and held-out labels before training or benchmarking."
+      ],
+      "url": "https://datacatalog.worldbank.org/search/dataset/0067057/yemen-agriculture-crop-map-and-crop-type-2019-2024",
+      "metadata_sources": [
+        "https://blog.drivendata.org/case-studies/mapping-agricultural-trends-in-yemen-during-crisis/"
+      ]
+    },
+    {
+      "id": "fao_yemen_land_cover_2026",
+      "provider": "FAO Agro-informatics",
+      "dataset": "New land cover data for Yemen (33-class national map)",
+      "domain": "crop_reference",
+      "variables": [
+        "land_cover_class",
+        "irrigated_cropland_class",
+        "rainfed_cropland_class",
+        "herbaceous_crops",
+        "shrub_crops",
+        "date_palms",
+        "orchards"
+      ],
+      "coverage": "Yemen including Socotra",
+      "spatial_resolution": "10 m",
+      "temporal_resolution": "Reference epoch/version must be confirmed from map metadata",
+      "access": "FAO Hand-in-Hand shared map page verified; machine-readable raster endpoint not verified.",
+      "license_or_terms": "Layer-specific reuse and redistribution terms not exposed in publication notice; verify dataset metadata before redistribution or model training.",
+      "status": "published_portal_record_raster_access_and_license_review_required",
+      "role": "Yemen-specific land-cover/crop-system prior and potential cross-map comparison, not field ground truth.",
+      "limitations": [
+        "FAO reports 33 classes and distinguishes irrigated/rainfed cropland and herbaceous, shrub, date-palm and orchard groups.",
+        "Obtain LCCS3 class codes, raster values, nodata, epoch, quality/accuracy metadata and reuse terms before ingestion.",
+        "A classified map alone does not establish crop cultivar, current crop condition, irrigation event or soil moisture."
+      ],
+      "url": "https://www.fao.org/agroinformatics/open-data-and-knowledge/data-sets/data-sets-detail/new-land-cover-data-for-yemen",
+      "portal_url": "https://data.apps.fao.org/?lang=en&share=f-960aa916-afa6-42bc-9186-1b7e3e520dbd",
+      "legend_registry_url": "https://data.apps.fao.org/lclr-tool/en/index.html"
+    },
+    {
+      "id": "fao_asis_global_agricultural_stress",
+      "provider": "FAO GIEWS / ASIS",
+      "dataset": "Global Agricultural Stress Index System (ASIS)",
+      "domain": "crop_stress",
+      "variables": [
+        "agricultural_stress_index",
+        "vegetation_health_index",
+        "vegetation_condition_index",
+        "drought_intensity",
+        "crop_phenology"
+      ],
+      "coverage": "Global; Yemen country indicators are published",
+      "spatial_resolution": "Approximately 1 km vegetation indicators for Yemen from 2007 onward; older vegetation history is coarser; precipitation inputs are coarser.",
+      "temporal_resolution": "Dekadal (approximately every 10 days); historical record from 1984",
+      "access": "FAO GIEWS/ASIS data and image services; WMTS documented. Do not treat rendered tiles as raw numeric raster values; verify numeric raster and quality-layer access.",
+      "license_or_terms": "FAO states country ASIS products are disseminated freely every 10 days; preserve attribution and check layer-specific conditions.",
+      "status": "public_regional_stress_context_numeric_raster_ingestion_not_verified",
+      "role": "Regional corroboration for drought/stress timing, not a parcel-level Sentinel replacement or ground-truth label.",
+      "limitations": [
+        "ASI integrates VHI over crop phenological phases and uses crop coefficients.",
+        "Yemen vegetation indicators are about 1 km from 2007 onward; precipitation input is coarser.",
+        "ASIS is itself satellite-derived and is not independent field truth.",
+        "Do not decode WMTS colours as numeric ASI values."
+      ],
+      "url": "https://www.fao.org/giews/earthobservation/country/index.jsp?code=YEM&type=33",
+      "access_url": "https://www.fao.org/giews/earthobservation/access.jsp"
+    },
+    {
+      "id": "fao_hwsd_v2_2",
+      "provider": "FAO / IIASA",
+      "dataset": "Harmonized World Soil Database v2.2",
+      "domain": "soil_reference",
+      "variables": [
+        "soil_texture",
+        "soil_ph",
+        "soil_organic_carbon",
+        "bulk_density",
+        "cation_exchange_capacity",
+        "available_water_capacity",
+        "rootable_soil_depth",
+        "soil_nitrogen"
+      ],
+      "coverage": "Global",
+      "spatial_resolution": "Approximately 1 km (30 arc-second)",
+      "temporal_resolution": "Static soil inventory; version 2.2",
+      "access": "FAO GAEZ Data Portal and FAO Hand-in-Hand platform; exact downloadable file and schema must be verified before ingestion.",
+      "license_or_terms": "Reviewed release page does not specify a blanket redistribution licence for all files; verify download metadata and terms.",
+      "status": "published_global_soil_prior_access_and_schema_review_required",
+      "role": "Static soil hydraulic/agroecological prior, especially rootable depth and available water capacity; not current farm moisture.",
+      "limitations": [
+        "Seven standard depth layers from 0–20 cm through 150–200 cm and revised rootable-depth/AWC procedures.",
+        "Reviewed v2.2 variable list does not establish parcel-level electrical conductivity; do not infer salinity from pH, texture or CEC.",
+        "Approximately 1 km pixels may not represent small plots; preserve spatial-support caveats.",
+        "Use as a static prior, never as direct field measurement or current soil-moisture validation."
+      ],
+      "url": "https://www.fao.org/agroinformatics/open-data-and-knowledge/data-sets/data-sets-detail/new-version-of-the-harmonized-world-soil-database"
     }
   ]
 }
