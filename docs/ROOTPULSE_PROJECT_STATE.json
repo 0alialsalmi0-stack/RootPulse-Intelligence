@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "project": "RootPulse Intelligence",
+  "updated_at": "2027-01-02",
+  "state_type": "verified_repository_snapshot_before_governance_commit",
+  "verified_against": {
+    "repository": "0alialsalmi0-stack/RootPulse-Intelligence",
+    "default_branch": "main",
+    "main_sha": "6c4c2e1ee41d0ed1b1c3ba28d87090d6ee254970",
+    "active_branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
+    "active_branch_head_before_this_change": "a3e4d5183559c78756771077412ce8de263d6ac3",
+    "active_pull_request": 151,
+    "active_pull_request_state": "OPEN_NOT_MERGED"
+  },
+  "authority_order": [
+    "أحدث قرارات المالك في docs/ROOTPULSE_DECISION_LOG_AR.md",
+    "docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md",
+    "docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md",
+    "docs/ROOTPULSE_EXECUTION_TRACKER_AR.md مع SHA وأدلة الاختبار",
+    "docs/ROOTPULSE_PROJECT_STATE.json بوصفه لقطة حالة لا بديلاً عن GitHub",
+    "مواصفة المرحلة الحالية والاختبارات والكود الفعلي",
+    "README والسجلات التاريخية عند عدم تعارضها مع المراجع الحاكمة"
+  ],
+  "canonical_roadmap": {
+    "phase_count": 5,
+    "current_development_phase": 2,
+    "phases": [
+      {
+        "number": 1,
+        "name": "بناء نظام الاستشعار الزراعي",
+        "status": "TECHNICAL_BASELINE_ACCEPTED_FOR_OWNER_DIRECTED_PHASE_2_START",
+        "field_acceptance": "DEFERRED_AFTER_PHASE_5"
+      },
+      {
+        "number": 2,
+        "name": "الذكاء الزراعي دون حساسات أو مدخلات فنية",
+        "status": "IN_PROGRESS",
+        "branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
+        "pull_request": 151,
+        "acceptance": "NOT_ACCEPTED; points 2.1–2.5 and same-SHA verification remain required"
+      },
+      {
+        "number": 3,
+        "name": "التوصيات والتنبيهات الذكية",
+        "status": "NOT_STARTED"
+      },
+      {
+        "number": 4,
+        "name": "مراجع المحاصيل والأصناف والتقاويم الزراعية",
+        "status": "NOT_STARTED"
+      },
+      {
+        "number": 5,
+        "name": "التحقق العلمي والتشغيلي وحزمة التسليم",
+        "status": "NOT_STARTED"
+      }
+    ]
+  },
+  "innovation_engines": [
+    {
+      "order": 1,
+      "id": "AIDE",
+      "name": "Adaptive Irrigation Decision Engine",
+      "maturity": "FOUNDATION_ONLY_NOT_FULLY_ACCEPTED"
+    },
+    {
+      "order": 2,
+      "id": "IRRIGATION_EVENT_INTELLIGENCE",
+      "name": "Irrigation Event Intelligence",
+      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+    },
+    {
+      "order": 3,
+      "id": "EARLY_CROP_STRESS_DETECTION",
+      "name": "Early Crop Stress Detection",
+      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+    },
+    {
+      "order": 4,
+      "id": "WATER_PRODUCTIVITY_SOIL_INTELLIGENCE",
+      "name": "Water Productivity & Soil Intelligence",
+      "maturity": "PLANNED_FOUNDATION_NOT_ACCEPTED"
+    }
+  ],
+  "scientific_evidence_policy": {
+    "permitted_methods": [
+      "physical_process_models",
+      "remote_sensing_retrievals",
+      "data_assimilation",
+      "statistical_models",
+      "machine_learning",
+      "deep_learning",
+      "hybrid_models",
+      "multi_source_fusion"
+    ],
+    "evidence_classes": [
+      "OBSERVED",
+      "DERIVED_PRODUCT",
+      "ESTIMATED",
+      "FORECAST"
+    ],
+    "maturity_levels": [
+      "PROPOSED",
+      "IMPLEMENTED",
+      "AUTOMATED_TESTED",
+      "BENCHMARKED",
+      "CALIBRATED",
+      "FIELD_VALIDATED",
+      "OPERATIONALLY_APPROVED"
+    ],
+    "key_rule": "التقدير العلمي مسموح؛ يجب وصف طريقة إنتاجه ومجال صلاحية النموذج وعدم يقينه ومستوى التحقق."
+  },
+  "field_and_farmer_acceptance": {
+    "gate_document": "docs/FINAL_FIELD_AND_FARMER_ACCEPTANCE_GATE_AR.md",
+    "after_phase": 5,
+    "independent_gate_after_all_five_phases": true,
+    "blocks_technical_phase_transitions": false,
+    "separate_owner_approval_required": true,
+    "includes_real_farms": true,
+    "includes_real_android_devices": true,
+    "includes_farmer_usability_sessions": true,
+    "includes_field_calibration": true,
+    "status": "DEFERRED_NOT_PERFORMED_NOT_ACCEPTED"
+  },
+  "open_pull_requests_at_snapshot": [
+    {
+      "number": 151,
+      "title": "feat: start Phase 2 sensorless parcel intelligence",
+      "state": "OPEN_NOT_MERGED"
+    },
+    {
+      "number": 150,
+      "title": "ci: add guarded manual Staging deploy and read-only audit",
+      "state": "OPEN_NOT_MERGED"
+    }
+  ],
+  "non_authorizations": [
+    "لا دمج دون تفويض ومراجعة",
+    "لا نشر إلى Staging أو Production دون تفويض منفصل",
+    "لا migrations حية أو تغيير أسرار",
+    "لا live farm refresh أو جمع أدلة من مزارع حقيقية دون تفويض"
+  ],
+  "handoff_protocol": [
+    "يقرأ كل نموذج نقطة البدء وAGENTS وDecision Log والدستور والخارطة والسجل ومواصفة المرحلة الحالية.",
+    "يتحقق من أحدث SHA والفرع وPR وCI في GitHub ولا يعتمد على الذاكرة المؤقتة.",
+    "يحدث PROJECT_STATE وtracker بعد كل مهمة مع commit والاختبارات والقيود.",
+    "يسجل تغييرات قرارات المالك في Decision Log ولا يغيرها ضمناً.",
+    "لا يرفع حالة أي نقطة أو نموذج إلى ACCEPTED دون دليل على SHA محدد."
+  ]
+}

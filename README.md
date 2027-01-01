@@ -2,6 +2,13 @@
 
 ## Project governance and AI handoff
 
+- AI model start here: docs/AI_MODEL_START_HERE_AR.md — mandatory handoff entry point.
+- Persistent project state: docs/ROOTPULSE_PROJECT_STATE.json — active phase, branch, PR, four engines and final field gate snapshot.
+- Owner decision log: docs/ROOTPULSE_DECISION_LOG_AR.md — scientific estimation, field-test timing and engine order.
+- Four innovation engines: docs/ROOTPULSE_FOUR_INNOVATION_ENGINES_AR.md — scope and cross-phase plan.
+
+
+
 - **[Authoritative five-phase product roadmap (Arabic)](docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md):** product vision, phase scopes, deliverables, exclusions, dependencies, and exit gates.
 - **[Product constitution and non-negotiable user vision (Arabic)](docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md):** authorized farmer inputs, sensorless operation, UX and scientific/security constraints.
 - **[Sequential execution tracker (Arabic)](docs/ROOTPULSE_EXECUTION_TRACKER_AR.md):** 25 ordered work items, acceptance gates, and evidence log.
