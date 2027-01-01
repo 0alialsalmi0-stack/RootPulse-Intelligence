@@ -671,3 +671,67 @@ def test_root_zone_context_ignores_invalid_numeric_ranges_without_fabricating_va
     assert water["historical_spinup"]["replay"]["terminal_depletion_range_mm"] is None
     assert water["operational_recommendation_allowed"] is False
 
+def test_sentinel2_subregions_keep_independent_temporal_series_without_cross_block_averaging():
+    rows = []
+    for offset, values in (
+        (0, {"R1C1": (0.20, 0.10), "R1C2": (0.70, 0.45), "R2C1": (0.30, 0.15), "R2C2": (0.60, 0.35)}),
+        (30, {"R1C1": (0.30, 0.20), "R1C2": (0.60, 0.40), "R2C1": (0.35, 0.20), "R2C2": (0.55, 0.30)}),
+        (60, {"R1C1": (0.40, 0.30), "R1C2": (0.50, 0.35), "R2C1": (0.40, 0.25), "R2C2": (0.50, 0.25)}),
+    ):
+        row = snapshot(offset, ndvi=0.45, ndmi=0.20, pixel_count=80, pixel_fraction=0.9)
+        scene = row["result"]["sources"]["sentinel2"]["processed_scene"]
+        scene["subregion_summaries"] = {
+            "status": "SUBREGION_SCREENING_AVAILABLE",
+            "layout": "EQUAL_PIXEL_GRID_2X2",
+            "orientation": "PROJECTED_RASTER_ROW_COLUMN_NOT_COMPASS",
+            "subregions": [
+                {
+                    "grid_cell_id": cell_id,
+                    "status": "USABLE_SUBREGION_INDICATORS",
+                    "valid_pixel_count": 20,
+                    "minimum_valid_pixels": 4,
+                    "valid_pixel_fraction": 0.8,
+                    "ndvi_median": pair[0],
+                    "ndmi_median": pair[1],
+                }
+                for cell_id, pair in values.items()
+            ],
+        }
+        rows.append(row)
+
+    result = build(rows)
+    spatial = result["time_series"]["sentinel2_spatial_subregions"]
+
+    assert spatial["status"] == "SUBREGION_TEMPORAL_ANALYSIS_AVAILABLE"
+    assert spatial["layout"] == "EQUAL_PIXEL_GRID_2X2"
+    assert spatial["usable_temporal_subregion_count"] == 4
+    regions = {item["grid_cell_id"]: item for item in spatial["regions"]}
+    assert regions["R1C1"]["ndvi_trend"]["direction"] == "INCREASING"
+    assert regions["R1C2"]["ndvi_trend"]["direction"] == "DECREASING"
+    assert regions["R1C1"]["ndmi_trend"]["direction"] == "INCREASING"
+    assert regions["R1C2"]["ndmi_trend"]["direction"] == "DECREASING"
+    assert all(item["ndvi_trend"]["observation_count"] == 3 for item in regions.values())
+    assert all(item["status"] == "SUBREGION_TEMPORAL_TRENDS_AVAILABLE" for item in regions.values())
+    assert spatial["missing_values_interpolated"] is False
+    assert spatial["scenes_averaged_within_date"] is False
+    assert spatial["evidence_class"] == "DERIVED_PRODUCT"
+    assert spatial["crop_stress_diagnosis"] is False
+    assert spatial["root_zone_moisture_inferred"] is False
+    assert spatial["irrigation_recommendation_allowed"] is False
+
+
+def test_legacy_scenes_without_subregion_summaries_remain_unassessed():
+    rows = [
+        snapshot(0, ndvi=0.2, ndmi=0.1),
+        snapshot(30, ndvi=0.3, ndmi=0.2),
+        snapshot(60, ndvi=0.4, ndmi=0.3),
+    ]
+
+    result = build(rows)
+    spatial = result["time_series"]["sentinel2_spatial_subregions"]
+
+    assert spatial["status"] == "NOT_ASSESSED"
+    assert spatial["usable_temporal_subregion_count"] == 0
+    assert all(item["status"] == "INSUFFICIENT_SUBREGION_HISTORY" for item in spatial["regions"])
+    assert all(item["observations"] == [] for item in spatial["regions"])
+
