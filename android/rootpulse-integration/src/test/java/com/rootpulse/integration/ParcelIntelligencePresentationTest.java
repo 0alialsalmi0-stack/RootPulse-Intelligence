@@ -30,6 +30,17 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"absolute_departure\":-0.03}},"
                 + "\"time_series\":{"
                 + "\"sentinel2_surface_indicators\":{\"observations\":[{}, {}, {}]},"
+                + "\"sentinel2_spatial_subregions\":{\"status\":\"SUBREGION_TEMPORAL_ANALYSIS_AVAILABLE\","
+                + "\"regions\":["
+                + "{\"grid_cell_id\":\"R1C1\",\"observations\":[{\"date\":\"2026-12-30\",\"ndvi\":0.61,\"ndmi\":0.33}],"
+                + "\"ndvi_trend\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"INCREASING\"},"
+                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}},"
+                + "{\"grid_cell_id\":\"R1C2\",\"observations\":[],\"ndvi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
+                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}},"
+                + "{\"grid_cell_id\":\"R2C1\",\"observations\":[],\"ndvi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
+                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}},"
+                + "{\"grid_cell_id\":\"R2C2\",\"observations\":[],\"ndvi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"},"
+                + "\"ndmi_trend\":{\"status\":\"INSUFFICIENT_OBSERVATIONS\"}}]},
                 + "\"wapor_relative_soil_moisture_index\":{\"observations\":[{}],"
                 + "\"descriptive_trends_by_mapset\":{"
                 + "\"L1-RSM-D\":{\"status\":\"DESCRIPTIVE_TREND_AVAILABLE\",\"direction\":\"DECREASING\"},"
@@ -46,6 +57,10 @@ public final class ParcelIntelligencePresentationTest {
                 + "\"initial_state_range_supplied\":false,"
                 + "\"daily\":[{\"date\":\"2026-12-30\","
                 + "\"depletion_range_mm\":{\"minimum\":11.0,\"maximum\":31.0}}]}},"
+                + "\"irrigation_event_intelligence\":{\"status\":\"POTENTIAL_RESPONSE_SCREEN_AVAILABLE\","
+                + "\"event_windows\":[{\"window_start_date\":\"2026-12-20\",\"window_end_date\":\"2026-12-30\","
+                + "\"status\":\"POTENTIAL_IRRIGATION_RESPONSE_SCREEN\"}],"
+                + "\"recorded_irrigation_operations\":[{}],\"recorded_rainfall_operations\":[]},
                 + "\"data_quality\":{\"latest_remote_observation_age_days\":9},"
                 + "\"policy\":{\"field_accuracy_validated\":false}}}").getAsJsonObject();
 
@@ -72,6 +87,12 @@ public final class ParcelIntelligencePresentationTest {
         assertTrue(view.getForecastRootZoneSummaryArabic().contains("11.0–31.0 مم"));
         assertTrue(view.getForecastRootZoneSummaryArabic().contains("الحالة الابتدائية غير محسومة"));
         assertTrue(view.getForecastRootZoneSummaryArabic().contains("ليست احتمالات"));
+        assertTrue(view.getSpatialSubregionsSummaryArabic().contains("R1C1"));
+        assertTrue(view.getSpatialSubregionsSummaryArabic().contains("0.61"));
+        assertTrue(view.getSpatialSubregionsSummaryArabic().contains("ليست جهات جغرافية"));
+        assertTrue(view.getIrrigationEventSummaryArabic().contains("ليس حدث ري مؤكداً"));
+        assertTrue(view.getIrrigationEventSummaryArabic().contains("2026-12-20"));
+        assertTrue(view.getIrrigationEventSummaryArabic().contains("سجلات عمليات الري المسجلة: 1"));
         assertTrue(view.getWaporL2TrendArabic().contains("ليس قياساً"));
         assertEquals(Integer.valueOf(9), view.getLatestObservationAgeDays());
         assertFalse(view.isFieldAccuracyValidated());
