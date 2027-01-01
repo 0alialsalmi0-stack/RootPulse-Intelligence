@@ -559,7 +559,7 @@ def process_sentinel2_item(
             ndmi_grid,
             valid,
             inside_mask=inside,
-            minimum_valid_pixels=max(4, math.ceil(minimum_valid_pixels / 4)),
+            minimum_valid_pixels=max(1, math.ceil(minimum_valid_pixels / 4)),
         )
         return {
             "status": "USABLE_SURFACE_INDICATORS",
