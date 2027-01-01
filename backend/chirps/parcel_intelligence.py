@@ -795,6 +795,7 @@ def _root_zone_context(assessments: list[dict]) -> dict:
             },
             "forecast_sensitivity": {
                 "status": forecast.get("status", "NOT_ASSESSED"),
+                "evidence_class": "FORECAST" if forecast_daily else None,
                 "model_version": forecast.get("model_version"),
                 "source_id": forecast.get("forecast_source_id"),
                 "scenario_count": forecast.get("scenario_count"),
@@ -816,7 +817,11 @@ def _root_zone_context(assessments: list[dict]) -> dict:
             },
             "historical_spinup": {
                 "status": spinup.get("status", "NOT_ASSESSED"),
-                "evidence_class": "ESTIMATED" if replay else None,
+                "evidence_class": (
+                    "ESTIMATED"
+                    if replay and str(spinup.get("status", "")).startswith("HISTORICAL_REPLAY_COMPLETE")
+                    else None
+                ),
                 "source_id": spinup.get("historical_source_id"),
                 "historical_end_date": spinup.get("historical_end_date"),
                 "assessment_date": spinup.get("assessment_date"),
