@@ -534,3 +534,140 @@ def test_incomplete_history_is_reported_without_claiming_a_missing_value_is_zero
     assert result["status"] == "NO_COMPLETED_EVIDENCE_HISTORY"
     assert result["data_quality"]["usable_snapshot_count"] == 0
     assert result["data_quality"]["no_data_converted_to_zero"] is False
+
+
+def test_root_zone_context_exposes_historical_replay_and_forecast_ranges_without_current_or_probability_claims():
+    assessment = {
+        "farm_id": "farm-1",
+        "plot_id": "plot-1",
+        "assessment_date": date(2026, 12, 27),
+        "status": "COMPLETE",
+        "created_at": datetime(2026, 12, 27, tzinfo=timezone.utc),
+        "result": {
+            "assessment": {
+                "evidence": {
+                    "root_zone_water_balance": {
+                        "available": False,
+                        "status": "REPLAY_REQUIRED",
+                        "reason": "NO_CONTINUOUS_CURRENT_STATE",
+                        "state_date": None,
+                        "continuity_status": "DISCONTINUOUS",
+                    }
+                }
+            },
+            "forecast_water_balance": {
+                "model_version": "ROOTPULSE_MULTI_DAY_ROOT_ZONE_ENVELOPE_1.2",
+                "status": "SENSITIVITY_ONLY_INITIAL_STATE_NOT_SUPPLIED",
+                "forecast_source_id": "open_meteo_forecast",
+                "scenario_count": 16,
+                "valid_scenario_count": 14,
+                "excluded_scenario_count": 2,
+                "range_semantics": "MIN_MAX_OF_TESTED_LOW_HIGH_CORNER_SCENARIOS_ONLY_NOT_PROVEN_BOUNDS",
+                "scenario_semantics": "LOW_HIGH_ENDPOINT_GRID_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
+                "initial_state_range_supplied": False,
+                "initial_depletion_range_mm": {"min": 0.0, "max": 80.0},
+                "total_available_water_range_mm": {"min": 90.0, "max": 120.0},
+                "daily": [
+                    {
+                        "date": "2026-12-28",
+                        "status": "UNCERTAIN_OR_INCOMPLETE_RANGE",
+                        "depletion_range_mm": {"minimum": 10.0, "maximum": 30.0},
+                        "readily_available_water_range_mm": {"minimum": 30.0, "maximum": 50.0},
+                        "potential_crop_et_range_mm": {"minimum": 4.0, "maximum": 6.0},
+                        "effective_rainfall_bound_mm": {"minimum": 0.0, "maximum": 2.0},
+                        "net_irrigation_bound_mm": {"minimum": 0.0, "maximum": 0.0},
+                    }
+                ],
+            },
+            "historical_root_zone_spinup": {
+                "status": "HISTORICAL_REPLAY_COMPLETE_NOT_CURRENT",
+                "historical_source_id": "open_meteo_era5_seamless_reanalysis",
+                "historical_end_date": "2026-12-22",
+                "assessment_date": "2026-12-27",
+                "uncovered_recent_dates": [
+                    "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"
+                ],
+                "current_state_available": False,
+                "initial_state_known": False,
+                "irrigation_log_completeness_verified": False,
+                "replay": {
+                    "method": "DAILY_FAO56_KS_CONSERVATIVE_INTERVAL_PROPAGATION",
+                    "crop_code": "TOMATO",
+                    "planting_date": "2026-10-01",
+                    "state_date": "2026-12-22",
+                    "day_count": 83,
+                    "initial_depletion_range_mm": {"minimum": 0.0, "maximum": 50.0},
+                    "current_depletion_range_mm": {"minimum": 25.0, "maximum": 70.0},
+                    "current_total_available_water_range_mm": {
+                        "minimum": 80.0, "maximum": 110.0, "source_ids": ["soilgrids"]
+                    },
+                    "interval_semantics": "CONSERVATIVE_INTERVAL_ENVELOPE_NOT_PROBABILITY_OR_CONFIDENCE_INTERVAL",
+                    "source_ids_used": ["era5", "soilgrids", "crop-reference"],
+                },
+                "operational_recommendation_allowed": False,
+                "irrigation_instruction": None,
+            },
+        },
+    }
+
+    result = build([], assessments=[assessment])
+    water = result["root_zone_context"]
+
+    assert water["water_balance"]["status"] == "REPLAY_REQUIRED"
+    assert water["historical_spinup"]["status"] == "HISTORICAL_REPLAY_COMPLETE_NOT_CURRENT"
+    assert water["historical_spinup"]["evidence_class"] == "ESTIMATED"
+    assert water["historical_spinup"]["historical_end_date"] == "2026-12-22"
+    assert water["historical_spinup"]["uncovered_recent_day_count"] == 5
+    assert water["historical_spinup"]["current_state_available"] is False
+    assert water["historical_spinup"]["replay"]["terminal_depletion_range_mm"] == {
+        "minimum": 25.0, "maximum": 70.0
+    }
+    assert water["historical_spinup"]["replay"]["terminal_total_available_water_range_mm"] == {
+        "minimum": 80.0, "maximum": 110.0
+    }
+    assert water["forecast_sensitivity"]["scenario_count"] == 16
+    assert water["forecast_sensitivity"]["initial_state_range_supplied"] is False
+    assert water["forecast_sensitivity"]["sensitivity_is_probability"] is False
+    assert water["forecast_sensitivity"]["confidence_interval_claimed"] is False
+    assert water["forecast_sensitivity"]["daily"][0]["depletion_range_mm"] == {
+        "minimum": 10.0, "maximum": 30.0
+    }
+    assert water["soil_salinity"]["status"] == "NOT_ASSESSED"
+    assert water["water_productivity"]["status"] == "NOT_ASSESSED"
+    assert water["operational_recommendation_allowed"] is False
+
+
+def test_root_zone_context_ignores_invalid_numeric_ranges_without_fabricating_values():
+    assessment = {
+        "farm_id": "farm-1",
+        "plot_id": "plot-1",
+        "assessment_date": date(2026, 12, 27),
+        "status": "PARTIAL",
+        "created_at": datetime(2026, 12, 27, tzinfo=timezone.utc),
+        "result": {
+            "forecast_water_balance": {
+                "status": "SENSITIVITY_ONLY",
+                "initial_depletion_range_mm": {"min": float("nan"), "max": 10.0},
+                "total_available_water_range_mm": {"min": 20.0, "max": 10.0},
+                "daily": [
+                    {"date": "2026-12-28", "depletion_range_mm": {"minimum": -2, "maximum": 5}}
+                ],
+            },
+            "historical_root_zone_spinup": {
+                "status": "DEFERRED",
+                "replay": {
+                    "current_depletion_range_mm": {"minimum": 4.0, "maximum": float("inf")}
+                },
+            },
+        },
+    }
+
+    result = build([], assessments=[assessment])
+    water = result["root_zone_context"]
+
+    assert water["forecast_sensitivity"]["initial_depletion_range_mm"] is None
+    assert water["forecast_sensitivity"]["total_available_water_range_mm"] is None
+    assert water["forecast_sensitivity"]["daily"][0]["depletion_range_mm"] is None
+    assert water["historical_spinup"]["replay"]["terminal_depletion_range_mm"] is None
+    assert water["operational_recommendation_allowed"] is False
+
