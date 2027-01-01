@@ -38,7 +38,7 @@ def summarize_equal_grid_subregions(
     ndmi = np.asarray(ndmi_grid, dtype="float64")
     valid_input = np.asarray(valid_mask, dtype=bool)
     if ndvi.ndim != 2 or ndmi.shape != ndvi.shape or valid_input.shape != ndvi.shape:
-        raise Sentinel2SubregionError("NDVI, NDMI and valid mask must share one two-dimensional grid.")
+        raise Sentinel2SubregionError("NDVI, NDMI and valid mask must share the same two-dimensional grid.")
     if isinstance(minimum_valid_pixels, bool) or not isinstance(minimum_valid_pixels, int) or minimum_valid_pixels < 1:
         raise Sentinel2SubregionError("minimum_valid_pixels must be a positive integer.")
     if inside_mask is None:
