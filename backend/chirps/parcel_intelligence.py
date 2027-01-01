@@ -538,6 +538,50 @@ def _crop_phenology_reference(crop_code: str | None, planting_date: Any,
 
 
 def _root_zone_context(assessments: list[dict]) -> dict:
+    """Expose persisted root-zone model outputs with their true temporal scope."""
+    def numeric_range(value: Any) -> dict | None:
+        if not isinstance(value, dict):
+            return None
+        low = value.get("minimum", value.get("min"))
+        high = value.get("maximum", value.get("max"))
+        if isinstance(low, bool) or isinstance(high, bool):
+            return None
+        try:
+            low_value, high_value = float(low), float(high)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(low_value) or not math.isfinite(high_value):
+            return None
+        if low_value < 0 or high_value < low_value:
+            return None
+        return {"minimum": low_value, "maximum": high_value}
+
+    def source_ids(value: Any) -> list[str]:
+        if not isinstance(value, list):
+            return []
+        return sorted({item.strip() for item in value if isinstance(item, str) and item.strip()})
+
+    def daily_forecast_summary(value: Any) -> list[dict]:
+        if not isinstance(value, list):
+            return []
+        summaries = []
+        for item in value[:10]:
+            if not isinstance(item, dict):
+                continue
+            row = {
+                "date": item.get("date") if isinstance(item.get("date"), str) else None,
+                "status": item.get("status") if isinstance(item.get("status"), str) else "NOT_ASSESSED",
+                "depletion_range_mm": numeric_range(item.get("depletion_range_mm")),
+                "readily_available_water_range_mm": numeric_range(
+                    item.get("readily_available_water_range_mm")
+                ),
+                "potential_crop_et_range_mm": numeric_range(item.get("potential_crop_et_range_mm")),
+                "effective_rainfall_bound_mm": numeric_range(item.get("effective_rainfall_bound_mm")),
+                "net_irrigation_bound_mm": numeric_range(item.get("net_irrigation_bound_mm")),
+            }
+            summaries.append(row)
+        return summaries
+
     ordered = sorted(
         [row for row in assessments if isinstance(row, dict)],
         key=lambda row: (
@@ -555,6 +599,14 @@ def _root_zone_context(assessments: list[dict]) -> dict:
         balance = _mapping(evidence.get("root_zone_water_balance"))
         forecast = _mapping(result.get("forecast_water_balance"))
         spinup = _mapping(result.get("historical_root_zone_spinup"))
+        replay = _mapping(spinup.get("replay"))
+        historical_depletion = numeric_range(replay.get("current_depletion_range_mm"))
+        historical_taw = numeric_range(replay.get("current_total_available_water_range_mm"))
+        forecast_daily = daily_forecast_summary(forecast.get("daily"))
+        uncovered_dates = [
+            item for item in spinup.get("uncovered_recent_dates", [])
+            if isinstance(item, str)
+        ] if isinstance(spinup.get("uncovered_recent_dates"), list) else []
         return {
             "status": "ASSESSMENT_HISTORY_AVAILABLE",
             "assessment_date": _date(row.get("assessment_date")).isoformat()
@@ -570,20 +622,69 @@ def _root_zone_context(assessments: list[dict]) -> dict:
             },
             "forecast_sensitivity": {
                 "status": forecast.get("status", "NOT_ASSESSED"),
+                "model_version": forecast.get("model_version"),
+                "source_id": forecast.get("forecast_source_id"),
                 "scenario_count": forecast.get("scenario_count"),
+                "valid_scenario_count": forecast.get("valid_scenario_count"),
+                "excluded_scenario_count": forecast.get("excluded_scenario_count"),
                 "range_semantics": forecast.get("range_semantics"),
-                "initial_state_range_supplied": forecast.get("initial_state_range_supplied"),
+                "scenario_semantics": forecast.get("scenario_semantics"),
+                "initial_state_range_supplied": forecast.get("initial_state_range_supplied") is True,
+                "initial_depletion_range_mm": numeric_range(
+                    forecast.get("initial_depletion_range_mm")
+                ),
+                "total_available_water_range_mm": numeric_range(
+                    forecast.get("total_available_water_range_mm")
+                ),
+                "daily": forecast_daily,
                 "sensitivity_is_probability": False,
+                "confidence_interval_claimed": False,
                 "operational_recommendation_allowed": False,
             },
             "historical_spinup": {
                 "status": spinup.get("status", "NOT_ASSESSED"),
+                "evidence_class": "ESTIMATED" if replay else None,
+                "source_id": spinup.get("historical_source_id"),
+                "historical_end_date": spinup.get("historical_end_date"),
+                "assessment_date": spinup.get("assessment_date"),
+                "uncovered_recent_dates": uncovered_dates,
+                "uncovered_recent_day_count": len(uncovered_dates),
                 "current_state_available": spinup.get("current_state_available") is True,
+                "initial_state_known": spinup.get("initial_state_known") is True,
+                "irrigation_log_completeness_verified": (
+                    spinup.get("irrigation_log_completeness_verified") is True
+                ),
+                "replay": {
+                    "method": replay.get("method"),
+                    "crop_code": replay.get("crop_code"),
+                    "planting_date": replay.get("planting_date"),
+                    "state_date": replay.get("state_date"),
+                    "day_count": replay.get("day_count"),
+                    "initial_depletion_range_mm": numeric_range(
+                        replay.get("initial_depletion_range_mm")
+                    ),
+                    "terminal_depletion_range_mm": historical_depletion,
+                    "terminal_total_available_water_range_mm": historical_taw,
+                    "interval_semantics": replay.get("interval_semantics"),
+                    "source_ids_used": source_ids(replay.get("source_ids_used")),
+                } if replay else None,
                 "operational_recommendation_allowed": False,
+                "irrigation_instruction": None,
+            },
+            "soil_salinity": {
+                "status": "NOT_ASSESSED",
+                "reason": "NO_SALINITY_RETRIEVAL_OR_MULTI_SOURCE_SALINITY_MODEL_IN_THIS_PHASE_2_VIEW",
+                "electrical_conductivity_estimated": False,
+            },
+            "water_productivity": {
+                "status": "NOT_ASSESSED",
+                "reason": "NO_ALIGNED_ETA_BIOMASS_OR_YIELD_SERIES_IN_THIS_PHASE_2_VIEW",
             },
             "limitations": [
-                "Forecast water-balance sensitivity scenarios are not probabilities or confidence intervals.",
-                "Modelled root-zone context is not a direct sensor reading or field calibration.",
+                "Historical replay is an ESTIMATED reconstruction ending on the last available source date; it is not automatically a measurement of the assessment-day root-zone state.",
+                "Forecast ranges summarize tested low/high corner scenarios only; they are not probabilities, confidence intervals, or guaranteed bounds over the full parameter space.",
+                "SoilGrids-derived capacity is a soil reference estimate and is not a direct observation of current root-zone water.",
+                "The parcel endpoint does not calculate salinity, electrical conductivity, or water productivity.",
                 "No irrigation quantity or pump runtime is provided by this endpoint.",
             ],
             "operational_recommendation_allowed": False,
@@ -595,8 +696,17 @@ def _root_zone_context(assessments: list[dict]) -> dict:
         "forecast_sensitivity": {
             "status": "NOT_ASSESSED",
             "sensitivity_is_probability": False,
+            "confidence_interval_claimed": False,
             "operational_recommendation_allowed": False,
         },
+        "historical_spinup": {
+            "status": "NOT_ASSESSED",
+            "current_state_available": False,
+            "replay": None,
+            "operational_recommendation_allowed": False,
+        },
+        "soil_salinity": {"status": "NOT_ASSESSED", "electrical_conductivity_estimated": False},
+        "water_productivity": {"status": "NOT_ASSESSED"},
         "operational_recommendation_allowed": False,
     }
 
