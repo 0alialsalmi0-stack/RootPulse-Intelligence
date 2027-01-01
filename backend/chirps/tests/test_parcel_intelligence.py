@@ -735,3 +735,63 @@ def test_legacy_scenes_without_subregion_summaries_remain_unassessed():
     assert all(item["status"] == "INSUFFICIENT_SUBREGION_HISTORY" for item in spatial["regions"])
     assert all(item["observations"] == [] for item in spatial["regions"])
 
+def test_parcel_intelligence_builds_multi_source_irrigation_event_screen_from_persisted_history():
+    from datetime import date, timedelta
+
+    rows = []
+    scene_days = [
+        (date(2026, 10, 1), -15.0, -22.0, 0.20, "S1-A", "S2-A"),
+        (date(2026, 10, 11), -13.5, -20.5, 0.31, "S1-B", "S2-B"),
+    ]
+    rainfall_records = []
+    for offset in range(1, 11):
+        day = date(2026, 10, 1) + timedelta(days=offset)
+        rainfall_records.append({
+            "date": day.isoformat(),
+            "precipitation_sum": 0.0,
+            "et0_fao_evapotranspiration": 5.0,
+        })
+    for day, vv, vh, ndmi, radar_id, optical_id in scene_days:
+        row = snapshot((day - date(2026, 10, 1)).days, ndvi=0.45, ndmi=ndmi,
+                       item_id=optical_id, pixel_count=80, pixel_fraction=0.9)
+        sources = row["result"]["sources"]
+        sources["sentinel2"]["processed_scene"]["acquired_at"] = (
+            day.isoformat() + "T07:00:00Z"
+        )
+        sources["sentinel1"] = {
+            "status": "USABLE_TERRAIN_CORRECTED_BACKSCATTER",
+            "scene_metadata": {
+                "item_id": radar_id,
+                "acquired_at": day.isoformat() + "T06:00:00Z",
+            },
+            "processed_scene": {
+                "status": "USABLE_TERRAIN_CORRECTED_BACKSCATTER",
+                "valid_pixel_count": 80,
+                "valid_pixel_fraction": 0.9,
+                "gamma0_vv_db_median": vv,
+                "gamma0_vh_db_median": vh,
+            },
+        }
+        sources["historical_weather"] = {
+            "status": "AVAILABLE",
+            "evidence": {
+                "source_id": "open_meteo_era5_seamless_reanalysis",
+                "records": rainfall_records,
+            },
+        }
+        rows.append(row)
+
+    result = build(rows, as_of_date=date(2026, 10, 20))
+    engine = result["irrigation_event_intelligence"]
+
+    assert engine["engine_id"] == "IRRIGATION_EVENT_INTELLIGENCE"
+    assert engine["status"] == "POTENTIAL_RESPONSE_SCREEN_AVAILABLE"
+    assert engine["recorded_irrigation_operations"] == []
+    assert len(engine["event_windows"]) == 1
+    window = engine["event_windows"][0]
+    assert window["status"] == "POTENTIAL_IRRIGATION_RESPONSE_SCREEN"
+    assert window["confirmed_irrigation_event"] is False
+    assert window["probability"] is None
+    assert window["rainfall_context"]["coverage_complete"] is True
+    assert result["time_series"]["sentinel1_terrain_corrected_backscatter"]["observations"][0]["gamma0_vv_db_median"] == -15.0
+
