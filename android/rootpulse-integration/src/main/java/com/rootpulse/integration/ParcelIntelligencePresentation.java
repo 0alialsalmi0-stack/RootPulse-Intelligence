@@ -22,6 +22,8 @@ public final class ParcelIntelligencePresentation {
     private final String phenologySummaryArabic;
     private final String cropCode;
     private final String rootZoneStatus;
+    private final String historicalRootZoneSummaryArabic;
+    private final String forecastRootZoneSummaryArabic;
     private final int sentinelObservationCount;
     private final int waporObservationCount;
     private final Integer latestObservationAgeDays;
@@ -40,6 +42,8 @@ public final class ParcelIntelligencePresentation {
             String phenologySummaryArabic,
             String cropCode,
             String rootZoneStatus,
+            String historicalRootZoneSummaryArabic,
+            String forecastRootZoneSummaryArabic,
             int sentinelObservationCount,
             int waporObservationCount,
             Integer latestObservationAgeDays,
@@ -56,6 +60,8 @@ public final class ParcelIntelligencePresentation {
         this.phenologySummaryArabic = phenologySummaryArabic;
         this.cropCode = cropCode;
         this.rootZoneStatus = rootZoneStatus;
+        this.historicalRootZoneSummaryArabic = historicalRootZoneSummaryArabic;
+        this.forecastRootZoneSummaryArabic = forecastRootZoneSummaryArabic;
         this.sentinelObservationCount = sentinelObservationCount;
         this.waporObservationCount = waporObservationCount;
         this.latestObservationAgeDays = latestObservationAgeDays;
@@ -80,6 +86,9 @@ public final class ParcelIntelligencePresentation {
         JsonObject ndmiDeviation = object(vegetation, "ndmi_historical_deviation");
         JsonObject rootZone = object(data, "root_zone_context");
         JsonObject waterBalance = object(rootZone, "water_balance");
+        JsonObject historicalSpinup = object(rootZone, "historical_spinup");
+        JsonObject historicalReplay = object(historicalSpinup, "replay");
+        JsonObject forecastSensitivity = object(rootZone, "forecast_sensitivity");
         JsonObject timeSeries = object(data, "time_series");
         JsonObject sentinel = object(timeSeries, "sentinel2_surface_indicators");
         JsonObject wapor = object(timeSeries, "wapor_relative_soil_moisture_index");
@@ -117,10 +126,98 @@ public final class ParcelIntelligencePresentation {
                 stageSummary,
                 string(crop, "crop_code"),
                 string(waterBalance, "status"),
+                historicalRootZoneSummary(historicalSpinup, historicalReplay),
+                forecastRootZoneSummary(forecastSensitivity),
                 arraySize(sentinel, "observations"),
                 arraySize(wapor, "observations"),
                 ageDays,
                 false);
+    }
+
+    private static String historicalRootZoneSummary(
+            JsonObject spinup, JsonObject replay) {
+        if (spinup == null || replay == null) {
+            return "لا تتوفر إعادة بناء تاريخية لميزان منطقة الجذور.";
+        }
+        String status = string(spinup, "status");
+        if ("DEFERRED".equals(status) || "NOT_ASSESSED".equals(status) || status.isEmpty()) {
+            return "إعادة بناء ميزان منطقة الجذور غير متاحة حالياً.";
+        }
+        StringBuilder out = new StringBuilder("إعادة بناء تاريخية");
+        String endDate = string(spinup, "historical_end_date");
+        if (!endDate.isEmpty()) out.append(" حتى ").append(endDate);
+        out.append(": نطاق الاستنزاف المقدر ")
+                .append(mmRange(replay, "terminal_depletion_range_mm"));
+        out.append("، ونطاق السعة المائية المتاحة ")
+                .append(mmRange(replay, "terminal_total_available_water_range_mm"));
+        Integer uncovered = integerOrNull(spinup, "uncovered_recent_day_count");
+        if (uncovered != null && uncovered > 0) {
+            out.append(". توجد فجوة بيانات حديثة مقدارها ")
+                    .append(uncovered).append(" أيام بعد تاريخ إعادة البناء");
+        }
+        out.append(". هذه إعادة بناء نموذجية تاريخية وليست قراءة مباشرة أو قياساً ميدانياً.");
+        return out.toString();
+    }
+
+    private static String forecastRootZoneSummary(JsonObject forecast) {
+        if (forecast == null) {
+            return "تحليل حساسية ميزان الجذور للتوقعات غير متاح.";
+        }
+        String status = string(forecast, "status");
+        if (status.isEmpty() || "DEFERRED".equals(status) || "NOT_ASSESSED".equals(status)) {
+            return "تحليل حساسية ميزان الجذور للتوقعات غير متاح حالياً.";
+        }
+        JsonObject finalDay = null;
+        if (forecast.has("daily") && forecast.get("daily").isJsonArray()
+                && forecast.getAsJsonArray("daily").size() > 0) {
+            try {
+                finalDay = forecast.getAsJsonArray("daily")
+                        .get(forecast.getAsJsonArray("daily").size() - 1).getAsJsonObject();
+            } catch (RuntimeException ignored) {
+                finalDay = null;
+            }
+        }
+        if (finalDay == null) return "توجد نتيجة حساسية للتوقعات دون نطاق يومي قابل للعرض.";
+        StringBuilder out = new StringBuilder("سيناريوهات التنبؤ حتى ")
+                .append(string(finalDay, "date"))
+                .append(": نطاق الاستنزاف النموذجي ")
+                .append(mmRange(finalDay, "depletion_range_mm"));
+        if (!Boolean.TRUE.equals(booleanValue(forecast, "initial_state_range_supplied"))) {
+            out.append(". الحالة الابتدائية غير محسومة");
+        }
+        out.append(". هذه نطاقات لسيناريوهات منخفضة/مرتفعة مختبرة، وليست احتمالات أو فواصل ثقة أو حدوداً مضمونة.");
+        return out.toString();
+    }
+
+    private static String mmRange(JsonObject parent, String key) {
+        JsonObject range = object(parent, key);
+        if (range == null) return "غير متاح";
+        Double minimum = doubleOrNull(range, "minimum");
+        Double maximum = doubleOrNull(range, "maximum");
+        if (minimum == null) minimum = doubleOrNull(range, "min");
+        if (maximum == null) maximum = doubleOrNull(range, "max");
+        if (minimum == null || maximum == null
+                || minimum < 0 || maximum < minimum
+                || !Double.isFinite(minimum) || !Double.isFinite(maximum)) {
+            return "غير متاح";
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f–%.1f مم", minimum, maximum);
+    }
+
+    private static Double doubleOrNull(JsonObject source, String key) {
+        if (source == null || !source.has(key) || source.get(key).isJsonNull()) return null;
+        try {
+            double value = source.get(key).getAsDouble();
+            return Double.isFinite(value) ? value : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Boolean booleanValue(JsonObject source, String key) {
+        if (source == null || !source.has(key) || source.get(key).isJsonNull()) return null;
+        try { return source.get(key).getAsBoolean(); }
+        catch (RuntimeException ignored) { return null; }
     }
 
     private static String direction(JsonObject trend) {
@@ -237,6 +334,8 @@ public final class ParcelIntelligencePresentation {
                 "مرحلة النمو غير مقيمة حالياً.",
                 "",
                 "NOT_ASSESSED",
+                "لا تتوفر إعادة بناء تاريخية لميزان منطقة الجذور.",
+                "تحليل حساسية ميزان الجذور للتوقعات غير متاح.",
                 0,
                 0,
                 null,
@@ -255,6 +354,8 @@ public final class ParcelIntelligencePresentation {
     public String getPhenologySummaryArabic() { return phenologySummaryArabic; }
     public String getCropCode() { return cropCode; }
     public String getRootZoneStatus() { return rootZoneStatus; }
+    public String getHistoricalRootZoneSummaryArabic() { return historicalRootZoneSummaryArabic; }
+    public String getForecastRootZoneSummaryArabic() { return forecastRootZoneSummaryArabic; }
     public int getSentinelObservationCount() { return sentinelObservationCount; }
     public int getWaporObservationCount() { return waporObservationCount; }
     public Integer getLatestObservationAgeDays() { return latestObservationAgeDays; }
