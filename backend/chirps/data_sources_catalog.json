@@ -1317,7 +1317,15 @@
       "url": "https://datacatalog.worldbank.org/search/dataset/0067057/yemen-agriculture-crop-map-and-crop-type-2019-2024",
       "metadata_sources": [
         "https://blog.drivendata.org/case-studies/mapping-agricultural-trends-in-yemen-during-crisis/"
-      ]
+      ],
+      "resource_names": [
+        "Yemen Agriculture crop type (2019-2024)",
+        "Yemen crop labels used for comprehensive mapping",
+        "Yemen Active crop land (2019-2024)",
+        "Yemen Inactive crop land (2019-2024)"
+      ],
+      "resource_metadata_updated_on": "2026-03-26",
+      "resource_note": "The World Bank catalogue lists the crop-label resource separately from the predicted crop-type and active/inactive cropland maps; retrieve and inspect that resource independently before any model use."
     },
     {
       "id": "fao_yemen_land_cover_2026",
@@ -1347,7 +1355,16 @@
       ],
       "url": "https://www.fao.org/agroinformatics/open-data-and-knowledge/data-sets/data-sets-detail/new-land-cover-data-for-yemen",
       "portal_url": "https://data.apps.fao.org/?lang=en&share=f-960aa916-afa6-42bc-9186-1b7e3e520dbd",
-      "legend_registry_url": "https://data.apps.fao.org/lclr-tool/en/index.html"
+      "legend_registry_url": "https://data.apps.fao.org/lclr-tool/en/index.html",
+      "legend_registry": {
+        "registry": "FAO Land Cover Legend Registry",
+        "legend_id": "7",
+        "legend_ref": "Ref-7",
+        "legend_name": "National land cover legend for Yemen",
+        "standard": "LCCS3",
+        "legend_year": 2024,
+        "status": "VALID"
+      }
     },
     {
       "id": "fao_asis_global_agricultural_stress",
@@ -1362,9 +1379,9 @@
         "crop_phenology"
       ],
       "coverage": "Global; Yemen country indicators are published",
-      "spatial_resolution": "Approximately 1 km vegetation indicators for Yemen from 2007 onward; older vegetation history is coarser; precipitation inputs are coarser.",
-      "temporal_resolution": "Dekadal (approximately every 10 days); historical record from 1984",
-      "access": "FAO GIEWS/ASIS data and image services; WMTS documented. Do not treat rendered tiles as raw numeric raster values; verify numeric raster and quality-layer access.",
+      "spatial_resolution": "Approximately 1 km for global ASIS raster datasets (1984-present); Yemen country vegetation indicators are available at approximately 1 km from 2007 onward, with coarser historical/country precipitation layers.",
+      "temporal_resolution": "Dekadal; global raster archive 1984-present, over 16,000 layers reported by FAO.",
+      "access": "FAO states ASIS rasters are available as WMTS image services and via FAO Agro-informatics; Google Earth Engine asset access requires an access request following the 20 January 2026 adjustments. Do not decode rendered WMTS colours as numeric raster values.",
       "license_or_terms": "FAO states country ASIS products are disseminated freely every 10 days; preserve attribution and check layer-specific conditions.",
       "status": "metadata_and_quality_gate_only",
       "role": "Regional corroboration for drought/stress timing, not a parcel-level Sentinel replacement or ground-truth label.",

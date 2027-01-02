@@ -8,10 +8,10 @@
     "default_branch": "main",
     "main_sha": "6c4c2e1ee41d0ed1b1c3ba28d87090d6ee254970",
     "active_branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
-    "active_branch_head_before_this_change": "2b5491149935a93e71858b62f652cea27282426c",
+    "active_branch_head_before_this_change": "21caa5c5109fd25e722636297fe0350bfb039146",
     "active_pull_request": 151,
     "active_pull_request_state": "OPEN_NOT_MERGED",
-    "active_branch_head_note": "تمت مراجعة رأس PR #151 قبل تنفيذ تكامل WaPOR وتحديث مصادر اليمن. يجب التحقق من SHA ونتائج CI بعد commit هذا التغيير."
+    "active_branch_head_note": "تمت مراجعة رأس الكود 21caa5c5109fd25e722636297fe0350bfb039146؛ هذا التغيير توثيقي فقط."
   },
   "authority_order": [
     "أحدث قرارات المالك في docs/ROOTPULSE_DECISION_LOG_AR.md",
@@ -173,7 +173,7 @@
       "2.4": "PARTIAL_ADVANCED; separate WaPOR AETI/GBWP ingestion and normalization implemented with unit/period/spatial-support gates; RSM remains relative estimate; independent root-zone benchmark, local irrigation event labels and EC/salinity remain open.",
       "2.5": "PARTIAL_ADVANCED — authenticated owner-scoped read-only API and Arabic Android presentation implemented; automated tests exist; final same-SHA CI still required."
     },
-    "latest_ci_at_code_commit": "For code SHA 2313c114bf873f077d3057496986191747d41c0b: backend full suite 919 passed, 84% line coverage; PostgreSQL shared-cache integration, rainfall/API, CHIRPS, container build, governance and Android APK/unit build passed. The Phase 5 integrated live multi-AOI and Android API 30 instrumentation jobs were still running when this state snapshot was prepared; recheck all workflows before acceptance.",
+    "latest_ci_at_code_commit": "As checked on 2027-01-02 for code SHA 21caa5c5109fd25e722636297fe0350bfb039146: backend full suite 926 passed, 84% line coverage; Rainfall/API tests passed; PostgreSQL shared-cache and farmer-store integration passed; container build passed; CHIRPS v3/ClimateSERV/Open-Meteo live integration passed; project governance passed; Android unit tests and APK/AAR build passed. Android API 30 instrumentation and Hadramout multi-AOI live spatial validation were still in progress at the time of this snapshot.",
     "acceptance": "NOT_ACCEPTED",
     "field_and_farmer_gate": "DEFERRED_AFTER_PHASE_5_NOT_PERFORMED",
     "remaining_technical_gates": [
@@ -185,9 +185,11 @@
       "Benchmark root-zone reconstruction against independent reference data; SMAP L4 and WaPOR are model/remote-sensing products and cannot alone establish field truth.",
       "Keep EC/salinity NOT_ASSESSED until an actual EC source and independent evidence are available; HWSD v2.2 is a static soil prior, not parcel EC.",
       "Run and inspect all same-SHA CI including backend, Android unit/build, emulator instrumentation, live-source spatial checks and governance workflows.",
-      "Inspect the AETI/GBWP live acceptance report on the final code SHA; mapset absence or insufficient polygon support must remain explicit rather than be silently treated as a pass."
+      "Inspect the AETI/GBWP live acceptance report on the final code SHA; mapset absence or insufficient polygon support must remain explicit rather than be silently treated as a pass.",
+      "Retrieve the separately listed World Bank Yemen crop-label resource, verify its site identifiers/attributes and overlap with the published map model's training sites, then create a spatially blocked independent holdout before training or scoring RootPulse.",
+      "Use FAO LCLR Yemen legend L7/Ref-7 (LCCS3, 2024, VALID) to build the crosswalk to the 33-class 10m Yemen land-cover raster once its actual class values and raster resource are available."
     ],
-    "implementation_commit_note": "Added a live multi-AOI WaPOR AETI/GBWP acceptance probe; no crop model training was run because direct Yemen map rasters/class schemas/held-out labels remain unverified. No merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
-    "latest_code_commit": "2dade1693a4f8d895e792e48899c4105ae2c1237"
+    "implementation_commit_note": "Code SHA 21caa5c5109fd25e722636297fe0350bfb039146 adds WaPOR AETI/GBWP live acceptance checks to Hadramout multi-AOI validation. CI evidence recorded above is a point-in-time snapshot; Android emulator and live AOI checks were still running. No crop model training was run because direct source files/class schemas and held-out labels remain unverified. No merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
+    "latest_code_commit": "21caa5c5109fd25e722636297fe0350bfb039146"
   }
 }
