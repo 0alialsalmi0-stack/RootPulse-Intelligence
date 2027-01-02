@@ -634,3 +634,31 @@ def test_soilgrids_partial_spatial_support_is_preserved_and_never_promoted():
     assert assessed["partial_spatial_support_depth_count"] == 6
     assert assessed["root_zone_taw_calculated"] is False
     assert assessed["operational_use_allowed"] is False
+
+
+
+def test_assess_farm_evidence_exposes_wapor_aeti_and_gbwp_without_operational_promotion():
+    bundle = valid_bundle()
+    bundle["wapor_aeti"] = {
+        "source_id": "fao_wapor_v3_l2", "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "period_start": "2026-12-01", "period_end": "2026-12-10",
+        "unit": "mm/day", "mean_mm_day": 2.0, "median_mm_day": 1.8,
+        "period_days": 10, "period_depth_mm": 20.0, "includes_interception": True,
+        "valid_pixel_count": 8, "valid_pixel_fraction": 0.8,
+        "geometry_coverage_fraction": 0.95, "spatial_resolution_m": 100,
+        "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+    }
+    bundle["wapor_gbwp"] = {
+        "source_id": "fao_wapor_v3_l2", "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "period_start": "2026-01-01", "period_end": "2026-06-30",
+        "period_code": "2026-S1", "unit": "kg/m3", "mean_kg_m3": 1.2,
+        "median_kg_m3": 1.1, "valid_pixel_count": 8, "valid_pixel_fraction": 0.8,
+        "geometry_coverage_fraction": 0.95, "spatial_resolution_m": 100,
+        "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+    }
+    result = assess_farm_evidence(bundle)
+    assert result["evidence"]["wapor_aeti"]["available"] is True
+    assert result["evidence"]["wapor_aeti"]["period_depth_mm"] == 20.0
+    assert result["evidence"]["wapor_gbwp"]["available"] is True
+    assert result["cross_source_policy"]["wapor_aeti_used_as_crop_transpiration_or_irrigation_requirement"] is False
+    assert result["cross_source_policy"]["wapor_gbwp_used_as_marketable_yield_or_economic_return"] is False

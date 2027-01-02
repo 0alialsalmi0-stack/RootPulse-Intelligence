@@ -1,0 +1,3 @@
+# RootPulse AI Instructions
+
+Read AGENTS.md and docs/AI_MODEL_START_HERE_AR.md before any RootPulse task. Verify the current branch, commit, open PRs and CI before editing. Follow the five-phase roadmap and the four innovation engines in their recorded order. Remote-sensing retrievals, physical/statistical/AI models and multi-source fusion may produce estimates of root-zone moisture, salinity and related variables; label evidence classes and model maturity, and never describe a proxy as a direct measurement. Real-field, real-device and farmer-usability testing belongs to the separate gate after all five phases. Do not merge, deploy, mutate live databases, run live farm refresh or change secrets without separate explicit owner authorization.

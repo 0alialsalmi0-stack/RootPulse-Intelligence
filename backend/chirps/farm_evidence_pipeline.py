@@ -179,6 +179,108 @@ def _normalize_wapor_rsm_for_assessment(collection: dict, assessment_day: date) 
     }, "wapor:WAPOR_RSM_NORMALIZED"
 
 
+def _normalize_wapor_context_product(
+    collection: dict, assessment_day: date, variable: str
+) -> tuple[dict | None, str]:
+    product_name = variable.lower()
+    sources = collection.get("sources")
+    source = sources.get("wapor") if isinstance(sources, dict) else None
+    products = source.get("additional_products") if isinstance(source, dict) else None
+    product = products.get(product_name) if isinstance(products, dict) else None
+    if not isinstance(product, dict):
+        return None, f"wapor_{product_name}:PRODUCT_EVIDENCE_UNAVAILABLE"
+    if product.get("status") != "AVAILABLE":
+        return None, f"wapor_{product_name}:{product.get('reason') or product.get('status') or 'NOT_AVAILABLE'}"
+    summary = product.get("polygon_summary")
+    if not isinstance(summary, dict):
+        return None, f"wapor_{product_name}:POLYGON_SUMMARY_MISSING"
+    mapset = summary.get("mapset_code")
+    parts = mapset.split("-") if isinstance(mapset, str) else []
+    suffixes = {"AETI": {"D"}, "GBWP": {"S", "Y"}}
+    if len(parts) != 3 or parts[0] not in {"L1", "L2"} or parts[1] != variable or parts[2] not in suffixes[variable] or summary.get("variable") != variable or product.get("mapset_code") != mapset:
+        return None, f"wapor_{product_name}:MAPSET_VARIABLE_MISMATCH"
+    expected_source = "fao_wapor_v3_l1" if parts[0] == "L1" else "fao_wapor_v3_l2"
+    if summary.get("source_id") != expected_source:
+        return None, f"wapor_{product_name}:SOURCE_ID_DOES_NOT_MATCH_MAPSET"
+    temporal = summary.get("temporal_support")
+    if not isinstance(temporal, dict):
+        return None, f"wapor_{product_name}:TEMPORAL_SUPPORT_METADATA_MISSING"
+    try:
+        start = date.fromisoformat(str(temporal.get("start_date"))[:10])
+        end = date.fromisoformat(str(temporal.get("end_date"))[:10])
+    except ValueError:
+        return None, f"wapor_{product_name}:TEMPORAL_SUPPORT_INVALID"
+    if start.isoformat() != str(temporal.get("start_date"))[:10] or end.isoformat() != str(temporal.get("end_date"))[:10] or start > end:
+        return None, f"wapor_{product_name}:TEMPORAL_SUPPORT_INVALID"
+    if end > assessment_day:
+        return None, f"wapor_{product_name}:PERIOD_END_AFTER_ASSESSMENT"
+    unit = summary.get("unit")
+    if not isinstance(unit, str) or not unit.strip():
+        return None, f"wapor_{product_name}:UNIT_METADATA_MISSING"
+    unit_key = unit.strip().lower().replace(" ", "").replace("³", "3").replace("^", "").replace("−", "-").replace("⁻¹", "-1")
+    caption = str(summary.get("measure_caption") or "").lower()
+    stats = summary.get("statistics")
+    if not isinstance(stats, dict):
+        return None, f"wapor_{product_name}:STATISTICS_MISSING"
+    try:
+        mean, median_value = float(stats.get("mean")), float(stats.get("median"))
+    except (TypeError, ValueError):
+        return None, f"wapor_{product_name}:STATISTICS_INVALID"
+    if not math.isfinite(mean) or not math.isfinite(median_value):
+        return None, f"wapor_{product_name}:STATISTICS_INVALID"
+
+    if variable == "AETI":
+        if unit_key not in {"mm/day", "mmd-1", "mmday-1"}:
+            return None, "wapor_aeti:UNIT_NOT_RECOGNIZED_AS_MM_PER_DAY"
+        if "aeti" not in caption and "actual evapotranspiration" not in caption:
+            return None, "wapor_aeti:MEASURE_SEMANTICS_NOT_DECLARED"
+        period_days = (end - start).days + 1
+        if not 1 <= period_days <= 31:
+            return None, "wapor_aeti:DEKADAL_PERIOD_INVALID"
+        values = {
+            "mean_mm_day": mean, "median_mm_day": median_value,
+            "period_depth_mm": mean * period_days, "period_days": period_days,
+            "includes_interception": True,
+        }
+        normalized_unit = "mm/day"
+        role = "ACTUAL_ET_AND_INTERCEPTION_CONTEXT"
+    else:
+        if unit_key not in {"kg/m3", "kgm-3", "kgm3-1"}:
+            return None, "wapor_gbwp:UNIT_NOT_RECOGNIZED_AS_KG_PER_M3"
+        if "gbwp" not in caption and "gross biomass water productivity" not in caption:
+            return None, "wapor_gbwp:MEASURE_SEMANTICS_NOT_DECLARED"
+        values = {
+            "mean_kg_m3": mean, "median_kg_m3": median_value,
+            "metric_semantics": "GROSS_BIOMASS_WATER_PRODUCTIVITY_NOT_CROP_YIELD",
+        }
+        normalized_unit = "kg/m3"
+        role = "GROSS_BIOMASS_WATER_PRODUCTIVITY_CONTEXT"
+
+    pixels = summary.get("valid_pixel_count")
+    try:
+        fraction = float(summary.get("valid_pixel_fraction"))
+        coverage = float(summary.get("geometry_coverage_fraction"))
+    except (TypeError, ValueError):
+        return None, f"wapor_{product_name}:SPATIAL_SUPPORT_METADATA_MISSING"
+    if isinstance(pixels, bool) or not isinstance(pixels, int) or pixels < 3 or not math.isfinite(fraction) or not 0.5 <= fraction <= 1 or not math.isfinite(coverage) or coverage < 0.9 or summary.get("quality_status") != "SPATIAL_SUPPORT_AVAILABLE":
+        return None, f"wapor_{product_name}:SPATIAL_SUPPORT_INSUFFICIENT"
+    return {
+        "source_id": expected_source, "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "variable": variable, "role": role, "mapset_code": mapset,
+        "raster_code": summary.get("raster_code"),
+        "period_code": summary.get("period_code") or temporal.get("period_code"),
+        "period_start": start.isoformat(), "period_end": end.isoformat(),
+        "unit": normalized_unit, **values,
+        "valid_pixel_count": pixels, "valid_pixel_fraction": fraction,
+        "geometry_coverage_fraction": coverage,
+        "spatial_resolution_m": 300.0 if parts[0] == "L1" else 100.0,
+        "measure_caption": summary.get("measure_caption"),
+        "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        "operational_recommendation_allowed": False,
+        "not_field_measurement": True,
+    }, f"wapor_{product_name}:NORMALIZED_REMOTE_SENSING_PRODUCT"
+
+
 def build_assessment_payload(
     collection: dict,
     operations: list[dict] | None = None,
@@ -335,6 +437,16 @@ def build_assessment_payload(
         mapped_sources.append("wapor")
     else:
         retained_but_not_normalized.append(wapor_mapping_status)
+    wapor_aeti, aeti_status = _normalize_wapor_context_product(collection, assessment_day, "AETI")
+    if wapor_aeti is not None:
+        mapped_sources.append("wapor_aeti")
+    else:
+        retained_but_not_normalized.append(aeti_status)
+    wapor_gbwp, gbwp_status = _normalize_wapor_context_product(collection, assessment_day, "GBWP")
+    if wapor_gbwp is not None:
+        mapped_sources.append("wapor_gbwp")
+    else:
+        retained_but_not_normalized.append(gbwp_status)
     retained_but_not_normalized.append(
         "calendar:NO_AUTOMATIC_YEMEN_ZONE_CALENDAR_RESOLVER_YET"
     )
@@ -357,6 +469,8 @@ def build_assessment_payload(
         "water_balance": water_balance,
         "sentinel2": sentinel,
         "wapor": wapor,
+        "wapor_aeti": wapor_aeti,
+        "wapor_gbwp": wapor_gbwp,
         "calendar": None,
         "soilgrids": soilgrids,
         "terrain": terrain,

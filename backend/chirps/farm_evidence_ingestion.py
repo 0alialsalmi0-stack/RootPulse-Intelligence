@@ -2073,6 +2073,70 @@ def collect_farm_evidence(
                 "raster_selection": raster_selection_key,
                 "polygon_summary": summary,
             }
+
+        additional_products = {}
+        if geometry is None:
+            additional_products = {
+                "aeti": {"status": "DEFERRED", "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE"},
+                "gbwp": {"status": "DEFERRED", "reason": "FARM_PLOT_POLYGON_NOT_AVAILABLE"},
+            }
+        else:
+            available_codes = {
+                item.get("code") for item in mapsets
+                if isinstance(item, dict) and isinstance(item.get("code"), str)
+            }
+            specs = {
+                "aeti": ("AETI", {"D"}),
+                "gbwp": ("GBWP", {"S", "Y"}),
+            }
+            for product_name, (variable, suffixes) in specs.items():
+                candidates = [
+                    code for code in available_codes
+                    if len(code.split("-")) == 3
+                    and code.split("-")[0] in {"L1", "L2"}
+                    and code.split("-")[1] == variable
+                    and code.split("-")[2] in suffixes
+                ]
+                candidates.sort(key=lambda code: (
+                    0 if code.startswith("L2-") else 1,
+                    0 if code.endswith("-S") else 1,
+                    code,
+                ))
+                selected_mapset = candidates[0] if candidates else None
+                if selected_mapset is None:
+                    additional_products[product_name] = {
+                        "status": "MAPSET_NOT_LISTED",
+                        "reason": "NO_SUPPORTED_PRODUCT_MAPSET_IN_LIVE_CATALOGUE",
+                    }
+                    continue
+                try:
+                    product_summary = cached_provider_call(
+                        "fao_wapor_v3_context_product_polygon_summary_v1",
+                        (
+                            "WAPOR_V3_CONTEXT_PRODUCT_SCHEMA_1",
+                            product_name,
+                            selected_mapset,
+                            assessment_date.isoformat(),
+                            json.dumps(geometry, sort_keys=True, separators=(",", ":")),
+                        ),
+                        6 * 60 * 60,
+                        lambda selected=selected_mapset: wapor.summarize_polygon(
+                            selected, geometry, as_of_date=assessment_date
+                        ),
+                    )
+                    additional_products[product_name] = {
+                        "status": "AVAILABLE",
+                        "mapset_code": selected_mapset,
+                        "polygon_summary": product_summary,
+                    }
+                except Exception as product_exc:
+                    additional_products[product_name] = {
+                        "status": "UNAVAILABLE",
+                        "mapset_code": selected_mapset,
+                        "reason": type(product_exc).__name__,
+                    }
+        if isinstance(sources.get("wapor"), dict):
+            sources["wapor"]["additional_products"] = additional_products
     except Exception as exc:
         sources["wapor"] = _source_failure("FAO WaPOR v3", exc)
 

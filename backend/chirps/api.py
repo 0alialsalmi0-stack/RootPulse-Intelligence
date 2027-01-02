@@ -96,6 +96,7 @@ from historical_forecast import HistoricalForecastError, fetch_historical_foreca
 from weather_comparison import WeatherComparisonError, compare_weather_products
 
 from evidence_range_fusion import EvidenceFusionError, fuse_parameter_ranges
+from parcel_intelligence import ParcelIntelligenceError, build_parcel_intelligence
 from farm_evidence_assessment import (
     FarmEvidenceAssessmentError,
     assess_farm_evidence,
@@ -1484,6 +1485,88 @@ async def scheduled_farm_evidence_refresh(
         "outcomes": outcomes,
         "operational_recommendation_allowed": False,
     }
+
+
+@app.get(
+    "/v1/farms/{farm_id}/plots/{plot_id}/intelligence",
+    tags=["farms"],
+    dependencies=[Depends(authenticate)],
+)
+async def get_saved_plot_intelligence(
+    farm_id: UUID,
+    plot_id: UUID,
+    request: Request,
+    limit: int = 20,
+):
+    """Build descriptive parcel intelligence from persisted, owner-scoped evidence only.
+
+    This read endpoint does not collect providers, invoke the scheduler, or mutate
+    farm records. Missing or insufficient history remains NOT_ASSESSED.
+    """
+    owner = require_farmer_subject(request)
+    try:
+        farm, plot = await run_in_threadpool(
+            lambda: (get_farm(owner, farm_id), get_plot(owner, farm_id, plot_id))
+        )
+        try:
+            farm_timezone = ZoneInfo(str(farm.get("timezone") or "UTC"))
+        except (ZoneInfoNotFoundError, TypeError, ValueError):
+            farm_timezone = timezone.utc
+        as_of_date = datetime.now(farm_timezone).date()
+        snapshots = await run_in_threadpool(
+            list_evidence_snapshots,
+            owner,
+            farm_id,
+            plot_id,
+            limit=limit,
+        )
+        assessments = await run_in_threadpool(
+            list_assessments,
+            owner,
+            farm_id,
+            plot_id,
+            limit=50,
+        )
+        operations = await run_in_threadpool(list_operations, owner, farm_id)
+        result = await run_in_threadpool(
+            build_parcel_intelligence,
+            farm=farm,
+            plot=plot,
+            snapshots=snapshots,
+            assessments=assessments,
+            as_of_date=as_of_date,
+            operations=operations,
+        )
+        return {
+            "data": result,
+            "persistence": "POSTGRESQL",
+            "source": "PERSISTED_EVIDENCE_AND_ASSESSMENTS",
+            "live_collection_performed": False,
+            "operational_recommendation_allowed": False,
+        }
+    except FarmRecordNotFound as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Farm or plot was not found or is not owned by this user.",
+        ) from exc
+    except FarmStoreNotConfigured as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Persistent farm database is not configured.",
+        ) from exc
+    except FarmStoreUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Persistent farm database is unavailable.",
+        ) from exc
+    except (ParcelIntelligenceError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "parcel_intelligence_rejected",
+                "detail": str(exc),
+            },
+        ) from exc
 
 
 @app.get("/v1/farms/{farm_id}/assessments", tags=["farms"], dependencies=[Depends(authenticate)])
@@ -3538,6 +3621,7 @@ _PILOT_GATEWAY_ROUTES = (
     ("POST", "/farms/{farm_id}/plots/{plot_id}/evidence/collect", collect_saved_plot_evidence),
     ("GET", "/farms/{farm_id}/plots/{plot_id}/evidence", get_saved_plot_evidence_history),
     ("GET", "/farms/{farm_id}/plots/{plot_id}/evidence/{snapshot_id}", get_saved_plot_evidence_snapshot),
+    ("GET", "/farms/{farm_id}/plots/{plot_id}/intelligence", get_saved_plot_intelligence),
     ("GET", "/farms/{farm_id}/assessments", get_farmer_assessments),
     ("GET", "/data-sources", get_data_source_catalog),
     ("POST", "/plots/validate", validate_plot),

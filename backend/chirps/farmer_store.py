@@ -464,8 +464,17 @@ def create_assessment(owner_subject: str, farm_id: UUID, plot_id: UUID, *,
         raise FarmStoreUnavailable("Could not persist assessment.") from exc
 
 
-def list_assessments(owner_subject: str, farm_id: UUID,
-                     plot_id: UUID | None = None) -> list[dict[str, Any]]:
+def list_assessments(
+    owner_subject: str,
+    farm_id: UUID,
+    plot_id: UUID | None = None,
+    *,
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    if limit is not None and (
+        isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50
+    ):
+        raise ValueError("Assessment history limit must be from 1 to 50.")
     try:
         with _connect() as conn:
             farm = conn.execute(
@@ -484,23 +493,28 @@ def list_assessments(owner_subject: str, farm_id: UUID,
                 if plot is None:
                     raise FarmRecordNotFound("Plot was not found.")
             if plot_id is None:
-                return conn.execute(
+                query = (
                     """SELECT assessment_id, farm_id, plot_id, assessment_date,
                               status, request_id, result, provenance, created_at
                        FROM rootpulse_assessments
                        WHERE farm_id = %s AND owner_subject = %s
-                       ORDER BY assessment_date DESC, created_at DESC""",
-                    (farm_id, owner_subject),
-                ).fetchall()
-            return conn.execute(
-                """SELECT assessment_id, farm_id, plot_id, assessment_date,
-                          status, request_id, result, provenance, created_at
-                   FROM rootpulse_assessments
-                   WHERE farm_id = %s AND owner_subject = %s AND plot_id = %s
-                   ORDER BY assessment_date DESC, created_at DESC""",
-                (farm_id, owner_subject, plot_id),
-            ).fetchall()
-    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound):
+                       ORDER BY assessment_date DESC, created_at DESC"""
+                )
+                params: tuple[Any, ...] = (farm_id, owner_subject)
+            else:
+                query = (
+                    """SELECT assessment_id, farm_id, plot_id, assessment_date,
+                              status, request_id, result, provenance, created_at
+                       FROM rootpulse_assessments
+                       WHERE farm_id = %s AND owner_subject = %s AND plot_id = %s
+                       ORDER BY assessment_date DESC, created_at DESC"""
+                )
+                params = (farm_id, owner_subject, plot_id)
+            if limit is not None:
+                query += " LIMIT %s"
+                params += (limit,)
+            return conn.execute(query, params).fetchall()
+    except (FarmStoreNotConfigured, FarmStoreUnavailable, FarmRecordNotFound, ValueError):
         raise
     except Exception as exc:
         raise FarmStoreUnavailable("Could not read assessment history.") from exc

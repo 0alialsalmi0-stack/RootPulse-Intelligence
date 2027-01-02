@@ -21,6 +21,7 @@ import com.google.gson.JsonParser;
 import com.rootpulse.integration.AccessTokenProvider;
 import com.rootpulse.integration.EvidenceSnapshotPresentation;
 import com.rootpulse.integration.FarmEvidencePresentation;
+import com.rootpulse.integration.ParcelIntelligencePresentation;
 import com.rootpulse.integration.GatewayRemoteIdMap;
 import com.rootpulse.integration.GatewaySyncOutbox;
 import com.rootpulse.integration.GatewaySyncRunner;
@@ -68,6 +69,7 @@ public final class PilotConnectionActivity extends Activity {
     private Button loginButton;
     private Button evaluateButton;
     private Button historyButton;
+    private Button intelligenceButton;
     private Button detailsButton;
     private Button retryReadinessButton;
     private Button logoutButton;
@@ -209,6 +211,12 @@ public final class PilotConnectionActivity extends Activity {
         historyButton.setOnClickListener(v -> loadSavedPlotEvidenceHistory());
         page.addView(historyButton);
 
+        intelligenceButton = new Button(this);
+        intelligenceButton.setText("عرض حالة القطعة والمؤشرات الزمنية");
+        intelligenceButton.setEnabled(false);
+        intelligenceButton.setOnClickListener(v -> loadParcelIntelligence());
+        page.addView(intelligenceButton);
+
         resultView = text(
                 "ستظهر هنا حالة جمع الأدلة ومصادرها. جمع الأدلة لا يصدر توصية أو أمراً بالري.",
                 14, false);
@@ -300,6 +308,7 @@ public final class PilotConnectionActivity extends Activity {
                             + "ستُستعاد هذه الجلسة تلقائياً حتى انتهاء صلاحيتها.");
                     evaluateButton.setEnabled(true);
                     historyButton.setEnabled(true);
+                    intelligenceButton.setEnabled(true);
                     setBusy(false, null);
                 });
             } catch (Exception exception) {
@@ -315,6 +324,7 @@ public final class PilotConnectionActivity extends Activity {
                     statusView.setText("تعذر إكمال التحقق: " + safeMessage(exception));
                     evaluateButton.setEnabled(false);
                     historyButton.setEnabled(false);
+                    intelligenceButton.setEnabled(false);
                     setBusy(false, null);
                 });
             }
@@ -378,6 +388,7 @@ public final class PilotConnectionActivity extends Activity {
                     showAuthenticatedSession("تم استعادة جلسة حسابك المحفوظة والتحقق من قاعدة المزارع.");
                     evaluateButton.setEnabled(true);
                     historyButton.setEnabled(true);
+                    intelligenceButton.setEnabled(true);
                 });
             } catch (Exception exception) {
                 farmerDatabaseReady = false;
@@ -393,6 +404,7 @@ public final class PilotConnectionActivity extends Activity {
                             + safeMessage(exception));
                     evaluateButton.setEnabled(false);
                     historyButton.setEnabled(false);
+                    intelligenceButton.setEnabled(false);
                 });
             }
         });
@@ -424,6 +436,7 @@ public final class PilotConnectionActivity extends Activity {
         }
         evaluateButton.setEnabled(false);
         historyButton.setEnabled(false);
+        intelligenceButton.setEnabled(false);
     }
 
     private void showLoginPanel() {
@@ -445,6 +458,7 @@ public final class PilotConnectionActivity extends Activity {
             statusView.setText(message);
             evaluateButton.setEnabled(false);
             historyButton.setEnabled(false);
+            intelligenceButton.setEnabled(false);
         });
     }
 
@@ -459,6 +473,7 @@ public final class PilotConnectionActivity extends Activity {
         statusView.setText("تم تسجيل الخروج من هذا الجهاز.");
         evaluateButton.setEnabled(false);
         historyButton.setEnabled(false);
+        intelligenceButton.setEnabled(false);
         detailsButton.setEnabled(false);
         lastTechnicalDetails = "";
     }
@@ -590,6 +605,7 @@ public final class PilotConnectionActivity extends Activity {
             new PilotSessionStore(getApplicationContext()).clear();
             evaluateButton.setEnabled(false);
             historyButton.setEnabled(false);
+            intelligenceButton.setEnabled(false);
             showLoginPanel();
             statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
             return;
@@ -707,6 +723,169 @@ public final class PilotConnectionActivity extends Activity {
                 syncDatabase.close();
             }
         });
+    }
+
+    private void loadParcelIntelligence() {
+        if (accessToken == null || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+            invalidateSession("انتهت جلسة الدخول. سجل الدخول مجدداً لعرض حالة القطعة.");
+            return;
+        }
+        if (!farmerDatabaseReady) {
+            showReadinessBlocked("أعد فحص جاهزية قاعدة المزارع قبل عرض حالة القطعة.");
+            return;
+        }
+        int farmPosition = farmSpinner.getSelectedItemPosition();
+        int plotPosition = plotSpinner.getSelectedItemPosition();
+        if (farmPosition < 0 || farmPosition >= farms.size()
+                || plotPosition < 0 || plotPosition >= plots.size()) {
+            resultView.setText("اختر مزرعة وقطعة محفوظتين أولاً.");
+            return;
+        }
+        FarmProfile farm = farms.get(farmPosition);
+        PlotProfile plot = plots.get(plotPosition);
+        final String selectedBaseUrl;
+        try {
+            selectedBaseUrl = PilotAuthClient.normalizeBaseUrl(
+                    baseUrlInput.getText().toString().trim());
+        } catch (IOException invalidUrl) {
+            resultView.setText(safeMessage(invalidUrl));
+            return;
+        }
+        if (sessionBaseUrl == null || !sessionBaseUrl.equals(selectedBaseUrl)) {
+            farmerDatabaseReady = false;
+            accessToken = null;
+            tokenExpiresAtMillis = 0L;
+            sessionBaseUrl = null;
+            sessionSubject = null;
+            new PilotSessionStore(getApplicationContext()).clear();
+            evaluateButton.setEnabled(false);
+            historyButton.setEnabled(false);
+            intelligenceButton.setEnabled(false);
+            showLoginPanel();
+            statusView.setText("تغير عنوان الخادم. سجل الدخول مجدداً إلى العنوان الجديد.");
+            return;
+        }
+        final String ownerScope = sessionSubject;
+        if (ownerScope == null || ownerScope.trim().isEmpty()) {
+            resultView.setText("تعذر تحديد حساب الجلسة. سجل الدخول مجدداً.");
+            return;
+        }
+
+        setBusy(true, "جارٍ مزامنة السجلات المحلية ثم قراءة حالة القطعة المحفوظة...");
+        executor.execute(() -> {
+            FarmDatabaseHelper syncDatabase = new FarmDatabaseHelper(getApplicationContext());
+            try {
+                try {
+                    PilotAuthClient.checkFarmerDatabaseReadiness(selectedBaseUrl);
+                    farmerDatabaseReady = true;
+                } catch (IOException notReady) {
+                    farmerDatabaseReady = false;
+                    runOnUiThread(() -> {
+                        showReadinessBlocked(safeMessage(notReady));
+                        resultView.setText("توقفت القراءة لأن قاعدة بيانات المزارع غير جاهزة: "
+                                + safeMessage(notReady));
+                        setBusy(false, null);
+                    });
+                    return;
+                }
+                RootPulseGatewayClient client =
+                        new RootPulseGatewayClient(selectedBaseUrl, tokenProvider);
+                String[] remoteIds = awaitRemoteFarmAndPlotIds(
+                        syncDatabase, client, ownerScope,
+                        farm.getFarmId(), plot.getPlotId());
+                RootPulseGatewayClient.GatewayResponse response =
+                        client.getSavedPlotIntelligence(remoteIds[0], remoteIds[1]);
+                if (response.getStatusCode() == 401) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
+                    throw new IOException("انتهت جلسة الدخول أو رُفضت. سجل الدخول مجدداً.");
+                }
+                if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
+                    throw new IOException("تعذر قراءة حالة القطعة (HTTP "
+                            + response.getStatusCode() + ").");
+                }
+
+                JsonObject json = JsonParser.parseString(response.getBody()).getAsJsonObject();
+                ParcelIntelligencePresentation presentation =
+                        ParcelIntelligencePresentation.fromJson(json);
+                String rendered = renderParcelIntelligencePresentation(
+                        presentation, farm, plot);
+                String technicalDetails = response.getBody();
+                runOnUiThread(() -> {
+                    resultView.setText(rendered);
+                    lastTechnicalDetails = technicalDetails;
+                    detailsButton.setEnabled(!technicalDetails.isEmpty());
+                    setBusy(false, null);
+                    if (presentation.getState()
+                            == ParcelIntelligencePresentation.State.INVALID_RESPONSE) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("استجابة غير مكتملة")
+                                .setMessage(presentation.getSummaryArabic())
+                                .setPositiveButton("حسناً", null)
+                                .show();
+                    }
+                });
+            } catch (Exception exception) {
+                if ((exception instanceof RootPulseGatewayException
+                        && ((RootPulseGatewayException) exception).isAuthenticationFailure())
+                        || accessToken == null
+                        || System.currentTimeMillis() >= tokenExpiresAtMillis) {
+                    invalidateSession("انتهت جلسة الدخول أو رفضها الخادم. سجل الدخول مجدداً.");
+                }
+                runOnUiThread(() -> {
+                    resultView.setText("تعذر قراءة حالة القطعة: " + safeMessage(exception));
+                    setBusy(false, null);
+                });
+            } finally {
+                syncDatabase.close();
+            }
+        });
+    }
+
+    private static String renderParcelIntelligencePresentation(
+            ParcelIntelligencePresentation presentation,
+            FarmProfile farm,
+            PlotProfile plot) {
+        StringBuilder out = new StringBuilder();
+        out.append("المزرعة: ").append(farm.getName()).append("\n");
+        out.append("القطعة: ").append(plot.getName()).append("\n\n");
+        out.append("حالة التحليل: ").append(presentation.getStatusArabic()).append("\n\n");
+        out.append(presentation.getSummaryArabic()).append("\n\n");
+        out.append("تغير مؤشر الغطاء النباتي: ")
+                .append(presentation.getNdviDirectionArabic()).append("\n");
+        out.append("تغير مؤشر رطوبة الغطاء النباتي: ")
+                .append(presentation.getNdmiDirectionArabic()).append("\n");
+        out.append("مقارنة أحدث مؤشر نباتي بتاريخ القطعة: ")
+                .append(presentation.getNdviHistoricalDeviationArabic()).append("\n");
+        out.append("مقارنة مؤشر رطوبة الغطاء النباتي بتاريخ القطعة: ")
+                .append(presentation.getNdmiHistoricalDeviationArabic()).append("\n");
+        out.append("اتجاه مؤشر WaPOR L1 (300 متر): ")
+                .append(presentation.getWaporL1TrendArabic()).append("\n");
+        out.append("اتجاه مؤشر WaPOR L2 (100 متر): ")
+                .append(presentation.getWaporL2TrendArabic()).append("\n");
+        out.append("مرحلة النمو: ")
+                .append(presentation.getPhenologySummaryArabic()).append("\n");
+        out.append("\nميزان ماء منطقة الجذور — إعادة بناء تاريخية:\n")
+                .append(presentation.getHistoricalRootZoneSummaryArabic()).append("\n");
+        out.append("\nميزان ماء منطقة الجذور — حساسية التوقعات:\n")
+                .append(presentation.getForecastRootZoneSummaryArabic()).append("\n");
+        out.append("\nتحليل المؤشرات النباتية داخل القطعة — خلايا 2×2:\n")
+                .append(presentation.getSpatialSubregionsSummaryArabic()).append("\n");
+        out.append("\nفحص أحداث الري من أدلة متعددة:\n")
+                .append(presentation.getIrrigationEventSummaryArabic()).append("\n");
+        out.append("\nعدد المشاهد الفضائية المستخدمة: ")
+                .append(presentation.getSentinelObservationCount()).append("\n");
+        out.append("عدد مشاهد WaPOR المؤهلة: ")
+                .append(presentation.getWaporObservationCount()).append("\n");
+        if (presentation.getLatestObservationAgeDays() != null) {
+            out.append("عمر أحدث رصد فضائي: ")
+                    .append(presentation.getLatestObservationAgeDays())
+                    .append(" يومًا\n");
+        }
+        out.append("\nالمؤشرات الطيفية سطحية وصفية وليست تشخيصًا لمرض.");
+        out.append("\nالاستنزاف التاريخي والتنبؤات تقديرات نموذجية وليست قياسًا مباشرًا لرطوبة الجذور.");
+        out.append("\nلم يُقيّم النظام الملوحة أو التوصيل الكهربائي للتربة في هذا العرض.");
+        out.append("\nلا توجد توصية ري كمية أو مدة تشغيل مضخة في هذه الشاشة.");
+        return out.toString();
     }
 
     private void evaluateSelectedPlot() {
@@ -1120,6 +1299,7 @@ public final class PilotConnectionActivity extends Activity {
                 && farmerDatabaseReady;
         evaluateButton.setEnabled(!busy && sessionActive);
         if (historyButton != null) historyButton.setEnabled(!busy && sessionActive);
+        if (intelligenceButton != null) intelligenceButton.setEnabled(!busy && sessionActive);
         if (message != null) statusView.setText(message);
     }
 

@@ -1,0 +1,59 @@
+name: RootPulse Project Governance
+
+on:
+  pull_request:
+    paths:
+      - "AGENTS.md"
+      - "AI_INSTRUCTIONS.md"
+      - "CLAUDE.md"
+      - "GEMINI.md"
+      - ".cursor/rules/**"
+      - ".github/copilot-instructions.md"
+      - ".github/workflows/project-governance-check.yml"
+      - "docs/AI_MODEL_START_HERE_AR.md"
+      - "docs/ROOTPULSE_PROJECT_STATE.json"
+      - "docs/ROOTPULSE_DECISION_LOG_AR.md"
+      - "docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md"
+      - "docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md"
+      - "docs/ROOTPULSE_EXECUTION_TRACKER_AR.md"
+      - "docs/ROOTPULSE_FOUR_INNOVATION_ENGINES_AR.md"
+      - "docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md"
+      - "docs/FINAL_FIELD_AND_FARMER_ACCEPTANCE_GATE_AR.md"
+      - "scripts/check_project_governance.py"
+  push:
+    branches: [main]
+    paths:
+      - "AGENTS.md"
+      - "AI_INSTRUCTIONS.md"
+      - "CLAUDE.md"
+      - "GEMINI.md"
+      - ".cursor/rules/**"
+      - ".github/copilot-instructions.md"
+      - "docs/AI_MODEL_START_HERE_AR.md"
+      - "docs/ROOTPULSE_PROJECT_STATE.json"
+      - "docs/ROOTPULSE_DECISION_LOG_AR.md"
+      - "docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md"
+      - "docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md"
+      - "docs/ROOTPULSE_EXECUTION_TRACKER_AR.md"
+      - "docs/ROOTPULSE_FOUR_INNOVATION_ENGINES_AR.md"
+      - "docs/ROOTPULSE_AI_HANDOFF_MASTER_PLAN_AR.md"
+      - "docs/FINAL_FIELD_AND_FARMER_ACCEPTANCE_GATE_AR.md"
+      - "scripts/check_project_governance.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  governance-contract:
+    name: Validate persistent project instructions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate governance contract
+        run: python scripts/check_project_governance.py

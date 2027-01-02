@@ -264,6 +264,39 @@ class WaPORV3Client:
         }
 
     @staticmethod
+    def _metadata_temporal_support(metadata: dict[str, Any]) -> dict[str, str] | None:
+        """Read a raster's declared TIME dimension without guessing from its filename."""
+        dimensions = metadata.get("dimensions")
+        if not isinstance(dimensions, list):
+            return None
+        time_dimension = next(
+            (item for item in dimensions if isinstance(item, dict) and item.get("type") == "TIME"),
+            None,
+        )
+        member = time_dimension.get("member") if isinstance(time_dimension, dict) else None
+        if not isinstance(member, dict):
+            return None
+        raw_start, raw_end = member.get("startDate"), member.get("endDate")
+        if not isinstance(raw_start, str) or not isinstance(raw_end, str):
+            return None
+        try:
+            start, end = date.fromisoformat(raw_start[:10]), date.fromisoformat(raw_end[:10])
+        except ValueError:
+            return None
+        if start.isoformat() != raw_start[:10] or end.isoformat() != raw_end[:10] or start > end:
+            return None
+        return {
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "period_code": str(member.get("code") or member.get("caption") or ""),
+            "period_caption": str(member.get("caption") or ""),
+        }
+
+    @classmethod
+    def _temporal_support_for_raster(cls, raster: WaPORRaster) -> dict[str, str] | None:
+        return cls._metadata_temporal_support(raster.metadata) or cls._raster_temporal_support(raster.raster_code)
+
+    @staticmethod
     def _normalise_as_of_date(as_of_date: date | str | None) -> date | None:
         if as_of_date is None:
             return None
@@ -298,7 +331,7 @@ class WaPORV3Client:
                     "The requested WaPOR raster code is not available in this mapset."
                 )
             if cutoff is not None:
-                support = self._raster_temporal_support(selected.raster_code)
+                support = self._temporal_support_for_raster(selected)
                 if support is None:
                     raise WaPORUnavailableError(
                         "The selected WaPOR raster has no verifiable dekadal period."
@@ -314,7 +347,7 @@ class WaPORV3Client:
 
         eligible = []
         for item in rasters:
-            support = self._raster_temporal_support(item.raster_code)
+            support = self._temporal_support_for_raster(item)
             if support and date.fromisoformat(support["end_date"]) <= cutoff:
                 eligible.append((date.fromisoformat(support["end_date"]), item))
         if not eligible:
@@ -464,30 +497,7 @@ class WaPORV3Client:
                     )
                     value = float(normalised[0])
 
-                    dimensions = metadata.get("dimensions")
-                    time_dimension = None
-                    if isinstance(dimensions, list):
-                        time_dimension = next(
-                            (
-                                item for item in dimensions
-                                if isinstance(item, dict)
-                                and item.get("type") == "TIME"
-                            ),
-                            None,
-                        )
-                    time_member = (
-                        time_dimension.get("member")
-                        if isinstance(time_dimension, dict) else None
-                    )
-                    temporal_support = (
-                        {
-                            "start_date": time_member.get("startDate"),
-                            "end_date": time_member.get("endDate"),
-                            "period_code": time_member.get("code"),
-                            "period_caption": time_member.get("caption"),
-                        }
-                        if isinstance(time_member, dict) else None
-                    )
+                    temporal_support = self._temporal_support_for_raster(raster)
 
                     return {
                         "provider": "FAO",
@@ -690,29 +700,7 @@ class WaPORV3Client:
                         else "SPATIAL_SUPPORT_AVAILABLE"
                     )
 
-                    dimensions = metadata.get("dimensions")
-                    time_dimension = None
-                    if isinstance(dimensions, list):
-                        time_dimension = next(
-                            (
-                                item for item in dimensions
-                                if isinstance(item, dict) and item.get("type") == "TIME"
-                            ),
-                            None,
-                        )
-                    time_member = (
-                        time_dimension.get("member")
-                        if isinstance(time_dimension, dict) else None
-                    )
-                    temporal_support = (
-                        {
-                            "start_date": time_member.get("startDate"),
-                            "end_date": time_member.get("endDate"),
-                            "period_code": time_member.get("code"),
-                            "period_caption": time_member.get("caption"),
-                        }
-                        if isinstance(time_member, dict) else None
-                    )
+                    temporal_support = self._temporal_support_for_raster(raster)
 
                     return {
                         "provider": "FAO",
@@ -724,7 +712,7 @@ class WaPORV3Client:
                             if raster.mapset_code.startswith("L1-")
                             else "fao_wapor_v3_l2"
                         ),
-                        "period_code": raster.raster_code.rsplit(".", 1)[-1],
+                        "period_code": (temporal_support or {}).get("period_code") or raster.raster_code.rsplit(".", 1)[-1],
                         "temporal_support": temporal_support,
                         "variable": raster.mapset_code.split("-")[1],
                         "unit": value_semantics["unit"],

@@ -573,6 +573,79 @@ def _assess_wapor(wapor: dict | None, assessment_date: date) -> dict:
     }
 
 
+def _assess_wapor_aeti(aeti: dict | None, assessment_date: date) -> dict:
+    if aeti is None:
+        return {"available": False, "role": "ACTUAL_ET_AND_INTERCEPTION_CONTEXT", "reason": "WAPOR_AETI_EVIDENCE_MISSING"}
+    source_id, evidence_class = _source(aeti, "wapor_aeti")
+    if evidence_class != "REMOTE_SENSING_ESTIMATE":
+        raise FarmEvidenceAssessmentError("WaPOR AETI must remain a remote-sensing estimate.")
+    start = _iso_date(aeti.get("period_start"), "wapor_aeti.period_start")
+    end = _iso_date(aeti.get("period_end"), "wapor_aeti.period_end")
+    if start > end or end > assessment_date or aeti.get("unit") != "mm/day":
+        raise FarmEvidenceAssessmentError("WaPOR AETI period or unit is invalid.")
+    mean = _number(aeti.get("mean_mm_day"), "wapor_aeti.mean_mm_day", 0)
+    median_value = _number(aeti.get("median_mm_day"), "wapor_aeti.median_mm_day", 0)
+    days = int(_number(aeti.get("period_days"), "wapor_aeti.period_days", 1, 31))
+    depth = _number(aeti.get("period_depth_mm"), "wapor_aeti.period_depth_mm", 0)
+    if days != (end - start).days + 1 or not math.isclose(depth, mean * days, rel_tol=1e-6, abs_tol=1e-6):
+        raise FarmEvidenceAssessmentError("WaPOR AETI period depth is inconsistent.")
+    pixels = int(_number(aeti.get("valid_pixel_count"), "wapor_aeti.valid_pixel_count", 0))
+    fraction = _number(aeti.get("valid_pixel_fraction"), "wapor_aeti.valid_pixel_fraction", 0, 1)
+    coverage = _number(aeti.get("geometry_coverage_fraction"), "wapor_aeti.geometry_coverage_fraction", 0, 1)
+    resolution = _number(aeti.get("spatial_resolution_m"), "wapor_aeti.spatial_resolution_m", 0.001)
+    usable = aeti.get("quality_status") == "SPATIAL_SUPPORT_AVAILABLE" and pixels >= 3 and fraction >= 0.5 and coverage >= 0.9
+    return {
+        "available": usable, "role": "ACTUAL_ET_AND_INTERCEPTION_CONTEXT",
+        "source_id": source_id, "evidence_class": evidence_class,
+        "period_start": start.isoformat(), "period_end": end.isoformat(),
+        "period_days": days, "mean_mm_day": mean, "median_mm_day": median_value,
+        "period_depth_mm": depth, "unit": "mm/day",
+        "includes_interception": aeti.get("includes_interception") is True,
+        "mapset_code": aeti.get("mapset_code"), "raster_code": aeti.get("raster_code"),
+        "spatial_resolution_m": resolution, "valid_pixel_count": pixels,
+        "valid_pixel_fraction": fraction, "geometry_coverage_fraction": coverage,
+        "reason": None if usable else "WAPOR_AETI_SPATIAL_SUPPORT_INSUFFICIENT",
+        "limitations": [
+            "AETI includes soil evaporation, canopy transpiration and rainfall interception.",
+            "AETI is not crop transpiration alone, an irrigation requirement or a direct soil-water measurement.",
+        ],
+    }
+
+
+def _assess_wapor_gbwp(gbwp: dict | None, assessment_date: date) -> dict:
+    if gbwp is None:
+        return {"available": False, "role": "GROSS_BIOMASS_WATER_PRODUCTIVITY_CONTEXT", "reason": "WAPOR_GBWP_EVIDENCE_MISSING"}
+    source_id, evidence_class = _source(gbwp, "wapor_gbwp")
+    if evidence_class != "REMOTE_SENSING_ESTIMATE":
+        raise FarmEvidenceAssessmentError("WaPOR GBWP must remain a remote-sensing estimate.")
+    start = _iso_date(gbwp.get("period_start"), "wapor_gbwp.period_start")
+    end = _iso_date(gbwp.get("period_end"), "wapor_gbwp.period_end")
+    if start > end or end > assessment_date or gbwp.get("unit") != "kg/m3":
+        raise FarmEvidenceAssessmentError("WaPOR GBWP period or unit is invalid.")
+    mean = _number(gbwp.get("mean_kg_m3"), "wapor_gbwp.mean_kg_m3", 0)
+    median_value = _number(gbwp.get("median_kg_m3"), "wapor_gbwp.median_kg_m3", 0)
+    pixels = int(_number(gbwp.get("valid_pixel_count"), "wapor_gbwp.valid_pixel_count", 0))
+    fraction = _number(gbwp.get("valid_pixel_fraction"), "wapor_gbwp.valid_pixel_fraction", 0, 1)
+    coverage = _number(gbwp.get("geometry_coverage_fraction"), "wapor_gbwp.geometry_coverage_fraction", 0, 1)
+    resolution = _number(gbwp.get("spatial_resolution_m"), "wapor_gbwp.spatial_resolution_m", 0.001)
+    usable = gbwp.get("quality_status") == "SPATIAL_SUPPORT_AVAILABLE" and pixels >= 3 and fraction >= 0.5 and coverage >= 0.9
+    return {
+        "available": usable, "role": "GROSS_BIOMASS_WATER_PRODUCTIVITY_CONTEXT",
+        "source_id": source_id, "evidence_class": evidence_class,
+        "period_start": start.isoformat(), "period_end": end.isoformat(),
+        "period_code": gbwp.get("period_code"), "mean_kg_m3": mean,
+        "median_kg_m3": median_value, "unit": "kg/m3",
+        "mapset_code": gbwp.get("mapset_code"), "raster_code": gbwp.get("raster_code"),
+        "spatial_resolution_m": resolution, "valid_pixel_count": pixels,
+        "valid_pixel_fraction": fraction, "geometry_coverage_fraction": coverage,
+        "reason": None if usable else "WAPOR_GBWP_SPATIAL_SUPPORT_INSUFFICIENT",
+        "limitations": [
+            "GBWP is gross biomass water productivity, not marketable crop yield or economic return.",
+            "It is a derived remote-sensing product, not field-measured water-use efficiency.",
+        ],
+    }
+
+
 def _assess_calendar(calendar: dict | None, crop_code: str) -> dict:
     if calendar is None:
         return {"available": False, "role": "SEASONAL_CROP_CONTEXT",
@@ -1038,6 +1111,8 @@ def assess_farm_evidence(payload: dict) -> dict:
         payload.get("sentinel2"), assessment_date, farm_timezone
     )
     wapor = _assess_wapor(payload.get("wapor"), assessment_date)
+    wapor_aeti = _assess_wapor_aeti(payload.get("wapor_aeti"), assessment_date)
+    wapor_gbwp = _assess_wapor_gbwp(payload.get("wapor_gbwp"), assessment_date)
     calendar = _assess_calendar(payload.get("calendar"), crop_code)
     soil = _assess_soilgrids(payload.get("soilgrids"))
     terrain = _assess_terrain(payload.get("terrain"))
@@ -1098,7 +1173,7 @@ def assess_farm_evidence(payload: dict) -> dict:
     climate_adjusted_crop_coefficients["assessment_date"] = assessment_date.isoformat()
 
     available = [
-        item for item in (weather, historical_weather, balance, sentinel, wapor, calendar, soil, terrain)
+        item for item in (weather, historical_weather, balance, sentinel, wapor, wapor_aeti, wapor_gbwp, calendar, soil, terrain)
         if item.get("available")
     ]
     if balance["status"] == "REPLAY_REQUIRED":
@@ -1123,6 +1198,8 @@ def assess_farm_evidence(payload: dict) -> dict:
             "root_zone_water_balance": balance,
             "sentinel2": sentinel,
             "wapor": wapor,
+            "wapor_aeti": wapor_aeti,
+            "wapor_gbwp": wapor_gbwp,
             "crop_calendar": calendar,
             "soilgrids": soil,
             "terrain": terrain,
@@ -1151,6 +1228,9 @@ def assess_farm_evidence(payload: dict) -> dict:
             "climate_adjusted_kc_used_as_operational_value": False,
             "calendar_used_as_irrigation_instruction": False,
             "operational_irrigation_instruction_allowed": False,
+            "wapor_aeti_used_as_crop_transpiration_or_irrigation_requirement": False,
+            "wapor_gbwp_used_as_marketable_yield_or_economic_return": False,
+            "wapor_products_averaged_or_substituted": False,
             "reason": "This endpoint assesses context only; quantitative irrigation release remains subject to the separate agronomic evidence gate.",
         },
     }

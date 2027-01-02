@@ -1976,3 +1976,48 @@ def test_chirps_product_failure_remains_eligible_for_sat_fallback():
     assert not ingestion._is_chirps_transport_failure(
         RuntimeError("primary RNL endpoint unavailable")
     )
+
+
+
+class FakeWaPORMultiProduct(FakeWaPOR):
+    def list_mapsets(self):
+        return [
+            {"code": "L1-RSM-D", "caption": "Relative soil moisture"},
+            {"code": "L2-AETI-D", "caption": "Actual Evapotranspiration and Interception"},
+            {"code": "L2-GBWP-S", "caption": "Gross Biomass Water Productivity"},
+        ]
+
+    def summarize_polygon(self, mapset_code, geometry, raster_code=None, as_of_date=None):
+        self.summarized.append((mapset_code, geometry, raster_code, as_of_date))
+        variable = mapset_code.split("-")[1]
+        return {
+            "source_id": "fao_wapor_v3_l2", "mapset_code": mapset_code,
+            "variable": variable, "raster_code": f"WAPOR-3.{mapset_code}.2026-S1",
+            "unit": "mm/day" if variable == "AETI" else "kg/m3",
+            "measure_caption": "Actual Evapotranspiration and Interception" if variable == "AETI" else "Gross Biomass Water Productivity",
+            "statistics": {"mean": 2.0, "median": 1.8},
+            "temporal_support": {"start_date": "2026-01-01", "end_date": "2026-06-30", "period_code": "2026-S1"},
+            "valid_pixel_count": 8, "valid_pixel_fraction": 0.8,
+            "geometry_coverage_fraction": 0.95, "quality_status": "SPATIAL_SUPPORT_AVAILABLE",
+        }
+
+
+def test_collection_discovers_aeti_and_gbwp_separately_from_live_mapset_catalogue(monkeypatch):
+    fake_wapor = FakeWaPORMultiProduct()
+    monkeypatch.setenv("ROOTPULSE_WAPOR_MAPSET_CODE", "L1-RSM-D")
+    result = ingestion.collect_farm_evidence(
+        farm(polygon()),
+        date(2026, 12, 17),
+        forecast_fetcher=lambda lat, lon, days: {
+            "freshness": "FRESH",
+            "timezone": "Asia/Aden",
+            "records": [{"date": "2026-12-17", "et0_fao_evapotranspiration": 4.2}],
+            "raw_precipitation_is_effective_rainfall": False,
+        },
+        wapor_client_factory=lambda: fake_wapor,
+    )
+    products = result["sources"]["wapor"]["additional_products"]
+    assert products["aeti"]["status"] == "AVAILABLE"
+    assert products["aeti"]["mapset_code"] == "L2-AETI-D"
+    assert products["gbwp"]["status"] == "AVAILABLE"
+    assert products["gbwp"]["mapset_code"] == "L2-GBWP-S"

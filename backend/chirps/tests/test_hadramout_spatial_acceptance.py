@@ -504,3 +504,84 @@ def test_historical_provider_failure_report_uses_safe_reason_code_only():
     assert result["reason_code"] == "NETWORK_TIMEOUT"
     assert "sensitive URL" not in str(result)
     assert "ReadTimeout" not in result["detail"]
+
+
+
+def test_wapor_context_product_uses_live_mapset_and_independent_rasterio(monkeypatch):
+    class FakeRaster:
+        mapset_code = "L2-AETI-D"
+        raster_code = "WAPOR-3.L2-AETI-D.2026-12-D1"
+        metadata = {"measureCaption": "Actual Evapotranspiration and Interception"}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+        def list_mapsets(self):
+            return [{"code": "L1-AETI-D"}, {"code": "L2-AETI-D"}]
+        def select_raster(self, mapset, as_of_date=None):
+            assert mapset == "L2-AETI-D"
+            return FakeRaster()
+        def summarize_polygon(self, mapset, geometry, raster_code):
+            return {
+                "mapset_code": mapset, "raster_code": raster_code,
+                "unit": "mm/day", "measure_caption": "Actual Evapotranspiration and Interception",
+                "temporal_support": {"start_date": "2026-12-01", "end_date": "2026-12-10"},
+                "statistics": {"mean": 2.0, "median": 2.0, "minimum": 1.0, "maximum": 3.0},
+                "valid_pixel_count": 8, "pixels_inside_polygon": 8,
+                "valid_pixel_fraction": 1.0, "geometry_coverage_fraction": 1.0,
+                "quality_status": "SPATIAL_SUPPORT_AVAILABLE", "scale_factor": 1.0,
+                "scale_offset": 0.0, "spatial_resolution_m": 100.0,
+            }
+
+    monkeypatch.setattr(acceptance, "WaPORV3Client", FakeClient)
+    monkeypatch.setattr(acceptance, "_independent_rasterio_summary", lambda raster, geometry: {
+        "statistics": {"mean": 2.0, "median": 2.0, "minimum": 1.0, "maximum": 3.0},
+        "valid_pixel_count": 8, "pixels_inside_polygon": 8,
+        "valid_pixel_fraction": 1.0, "geometry_coverage_fraction": 1.0,
+        "unit": "mm/day", "scale_factor": 1.0, "scale_offset": 0.0,
+    })
+    result = acceptance._run_wapor_context_product(
+        {"geometry": {"type": "Polygon", "coordinates": []}}, "AETI"
+    )
+    assert result["status"] == "PASSED"
+    assert result["mapset_code"] == "L2-AETI-D"
+    assert result["semantic_contract_passed"] is True
+
+
+def test_wapor_context_product_keeps_wrong_units_unaccepted(monkeypatch):
+    class FakeRaster:
+        mapset_code = "L2-GBWP-S"
+        raster_code = "WAPOR-3.L2-GBWP-S.2026-S1"
+        metadata = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+        def list_mapsets(self):
+            return [{"code": "L2-GBWP-S"}]
+        def select_raster(self, mapset, as_of_date=None):
+            return FakeRaster()
+        def summarize_polygon(self, mapset, geometry, raster_code):
+            return {
+                "mapset_code": mapset, "raster_code": raster_code,
+                "unit": "mm", "measure_caption": "Gross Biomass Water Productivity",
+                "temporal_support": {"start_date": "2026-01-01", "end_date": "2026-06-30"},
+                "statistics": {"mean": 2.0, "median": 2.0, "minimum": 1.0, "maximum": 3.0},
+                "valid_pixel_count": 8, "pixels_inside_polygon": 8,
+                "valid_pixel_fraction": 1.0, "geometry_coverage_fraction": 1.0,
+                "quality_status": "SPATIAL_SUPPORT_AVAILABLE", "scale_factor": 1.0,
+                "scale_offset": 0.0,
+            }
+
+    monkeypatch.setattr(acceptance, "WaPORV3Client", FakeClient)
+    monkeypatch.setattr(acceptance, "_independent_rasterio_summary", lambda raster, geometry: {
+        "statistics": {"mean": 2.0, "median": 2.0, "minimum": 1.0, "maximum": 3.0},
+        "valid_pixel_count": 8, "pixels_inside_polygon": 8,
+        "valid_pixel_fraction": 1.0, "geometry_coverage_fraction": 1.0,
+        "unit": "mm", "scale_factor": 1.0, "scale_offset": 0.0,
+    })
+    result = acceptance._run_wapor_context_product(
+        {"geometry": {"type": "Polygon", "coordinates": []}}, "GBWP"
+    )
+    assert result["status"] == "INCOMPLETE"
+    assert result["semantic_contract_passed"] is False

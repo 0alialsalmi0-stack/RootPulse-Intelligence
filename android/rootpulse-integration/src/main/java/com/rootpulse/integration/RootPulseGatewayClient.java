@@ -245,6 +245,15 @@ public final class RootPulseGatewayClient {
         return execute("GET", "farms/" + farmId + "/plots/" + plotId + "/evidence", null);
     }
 
+    /** Read the descriptive temporal intelligence view for one saved plot. */
+    public GatewayResponse getSavedPlotIntelligence(
+            String remoteFarmId, String remotePlotId) throws IOException {
+        String farmId = requireUuidPathSegment(remoteFarmId);
+        String plotId = requireUuidPathSegment(remotePlotId);
+        return execute("GET", "farms/" + farmId + "/plots/" + plotId
+                + "/intelligence", null);
+    }
+
     /** Read one immutable evidence snapshot, including its source payload and provenance. */
     public GatewayResponse getSavedPlotEvidenceSnapshot(
             String remoteFarmId, String remotePlotId, String snapshotId) throws IOException {
@@ -563,6 +572,7 @@ public final class RootPulseGatewayClient {
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/collect")
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
                 || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")
+                || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/intelligence")
                 || route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}")) {
             String[] segments = route.split("/");
             try {
@@ -609,7 +619,8 @@ public final class RootPulseGatewayClient {
         return "data-sources".equals(route)
                 || "earth-observation/wapor/mapsets".equals(route)
                 || (route != null && (route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence")
-                    || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")))
+                    || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/evidence/[0-9a-fA-F-]{36}")
+                    || route.matches("farms/[0-9a-fA-F-]{36}/plots/[0-9a-fA-F-]{36}/intelligence")))
                 || (route != null
                     && route.matches("farms/[0-9a-fA-F-]{36}/assessments\\?plot_id=[0-9a-fA-F-]{36}"));
     }

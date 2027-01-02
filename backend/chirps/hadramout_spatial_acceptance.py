@@ -399,6 +399,97 @@ def _run_wapor_l1(aoi: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+
+
+
+def _run_wapor_context_product(aoi: dict[str, Any], variable: str) -> dict[str, Any]:
+    """Independently verify AETI/GBWP on one medium regional AOI."""
+    if variable not in {"AETI", "GBWP"}:
+        raise ValueError("Only AETI and GBWP are supported context products.")
+    client = WaPORV3Client(timeout_seconds=25, max_pages=20)
+    mapsets = client.list_mapsets()
+    suffixes = {"AETI": {"D"}, "GBWP": {"S", "Y"}}[variable]
+    codes = {
+        item.get("code") for item in mapsets
+        if isinstance(item, dict) and isinstance(item.get("code"), str)
+    }
+    candidates = [
+        code for code in codes
+        if len(code.split("-")) == 3
+        and code.split("-")[0] in {"L1", "L2"}
+        and code.split("-")[1] == variable
+        and code.split("-")[2] in suffixes
+    ]
+    candidates.sort(key=lambda code: (
+        0 if code.startswith("L2-") else 1,
+        0 if code.endswith("-S") else 1,
+        code,
+    ))
+    if not candidates:
+        return {
+            "status": "MAPSET_NOT_LISTED",
+            "variable": variable,
+            "reason": "NO_SUPPORTED_PRODUCT_MAPSET_IN_LIVE_CATALOGUE",
+            "operational_recommendation_allowed": False,
+        }
+    mapset_code = candidates[0]
+    raster = client.select_raster(mapset_code, as_of_date=date.today())
+    client_result = client.summarize_polygon(
+        mapset_code, aoi["geometry"], raster.raster_code
+    )
+    independent = _independent_rasterio_summary(raster, aoi["geometry"])
+    comparison = compare_wapor_acceptance(client_result, independent)
+    unit = client_result.get("unit")
+    unit_key = str(unit or "").strip().lower().replace(" ", "").replace("³", "3").replace("^", "").replace("−", "-").replace("⁻¹", "-1")
+    caption = str(client_result.get("measure_caption") or "").lower()
+    temporal = client_result.get("temporal_support")
+    semantic_ok = False
+    if variable == "AETI":
+        semantic_ok = (
+            unit_key in {"mm/day", "mmd-1", "mmday-1"}
+            and ("aeti" in caption or "actual evapotranspiration" in caption)
+        )
+    else:
+        semantic_ok = (
+            unit_key in {"kg/m3", "kgm-3", "kgm3-1"}
+            and ("gbwp" in caption or "gross biomass water productivity" in caption)
+        )
+    temporal_ok = isinstance(temporal, dict) and bool(temporal.get("start_date")) and bool(temporal.get("end_date"))
+    if temporal_ok:
+        try:
+            start = date.fromisoformat(str(temporal["start_date"])[:10])
+            end = date.fromisoformat(str(temporal["end_date"])[:10])
+            temporal_ok = start <= end <= date.today()
+            if variable == "AETI":
+                temporal_ok = temporal_ok and 1 <= (end - start).days + 1 <= 31
+        except (TypeError, ValueError):
+            temporal_ok = False
+    status = "PASSED" if comparison["status"] == "PASSED" and semantic_ok and temporal_ok else "INCOMPLETE"
+    return {
+        "status": status,
+        "variable": variable,
+        "mapset_code": mapset_code,
+        "raster_code": raster.raster_code,
+        "unit": unit,
+        "measure_caption": client_result.get("measure_caption"),
+        "temporal_support": temporal,
+        "statistics": client_result.get("statistics"),
+        "valid_pixel_count": client_result.get("valid_pixel_count"),
+        "valid_pixel_fraction": client_result.get("valid_pixel_fraction"),
+        "geometry_coverage_fraction": client_result.get("geometry_coverage_fraction"),
+        "spatial_resolution_m": client_result.get("spatial_resolution_m"),
+        "independent_rasterio_comparison": comparison,
+        "semantic_contract_passed": semantic_ok,
+        "temporal_contract_passed": temporal_ok,
+        "evidence_class": "REMOTE_SENSING_ESTIMATE",
+        "role": (
+            "ACTUAL_ET_AND_INTERCEPTION_CONTEXT_NOT_IRRIGATION_REQUIREMENT"
+            if variable == "AETI"
+            else "GROSS_BIOMASS_WATER_PRODUCTIVITY_NOT_CROP_YIELD"
+        ),
+        "operational_recommendation_allowed": False,
+    }
+
 def _run_soilgrids(aoi: dict[str, Any]) -> dict[str, Any]:
     raw = fetch_soilgrids_water_retention(aoi["geometry"])
     summary = summarize_soilgrids_acceptance(raw)
@@ -898,6 +989,8 @@ def run_acceptance() -> dict[str, Any]:
             "nasa_power_historical",
             "open_meteo_era5_historical",
             "sentinel1_grd",
+            "fao_wapor_v3_aeti",
+            "fao_wapor_v3_gbwp",
         ],
         "areas": [],
     }
@@ -939,6 +1032,25 @@ def run_acceptance() -> dict[str, Any]:
         except Exception as exc:
             area_report["sources"]["sentinel1_grd"] = _safe_failure(exc)
 
+        # AETI and GBWP are checked on one medium AOI per Hadramout zone to
+        # validate actual mapset/unit/period/COG semantics without multiplying
+        # expensive raster reads across all nine synthetic AOIs.
+        if aoi["plot_size_class"] == "medium":
+            for source_id, variable in (
+                ("fao_wapor_v3_aeti", "AETI"),
+                ("fao_wapor_v3_gbwp", "GBWP"),
+            ):
+                try:
+                    area_report["sources"][source_id] = _run_wapor_context_product(aoi, variable)
+                except Exception as exc:
+                    area_report["sources"][source_id] = _safe_failure(exc)
+        else:
+            for source_id in ("fao_wapor_v3_aeti", "fao_wapor_v3_gbwp"):
+                area_report["sources"][source_id] = {
+                    "status": "SKIPPED_BY_DESIGN",
+                    "reason": "MEDIUM_AOI_ONLY_LIVE_CONTEXT_PRODUCT_CHECK",
+                }
+
         area_report["sources"]["rainfall_evidence_multi_source"] = (
             summarize_multi_source_rainfall(area_report["sources"])
         )
@@ -963,6 +1075,13 @@ def run_acceptance() -> dict[str, Any]:
         ))
         for source_id in report["required_sources"]
     }
+    report["supporting_source_status_counts"] = {
+        source_id: dict(Counter(
+            area["sources"].get(source_id, {}).get("status", "MISSING")
+            for area in report["areas"]
+        ))
+        for source_id in ("fao_wapor_v3_aeti", "fao_wapor_v3_gbwp")
+    }
     report["overall_status"] = (
         "PASSED"
         if all(area.get("required_sources_passed") for area in report["areas"])
@@ -975,6 +1094,8 @@ def run_acceptance() -> dict[str, Any]:
         "soilgrids_is_static_modelled_soil_property_data": True,
         "sentinel_indices_are_surface_indicators": True,
         "wapor_relative_soil_moisture_is_not_volumetric_root_zone_measurement": True,
+        "wapor_aeti_is_not_crop_transpiration_or_irrigation_requirement": True,
+        "wapor_gbwp_is_not_marketable_yield_or_economic_return": True,
         "chirps_daily_values_are_disaggregated": True,
         "rainfall_products_are_not_merged_or_averaged": True,
         "rainfall_missing_values_are_not_filled_from_other_providers": True,

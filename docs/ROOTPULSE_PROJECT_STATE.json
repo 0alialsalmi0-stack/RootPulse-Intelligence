@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "project": "RootPulse Intelligence",
+  "updated_at": "2027-01-02",
+  "state_type": "phase_2_execution_snapshot_not_acceptance",
+  "verified_against": {
+    "repository": "0alialsalmi0-stack/RootPulse-Intelligence",
+    "default_branch": "main",
+    "main_sha": "6c4c2e1ee41d0ed1b1c3ba28d87090d6ee254970",
+    "active_branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
+    "active_branch_head_before_this_change": "21caa5c5109fd25e722636297fe0350bfb039146",
+    "active_pull_request": 151,
+    "active_pull_request_state": "OPEN_NOT_MERGED",
+    "active_branch_head_note": "تمت مراجعة رأس الكود 21caa5c5109fd25e722636297fe0350bfb039146؛ هذا التغيير توثيقي فقط."
+  },
+  "authority_order": [
+    "أحدث قرارات المالك في docs/ROOTPULSE_DECISION_LOG_AR.md",
+    "docs/ROOTPULSE_PRODUCT_CONSTITUTION_AR.md",
+    "docs/PRODUCT_ROADMAP_FIVE_PHASES_AR.md",
+    "docs/ROOTPULSE_EXECUTION_TRACKER_AR.md مع SHA وأدلة الاختبار",
+    "docs/ROOTPULSE_PROJECT_STATE.json بوصفه لقطة حالة لا بديلاً عن GitHub",
+    "مواصفة المرحلة الحالية والاختبارات والكود الفعلي",
+    "README والسجلات التاريخية عند عدم تعارضها مع المراجع الحاكمة"
+  ],
+  "canonical_roadmap": {
+    "phase_count": 5,
+    "current_development_phase": 2,
+    "phases": [
+      {
+        "number": 1,
+        "name": "بناء نظام الاستشعار الزراعي",
+        "status": "TECHNICAL_BASELINE_ACCEPTED_FOR_OWNER_DIRECTED_PHASE_2_START",
+        "field_acceptance": "DEFERRED_AFTER_PHASE_5"
+      },
+      {
+        "number": 2,
+        "name": "الذكاء الزراعي دون حساسات أو مدخلات فنية",
+        "status": "IN_PROGRESS_NOT_ACCEPTED",
+        "branch": "phase-02/sensorless-agricultural-intelligence-2026-12-27",
+        "pull_request": 151,
+        "acceptance": "NOT_ACCEPTED; points 2.1–2.5 remain partially complete or safely NOT_ASSESSED; close feasible technical gaps and document external evidence prerequisites."
+      },
+      {
+        "number": 3,
+        "name": "التوصيات والتنبيهات الذكية",
+        "status": "NOT_STARTED"
+      },
+      {
+        "number": 4,
+        "name": "مراجع المحاصيل والأصناف والتقاويم الزراعية",
+        "status": "NOT_STARTED"
+      },
+      {
+        "number": 5,
+        "name": "التحقق العلمي والتشغيلي وحزمة التسليم",
+        "status": "NOT_STARTED"
+      }
+    ]
+  },
+  "innovation_engines": [
+    {
+      "order": 1,
+      "id": "AIDE",
+      "name": "Adaptive Irrigation Decision Engine",
+      "maturity": "ROOT_ZONE_MODEL_FOUNDATION_IMPLEMENTED_AUTOMATED_TESTED_AND_EXPOSED; INDEPENDENT_BENCHMARK_AND_FIELD_CALIBRATION_OPEN"
+    },
+    {
+      "order": 2,
+      "id": "IRRIGATION_EVENT_INTELLIGENCE",
+      "name": "Irrigation Event Intelligence",
+      "maturity": "REMOTE_SENSING_RESPONSE_SCREEN_IMPLEMENTED_AND_AUTOMATED_TESTED; UNCONFIRMED_ONLY; LOCAL_CALIBRATION_AND_INDEPENDENT_BENCHMARK_OPEN"
+    },
+    {
+      "order": 3,
+      "id": "EARLY_CROP_STRESS_DETECTION",
+      "name": "Early Crop Stress Detection",
+      "maturity": "DESCRIPTIVE_NDVI_NDMI_TREND_AND_DEVIATION_SCREEN_IMPLEMENTED; MULTI_SOURCE_STRESS_CLASSIFICATION_AND_INDEPENDENT_BENCHMARK_OPEN"
+    },
+    {
+      "order": 4,
+      "id": "WATER_PRODUCTIVITY_SOIL_INTELLIGENCE",
+      "name": "Water Productivity & Soil Intelligence",
+      "maturity": "SOIL_HYDRAULIC_REFERENCE_FOUNDATION_AND_WAPOR_RSM_INTEGRATED; WAPOR_GBWP_AETI_NOT_YET_INGESTED; SALINITY_EC_NOT_ASSESSED"
+    }
+  ],
+  "scientific_evidence_policy": {
+    "permitted_methods": [
+      "physical_process_models",
+      "remote_sensing_retrievals",
+      "data_assimilation",
+      "statistical_models",
+      "machine_learning",
+      "deep_learning",
+      "hybrid_models",
+      "multi_source_fusion"
+    ],
+    "evidence_classes": [
+      "OBSERVED",
+      "DERIVED_PRODUCT",
+      "ESTIMATED",
+      "FORECAST"
+    ],
+    "maturity_levels": [
+      "PROPOSED",
+      "IMPLEMENTED",
+      "AUTOMATED_TESTED",
+      "BENCHMARKED",
+      "CALIBRATED",
+      "FIELD_VALIDATED",
+      "OPERATIONALLY_APPROVED"
+    ],
+    "key_rule": "التقدير العلمي مسموح؛ يجب وصف طريقة إنتاجه ومجال صلاحية النموذج وعدم يقينه ومستوى التحقق."
+  },
+  "field_and_farmer_acceptance": {
+    "gate_document": "docs/FINAL_FIELD_AND_FARMER_ACCEPTANCE_GATE_AR.md",
+    "after_phase": 5,
+    "independent_gate_after_all_five_phases": true,
+    "blocks_technical_phase_transitions": false,
+    "separate_owner_approval_required": true,
+    "includes_real_farms": true,
+    "includes_real_android_devices": true,
+    "includes_farmer_usability_sessions": true,
+    "includes_field_calibration": true,
+    "status": "DEFERRED_NOT_PERFORMED_NOT_ACCEPTED"
+  },
+  "open_pull_requests_at_snapshot": [
+    {
+      "number": 151,
+      "title": "feat: start Phase 2 sensorless parcel intelligence",
+      "state": "OPEN_NOT_MERGED"
+    },
+    {
+      "number": 150,
+      "title": "ci: add guarded manual Staging deploy and read-only audit",
+      "state": "OPEN_NOT_MERGED"
+    }
+  ],
+  "non_authorizations": [
+    "لا دمج دون تفويض ومراجعة",
+    "لا نشر إلى Staging أو Production دون تفويض منفصل",
+    "لا migrations حية أو تغيير أسرار",
+    "لا live farm refresh أو جمع أدلة من مزارع حقيقية دون تفويض"
+  ],
+  "handoff_protocol": [
+    "يقرأ كل نموذج نقطة البدء وAGENTS وDecision Log والدستور والخارطة والسجل ومواصفة المرحلة الحالية.",
+    "يتحقق من أحدث SHA والفرع وPR وCI في GitHub ولا يعتمد على الذاكرة المؤقتة.",
+    "يحدث PROJECT_STATE وtracker بعد كل مهمة مع commit والاختبارات والقيود.",
+    "يسجل تغييرات قرارات المالك في Decision Log ولا يغيرها ضمناً.",
+    "لا يرفع حالة أي نقطة أو نموذج إلى ACCEPTED دون دليل على SHA محدد."
+  ],
+  "phase_2_execution_snapshot": {
+    "implementation_commit_before_docs": "3f59454fad55efbf2ca6f4f3cb43fc57709b6ff7",
+    "work_completed_in_this_increment": [
+      "Backend parcel intelligence now exposes bounded historical root-zone replay ranges, historical end date and uncovered days.",
+      "Backend parcel intelligence now exposes bounded daily forecast-sensitivity ranges and their scenario semantics.",
+      "Arabic Android presentation now displays historical and forecast root-zone estimates with temporal caveats.",
+      "Backend tests cover historical/forecast range presentation and reject invalid numeric spans without fabricating values.",
+      "Android presentation tests assert date, ranges, publication gap and unsupplied initial-state interpretation.",
+      "Irrigation event screening now selects one best-supported Sentinel-1 and Sentinel-2 acquisition per date deterministically.",
+      "Conflicting daily rainfall duplicates are treated as unknown, preventing last-write-wins rainfall conclusions.",
+      "Recorded rainfall operation depths are summed as separate logged events; remote detection remains unconfirmed.",
+      "WaPOR raster selection now uses declared TIME dimension metadata, enabling seasonal/annual raster selection without relying only on dekadal filename parsing.",
+      "Farm evidence ingestion now discovers compatible WaPOR AETI and GBWP mapsets from the live catalogue and retrieves their polygon summaries separately from RSM.",
+      "AETI is normalized only with declared mm/day units and an explicit AETI caption; period depth is transparently calculated from mean mm/day times declared period days.",
+      "GBWP is normalized only with declared kg/m3 units and a Gross Biomass Water Productivity caption; it remains distinct from crop yield and economic return.",
+      "Yemen-specific World Bank/DrivenData crop map, FAO 33-class land-cover map, FAO ASIS stress context and HWSD v2.2 soil prior were added to the source catalogue with access/licence/independence caveats.",
+      "Hadramout spatial acceptance now includes independent COG/Rasterio checks for WaPOR AETI and GBWP on one medium synthetic AOI per coast, wadi and plateau zone, with strict unit, semantics and temporal gates."
+    ],
+    "point_status": {
+      "2.1": "PARTIAL_ADVANCED — parcel temporal series and 2x2 subregion temporal analysis implemented and automated-tested; independent agricultural accuracy benchmark remains open.",
+      "2.2": "YEMEN_REFERENCE_SOURCES_DISCOVERED; national 10m World Bank crop maps and FAO 33-class land-cover map catalogued, but source raster endpoints/class schemas/held-out labels are not yet verified; classifier remains NOT_ASSESSED.",
+      "2.3": "PARTIAL_SCREENING_ONLY; Sentinel-2 descriptive screening remains; FAO ASIS documented as regional corroboration candidate but numeric raster/quality-layer ingestion and independent stress labels remain unavailable.",
+      "2.4": "PARTIAL_ADVANCED; separate WaPOR AETI/GBWP ingestion and normalization implemented with unit/period/spatial-support gates; RSM remains relative estimate; independent root-zone benchmark, local irrigation event labels and EC/salinity remain open.",
+      "2.5": "PARTIAL_ADVANCED — authenticated owner-scoped read-only API and Arabic Android presentation implemented; automated tests exist; final same-SHA CI still required."
+    },
+    "latest_ci_at_code_commit": "As checked on 2027-01-02 for code SHA 21caa5c5109fd25e722636297fe0350bfb039146: backend full suite 926 passed, 84% line coverage; Rainfall/API tests passed; PostgreSQL shared-cache and farmer-store integration passed; container build passed; CHIRPS v3/ClimateSERV/Open-Meteo live integration passed; project governance passed; Android unit tests and APK/AAR build passed. Android API 30 instrumentation and Hadramout multi-AOI live spatial validation were still in progress at the time of this snapshot.",
+    "acceptance": "NOT_ACCEPTED",
+    "field_and_farmer_gate": "DEFERRED_AFTER_PHASE_5_NOT_PERFORMED",
+    "remaining_technical_gates": [
+      "Verify and ingest actual World Bank Yemen crop map files and separate expert-label resource; inspect class codes, nodata, CRS, licensing, model lineage and geographic holdout metadata before training or benchmarking.",
+      "Verify and ingest FAO Yemen 33-class land-cover raster and LCCS3 class legend; confirm epoch, resolution, nodata, quality/accuracy metadata and reuse terms before using as a reference layer.",
+      "Do not treat either classified map as field ground truth. Build a spatially blocked independent benchmark and exclude source-model training sites or overlapping labels.",
+      "If numeric FAO ASIS raster and quality layers can be accessed, integrate as regional stress corroboration only; never use rendered WMTS colours as data values or treat ASIS as field truth.",
+      "Run WaPOR AETI/GBWP live retrieval against Hadramout coastal, wadi and plateau AOIs; verify live mapsets, temporal dimension, units, scale/offset, quality, raster coverage and same-period aggregation.",
+      "Benchmark root-zone reconstruction against independent reference data; SMAP L4 and WaPOR are model/remote-sensing products and cannot alone establish field truth.",
+      "Keep EC/salinity NOT_ASSESSED until an actual EC source and independent evidence are available; HWSD v2.2 is a static soil prior, not parcel EC.",
+      "Run and inspect all same-SHA CI including backend, Android unit/build, emulator instrumentation, live-source spatial checks and governance workflows.",
+      "Inspect the AETI/GBWP live acceptance report on the final code SHA; mapset absence or insufficient polygon support must remain explicit rather than be silently treated as a pass.",
+      "Retrieve the separately listed World Bank Yemen crop-label resource, verify its site identifiers/attributes and overlap with the published map model's training sites, then create a spatially blocked independent holdout before training or scoring RootPulse.",
+      "Use FAO LCLR Yemen legend L7/Ref-7 (LCCS3, 2024, VALID) to build the crosswalk to the 33-class 10m Yemen land-cover raster once its actual class values and raster resource are available."
+    ],
+    "implementation_commit_note": "Code SHA 21caa5c5109fd25e722636297fe0350bfb039146 adds WaPOR AETI/GBWP live acceptance checks to Hadramout multi-AOI validation. CI evidence recorded above is a point-in-time snapshot; Android emulator and live AOI checks were still running. No crop model training was run because direct source files/class schemas and held-out labels remain unverified. No merge, deployment, production migration, secret change, live farm refresh or field test is authorized.",
+    "latest_code_commit": "21caa5c5109fd25e722636297fe0350bfb039146"
+  }
+}

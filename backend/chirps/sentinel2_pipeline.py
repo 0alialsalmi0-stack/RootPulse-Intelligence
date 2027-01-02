@@ -26,6 +26,8 @@ from rasterio.enums import Resampling
 from rasterio.mask import mask
 from rasterio.windows import Window
 from rasterio.features import geometry_window
+from rasterio.features import geometry_mask
+from sentinel2_spatial_subregions import summarize_equal_grid_subregions
 from rasterio.errors import WindowError
 from rasterio.warp import reproject, transform_geom
 from shapely.geometry import shape, mapping
@@ -519,9 +521,17 @@ def process_sentinel2_item(
         scl_valid = np.isin(scl, [4, 5])
         ndvi_den = nir + red
         ndmi_den = nir + swir
-        valid = reflectance_valid & scl_valid & (ndvi_den > 1e-8) & (ndmi_den > 1e-8)
+        projected_geometry = transform_geom("EPSG:4326", target_crs, mapping(aoi))
+        inside = geometry_mask(
+            [projected_geometry],
+            out_shape=nir.shape,
+            transform=target_transform,
+            invert=True,
+            all_touched=False,
+        )
+        valid = inside & reflectance_valid & scl_valid & (ndvi_den > 1e-8) & (ndmi_den > 1e-8)
         valid_count = int(np.count_nonzero(valid))
-        total_count = int(valid.size)
+        total_count = int(np.count_nonzero(inside))
         if valid_count < minimum_valid_pixels:
             return {
                 "status": "INSUFFICIENT_VALID_PIXELS",
@@ -536,10 +546,21 @@ def process_sentinel2_item(
                 "operational_recommendation_allowed": False,
             }
 
-        ndvi = (nir[valid] - red[valid]) / ndvi_den[valid]
-        ndmi = (nir[valid] - swir[valid]) / ndmi_den[valid]
+        ndvi_grid = np.full(nir.shape, np.nan, dtype="float64")
+        ndmi_grid = np.full(nir.shape, np.nan, dtype="float64")
+        ndvi_grid[valid] = (nir[valid] - red[valid]) / ndvi_den[valid]
+        ndmi_grid[valid] = (nir[valid] - swir[valid]) / ndmi_den[valid]
+        ndvi = ndvi_grid[valid]
+        ndmi = ndmi_grid[valid]
         if not np.all(np.isfinite(ndvi)) or not np.all(np.isfinite(ndmi)):
             raise Sentinel2ProcessingError("Calculated index arrays contain non-finite values.")
+        subregion_summaries = summarize_equal_grid_subregions(
+            ndvi_grid,
+            ndmi_grid,
+            valid,
+            inside_mask=inside,
+            minimum_valid_pixels=max(1, math.ceil(minimum_valid_pixels / 4)),
+        )
         return {
             "status": "USABLE_SURFACE_INDICATORS",
             "item_id": item.get("item_id"),
@@ -554,6 +575,8 @@ def process_sentinel2_item(
             "valid_pixel_count": valid_count,
             "total_pixel_count": total_count,
             "valid_pixel_fraction": round(valid_count / total_count, 6),
+            "subregion_summaries": subregion_summaries,
+            "spatial_summary_layout": "EQUAL_PIXEL_GRID_2X2",
             "ndvi_mean": round(float(np.mean(ndvi)), 6),
             "ndvi_median": round(float(np.median(ndvi)), 6),
             "ndmi_mean": round(float(np.mean(ndmi)), 6),

@@ -78,6 +78,10 @@ def test_processes_real_geotiff_fixtures_with_grid_alignment_and_scl_mask(tmp_pa
     assert result["ndmi_median"] == pytest.approx(1 / 3, abs=1e-6)
     assert result["grid_resolution_m"] == pytest.approx(10)
     assert result["resampling"]["B11"] == "bilinear_20m_to_B08_10m_grid"
+    assert result["spatial_summary_layout"] == "EQUAL_PIXEL_GRID_2X2"
+    assert result["subregion_summaries"]["status"] == "SUBREGION_SCREENING_AVAILABLE"
+    assert result["subregion_summaries"]["usable_subregion_count"] == 4
+    assert all(item["valid_pixel_count"] >= 4 for item in result["subregion_summaries"]["subregions"])
     assert result["root_zone_soil_moisture_estimated"] is False
     assert result["operational_recommendation_allowed"] is False
 
